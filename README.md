@@ -162,6 +162,8 @@ on them (`verimon_correct_log`).
 `verimon_correct_online` states the same for the log read in chunks: after each chunk, the
 outputs so far are those of the prefix read so far, so that each verdict is output as soon as
 the bytes that determine it have been read (`verimon_correct_chunk`, `verimon_correct_end`).
+The time points of the verdicts output strictly increase (`verimon_increasing`): each is output
+at most once, in order.
 
 The unverified parts are small: the OCaml driver (`src/verimon.ml`, `src/verimon_io.ml`),
 which reads the files and the log, prints the texts and verdicts the generated code gives it,

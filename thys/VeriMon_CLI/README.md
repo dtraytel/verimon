@@ -26,7 +26,7 @@ errors in the log by line and column.
 | `CLI_Options` | MonPoly's options and `Arg.parse`'s messages: `parse_command`, `config` |
 | `CLI_Output` | Verdicts (`show_results`), timestamps (`-unix`), MonPoly's tuple order, and the messages for errors in the log |
 | `CLI` | `cli_main` |
-| `CLI_Correctness` (session `VeriMon_CLI_Proof`) | What the input files denote (`monitored`), the specification of the verdicts (`verdict_spec`), and the correctness theorems `verimon_correct` and `verimon_correct_online` |
+| `CLI_Correctness` (session `VeriMon_CLI_Proof`) | What the input files denote (`monitored`), the specification of the verdicts (`verdict_spec`), and the correctness theorems `verimon_correct`, `verimon_correct_online` and `verimon_increasing` |
 | `CLI_Export` | The code export (`src/verimon_code.ml`) |
 
 ## Correctness
@@ -75,6 +75,10 @@ a prefix, and otherwise the verdicts `verdict_spec L φ π' - verdict_spec L φ 
 prefix `π'` adds (`verimon_correct_chunk`), and so does the end of the log, for the prefix that
 the whole log denotes (`verimon_correct_end`). Every verdict is thus output as soon as the
 bytes that determine it have been read, and not again by a later chunk.
+
+`CLI_Correctness.verimon_increasing` (`vrun_increasing` in `Log_Monitor_Online`): whatever the
+log, the time points of the verdicts output strictly increase, so each time point is output at
+most once, in order, also within a chunk.
 
 The types matter for aggregations (an aggregation's type annotation decides,
 for example, whether `SUM` is an integer or a floating point sum), so `φ` carries
