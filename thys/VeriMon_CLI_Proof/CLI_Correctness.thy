@@ -13,8 +13,8 @@ text \<open>The step that the program reaches once the driver has read the two f
 
 definition cli_start :: "bytes \<Rightarrow> bytes list \<Rightarrow> (bytes \<Rightarrow> double option) \<Rightarrow> bytes \<Rightarrow> bytes \<Rightarrow> step" where
   "cli_start prog args pf ftext stext = (case cli_main prog args pf of
-     NeedFile fn k1 \<Rightarrow> (case k1 ftext of NeedFile sn k2 \<Rightarrow> k2 stext | st \<Rightarrow> st)
-   | st \<Rightarrow> st)"
+     NeedFile fn k1 \<Rightarrow> (case k1 ftext of NeedFile sn k2 \<Rightarrow> k2 stext | r \<Rightarrow> r)
+   | r \<Rightarrow> r)"
 
 text \<open>The signature and the formula that the two files denote: the parsed formula (negated with
   @{text "-negate"}), converted, with the types that the type checker infers.\<close>
@@ -43,19 +43,7 @@ lemma monitored_Some_iff:
      conv_formula pf (c_rw conf) (input_formula conf \<psi>0) = Inr \<phi> \<and> lsig_of S \<phi> = Inr L \<and>
      check (lsig_tsig L) TAny \<phi> = Inr f \<and> \<phi>' = Formula.formula.map_formula (convert_tysym \<circ> f) \<phi>)"
   unfolding monitored_def bind_eq_Some_conv opt_of_sum_eq_Some parse_formula_Some_iff read_sig_correct
-  by (auto 0 4)
-
-lemma cli_start_Run:
-  assumes "cli_start prog args pf ftext stext = Run msg conf cf z fin n L"
-  obtains \<psi> S \<phi> f where "parse_formula (Rep_bytes ftext) = Some \<psi>"
-    and "read_sig (Rep_bytes stext) = Inr S"
-    and "conv_formula pf (c_rw conf) (input_formula conf \<psi>) = Inr \<phi>"
-    and "lsig_of S \<phi> = Inr L"
-    and "check (lsig_tsig L) TAny \<phi> = Inr f"
-    and "vinit (c_index conf) (c_mw conf) (c_rw conf) (c_filter conf) L pf \<phi> = Inr (cf, z)"
-  using assms unfolding cli_start_def cli_main_def start_monitor_def Let_def
-  by (auto split: command.splits if_splits option.splits sum.splits vinit_error.splits prod.splits
-      step.splits)
+  by (auto; blast)
 
 text \<open>A started monitor is the log monitor on what the files denote, and satisfies the assumptions
   of @{locale verimon_log}.\<close>
@@ -73,7 +61,9 @@ proof -
     and Ls: "lsig_of S \<phi>0 = Inr L"
     and ch: "check (lsig_tsig L) TAny \<phi>0 = Inr f"
     and init: "vinit (c_index conf) (c_mw conf) (c_rw conf) (c_filter conf) L pf \<phi>0 = Inr (cf, z)"
-    using cli_start_Run[OF assms] .
+    using assms unfolding cli_start_def cli_main_def start_monitor_def Let_def
+    by (auto split: command.splits if_splits option.splits sum.splits vinit_error.splits prod.splits
+        step.splits)
   interpret verimon_log "c_rw conf" L \<phi>0
     using vinit_verimon_log[OF init] .
   have "check_subst = f"
@@ -117,7 +107,10 @@ abbreviation typed_\<phi> :: "ty Formula.formula" where
   "typed_\<phi> \<equiv> Formula.formula.map_formula (convert_tysym \<circ> check_subst) \<phi>"
 
 lemma Mt_verdict_spec: "monitor_\<phi>.Mt \<pi> = verdict_spec S typed_\<phi> \<pi>"
-  unfolding monitor_\<phi>.Mt_def monitor_\<phi>.M_def monitor_\<phi>.traces_def map_sig_lsig
+  unfolding monitor_\<phi>.Mt_def
+  unfolding monitor_\<phi>.M_def
+  unfolding monitor_\<phi>.traces_def
+  unfolding map_sig_lsig
   by (auto simp: verdict_spec_def)
 
 context
@@ -129,23 +122,23 @@ begin
 lemma vrun_result:
   "vresult typed_\<phi> (vrun cf fin z ss) = map_option (verdict_spec S typed_\<phi>)
      (log_prefix (keep_spec filt typed_\<phi> S) (sf pf) S fin (concat (map Rep_bytes ss)))"
-  using vrun_filtered[OF init, where fin = fin and ss = ss]
+  using vrun_filtered[OF init, where fin = fin and ss = ss, unfolded Mt_verdict_spec]
   by (cases "log_prefix (keep_spec filt \<phi> S) (sf pf) S fin (concat (map Rep_bytes ss))")
-    (auto simp: vresult_def Mt_verdict_spec)
+    (auto simp: vresult_def)
 
 lemma vfeed_chunks_result:
   "vresult typed_\<phi> (fst (vfeed_chunks cf ss z)) = map_option (verdict_spec S typed_\<phi>)
      (stream_prefix (keep_spec filt typed_\<phi> S) (sf pf) S (concat (map Rep_bytes ss)))"
-  using vfeed_chunks_online[OF init, where ss = ss, folded stream_prefix_def]
+  using vfeed_chunks_online[OF init, where ss = ss, folded stream_prefix_def, unfolded Mt_verdict_spec]
   by (cases "stream_prefix (keep_spec filt \<phi> S) (sf pf) S (concat (map Rep_bytes ss))")
-    (auto simp: vresult_def Mt_verdict_spec)
+    (auto simp: vresult_def)
 
 text \<open>The verdicts do not depend on the events that the parser skips.\<close>
 
 lemma vrun_result_log:
   assumes "log_prefix (\<lambda>_. True) (sf pf) S fin (concat (map Rep_bytes ss)) = Some \<pi>"
   shows "vresult typed_\<phi> (vrun cf fin z ss) = Some (verdict_spec S typed_\<phi> \<pi>)"
-  using vrun_log[OF init assms] by (simp add: vresult_def Mt_verdict_spec)
+  using vrun_log[OF init assms, unfolded Mt_verdict_spec] by (simp add: vresult_def)
 
 text \<open>The outputs of a chunk and of the end of the log, after the chunks @{text ss}.\<close>
 
@@ -166,7 +159,7 @@ proof -
   note wf = vfeed_chunks_online_step[OF wf_vstate_vinit[OF init] v p0, THEN conjunct2, THEN conjunct2,
     THEN conjunct1, simplified]
   show ?thesis
-    using vfeed_chunk_online(2)[OF wf s p1] by (simp add: v s vresult_def Mt_verdict_spec)
+    using vfeed_chunk_online(2)[OF wf s p1, unfolded Mt_verdict_spec] by (simp add: v s vresult_def)
 qed
 
 lemma vfinish_result:
@@ -184,7 +177,7 @@ proof -
   note wf = vfeed_chunks_online_step[OF wf_vstate_vinit[OF init] v p0, THEN conjunct2, THEN conjunct2,
     THEN conjunct1, simplified]
   show ?thesis
-    using vfinish_online(2)[OF wf p1] by (simp add: v vresult_def Mt_verdict_spec)
+    using vfinish_online(2)[OF wf p1, unfolded Mt_verdict_spec] by (simp add: v vresult_def)
 qed
 
 end
