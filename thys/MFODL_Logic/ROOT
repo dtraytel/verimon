@@ -9,7 +9,9 @@ session MFODL_Logic = MFOTL_Monitor_Devel +
     Certification_Monads
   theories
     Regex
+    Lexicographic_Fixpoint
     Formula
+    Recursive_Predicates
     Release_Rewriting
     Freeze_Locality
     Safety
