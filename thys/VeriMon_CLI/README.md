@@ -26,7 +26,8 @@ errors in the log by line and column.
 | `CLI_Options` | MonPoly's options and `Arg.parse`'s messages: `parse_command`, `config` |
 | `CLI_Output` | Verdicts (`show_results`), timestamps (`-unix`), MonPoly's tuple order, and the messages for errors in the log |
 | `CLI` | `cli_main` |
-| `CLI_Correctness` (session `VeriMon_CLI_Proof`) | What the input files denote (`monitored`), the specification of the verdicts (`verdict_spec`), and the correctness theorems `verimon_correct`, `verimon_correct_online` and `verimon_increasing` |
+| `Log_Monitor_Correctness` (session `Monitor_Exec_Proof`) | The prefix that a log denotes (`log_prefix`) and the specification of the verdicts (`verdict_spec`) |
+| `CLI_Correctness` (session `VeriMon_CLI_Proof`) | What the input files denote (`monitored`) and the correctness theorems `verimon_correct`, `verimon_correct_online` and `verimon_increasing` |
 | `CLI_Export` | The code export (`src/verimon_code.ml`) |
 
 ## Correctness
@@ -41,15 +42,17 @@ formula file and the signature file (`cli_start prog args pf ftext stext = Run �
   that the log denotes:
 
   ```
-  vresult φ (vrun cf fin z ss) = map_option (verdict_spec L φ)
+  vresult (vrun cf fin z ss) = map_option (verdict_spec L φ)
     (log_prefix (keep_spec (c_filter conf) φ L) (sf pf) L fin (concat (map Rep_bytes ss)))
   ```
 
   `vresult` is `None` if the outputs contain an error and otherwise their verdicts. So the run
   reports an error exactly when the log denotes no prefix, and on a log that denotes a prefix
   `π` the verdicts are exactly `verdict_spec L φ π`: the time points `i` below the progress on
-  `π`, with their timestamps, and the tuples `v` over the free variables of `φ` such that
+  `π`, with their timestamps, and the tuples `v` of values of the free variables of `φ`, in
+  ascending order of the variables (the order in which a verdict lists them), such that
   `Formula.sat σ Map.empty (val … v) i φ` holds on every well-typed trace `σ` that extends `π`.
+  The verdicts are compared as the monitor outputs them, without a conversion.
 
 The log is read without the events that the monitor skips (`keep_spec`): those of declared
 predicates that do not occur in the formula, and none with `-nofilterrel`. A malformed event of
@@ -64,7 +67,7 @@ into tokens that the grammar of signatures derives (`sig_lang`).
 monitor: after the chunks `ss` read so far,
 
 ```
-vresult φ (fst (vfeed_chunks cf ss z)) = map_option (verdict_spec L φ)
+vresult (fst (vfeed_chunks cf ss z)) = map_option (verdict_spec L φ)
   (stream_prefix (keep_spec (c_filter conf) φ L) (sf pf) L (concat (map Rep_bytes ss)))
 ```
 

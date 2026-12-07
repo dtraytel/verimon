@@ -74,21 +74,19 @@ proof (induction \<pi> arbitrary: ds)
 qed simp
 
 lemma flatten_verdicts_dmsteps0_append:
-  fixes f :: "event_data table \<Rightarrow> event_data table"
-  defines "W \<equiv> map (\<lambda>(i, t, X). (i, t, f X))"
-  shows "flatten_verdicts (W (emsteps0_stateless \<pi>' (emsteps0_state \<pi> ds))) =
-    flatten_verdicts (W (emsteps0_stateless (\<pi> @ \<pi>') ds)) - flatten_verdicts (W (emsteps0_stateless \<pi> ds))"
+  "flatten_verdicts (emsteps0_stateless \<pi>' (emsteps0_state \<pi> ds)) =
+    flatten_verdicts (emsteps0_stateless (\<pi> @ \<pi>') ds) - flatten_verdicts (emsteps0_stateless \<pi> ds)"
 proof -
   let ?k = "emstate_i (emsteps0_state \<pi> ds)"
-  let ?A = "flatten_verdicts (W (emsteps0_stateless \<pi> ds))"
-  let ?B = "flatten_verdicts (W (emsteps0_stateless \<pi>' (emsteps0_state \<pi> ds)))"
+  let ?A = "flatten_verdicts (emsteps0_stateless \<pi> ds)"
+  let ?B = "flatten_verdicts (emsteps0_stateless \<pi>' (emsteps0_state \<pi> ds))"
   have A: "x \<in> ?A \<Longrightarrow> fst x < ?k" for x
-    using emsteps0_indices[of _ _ _ \<pi> ds] by (fastforce simp: W_def flatten_verdicts_def)
+    using emsteps0_indices[of _ _ _ \<pi> ds] by (fastforce simp: flatten_verdicts_def)
   have B: "x \<in> ?B \<Longrightarrow> ?k \<le> fst x" for x
     using emsteps0_indices[of _ _ _ \<pi>' "emsteps0_state \<pi> ds"] emsteps0_state_mono[of ds \<pi>]
-    by (fastforce simp: W_def flatten_verdicts_def)
-  have "flatten_verdicts (W (emsteps0_stateless (\<pi> @ \<pi>') ds)) = ?A \<union> ?B"
-    by (simp add: emsteps0_stateless_append W_def)
+    by (fastforce simp: flatten_verdicts_def)
+  have "flatten_verdicts (emsteps0_stateless (\<pi> @ \<pi>') ds) = ?A \<union> ?B"
+    by (simp add: emsteps0_stateless_append)
   moreover have "?A \<inter> ?B = {}"
     using A B by fastforce
   ultimately show ?thesis
@@ -362,10 +360,6 @@ context
   fixes ix :: ipolicy and mw :: bool
 begin
 
-interpretation monitor_\<phi>: future_bounded_mfodl "Formula.formula.map_formula (convert_tysym \<circ> check_subst) \<phi>"
-  "map_sig (convert_tysym o check_subst) (lsig_tsig S)" "convert_tysym o check_subst o TAny"
-  using future_bounded_\<phi> by (auto simp: future_bounded_mfodl_def future_bounded_mfodl_axioms_def wty_mfodl_def)
-
 text \<open>The parser state of @{text z} is the streaming parser's after the bytes @{text s}, and its
   monitor state the executable monitor's after the prefix @{text \<pi>} of the kept events.\<close>
 
@@ -377,29 +371,28 @@ definition wf_vstate :: "bool \<Rightarrow> (bytes \<Rightarrow> double option) 
      prefix_of_items (sf pf) S None es = Some \<pi> \<and>
      ust = emsteps_state \<pi> (ust0))"
 
-lemma emonitor_Mt:
+lemma emonitor_verdict_spec:
   assumes init: "vinit ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
     and p: "prefix_of_items (sf pf) S fin es = Some \<rho>"
-  shows "flatten_verdicts (map (\<lambda>(i, t, X). (i, t, etabw (Formula.fv_list \<phi>) (ecols (Formula.fv_list \<phi>)) X))
-    (emonitor (ust0) \<rho>)) = monitor_\<phi>.Mt \<rho>"
+  shows "flatten_verdicts (emonitor ust0 \<rho>) = verdict_spec S typed_\<phi> \<rho>"
 proof -
   note w = prefix_of_items_wty[OF p]
   have "wty_prefix (map_sig (convert_tysym o check_subst) (lsig_tsig S)) \<rho>"
     using w(1) by (simp add: map_sig_lsig)
   then show ?thesis
-    by (rule eminit_verimon_mverdicts[OF vinit_Inr_state(4,5)[OF init] w(2)])
+    unfolding verdict_spec_Mt by (rule eminit_verimon_mverdicts[OF vinit_Inr_state(4,5)[OF init] w(2)])
 qed
 
-lemma Mt_mono_items:
+lemma verdict_spec_mono_items:
   assumes init: "vinit ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
     and p: "prefix_of_items (sf pf) S fin es = Some \<pi>" and p': "prefix_of_items (sf pf) S fin' es' = Some \<pi>'"
     and le: "\<pi> \<le> \<pi>'"
-  shows "monitor_\<phi>.Mt \<pi> \<subseteq> monitor_\<phi>.Mt \<pi>'"
+  shows "verdict_spec S typed_\<phi> \<pi> \<subseteq> verdict_spec S typed_\<phi> \<pi>'"
 proof -
   obtain xs where R: "Rep_prefix \<pi>' = Rep_prefix \<pi> @ xs"
     using less_eq_prefix_Rep[OF le] ..
   show ?thesis
-    unfolding emonitor_Mt[OF init p, symmetric] emonitor_Mt[OF init p', symmetric]
+    unfolding emonitor_verdict_spec[OF init p, symmetric] emonitor_verdict_spec[OF init p', symmetric]
     by (auto simp: emonitor_Rep R emsteps0_stateless_append)
 qed
 
@@ -409,17 +402,16 @@ lemma usteps_mverdicts:
     and p': "prefix_of_items (sf pf) S fin es' = Some \<pi>'"
     and R: "Rep_prefix \<pi>' = Rep_prefix \<pi> @ map (apfst set) tps"
     and D: "ust = emsteps_state \<pi> (ust0)"
-  shows "flatten_verdicts (vwiden \<phi> (fst (usteps tps ust))) = monitor_\<phi>.Mt \<pi>' - monitor_\<phi>.Mt \<pi>"
+  shows "flatten_verdicts (fst (usteps tps ust)) = verdict_spec S typed_\<phi> \<pi>' - verdict_spec S typed_\<phi> \<pi>"
 proof -
-  let ?W = "map (\<lambda>(i, t, X). (i, t, etabw (Formula.fv_list \<phi>) (ecols (Formula.fv_list \<phi>)) X))"
-  note M = emonitor_Mt[OF init]
-  have V: "vwiden \<phi> (fst (usteps tps ust)) =
-    ?W (emsteps0_stateless (map (apfst set) tps) (emsteps0_state (Rep_prefix \<pi>) (ust0)))"
-    by (simp add: vwiden_def usteps_dmsteps0 D emsteps_state_Rep)
-  have A: "flatten_verdicts (?W (emsteps0_stateless (Rep_prefix \<pi>) (ust0))) = monitor_\<phi>.Mt \<pi>"
+  note M = emonitor_verdict_spec[OF init]
+  have V: "fst (usteps tps ust) =
+    emsteps0_stateless (map (apfst set) tps) (emsteps0_state (Rep_prefix \<pi>) ust0)"
+    by (simp add: usteps_dmsteps0 D emsteps_state_Rep)
+  have A: "flatten_verdicts (emsteps0_stateless (Rep_prefix \<pi>) ust0) = verdict_spec S typed_\<phi> \<pi>"
     using M[OF p] by (simp only: emonitor_Rep)
-  have B: "flatten_verdicts (?W (emsteps0_stateless (Rep_prefix \<pi> @ map (apfst set) tps) (ust0))) =
-    monitor_\<phi>.Mt \<pi>'"
+  have B: "flatten_verdicts (emsteps0_stateless (Rep_prefix \<pi> @ map (apfst set) tps) ust0) =
+    verdict_spec S typed_\<phi> \<pi>'"
     using M[OF p'] by (simp only: emonitor_Rep R)
   show ?thesis
     unfolding V flatten_verdicts_dmsteps0_append A B ..
@@ -452,7 +444,7 @@ theorem vfeed_chunk_online:
   shows "stream_prefix (keep_spec filt \<phi> S) (sf pf) S (s @ Rep_bytes c) = None \<Longrightarrow> has_verror outs"
     and "stream_prefix (keep_spec filt \<phi> S) (sf pf) S (s @ Rep_bytes c) = Some \<pi>' \<Longrightarrow>
       \<not> has_verror outs \<and> \<pi> \<le> \<pi>' \<and> wf_vstate filt pf cf (s @ Rep_bytes c) \<pi>' z' \<and>
-      flatten_verdicts (vwiden \<phi> (vverdicts outs)) = monitor_\<phi>.Mt \<pi>' - monitor_\<phi>.Mt \<pi>"
+      flatten_verdicts (vverdicts outs) = verdict_spec S typed_\<phi> \<pi>' - verdict_spec S typed_\<phi> \<pi>"
 proof -
   obtain ust0 b l ps sp ust es where init: "vinit ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
     and z: "z = ((b, l, Some ps, sp), (ust, last_ts \<pi>))" and w0: "wf0 l"
@@ -485,7 +477,7 @@ proof -
   have main: "case stream_prefix ?K (sf pf) S (s @ Rep_bytes c) of
       None \<Rightarrow> has_verror outs
     | Some \<pi>' \<Rightarrow> \<not> has_verror outs \<and> \<pi> \<le> \<pi>' \<and> wf_vstate filt pf cf (s @ Rep_bytes c) \<pi>' z' \<and>
-        flatten_verdicts (vwiden \<phi> (vverdicts outs)) = monitor_\<phi>.Mt \<pi>' - monitor_\<phi>.Mt \<pi>"
+        flatten_verdicts (vverdicts outs) = verdict_spec S typed_\<phi> \<pi>' - verdict_spec S typed_\<phi> \<pi>"
   proof (cases "fstream_run ?K (Rep_bytes c) (abs_l0 l, map_fpstate Rep_bytes ps)")
     case None
     with C have "has_err xs"
@@ -548,7 +540,7 @@ proof -
           by (rule exI[of _ ust0], rule exI[of _ "b + bytes_length c"], rule exI[of _ l'], rule exI[of _ ps'],
               rule exI[of _ sp'], rule exI[of _ "snd (usteps tps ust)"], rule exI[of _ "es @ abs_items es2'"])
             (simp add: init z' est mst' w0' R' P' D')
-        have V: "flatten_verdicts (vwiden \<phi> (vverdicts vs)) = monitor_\<phi>.Mt ?\<pi>' - monitor_\<phi>.Mt \<pi>"
+        have V: "flatten_verdicts (vverdicts vs) = verdict_spec S typed_\<phi> ?\<pi>' - verdict_spec S typed_\<phi> \<pi>"
           using usteps_mverdicts[OF init p P' Rep' D] by (simp add: vv)
         show ?thesis
           using ok wf' V less_eq_prefix_append[OF Rep'] by (simp add: SP' P' outs)
@@ -559,7 +551,7 @@ proof -
     using main by simp
   show "stream_prefix ?K (sf pf) S (s @ Rep_bytes c) = Some \<pi>' \<Longrightarrow>
       \<not> has_verror outs \<and> \<pi> \<le> \<pi>' \<and> wf_vstate filt pf cf (s @ Rep_bytes c) \<pi>' z' \<and>
-      flatten_verdicts (vwiden \<phi> (vverdicts outs)) = monitor_\<phi>.Mt \<pi>' - monitor_\<phi>.Mt \<pi>"
+      flatten_verdicts (vverdicts outs) = verdict_spec S typed_\<phi> \<pi>' - verdict_spec S typed_\<phi> \<pi>"
     using main by simp
 qed
 
@@ -570,7 +562,7 @@ theorem vfinish_online:
   shows "log_prefix (keep_spec filt \<phi> S) (sf pf) S fin s = None \<Longrightarrow> has_verror (vfinish cf fin z)"
     and "log_prefix (keep_spec filt \<phi> S) (sf pf) S fin s = Some \<pi>' \<Longrightarrow>
       \<not> has_verror (vfinish cf fin z) \<and> \<pi> \<le> \<pi>' \<and>
-      flatten_verdicts (vwiden \<phi> (vverdicts (vfinish cf fin z))) = monitor_\<phi>.Mt \<pi>' - monitor_\<phi>.Mt \<pi>"
+      flatten_verdicts (vverdicts (vfinish cf fin z)) = verdict_spec S typed_\<phi> \<pi>' - verdict_spec S typed_\<phi> \<pi>"
 proof -
   obtain ust0 b l ps sp ust es where init: "vinit ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
     and z: "z = ((b, l, Some ps, sp), (ust, last_ts \<pi>))" and w0: "wf0 l"
@@ -603,7 +595,7 @@ proof -
   have main: "case log_prefix ?K (sf pf) S fin s of
       None \<Rightarrow> has_verror V
     | Some \<pi>' \<Rightarrow> \<not> has_verror V \<and> \<pi> \<le> \<pi>' \<and>
-        flatten_verdicts (vwiden \<phi> (vverdicts V)) = monitor_\<phi>.Mt \<pi>' - monitor_\<phi>.Mt \<pi>"
+        flatten_verdicts (vverdicts V) = verdict_spec S typed_\<phi> \<pi>' - verdict_spec S typed_\<phi> \<pi>"
   proof (cases "fstream_finish ?K (abs_l0 l, map_fpstate Rep_bytes ps)")
     case None
     with C have "has_err ?xs"
@@ -645,7 +637,7 @@ proof -
           using VF(2)[OF Some] True by simp
         have vv: "vverdicts V = fst (usteps (tps @ fin_tps fin) ust)"
           using VF(3)[OF Some ok] .
-        have "flatten_verdicts (vwiden \<phi> (vverdicts V)) = monitor_\<phi>.Mt ?\<pi>' - monitor_\<phi>.Mt \<pi>"
+        have "flatten_verdicts (vverdicts V) = verdict_spec S typed_\<phi> ?\<pi>' - verdict_spec S typed_\<phi> \<pi>"
           using usteps_mverdicts[OF init p P' Rep' D] by (simp add: vv)
         then show ?thesis
           using ok less_eq_prefix_append[OF Rep'] by (simp add: LP' P')
@@ -656,7 +648,7 @@ proof -
     using main by (simp add: fz)
   show "log_prefix ?K (sf pf) S fin s = Some \<pi>' \<Longrightarrow>
       \<not> has_verror (vfinish cf fin z) \<and> \<pi> \<le> \<pi>' \<and>
-      flatten_verdicts (vwiden \<phi> (vverdicts (vfinish cf fin z))) = monitor_\<phi>.Mt \<pi>' - monitor_\<phi>.Mt \<pi>"
+      flatten_verdicts (vverdicts (vfinish cf fin z)) = verdict_spec S typed_\<phi> \<pi>' - verdict_spec S typed_\<phi> \<pi>"
     using main by (simp add: fz)
 qed
 
@@ -666,9 +658,9 @@ lemma wf_vstate_stream_prefix:
   "wf_vstate filt pf cf s \<pi> z \<Longrightarrow> stream_prefix (keep_spec filt \<phi> S) (sf pf) S s = Some \<pi>"
   by (auto simp: wf_vstate_def stream_prefix_def)
 
-lemma wf_vstate_Mt_mono:
+lemma wf_vstate_verdict_spec_mono:
   assumes "wf_vstate filt pf cf s \<pi> z" and "wf_vstate filt pf cf s' \<pi>' z'" and "\<pi> \<le> \<pi>'"
-  shows "monitor_\<phi>.Mt \<pi> \<subseteq> monitor_\<phi>.Mt \<pi>'"
+  shows "verdict_spec S typed_\<phi> \<pi> \<subseteq> verdict_spec S typed_\<phi> \<pi>'"
 proof -
   from assms(1) obtain ust0 es where init: "vinit ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
     and p: "prefix_of_items (sf pf) S None es = Some \<pi>"
@@ -678,7 +670,7 @@ proof -
     unfolding wf_vstate_def by blast
   from init init' have "ust0' = ust0"
     by simp
-  with Mt_mono_items[OF init p _ assms(3)] p' show ?thesis
+  with verdict_spec_mono_items[OF init p _ assms(3)] p' show ?thesis
     by blast
 qed
 
@@ -686,14 +678,14 @@ theorem vfeed_chunks_online_step:
   assumes "wf_vstate filt pf cf s \<pi> z" and "vfeed_chunks cf cs z = (outs, z')"
     and "stream_prefix (keep_spec filt \<phi> S) (sf pf) S (s @ concat (map Rep_bytes cs)) = Some \<pi>'"
   shows "\<not> has_verror outs \<and> \<pi> \<le> \<pi>' \<and> wf_vstate filt pf cf (s @ concat (map Rep_bytes cs)) \<pi>' z' \<and>
-    flatten_verdicts (vwiden \<phi> (vverdicts outs)) = monitor_\<phi>.Mt \<pi>' - monitor_\<phi>.Mt \<pi>"
+    flatten_verdicts (vverdicts outs) = verdict_spec S typed_\<phi> \<pi>' - verdict_spec S typed_\<phi> \<pi>"
   using assms
 proof (induction cs arbitrary: s \<pi> z outs)
   case Nil
   then have "\<pi>' = \<pi>" and "outs = []" and "z' = z"
     using wf_vstate_stream_prefix[OF Nil.prems(1)] by simp_all
   with Nil.prems(1) show ?case
-    by (simp add: flatten_verdicts_def vwiden_def)
+    by (simp add: flatten_verdicts_def)
 next
   case (Cons c cs)
   obtain outs1 z1 where s1: "vfeed_chunk cf c z = (outs1, z1)"
@@ -706,18 +698,18 @@ next
     using stream_prefix_append_Some by blast
   note O1 = vfeed_chunk_online(2)[OF Cons.prems(1) s1 sp1]
   have O2: "\<not> has_verror outs2 \<and> \<pi>1 \<le> \<pi>' \<and> wf_vstate filt pf cf ((s @ Rep_bytes c) @ concat (map Rep_bytes cs)) \<pi>' z' \<and>
-    flatten_verdicts (vwiden \<phi> (vverdicts outs2)) = monitor_\<phi>.Mt \<pi>' - monitor_\<phi>.Mt \<pi>1"
+    flatten_verdicts (vverdicts outs2) = verdict_spec S typed_\<phi> \<pi>' - verdict_spec S typed_\<phi> \<pi>1"
     by (rule Cons.IH) (use O1 s2 Cons.prems(3) in simp_all)
-  have m1: "monitor_\<phi>.Mt \<pi> \<subseteq> monitor_\<phi>.Mt \<pi>1"
-    using wf_vstate_Mt_mono[OF Cons.prems(1)] O1 by blast
-  have m2: "monitor_\<phi>.Mt \<pi>1 \<subseteq> monitor_\<phi>.Mt \<pi>'"
-    using wf_vstate_Mt_mono O1 O2 by blast
-  have V: "flatten_verdicts (vwiden \<phi> (vverdicts outs)) =
-    flatten_verdicts (vwiden \<phi> (vverdicts outs1)) \<union> flatten_verdicts (vwiden \<phi> (vverdicts outs2))"
-    by (simp add: outs vwiden_def)
-  have F1: "flatten_verdicts (vwiden \<phi> (vverdicts outs1)) = monitor_\<phi>.Mt \<pi>1 - monitor_\<phi>.Mt \<pi>"
+  have m1: "verdict_spec S typed_\<phi> \<pi> \<subseteq> verdict_spec S typed_\<phi> \<pi>1"
+    using wf_vstate_verdict_spec_mono[OF Cons.prems(1)] O1 by blast
+  have m2: "verdict_spec S typed_\<phi> \<pi>1 \<subseteq> verdict_spec S typed_\<phi> \<pi>'"
+    using wf_vstate_verdict_spec_mono O1 O2 by blast
+  have V: "flatten_verdicts (vverdicts outs) =
+    flatten_verdicts (vverdicts outs1) \<union> flatten_verdicts (vverdicts outs2)"
+    by (simp add: outs)
+  have F1: "flatten_verdicts (vverdicts outs1) = verdict_spec S typed_\<phi> \<pi>1 - verdict_spec S typed_\<phi> \<pi>"
     using O1 by blast
-  have F2: "flatten_verdicts (vwiden \<phi> (vverdicts outs2)) = monitor_\<phi>.Mt \<pi>' - monitor_\<phi>.Mt \<pi>1"
+  have F2: "flatten_verdicts (vverdicts outs2) = verdict_spec S typed_\<phi> \<pi>' - verdict_spec S typed_\<phi> \<pi>1"
     using O2 by blast
   have "\<not> has_verror outs"
     using O1 O2 by (simp add: outs)
@@ -725,7 +717,7 @@ next
     using O1 O2 by (blast intro: order.trans)
   moreover have "wf_vstate filt pf cf (s @ concat (map Rep_bytes (c # cs))) \<pi>' z'"
     using O2 by simp
-  moreover have "flatten_verdicts (vwiden \<phi> (vverdicts outs)) = monitor_\<phi>.Mt \<pi>' - monitor_\<phi>.Mt \<pi>"
+  moreover have "flatten_verdicts (vverdicts outs) = verdict_spec S typed_\<phi> \<pi>' - verdict_spec S typed_\<phi> \<pi>"
     unfolding V F1 F2 using m1 m2 by blast
   ultimately show ?case
     by blast
@@ -766,16 +758,16 @@ subsection \<open>Events skipped by the parser\<close>
 text \<open>If @{text filt}, the parser skips the events of declared predicates that do not occur in the
   formula; the verdicts do not depend on them.\<close>
 
-lemma Mt_filter:
+lemma verdict_spec_filter:
   assumes "prefix_of_items (sf pf) S fin es = Some \<rho>"
-  shows "monitor_\<phi>.Mt (pmap_\<Gamma> (\<lambda>D. D \<inter> {e. keep_spec filt \<phi> S (Rep_string8 (fst e))}) \<rho>) = monitor_\<phi>.Mt \<rho>"
+  shows "verdict_spec S typed_\<phi> (pmap_\<Gamma> (\<lambda>D. D \<inter> {e. keep_spec filt \<phi> S (Rep_string8 (fst e))}) \<rho>) = verdict_spec S typed_\<phi> \<rho>"
 proof -
   let ?E = "{e. keep_spec filt \<phi> S (Rep_string8 (fst e))}"
   have E: "Safety.matches v (Formula.formula.map_formula (convert_tysym \<circ> check_subst) \<phi>) e \<Longrightarrow> e \<in> ?E" for v e
     using matches_preds[of v "Formula.formula.map_formula (convert_tysym \<circ> check_subst) \<phi>" e]
     by (force simp: keep_spec_def Rep_string8_inverse)
   show ?thesis
-    using monitor_\<phi>.Mt_restrict[OF _ E] prefix_of_items_wty(1)[OF assms] by (simp add: map_sig_lsig)
+    by (rule verdict_spec_restrict[OF prefix_of_items_wty(1)[OF assms] E])
 qed
 
 lemma online_log_transfer:
@@ -783,7 +775,7 @@ lemma online_log_transfer:
     and p: "stream_prefix (\<lambda>_. True) (sf pf) S s = Some \<pi>"
     and p': "prefix_of_items (sf pf) S fin es' = Some \<pi>'"
   shows "\<pi>0 = pmap_\<Gamma> (\<lambda>D. D \<inter> {e. keep_spec filt \<phi> S (Rep_string8 (fst e))}) \<pi>"
-    and "monitor_\<phi>.Mt (pmap_\<Gamma> (\<lambda>D. D \<inter> {e. keep_spec filt \<phi> S (Rep_string8 (fst e))}) \<pi>') - monitor_\<phi>.Mt \<pi>0 = monitor_\<phi>.Mt \<pi>' - monitor_\<phi>.Mt \<pi>"
+    and "verdict_spec S typed_\<phi> (pmap_\<Gamma> (\<lambda>D. D \<inter> {e. keep_spec filt \<phi> S (Rep_string8 (fst e))}) \<pi>') - verdict_spec S typed_\<phi> \<pi>0 = verdict_spec S typed_\<phi> \<pi>' - verdict_spec S typed_\<phi> \<pi>"
 proof -
   have f: "stream_prefix (keep_spec filt \<phi> S) (sf pf) S s = Some (pmap_\<Gamma> (\<lambda>D. D \<inter> {e. keep_spec filt \<phi> S (Rep_string8 (fst e))}) \<pi>)"
     by (rule stream_prefix_filter[OF p])
@@ -791,8 +783,8 @@ proof -
     using wf_vstate_stream_prefix[OF wf] f by simp
   obtain es where e: "prefix_of_items (sf pf) S None es = Some \<pi>"
     using stream_prefix_items[OF p] by blast
-  show "monitor_\<phi>.Mt (pmap_\<Gamma> (\<lambda>D. D \<inter> {e. keep_spec filt \<phi> S (Rep_string8 (fst e))}) \<pi>') - monitor_\<phi>.Mt \<pi>0 = monitor_\<phi>.Mt \<pi>' - monitor_\<phi>.Mt \<pi>"
-    unfolding \<pi>0 Mt_filter[OF e] Mt_filter[OF p'] ..
+  show "verdict_spec S typed_\<phi> (pmap_\<Gamma> (\<lambda>D. D \<inter> {e. keep_spec filt \<phi> S (Rep_string8 (fst e))}) \<pi>') - verdict_spec S typed_\<phi> \<pi>0 = verdict_spec S typed_\<phi> \<pi>' - verdict_spec S typed_\<phi> \<pi>"
+    unfolding \<pi>0 verdict_spec_filter[OF e] verdict_spec_filter[OF p'] ..
 qed
 
 theorem vfeed_chunk_online_log:
@@ -801,14 +793,14 @@ theorem vfeed_chunk_online_log:
     and p': "stream_prefix (\<lambda>_. True) (sf pf) S (s @ Rep_bytes c) = Some \<pi>'"
   shows "\<not> has_verror outs" and "\<pi> \<le> \<pi>'"
     and "wf_vstate filt pf cf (s @ Rep_bytes c) (pmap_\<Gamma> (\<lambda>D. D \<inter> {e. keep_spec filt \<phi> S (Rep_string8 (fst e))}) \<pi>') z'"
-    and "flatten_verdicts (vwiden \<phi> (vverdicts outs)) = monitor_\<phi>.Mt \<pi>' - monitor_\<phi>.Mt \<pi>"
+    and "flatten_verdicts (vverdicts outs) = verdict_spec S typed_\<phi> \<pi>' - verdict_spec S typed_\<phi> \<pi>"
 proof -
   note O = vfeed_chunk_online(2)[OF wf step stream_prefix_filter[OF p']]
   obtain es' where "prefix_of_items (sf pf) S None es' = Some \<pi>'"
     using stream_prefix_items[OF p'] by blast
   note T = online_log_transfer(2)[OF wf p this]
   show "\<not> has_verror outs" and "wf_vstate filt pf cf (s @ Rep_bytes c) (pmap_\<Gamma> (\<lambda>D. D \<inter> {e. keep_spec filt \<phi> S (Rep_string8 (fst e))}) \<pi>') z'"
-    and "flatten_verdicts (vwiden \<phi> (vverdicts outs)) = monitor_\<phi>.Mt \<pi>' - monitor_\<phi>.Mt \<pi>"
+    and "flatten_verdicts (vverdicts outs) = verdict_spec S typed_\<phi> \<pi>' - verdict_spec S typed_\<phi> \<pi>"
     using O unfolding T by blast+
   show "\<pi> \<le> \<pi>'"
     by (rule stream_prefix_mono[OF p p'])
@@ -819,14 +811,14 @@ theorem vfinish_online_log:
     and p: "stream_prefix (\<lambda>_. True) (sf pf) S s = Some \<pi>"
     and p': "log_prefix (\<lambda>_. True) (sf pf) S fin s = Some \<pi>'"
   shows "\<not> has_verror (vfinish cf fin z)"
-    and "flatten_verdicts (vwiden \<phi> (vverdicts (vfinish cf fin z))) = monitor_\<phi>.Mt \<pi>' - monitor_\<phi>.Mt \<pi>"
+    and "flatten_verdicts (vverdicts (vfinish cf fin z)) = verdict_spec S typed_\<phi> \<pi>' - verdict_spec S typed_\<phi> \<pi>"
 proof -
   note O = vfinish_online(2)[OF wf log_prefix_filter[OF p']]
   obtain es' where "prefix_of_items (sf pf) S fin es' = Some \<pi>'"
     using log_prefix_items[OF p'] by blast
   note T = online_log_transfer(2)[OF wf p this]
   show "\<not> has_verror (vfinish cf fin z)"
-    and "flatten_verdicts (vwiden \<phi> (vverdicts (vfinish cf fin z))) = monitor_\<phi>.Mt \<pi>' - monitor_\<phi>.Mt \<pi>"
+    and "flatten_verdicts (vverdicts (vfinish cf fin z)) = verdict_spec S typed_\<phi> \<pi>' - verdict_spec S typed_\<phi> \<pi>"
     using O unfolding T by blast+
 qed
 
@@ -836,14 +828,14 @@ theorem vfeed_chunks_online_log:
     and p': "stream_prefix (\<lambda>_. True) (sf pf) S (s @ concat (map Rep_bytes cs)) = Some \<pi>'"
   shows "\<not> has_verror outs" and "\<pi> \<le> \<pi>'"
     and "wf_vstate filt pf cf (s @ concat (map Rep_bytes cs)) (pmap_\<Gamma> (\<lambda>D. D \<inter> {e. keep_spec filt \<phi> S (Rep_string8 (fst e))}) \<pi>') z'"
-    and "flatten_verdicts (vwiden \<phi> (vverdicts outs)) = monitor_\<phi>.Mt \<pi>' - monitor_\<phi>.Mt \<pi>"
+    and "flatten_verdicts (vverdicts outs) = verdict_spec S typed_\<phi> \<pi>' - verdict_spec S typed_\<phi> \<pi>"
 proof -
   note O = vfeed_chunks_online_step[OF wf steps stream_prefix_filter[OF p']]
   obtain es' where "prefix_of_items (sf pf) S None es' = Some \<pi>'"
     using stream_prefix_items[OF p'] by blast
   note T = online_log_transfer(2)[OF wf p this]
   show "\<not> has_verror outs" and "wf_vstate filt pf cf (s @ concat (map Rep_bytes cs)) (pmap_\<Gamma> (\<lambda>D. D \<inter> {e. keep_spec filt \<phi> S (Rep_string8 (fst e))}) \<pi>') z'"
-    and "flatten_verdicts (vwiden \<phi> (vverdicts outs)) = monitor_\<phi>.Mt \<pi>' - monitor_\<phi>.Mt \<pi>"
+    and "flatten_verdicts (vverdicts outs) = verdict_spec S typed_\<phi> \<pi>' - verdict_spec S typed_\<phi> \<pi>"
     using O unfolding T by blast+
   show "\<pi> \<le> \<pi>'"
     by (rule stream_prefix_mono[OF p p'])
@@ -851,10 +843,10 @@ qed
 
 subsection \<open>Whole input from the initial state\<close>
 
-lemma Mt_pnil:
+lemma verdict_spec_pnil:
   assumes "vinit ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
-  shows "monitor_\<phi>.Mt pnil = {}"
-  using emonitor_Mt[OF assms prefix_of_items_Nil] by (simp add: emonitor_Rep pnil.rep_eq flatten_verdicts_def)
+  shows "verdict_spec S typed_\<phi> pnil = {}"
+  using emonitor_verdict_spec[OF assms prefix_of_items_Nil] by (simp add: emonitor_Rep pnil.rep_eq flatten_verdicts_def)
 
 theorem vfeed_chunks_online:
   fixes ss
@@ -862,7 +854,7 @@ theorem vfeed_chunks_online:
   defines "L \<equiv> Option.bind (fstream_run (keep_spec filt \<phi> S) (concat (map Rep_bytes ss)) fstream_init)
       (\<lambda>(es, _). prefix_of_items (sf pf) S None es)"
   shows "\<not> has_verror (fst (vfeed_chunks cf ss z)) \<longleftrightarrow> L \<noteq> None"
-    and "L = Some \<pi> \<Longrightarrow> flatten_verdicts (vwiden \<phi> (vverdicts (fst (vfeed_chunks cf ss z)))) = monitor_\<phi>.Mt \<pi>"
+    and "L = Some \<pi> \<Longrightarrow> flatten_verdicts (vverdicts (fst (vfeed_chunks cf ss z))) = verdict_spec S typed_\<phi> \<pi>"
 proof -
   note wf = wf_vstate_vinit[OF init]
   then obtain ust0 where init': "vinit ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
@@ -873,8 +865,8 @@ proof -
     by (simp add: L_def stream_prefix_def)
   show "\<not> has_verror (fst (vfeed_chunks cf ss z)) \<longleftrightarrow> L \<noteq> None"
     using vfeed_chunks_online_step[OF wf v] vfeed_chunks_online_error[OF wf v] by (cases L) (auto simp: L v)
-  show "L = Some \<pi> \<Longrightarrow> flatten_verdicts (vwiden \<phi> (vverdicts (fst (vfeed_chunks cf ss z)))) = monitor_\<phi>.Mt \<pi>"
-    using vfeed_chunks_online_step[OF wf v] unfolding Mt_pnil[OF init'] by (simp add: L v)
+  show "L = Some \<pi> \<Longrightarrow> flatten_verdicts (vverdicts (fst (vfeed_chunks cf ss z))) = verdict_spec S typed_\<phi> \<pi>"
+    using vfeed_chunks_online_step[OF wf v] unfolding verdict_spec_pnil[OF init'] by (simp add: L v)
 qed
 
 text \<open>The monitor reports no error exactly on a log whose kept events denote a prefix, and then
@@ -885,7 +877,7 @@ theorem vrun_filtered:
   assumes init: "vinit ix mw rw filt S pf \<phi> = Inr (cf, z)"
   defines "L \<equiv> log_prefix (keep_spec filt \<phi> S) (sf pf) S fin (concat (map Rep_bytes ss))"
   shows "\<not> has_verror (vrun cf fin z ss) \<longleftrightarrow> L \<noteq> None"
-    and "L = Some \<pi> \<Longrightarrow> flatten_verdicts (vwiden \<phi> (vverdicts (vrun cf fin z ss))) = monitor_\<phi>.Mt \<pi>"
+    and "L = Some \<pi> \<Longrightarrow> flatten_verdicts (vverdicts (vrun cf fin z ss)) = verdict_spec S typed_\<phi> \<pi>"
 proof -
   let ?s = "concat (map Rep_bytes ss)" and ?K = "keep_spec filt \<phi> S"
   note wf = wf_vstate_vinit[OF init]
@@ -895,11 +887,11 @@ proof -
     by (cases "vfeed_chunks cf ss z")
   have r: "vrun cf fin z ss = outs @ vfinish cf fin z'"
     by (simp add: vrun_def v)
-  have V: "flatten_verdicts (vwiden \<phi> (vverdicts (vrun cf fin z ss))) =
-    flatten_verdicts (vwiden \<phi> (vverdicts outs)) \<union> flatten_verdicts (vwiden \<phi> (vverdicts (vfinish cf fin z')))"
-    by (simp add: r vwiden_def)
+  have V: "flatten_verdicts (vverdicts (vrun cf fin z ss)) =
+    flatten_verdicts (vverdicts outs) \<union> flatten_verdicts (vverdicts (vfinish cf fin z'))"
+    by (simp add: r)
   have main: "(\<not> has_verror (vrun cf fin z ss) \<longleftrightarrow> L \<noteq> None) \<and>
-    (L = Some \<pi> \<longrightarrow> flatten_verdicts (vwiden \<phi> (vverdicts (vrun cf fin z ss))) = monitor_\<phi>.Mt \<pi>)"
+    (L = Some \<pi> \<longrightarrow> flatten_verdicts (vverdicts (vrun cf fin z ss)) = verdict_spec S typed_\<phi> \<pi>)"
   proof (cases "stream_prefix ?K (sf pf) S ([] @ ?s)")
     case None
     then have "L = None"
@@ -918,20 +910,20 @@ proof -
       case (Some \<pi>')
       note F = vfinish_online(2)[of filt pf cf ?s \<pi>1 z' fin \<pi>'] 
       have F': "\<not> has_verror (vfinish cf fin z') \<and> \<pi>1 \<le> \<pi>' \<and>
-          flatten_verdicts (vwiden \<phi> (vverdicts (vfinish cf fin z'))) = monitor_\<phi>.Mt \<pi>' - monitor_\<phi>.Mt \<pi>1"
+          flatten_verdicts (vverdicts (vfinish cf fin z')) = verdict_spec S typed_\<phi> \<pi>' - verdict_spec S typed_\<phi> \<pi>1"
         using F O Some by (simp add: L_def)
       obtain es1 where e1: "prefix_of_items (sf pf) S None es1 = Some \<pi>1"
         using stream_prefix_items[of ?K "sf pf" S ?s \<pi>1] \<open>stream_prefix ?K (sf pf) S ([] @ ?s) = Some \<pi>1\<close> by auto
       obtain es' where e': "prefix_of_items (sf pf) S fin es' = Some \<pi>'"
         using log_prefix_items[of ?K "sf pf" S fin ?s \<pi>'] Some by (auto simp: L_def)
-      have m: "monitor_\<phi>.Mt \<pi>1 \<subseteq> monitor_\<phi>.Mt \<pi>'"
-        using Mt_mono_items[OF init' e1 e'] F' by blast
+      have m: "verdict_spec S typed_\<phi> \<pi>1 \<subseteq> verdict_spec S typed_\<phi> \<pi>'"
+        using verdict_spec_mono_items[OF init' e1 e'] F' by blast
       show ?thesis
-        using O F' m Some unfolding V Mt_pnil[OF init'] by (auto simp: r)
+        using O F' m Some unfolding V verdict_spec_pnil[OF init'] by (auto simp: r)
     qed
   qed
   then show "\<not> has_verror (vrun cf fin z ss) \<longleftrightarrow> L \<noteq> None"
-    and "L = Some \<pi> \<Longrightarrow> flatten_verdicts (vwiden \<phi> (vverdicts (vrun cf fin z ss))) = monitor_\<phi>.Mt \<pi>"
+    and "L = Some \<pi> \<Longrightarrow> flatten_verdicts (vverdicts (vrun cf fin z ss)) = verdict_spec S typed_\<phi> \<pi>"
     by blast+
 qed
 
@@ -939,15 +931,15 @@ theorem vrun_log:
   assumes init: "vinit ix mw rw filt S pf \<phi> = Inr (cf, z)"
     and log: "log_prefix (\<lambda>_. True) (sf pf) S fin (concat (map Rep_bytes ss)) = Some \<pi>"
   shows "\<not> has_verror (vrun cf fin z ss)"
-    and "flatten_verdicts (vwiden \<phi> (vverdicts (vrun cf fin z ss))) = monitor_\<phi>.Mt \<pi>"
+    and "flatten_verdicts (vverdicts (vrun cf fin z ss)) = verdict_spec S typed_\<phi> \<pi>"
 proof -
   note L = log_prefix_filter[OF log]
   then show "\<not> has_verror (vrun cf fin z ss)"
     using vrun_filtered(1)[OF init] by simp
   obtain es where e: "prefix_of_items (sf pf) S fin es = Some \<pi>"
     using log_prefix_items[OF log] by blast
-  show "flatten_verdicts (vwiden \<phi> (vverdicts (vrun cf fin z ss))) = monitor_\<phi>.Mt \<pi>"
-    using vrun_filtered(2)[OF init L] unfolding Mt_filter[OF e] .
+  show "flatten_verdicts (vverdicts (vrun cf fin z ss)) = verdict_spec S typed_\<phi> \<pi>"
+    using vrun_filtered(2)[OF init L] unfolding verdict_spec_filter[OF e] .
 qed
 
 corollary vfeed_chunks_log:
@@ -956,7 +948,7 @@ corollary vfeed_chunks_log:
     and ok: "\<not> has_verror (fst (vfeed_chunks cf ss z))"
   obtains es es'' \<pi> where "es' = es @ es''"
     and "prefix_of_items (sf pf) S None (map (filter_item (keep_spec filt \<phi> S)) es) = Some \<pi>"
-    and "flatten_verdicts (vwiden \<phi> (vverdicts (fst (vfeed_chunks cf ss z)))) = monitor_\<phi>.Mt \<pi>"
+    and "flatten_verdicts (vverdicts (fst (vfeed_chunks cf ss z))) = verdict_spec S typed_\<phi> \<pi>"
 proof -
   let ?s = "concat (map Rep_bytes ss)" and ?K = "keep_spec filt \<phi> S"
   have "Option.bind (fstream_run ?K ?s fstream_init) (\<lambda>(es, _). prefix_of_items (sf pf) S None es) \<noteq> None"
@@ -969,7 +961,7 @@ proof -
     unfolding fstream_run_init by (cases "stream_run ?s stream_init") (auto split: prod.splits)
   obtain es'' where "es' = es @ es''"
     using stream_run_prefix[OF r log] .
-  moreover have "flatten_verdicts (vwiden \<phi> (vverdicts (fst (vfeed_chunks cf ss z)))) = monitor_\<phi>.Mt \<pi>"
+  moreover have "flatten_verdicts (vverdicts (fst (vfeed_chunks cf ss z))) = verdict_spec S typed_\<phi> \<pi>"
     using vfeed_chunks_online(2)[OF init, of ss \<pi>] f p by simp
   ultimately show ?thesis
     using that p es1 by blast
@@ -983,7 +975,7 @@ corollary vfeed_chunks_prompt:
     and "concat (map Rep_bytes ss) = s @ [c]"
     and p: "prefix_of_items (sf pf) S None es = Some \<pi>"
   shows "\<not> has_verror (fst (vfeed_chunks cf ss z))"
-    and "flatten_verdicts (vwiden \<phi> (vverdicts (fst (vfeed_chunks cf ss z)))) = monitor_\<phi>.Mt \<pi>"
+    and "flatten_verdicts (vverdicts (fst (vfeed_chunks cf ss z))) = verdict_spec S typed_\<phi> \<pi>"
 proof -
   obtain P where "fstream_run (keep_spec filt \<phi> S) (s @ [c]) fstream_init =
     Some (map (filter_item (keep_spec filt \<phi> S)) es, L_INIT, P)"
@@ -993,8 +985,8 @@ proof -
     by (simp add: assms(5) prefix_of_items_filter[OF p])
   then show "\<not> has_verror (fst (vfeed_chunks cf ss z))"
     using vfeed_chunks_online(1)[OF init] by simp
-  show "flatten_verdicts (vwiden \<phi> (vverdicts (fst (vfeed_chunks cf ss z)))) = monitor_\<phi>.Mt \<pi>"
-    using vfeed_chunks_online(2)[OF init L] unfolding Mt_filter[OF p] .
+  show "flatten_verdicts (vverdicts (fst (vfeed_chunks cf ss z))) = verdict_spec S typed_\<phi> \<pi>"
+    using vfeed_chunks_online(2)[OF init L] unfolding verdict_spec_filter[OF p] .
 qed
 
 end
