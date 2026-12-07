@@ -1,6 +1,6 @@
 (*<*)
 theory Safety
-  imports Release_Rewriting
+  imports Release_Rewriting Recursive_Predicates
 begin
 (*>*)
 
@@ -280,6 +280,9 @@ fun safe_letpast :: "Formula.name \<times> nat \<Rightarrow> 't Formula.formula 
   | "safe_letpast p (Formula.MatchF I r) =  AnyRec * \<Squnion>(safe_letpast p ` Regex.atms r)"
   | "safe_letpast p (Formula.TP t) = Unused"
   | "safe_letpast p (Formula.TS t) = Unused"
+  | "safe_letpast p (Formula.LetRec e \<phi> \<psi>) =
+        (if p = (e, Formula.nfv \<phi>) then Unused else
+          (safe_letpast (e, Formula.nfv \<phi>) \<psi> * safe_letpast p \<phi>) \<squnion> safe_letpast p \<psi>)"
 
 lemma safe_letpast_simps2[simp]: 
   "safe_letpast p Formula.TT = Unused"
@@ -494,6 +497,88 @@ next
       then show "f v' j = g v' j" if "j \<le> i" for v' j
         using that by (rule LetPast.prems(2))
     qed (rule LetPast.prems(3))
+    ultimately show ?thesis
+      by (simp add: Let_def fun_upd_twist[of p, OF False] del: fun_upd_apply)
+  qed
+next
+  case (LetRec e \<phi> \<psi>)
+  let ?en = "(e, Formula.nfv \<phi>)"
+  let ?s\<phi>1 = "\<lambda>V v i. Formula.sat \<sigma> V v i \<phi>"
+  let ?s\<phi> = "\<lambda>V. letrec_sat (Formula.nfv \<phi>) (\<lambda>X. ?s\<phi>1 (V(?en \<mapsto> X)))"
+  let ?s\<psi> = "\<lambda>V. Formula.sat \<sigma> V v i \<psi>"
+  show ?case
+  proof (cases "p = ?en")
+    case True
+    then show ?thesis by (simp add: Let_def del: fun_upd_apply)
+  next
+    case False
+    with LetRec.prems(1) have "safe_letpast ?en \<psi> * safe_letpast p \<phi> \<le> NonFutuRec"
+      by simp
+    then have "?s\<psi> (V(p \<mapsto> f, ?en \<mapsto> ?s\<phi> (V(p \<mapsto> f)))) = ?s\<psi> (V(p \<mapsto> f, ?en \<mapsto> ?s\<phi> (V(p \<mapsto> g))))"
+    proof (cases rule: mult_le_NonFutuRec_cases)
+      case unused1
+      then show ?thesis by (simp add: safe_letpast_Unused)
+    next
+      case unused2
+      with False show ?thesis by (simp add: safe_letpast_Unused fun_upd_twist[of p])
+    next
+      case NonFutuRec
+      have \<phi>_le: "?s\<phi>1 (W(p \<mapsto> f)) v j = ?s\<phi>1 (W(p \<mapsto> g)) v j"
+        if "safe_letpast ?en \<psi> = NonFutuRec" "j \<le> i" for W v j
+        using NonFutuRec(2)
+      proof (rule LetRec.IH(1))
+        assume "safe_letpast p \<phi> = NonFutuRec"
+        with that(1) LetRec.prems(1) False
+        have "safe_letpast p (Formula.LetRec e \<phi> \<psi>) = NonFutuRec"
+          by (simp add: sup.absorb1)
+        then show "f v' j' = g v' j'" if "j' \<le> j" for v' j'
+          using LetRec.prems(2) that \<open>j \<le> i\<close> by simp
+      next
+        show "f v' j' = g v' j'" if "j' < j" for v' j'
+          using LetRec.prems(3) that \<open>j \<le> i\<close> by simp
+      qed
+      have \<phi>_less: "?s\<phi>1 (W(p \<mapsto> f)) v j = ?s\<phi>1 (W(p \<mapsto> g)) v j" if "j < i" for W v j
+        using NonFutuRec(2)
+      proof (rule LetRec.IH(1))
+        show "f v' j' = g v' j'" if "j' \<le> j" for v' j'
+          using LetRec.prems(3) that \<open>j < i\<close> by simp
+        show "f v' j' = g v' j'" if "j' < j" for v' j'
+          using LetRec.prems(3) that \<open>j < i\<close> by simp
+      qed
+      have twist: "V(p \<mapsto> h, ?en \<mapsto> X) = (V(?en \<mapsto> X))(p \<mapsto> h)" for h X
+        using False by (rule fun_upd_twist)
+      show ?thesis
+        using NonFutuRec(1)
+      proof (rule LetRec.IH(2))
+        assume en\<psi>: "safe_letpast ?en \<psi> = NonFutuRec"
+        show "?s\<phi> (V(p \<mapsto> f)) v' j = ?s\<phi> (V(p \<mapsto> g)) v' j" if "j \<le> i" for v' j
+          unfolding twist
+        proof (rule V_subst_letrec_sat)
+          show "?s\<phi>1 ((V(?en \<mapsto> X))(p \<mapsto> f)) v'' j' = ?s\<phi>1 ((V(?en \<mapsto> X))(p \<mapsto> g)) v'' j'"
+            if "j' \<le> j" for X v'' j'
+            using en\<psi> that \<open>j \<le> i\<close> by (intro \<phi>_le) simp_all
+        qed
+      next
+        show "?s\<phi> (V(p \<mapsto> f)) v' j = ?s\<phi> (V(p \<mapsto> g)) v' j" if "j < i" for v' j
+          unfolding twist
+        proof (rule V_subst_letrec_sat)
+          show "?s\<phi>1 ((V(?en \<mapsto> X))(p \<mapsto> f)) v'' j' = ?s\<phi>1 ((V(?en \<mapsto> X))(p \<mapsto> g)) v'' j'"
+            if "j' \<le> j" for X v'' j'
+            using that \<open>j < i\<close> by (intro \<phi>_less) simp
+        qed
+      qed
+    qed
+    moreover have "?s\<psi> (V(?en \<mapsto> ?s\<phi> (V(p \<mapsto> g)), p \<mapsto> f)) = ?s\<psi> (V(?en \<mapsto> ?s\<phi> (V(p \<mapsto> g)), p \<mapsto> g))"
+    proof (rule LetRec.IH(2))
+      show "safe_letpast p \<psi> \<le> NonFutuRec"
+        using LetRec.prems(1) False by simp
+    next
+      assume "safe_letpast p \<psi> = NonFutuRec"
+      with LetRec.prems(1) False have "safe_letpast p (Formula.LetRec e \<phi> \<psi>) = NonFutuRec"
+        by (simp add: sup.absorb2)
+      then show "f v' j = g v' j" if "j \<le> i" for v' j
+        using that by (rule LetRec.prems(2))
+    qed (rule LetRec.prems(3))
     ultimately show ?thesis
       by (simp add: Let_def fun_upd_twist[of p, OF False] del: fun_upd_apply)
   qed
@@ -778,6 +863,7 @@ function (sequential) safe_formula :: "'t Formula.formula \<Rightarrow> bool"
        (g = Lax \<and> (case \<phi> of \<not>\<^sub>F \<phi>' \<Rightarrow> safe_formula \<phi>' | _ \<Rightarrow> False))) Futu Strict r"
   | "safe_formula (Formula.TP t) = (Formula.is_Var t \<or> Formula.is_Const t)"
   | "safe_formula (Formula.TS t) = (Formula.is_Var t \<or> Formula.is_Const t)"
+  | "safe_formula (Formula.LetRec p \<phi> \<psi>) = False"
   by pat_completeness auto
 
 termination safe_formula
@@ -1374,6 +1460,9 @@ qualified fun matches ::
 | "matches v (Formula.MatchF I r) e = (\<exists>\<phi> \<in> Regex.atms r. matches v \<phi> e)"
 | "matches v (Formula.TP _) e = False"
 | "matches v (Formula.TS _) e = False"
+| "matches v (Formula.LetRec p \<phi> \<psi>) e =
+    ((fst e \<noteq> p \<or> length (snd e) \<noteq> Formula.nfv \<phi>) \<and>
+      (\<exists>e'. (\<lambda>e' e. matches (snd e') \<phi> e \<and> fst e' = p \<and> length (snd e') = Formula.nfv \<phi>)\<^sup>*\<^sup>* e' e \<and> matches v \<psi> e'))"
 
 abbreviation relevant_events where "relevant_events \<phi> S \<equiv> {e. S \<inter> {v. matches v \<phi> e} \<noteq> {}}"
 
@@ -1528,6 +1617,101 @@ next
         by (fastforce simp: dom_def)
     qed
   qed (use LetPast.prems in \<open>auto simp: dom_def\<close>)
+next
+  case (LetRec p \<phi> \<psi>)
+  show ?case unfolding sat.simps Let_def
+  proof (intro LetRec.IH(2)[of "S"], goal_cases relevant v dom V)
+    case (V p' n v' i')
+    show ?case
+    proof (cases "(p', n) = (p, Formula.nfv \<phi>)")
+      case True
+      let ?pn = "(p, Formula.nfv \<phi>)"
+      let ?R = "(\<lambda>e' e. matches (snd e') \<phi> e \<and> fst e' = p \<and> length (snd e') = Formula.nfv \<phi>)\<^sup>*\<^sup>*"
+      let ?Rs = "{w. ?R (p, v') (p, w) \<and> length w = Formula.nfv \<phi>}"
+      let ?L = "letrec_sat (Formula.nfv \<phi>) (\<lambda>X u k. Formula.sat \<sigma> (V(?pn \<mapsto> X)) u k \<phi>)"
+      let ?L' = "letrec_sat (Formula.nfv \<phi>) (\<lambda>X u k. Formula.sat (map_\<Gamma> (\<lambda>D. D \<inter> E) \<sigma>) (V'(?pn \<mapsto> X)) u k \<phi>)"
+      have inter_matches_imp_R: "?R (p, v') (p, w) \<Longrightarrow> matches w \<phi> (p'', u) \<Longrightarrow> length w = Formula.nfv \<phi> \<Longrightarrow>
+        ?R (p, v') (p'', u)" for w p'' u
+        by (auto intro: rtranclp.rtrancl_into_rtrancl)
+      have "?L w j = ?L' w j" if "w \<in> ?Rs" for w j
+        using that
+      proof (induction j arbitrary: w rule: less_induct)
+        case (less j)
+        let ?Z = "\<lambda>A u k. if k < j then ?L u k else u \<in> A"
+        let ?Z' = "\<lambda>A u k. if k < j then ?L' u k else u \<in> A"
+        let ?g = "\<lambda>A. {w. length w = Formula.nfv \<phi> \<and> Formula.sat \<sigma> (V(?pn \<mapsto> ?Z A)) w j \<phi>}"
+        let ?g' = "\<lambda>A. {w. length w = Formula.nfv \<phi> \<and>
+          Formula.sat (map_\<Gamma> (\<lambda>D. D \<inter> E) \<sigma>) (V'(?pn \<mapsto> ?Z' A)) w j \<phi>}"
+        have "lfp ?g \<inter> ?Rs = lfp ?g' \<inter> ?Rs"
+        proof (rule lfp_cong_on)
+          fix A A' x
+          assume AA: "A \<inter> ?Rs = A' \<inter> ?Rs" and x: "x \<in> ?Rs"
+          have "Formula.sat \<sigma> (V(?pn \<mapsto> ?Z A)) x j \<phi> =
+            Formula.sat (map_\<Gamma> (\<lambda>D. D \<inter> E) \<sigma>) (V'(?pn \<mapsto> ?Z' A')) x j \<phi>"
+          proof (rule LetRec.IH(1)[where S = ?Rs], goal_cases relevant R dom eq)
+            case relevant
+            have "relevant_events \<phi> ?Rs - {e. (fst e, length (snd e)) \<in> insert ?pn (dom V)}
+              \<subseteq> relevant_events (Formula.LetRec p \<phi> \<psi>) S - {e. (fst e, length (snd e)) \<in> dom V}"
+              using V(2) True
+              by (auto dest!: inter_matches_imp_R)
+            also have "insert ?pn (dom V) = dom (V(?pn \<mapsto> ?Z A))"
+              by simp
+            finally show ?case
+              using LetRec.prems(1) by (rule subset_trans)
+          next
+            case R
+            show ?case
+              by (rule x)
+          next
+            case dom
+            then show ?case
+              using LetRec.prems(3) by (auto simp add: dom_def)
+          next
+            case (eq p'' n' w' j')
+            show ?case
+            proof (cases "(p'', n') = ?pn")
+              case True
+              then have w': "w' \<in> ?Rs"
+                using eq by (auto dest: inter_matches_imp_R)
+              have "?Z A w' j' = ?Z' A' w' j'"
+              proof (cases "j' < j")
+                case True
+                from less.IH[OF True w'] True show ?thesis
+                  by (simp only: if_True)
+              next
+                case False
+                have "w' \<in> A \<longleftrightarrow> w' \<in> A'"
+                  using AA w' by blast
+                with False show ?thesis
+                  by (simp only: if_False)
+              qed
+              with True eq(3) show ?thesis
+                by simp
+            next
+              case False
+              then show ?thesis
+                using eq V(2) LetRec.prems(4)[of p'' n' w' j'] True
+                by (fastforce simp add: dom_def dest: inter_matches_imp_R)
+            qed
+          qed
+          then show "x \<in> ?g A \<longleftrightarrow> x \<in> ?g' A'"
+            by simp
+        qed
+        then show ?case
+          using less.prems
+          unfolding letrec_sat.simps[of _ "\<lambda>X u k. Formula.sat \<sigma> (V(?pn \<mapsto> X)) u k \<phi>" w j]
+            letrec_sat.simps[of _ "\<lambda>X u k. Formula.sat (map_\<Gamma> (\<lambda>D. D \<inter> E) \<sigma>) (V'(?pn \<mapsto> X)) u k \<phi>" w j]
+          by blast
+      qed
+      then show ?thesis
+        using V(3) True by auto
+    next
+      case False
+      then show ?thesis
+        using V LetRec.prems(4)[of p' n v' i']
+        by (fastforce simp: dom_def)
+    qed
+  qed (use LetRec.prems in \<open>auto simp: dom_def\<close>)
 next
   case (Or \<phi> \<psi>)
   show ?case using Or.IH[of S V v V'] Or.prems
