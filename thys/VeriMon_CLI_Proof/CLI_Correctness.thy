@@ -206,6 +206,12 @@ proof -
     using that[OF mon] verimon_log.vrun_result[OF vl init, folded \<phi>] by blast
 qed
 
+text \<open>Whatever the log, the time points of the verdicts output strictly increase: each time point
+  is output at most once, in order.\<close>
+
+theorem verimon_increasing: "sorted_wrt (<) (map fst (vverdicts (vrun cf fin z ss)))"
+  by (rule vrun_increasing)
+
 text \<open>The skipped events do not matter: if the whole log denotes a prefix, the verdicts are those
   of that prefix.\<close>
 

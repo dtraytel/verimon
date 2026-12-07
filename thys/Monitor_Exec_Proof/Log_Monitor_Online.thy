@@ -1001,6 +1001,106 @@ end
 
 end
 
+subsection \<open>Order of the verdicts\<close>
+
+text \<open>Whatever the input, the time points of the verdicts output strictly increase: each time point
+  is output at most once, in order.  The outputs between two states lie between the states' next
+  time points.\<close>
+
+definition vordered :: "nat \<Rightarrow> vout list \<Rightarrow> nat \<Rightarrow> bool" where
+  "vordered a outs b \<longleftrightarrow> a \<le> b \<and> sorted_wrt (<) (map fst (vverdicts outs)) \<and>
+     (\<forall>k \<in> fst ` set (vverdicts outs). a \<le> k \<and> k < b)"
+
+lemma vordered_Nil[simp]: "vordered a [] a"
+  by (simp add: vordered_def)
+
+lemma vordered_error[simp]: "vordered a [VO_ERROR pos e] a"
+  by (simp add: vordered_def)
+
+lemma vordered_append: "vordered a xs b \<Longrightarrow> vordered b ys c \<Longrightarrow> vordered a (xs @ ys) c"
+  by (fastforce simp: vordered_def sorted_wrt_append)
+
+lemma emstep_ordered:
+  assumes "emstep tdb ds = (vs, ds')"
+  shows "vordered (emstate_i ds) [VO_VERDICTS vs] (emstate_i ds')"
+proof -
+  obtain xs m where d: "ieval [] (emstate_j ds + 1) [snd tdb] (demb (fst tdb)) (emstate_m ds) = (xs, m)"
+    by fastforce
+  obtain i' tq vs' where a: "eannotate (emstate_i ds) (emstate_t ds @@ [snd tdb]) (map iset xs) [] = (i', tq, vs')"
+    by (metis prod.exhaust)
+  have "fst (emstep tdb ds) = vs'" "emstate_i (snd (emstep tdb ds)) = i'"
+    using d a by (simp_all add: emstep_def)
+  then have vs: "vs = vs'" and i': "emstate_i ds' = i'"
+    by (simp_all add: assms)
+  show ?thesis
+    using eannotate_eq[OF a] by (auto simp: vordered_def vs i' List.in_set_indexed_from_eq)
+qed
+
+lemma vtp_ordered: "vtp sp xs t z = (out, z') \<Longrightarrow> vordered (emstate_i (fst z)) [out] (emstate_i (fst z'))"
+  by (auto simp: vtp_def emstep_ordered split: if_splits prod.splits)
+
+lemma vitem_ordered: "vitem cf x z = (out, z') \<Longrightarrow> vordered (emstate_i (fst z)) [out] (emstate_i (fst z'))"
+  by (auto simp: vitem_def vtp_ordered split: out.splits item.splits option.splits sum.splits)
+
+lemma vitems_ordered: "vitems cf xs z = (outs, z') \<Longrightarrow> vordered (emstate_i (fst z)) outs (emstate_i (fst z'))"
+proof (induction cf xs z arbitrary: outs z' rule: vitems.induct)
+  case (2 cf x xs z)
+  obtain v z1 where v: "vitem cf x z = (v, z1)"
+    by (metis prod.exhaust)
+  obtain vs where vs: "vitems cf xs z1 = (vs, z')" and outs: "outs = [v] @ vs"
+    using "2.prems" v by (auto split: prod.splits)
+  show ?case
+    unfolding outs by (rule vordered_append[OF vitem_ordered[OF v] "2.IH"[OF v[symmetric] vs]])
+qed simp
+
+lemma vfeed_chunk_ordered:
+  "vfeed_chunk cf s z = (outs, z') \<Longrightarrow> vordered (emstate_i (fst (snd z))) outs (emstate_i (fst (snd z')))"
+  by (auto simp: vfeed_chunk_def split: prod.splits dest: vitems_ordered)
+
+lemma vfeed_chunks_ordered:
+  "vfeed_chunks cf ss z = (outs, z') \<Longrightarrow> vordered (emstate_i (fst (snd z))) outs (emstate_i (fst (snd z')))"
+proof (induction cf ss z arbitrary: outs z' rule: vfeed_chunks.induct)
+  case (2 cf s ss z)
+  obtain vs1 z1 where s1: "vfeed_chunk cf s z = (vs1, z1)"
+    by (metis prod.exhaust)
+  obtain vs2 where s2: "vfeed_chunks cf ss z1 = (vs2, z')" and outs: "outs = vs1 @ vs2"
+    using "2.prems" s1 by (auto split: prod.splits)
+  show ?case
+    unfolding outs by (rule vordered_append[OF vfeed_chunk_ordered[OF s1] "2.IH"[OF s1[symmetric] s2]])
+qed simp
+
+lemma vfinish_ordered: "\<exists>b. vordered (emstate_i (fst (snd z))) (vfinish cf fin z) b"
+proof -
+  obtain vs mst where v: "vitems cf (efinish (vkeep cf) (fst z)) (snd z) = (vs, mst)"
+    by (metis prod.exhaust)
+  note o = vitems_ordered[OF v]
+  show ?thesis
+  proof (cases fin)
+    case None
+    with o show ?thesis
+      by (auto simp: vfinish_def v)
+  next
+    case (Some t)
+    obtain out z' where t: "vtp (fst (fst z)) [] t mst = (out, z')"
+      by (metis prod.exhaust)
+    show ?thesis
+      using vordered_append[OF o vtp_ordered[OF t]] by (auto simp: vfinish_def v Some t)
+  qed
+qed
+
+theorem vrun_increasing: "sorted_wrt (<) (map fst (vverdicts (vrun cf fin z ss)))"
+proof -
+  obtain outs z' where v: "vfeed_chunks cf ss z = (outs, z')"
+    by (metis prod.exhaust)
+  obtain b where "vordered (emstate_i (fst (snd z'))) (vfinish cf fin z') b"
+    using vfinish_ordered by blast
+  from vordered_append[OF vfeed_chunks_ordered[OF v] this] show ?thesis
+    by (simp add: vrun_def v vordered_def)
+qed
+
+corollary vfeed_chunks_increasing: "sorted_wrt (<) (map fst (vverdicts (fst (vfeed_chunks cf ss z))))"
+  using vfeed_chunks_ordered[of cf ss z] by (cases "vfeed_chunks cf ss z") (simp add: vordered_def)
+
 (*<*)
 end
 (*>*)
