@@ -4,7 +4,6 @@ theory Formula
     "MFOTL_Monitor_Devel.Event_Data"
     "MFOTL_Monitor_Devel.Preliminaries"
     Regex
-    Lexicographic_Fixpoint
     "MFOTL_Monitor_Devel.Table"
     Containers.Set_Impl
 begin
@@ -658,15 +657,16 @@ lemma V_subst_letpast_sat:
   Formula.letpast_sat f v i = Formula.letpast_sat g v i"
   by (induct f v i rule: letpast_sat.induct) (subst (1 2) letpast_sat.simps, auto cong: conj_cong)
 
-text \<open>A recursively defined predicate is the least fixpoint of its definition, where the fixpoint
-  is taken time point by time point: the predicate at a time point is the least relation that
-  satisfies the definition, given the predicate at the earlier time points.  This is the
-  lexicographic least fixpoint of @{theory MFODL_Logic.Lexicographic_Fixpoint}; it exists if the
-  definition refers to the predicate positively at the current time point and not at later ones.
-  The tuples have the arity @{term n} of the predicate.\<close>
+text \<open>A recursively defined predicate of arity @{term n} is, at each time point, the least
+  relation that satisfies the definition, given the predicate at the earlier time points.  If the
+  definition refers to the predicate positively at the current time point and not at later ones,
+  this is the least fixpoint of the definition in the lexicographic order on time
+  (@{text letrec_sat_llfp} in theory @{text Recursive_Predicates}).\<close>
 
-definition letrec_sat :: "nat \<Rightarrow> ((env \<Rightarrow> nat \<Rightarrow> bool) \<Rightarrow> env \<Rightarrow> nat \<Rightarrow> bool) \<Rightarrow> env \<Rightarrow> nat \<Rightarrow> bool" where
-  "letrec_sat n sat v i \<longleftrightarrow> v \<in> llfp (\<lambda>x j. {w. length w = n \<and> sat (\<lambda>u k. u \<in> x k) w j}) i"
+fun letrec_sat :: "nat \<Rightarrow> ((env \<Rightarrow> nat \<Rightarrow> bool) \<Rightarrow> env \<Rightarrow> nat \<Rightarrow> bool) \<Rightarrow> env \<Rightarrow> nat \<Rightarrow> bool" where
+  "letrec_sat n sat v (i::nat) \<longleftrightarrow>
+    v \<in> lfp (\<lambda>S. {w. length w = n \<and> sat (\<lambda>u k. if k < i then letrec_sat n sat u k else u \<in> S) w i})"
+declare letrec_sat.simps[simp del]
 
 qualified fun sat :: "trace \<Rightarrow> (name \<times> nat \<rightharpoonup> env \<Rightarrow> nat \<Rightarrow> bool) \<Rightarrow> env \<Rightarrow> nat \<Rightarrow> ty formula \<Rightarrow> bool" where
   "sat \<sigma> V v i (Pred r ts) = (case V (r, length ts) of

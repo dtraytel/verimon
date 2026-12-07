@@ -1,6 +1,6 @@
 (*<*)
 theory Recursive_Predicates
-  imports Formula
+  imports Formula Lexicographic_Fixpoint
 begin
 (*>*)
 
@@ -8,10 +8,12 @@ section \<open>Recursively defined predicates\<close>
 
 text \<open>@{term "Formula.LetRec p \<phi> \<psi>"} defines the predicate @{term p} by @{term \<phi>}, which may refer to
   @{term p} itself, as the least fixpoint of @{term \<phi>} taken one time point after the other
-  (@{const letrec_sat}).  The fixpoint exists if @{term \<phi>} refers to @{term p} positively at the
-  current time point and arbitrarily at earlier ones, which the analysis @{text safe_letrec} of this
-  theory checks.  @{const Formula.LetPast} is the case of a reference to earlier time points only.
-  The analysis follows J. Schneider's development for MonPoly (branch @{text letrec2}).\<close>
+  (@{const letrec_sat}).  If @{term \<phi>} refers to @{term p} positively at the current time point and
+  arbitrarily at earlier ones, which the analysis @{text safe_letrec} of this theory checks, this
+  is the least fixpoint of @{term \<phi>} in the lexicographic order on time, and @{term p} satisfies
+  its definition.  @{const Formula.LetPast} is the case of a reference to earlier time points only.
+  The lexicographic fixpoints and the analysis follow J. Schneider's development for MonPoly
+  (branch @{text letrec2}).\<close>
 
 subsection \<open>Least fixpoints, one time point after the other\<close>
 
@@ -514,8 +516,130 @@ proof -
     by (rule rec_relI)
 qed
 
-text \<open>A definition whose body is of mode @{const RPos} in the defined predicate has a least
-  fixpoint, which at each time point is the least fixpoint with the earlier time points fixed.\<close>
+text \<open>A recursive definition depends on another predicate as its body does.\<close>
+
+lemma rec_rel_letrec:
+  assumes B: "\<And>Z. rec_rel D a (\<lambda>X. B X Z)"
+  shows "rec_rel D a (\<lambda>X. letrec_sat n (B X))"
+proof -
+  let ?g = "\<lambda>X i S. {w. length w = n \<and> B X (\<lambda>u k. if k < i then letrec_sat n (B X) u k else u \<in> S) w i}"
+  have "rec_concl a (letrec_sat n (B X) v i) (letrec_sat n (B Y) v i)" if "rec_pre D a i X Y" for X Y v i
+    using that
+  proof (induction i arbitrary: X Y v rule: less_induct)
+    case (less i)
+    have "letrec_sat n (B X) w j = letrec_sat n (B Y) w j" if "j < i" for w j
+    proof -
+      have pre: "rec_pre D a j X Y" "rec_pre D a j Y X"
+        using rec_pre_earlier[OF less.prems that] by simp_all
+      show ?thesis
+        by (rule rec_concl_antisym[OF less.IH[OF that pre(1)] less.IH[OF that pre(2)]])
+    qed
+    then have Z: "(\<lambda>u k. if k < i then letrec_sat n (B X) u k else u \<in> S) =
+        (\<lambda>u k. if k < i then letrec_sat n (B Y) u k else u \<in> S)" for S
+      by (auto intro!: ext)
+    have step: "rec_concl a (w \<in> ?g X i S) (w \<in> ?g Y i S)" for w S
+      using rec_relD[OF B less.prems, of "\<lambda>u k. if k < i then letrec_sat n (B Y) u k else u \<in> S" w]
+      unfolding Z[of S] by (cases a) auto
+    show ?case
+    proof (cases "rec_sym a")
+      case True
+      then have "?g X i = ?g Y i"
+        using step by (auto intro!: ext)
+      then show ?thesis
+        using True unfolding letrec_sat.simps[of n "B X" v i] letrec_sat.simps[of n "B Y" v i]
+        by simp
+    next
+      case False
+      then consider "a = RPos" | "a = RNeg"
+        by (auto simp: rec_sym_def)
+      then show ?thesis
+      proof cases
+        case 1
+        have "?g X i S \<subseteq> ?g Y i S" for S
+          using step[of _ S] unfolding 1 rec_concl.simps by blast
+        then have "lfp (?g X i) \<subseteq> lfp (?g Y i)"
+          by (rule lfp_mono)
+        then show ?thesis
+          unfolding 1 letrec_sat.simps[of n "B X" v i] letrec_sat.simps[of n "B Y" v i]
+            rec_concl.simps by blast
+      next
+        case 2
+        have "?g Y i S \<subseteq> ?g X i S" for S
+          using step[of _ S] unfolding 2 rec_concl.simps by blast
+        then have "lfp (?g Y i) \<subseteq> lfp (?g X i)"
+          by (rule lfp_mono)
+        then show ?thesis
+          unfolding 2 letrec_sat.simps[of n "B X" v i] letrec_sat.simps[of n "B Y" v i]
+            rec_concl.simps by blast
+      qed
+    qed
+  qed
+  then show ?thesis
+    by (rule rec_relI)
+qed
+
+text \<open>It depends on the definition up to the current time point only, and its tuples have the
+  predicate's arity.\<close>
+
+lemma V_subst_letrec_sat:
+  assumes eq: "\<And>X v j. j \<le> i \<Longrightarrow> f X v j = g X v j"
+  shows "letrec_sat n f v i = letrec_sat n g v i"
+proof -
+  have "letrec_sat n f w j = letrec_sat n g w j" if "j \<le> i" for w j
+    using that
+  proof (induction j arbitrary: w rule: less_induct)
+    case (less j)
+    have Z: "(\<lambda>u k. if k < j then letrec_sat n f u k else u \<in> S) =
+        (\<lambda>u k. if k < j then letrec_sat n g u k else u \<in> S)" for S
+      using less by (auto intro!: ext)
+    show ?case
+      unfolding letrec_sat.simps[of n f w j] letrec_sat.simps[of n g w j] Z
+      by (simp add: eq[OF less.prems])
+  qed
+  then show ?thesis
+    by simp
+qed
+
+lemma letrec_sat_length: "letrec_sat n F v i \<Longrightarrow> length v = n"
+proof -
+  let ?g = "\<lambda>S. {w. length w = n \<and> F (\<lambda>u k. if k < i then letrec_sat n F u k else u \<in> S) w i}"
+  have "lfp ?g \<subseteq> {w. length w = n}"
+    by (rule lfp_lowerbound) auto
+  then show "letrec_sat n F v i \<Longrightarrow> length v = n"
+    unfolding letrec_sat.simps[of n F v i] by auto
+qed
+
+text \<open>Least fixpoints of functions that agree on a set agree on it.\<close>
+
+lemma lfp_cong_on:
+  fixes g g' :: "'a set \<Rightarrow> 'a set"
+  assumes K: "\<And>A A' x. A \<inter> R = A' \<inter> R \<Longrightarrow> x \<in> R \<Longrightarrow> x \<in> g A \<longleftrightarrow> x \<in> g' A'"
+  shows "lfp g \<inter> R = lfp g' \<inter> R"
+proof -
+  have "lfp g \<inter> R \<subseteq> lfp g'"
+    if K: "\<And>A A' x. A \<inter> R = A' \<inter> R \<Longrightarrow> x \<in> R \<Longrightarrow> x \<in> g A \<longleftrightarrow> x \<in> g' A'" for g g' :: "'a set \<Rightarrow> 'a set"
+  proof (rule subsetI)
+    fix w
+    assume w: "w \<in> lfp g \<inter> R"
+    have "w \<in> u'" if u': "g' u' \<subseteq> u'" for u'
+    proof -
+      let ?u = "(u' \<inter> R) \<union> (- R)"
+      have "g ?u \<subseteq> ?u"
+        using K[of ?u u'] u' by auto
+      then have "lfp g \<subseteq> ?u"
+        by (rule lfp_lowerbound)
+      with w show ?thesis
+        by auto
+    qed
+    then show "w \<in> lfp g'"
+      unfolding lfp_def by auto
+  qed
+  from this[of g g', OF K] this[of g' g, OF K[symmetric]] show ?thesis
+    by auto
+qed
+
+text \<open>If the body is of mode @{const RPos} in the defined predicate, the definition is the least
+  fixpoint of the body in the lexicographic order on time, which then exists.\<close>
 
 lemma stratified_mono_letrec:
   assumes "rec_rel (\<lambda>u. length u = n) RPos F"
@@ -530,28 +654,27 @@ proof (rule stratified_mono_weakestI, rule subsetI)
     by simp
 qed
 
-lemma letrec_sat_pointwise:
+theorem letrec_sat_llfp:
   assumes "rec_rel (\<lambda>u. length u = n) RPos F"
-  shows "letrec_sat n F v i \<longleftrightarrow>
-    v \<in> lfp (\<lambda>S. {w. length w = n \<and> F (\<lambda>u k. if k < i then letrec_sat n F u k else u \<in> S) w i})"
-proof -
+  shows "letrec_sat n F v i \<longleftrightarrow> v \<in> llfp (\<lambda>x j. {w. length w = n \<and> F (\<lambda>u k. u \<in> x k) w j}) i"
+proof (induction i arbitrary: v rule: less_induct)
+  case (less i)
   let ?f = "\<lambda>x j. {w. length w = n \<and> F (\<lambda>u k. u \<in> x k) w j}"
   have "(\<lambda>u k. u \<in> (if k < i then llfp ?f k else S)) =
     (\<lambda>u k. if k < i then letrec_sat n F u k else u \<in> S)" for S
-    by (auto simp: letrec_sat_def intro!: ext)
+    using less by (auto intro!: ext)
   then have "?f (\<lambda>k. if k < i then llfp ?f k else S) i =
     {w. length w = n \<and> F (\<lambda>u k. if k < i then letrec_sat n F u k else u \<in> S) w i}" for S
     by (simp only:)
   then have "lfp (\<lambda>S. ?f (\<lambda>k. if k < i then llfp ?f k else S) i) =
     lfp (\<lambda>S. {w. length w = n \<and> F (\<lambda>u k. if k < i then letrec_sat n F u k else u \<in> S) w i})"
     by (simp only:)
-  moreover have "letrec_sat n F v i \<longleftrightarrow> v \<in> llfp ?f i"
-    by (simp only: letrec_sat_def)
-  ultimately show ?thesis
-    using llfp_pointwise[OF stratified_mono_letrec[OF assms], of i] by (simp only:)
+  then show ?case
+    unfolding letrec_sat.simps[of n F v i] llfp_pointwise[OF stratified_mono_letrec[OF assms], of i]
+    by (simp only:)
 qed
 
-text \<open>The fixpoint equation, and the tuples have the predicate's arity.\<close>
+text \<open>The fixpoint equation.\<close>
 
 theorem letrec_sat_unfold:
   assumes "rec_rel (\<lambda>u. length u = n) RPos F"
@@ -562,12 +685,11 @@ proof -
     by (rule stratified_mono_letrec[OF assms])
   have "llfp ?f i = ?f (llfp ?f) i"
     by (subst weakest_lex_structure.llfp_fixpoint[OF f_has_least_fixpoint, symmetric]) (rule refl)
-  then show ?thesis
-    unfolding letrec_sat_def[abs_def] by auto
+  moreover have "(\<lambda>u k. u \<in> llfp ?f k) = letrec_sat n F"
+    by (auto intro!: ext simp: letrec_sat_llfp[OF assms])
+  ultimately show ?thesis
+    unfolding letrec_sat_llfp[OF assms, of v i] by simp
 qed
-
-lemma letrec_sat_length: "rec_rel (\<lambda>u. length u = n) RPos F \<Longrightarrow> letrec_sat n F v i \<Longrightarrow> length v = n"
-  by (simp add: letrec_sat_unfold)
 
 text \<open>It is the least such predicate.\<close>
 
@@ -596,69 +718,7 @@ proof -
   then have "lfp ?g \<subseteq> {w. length w = n \<and> Q w i}"
     by (rule lfp_lowerbound)
   then show ?thesis
-    using sat[unfolded letrec_sat_pointwise[OF F, of v i]] by auto
-qed
-
-text \<open>It depends on another predicate as its body does.\<close>
-
-lemma rec_rel_letrec:
-  assumes B: "\<And>Z. rec_rel D a (\<lambda>X. B X Z)" and P: "\<And>X. rec_rel (\<lambda>u. length u = n) RPos (B X)"
-  shows "rec_rel D a (\<lambda>X. letrec_sat n (B X))"
-proof -
-  let ?g = "\<lambda>X i S. {w. length w = n \<and> B X (\<lambda>u k. if k < i then letrec_sat n (B X) u k else u \<in> S) w i}"
-  have "rec_concl a (letrec_sat n (B X) v i) (letrec_sat n (B Y) v i)" if "rec_pre D a i X Y" for X Y v i
-    using that
-  proof (induction i arbitrary: X Y v rule: less_induct)
-    case (less i)
-    have "letrec_sat n (B X) w j = letrec_sat n (B Y) w j" if "j < i" for w j
-    proof -
-      have pre: "rec_pre D a j X Y" "rec_pre D a j Y X"
-        using rec_pre_earlier[OF less.prems that] by simp_all
-      show ?thesis
-        by (rule rec_concl_antisym[OF less.IH[OF that pre(1)] less.IH[OF that pre(2)]])
-    qed
-    then have Z: "(\<lambda>u k. if k < i then letrec_sat n (B X) u k else u \<in> S) =
-        (\<lambda>u k. if k < i then letrec_sat n (B Y) u k else u \<in> S)" for S
-      by (auto intro!: ext)
-    have step: "rec_concl a (w \<in> ?g X i S) (w \<in> ?g Y i S)" for w S
-      using rec_relD[OF B less.prems, of "\<lambda>u k. if k < i then letrec_sat n (B Y) u k else u \<in> S" w]
-      unfolding Z[of S] by (cases a) auto
-    show ?case
-    proof (cases "rec_sym a")
-      case True
-      then have "?g X i = ?g Y i"
-        using step by (auto intro!: ext)
-      then show ?thesis
-        using True unfolding letrec_sat_pointwise[OF P[of X], of v i] letrec_sat_pointwise[OF P[of Y], of v i]
-        by simp
-    next
-      case False
-      then consider "a = RPos" | "a = RNeg"
-        by (auto simp: rec_sym_def)
-      then show ?thesis
-      proof cases
-        case 1
-        have "?g X i S \<subseteq> ?g Y i S" for S
-          using step[of _ S] unfolding 1 rec_concl.simps by blast
-        then have "lfp (?g X i) \<subseteq> lfp (?g Y i)"
-          by (rule lfp_mono)
-        then show ?thesis
-          unfolding 1 letrec_sat_pointwise[OF P[of X], of v i] letrec_sat_pointwise[OF P[of Y], of v i]
-            rec_concl.simps by blast
-      next
-        case 2
-        have "?g Y i S \<subseteq> ?g X i S" for S
-          using step[of _ S] unfolding 2 rec_concl.simps by blast
-        then have "lfp (?g Y i) \<subseteq> lfp (?g X i)"
-          by (rule lfp_mono)
-        then show ?thesis
-          unfolding 2 letrec_sat_pointwise[OF P[of X], of v i] letrec_sat_pointwise[OF P[of Y], of v i]
-            rec_concl.simps by blast
-      qed
-    qed
-  qed
-  then show ?thesis
-    by (rule rec_relI)
+    using sat[unfolded letrec_sat.simps[of n F v i]] by auto
 qed
 
 text \<open>If the body refers to the defined predicate at earlier time points only, the definition is
@@ -680,10 +740,8 @@ qed
 subsection \<open>Analysis of formulas\<close>
 
 text \<open>The mode in which a formula refers to a predicate.  A bound predicate's definition counts
-  with the mode in which the body uses it.  A recursive definition whose body does not refer to
-  the defined predicate positively has no meaning, and counts as an arbitrary reference.  The
-  references through aggregations, the freeze operator and regular expressions lose their
-  polarity.\<close>
+  with the mode in which the body uses it.  The references through aggregations, the freeze
+  operator and regular expressions lose their polarity.\<close>
 
 fun safe_letrec :: "Formula.name \<times> nat \<Rightarrow> 't Formula.formula \<Rightarrow> rec_mode" where
   "safe_letrec p (Formula.Pred e ts) = (if p = (e, length ts) then RPos else RUnused)"
@@ -697,10 +755,8 @@ fun safe_letrec :: "Formula.name \<times> nat \<Rightarrow> 't Formula.formula \
     (if p = (e, Formula.nfv \<phi>) then RUnused else
       (safe_letrec (e, Formula.nfv \<phi>) \<psi> * safe_letrec p \<phi>) \<squnion> safe_letrec p \<psi>)"
 | "safe_letrec p (Formula.LetRec e \<phi> \<psi>) =
-    (if safe_letrec (e, Formula.nfv \<phi>) \<phi> \<le> RPos then
-      (if p = (e, Formula.nfv \<phi>) then RUnused else
-        (safe_letrec (e, Formula.nfv \<phi>) \<psi> * safe_letrec p \<phi>) \<squnion> safe_letrec p \<psi>)
-     else RAny)"
+    (if p = (e, Formula.nfv \<phi>) then RUnused else
+      (safe_letrec (e, Formula.nfv \<phi>) \<psi> * safe_letrec p \<phi>) \<squnion> safe_letrec p \<psi>)"
 | "safe_letrec p (Formula.Eq t1 t2) = RUnused"
 | "safe_letrec p (Formula.Less t1 t2) = RUnused"
 | "safe_letrec p (Formula.LessEq t1 t2) = RUnused"
@@ -830,41 +886,16 @@ next
 next
   case (LetRec e \<phi> \<psi>)
   let ?q = "(e, Formula.nfv \<phi>)" and ?D = "\<lambda>u. length u = snd p"
-  let ?B = "\<lambda>X Z u k. Formula.sat \<sigma> (V(p \<mapsto> X, ?q \<mapsto> Z)) u k \<phi>"
   show ?case
   proof (cases "p = ?q")
     case False
-    have B: "rec_rel ?D (safe_letrec p \<phi>) (\<lambda>X. ?B X Z)" for Z
+    let ?B = "\<lambda>X Z u k. Formula.sat \<sigma> (V(p \<mapsto> X, ?q \<mapsto> Z)) u k \<phi>"
+    have "rec_rel ?D (safe_letrec p \<phi>) (\<lambda>X. ?B X Z)" for Z
       using LetRec.IH(1)[of p "V(?q \<mapsto> Z)"] False by (simp add: fun_upd_twist[of p ?q])
-    show ?thesis
-    proof (cases "safe_letrec ?q \<phi> \<le> RPos")
-      case True
-      have "rec_rel (\<lambda>u. length u = Formula.nfv \<phi>) RPos (?B X)" for X
-        using rec_rel_mono[OF True LetRec.IH(1)[of ?q "V(p \<mapsto> X)"]] by simp
-      with B have "rec_rel ?D (safe_letrec p \<phi>) (\<lambda>X. letrec_sat (Formula.nfv \<phi>) (?B X))"
-        by (rule rec_rel_letrec)
-      from rec_rel_binder[OF LetRec.IH(2) this, where q = ?q and V = V] False True show ?thesis
-        by (simp add: Let_def)
-    next
-      case nP: False
-      have "rec_rel ?D RAny (\<lambda>X v i. Formula.sat \<sigma> (V(p \<mapsto> X)) v i (Formula.LetRec e \<phi> \<psi>))"
-      proof (rule rec_relI)
-        fix X Y v i
-        assume pre: "rec_pre ?D RAny i X Y"
-        have "?B X Z u k = ?B Y Z u k" for Z u k
-          using rec_rel_symD[OF B[of Z], where b = RAny and i = k and X = X and Y = Y and v = u] pre by auto
-        then have "?B X = ?B Y"
-          by (auto intro!: ext)
-        moreover have "Formula.sat \<sigma> (V(p \<mapsto> X, ?q \<mapsto> A)) v i \<psi> = Formula.sat \<sigma> (V(p \<mapsto> Y, ?q \<mapsto> A)) v i \<psi>" for A
-          using rec_rel_symD[OF rec_rel_body_free[OF LetRec.IH(2), where p = p and q = ?q and V = V and A = A],
-              of RAny i X Y v] pre False by auto
-        ultimately show "rec_concl RAny
-          (Formula.sat \<sigma> (V(p \<mapsto> X)) v i (Formula.LetRec e \<phi> \<psi>)) (Formula.sat \<sigma> (V(p \<mapsto> Y)) v i (Formula.LetRec e \<phi> \<psi>))"
-          by (simp add: Let_def)
-      qed
-      with nP show ?thesis
-        by simp
-    qed
+    then have "rec_rel ?D (safe_letrec p \<phi>) (\<lambda>X. letrec_sat (Formula.nfv \<phi>) (?B X))"
+      by (rule rec_rel_letrec)
+    from rec_rel_binder[OF LetRec.IH(2) this, where q = ?q and V = V] False show ?thesis
+      by (simp add: Let_def)
   qed (simp add: Let_def)
 next
   case (Neg \<phi>)
@@ -1080,6 +1111,10 @@ proof -
   from rec_rel_symD[OF safe_letrec_rel[of ?q \<psi> \<sigma> V] _ _ this, of v] show ?thesis
     by (simp add: Let_def)
 qed
+
+text \<open>Outside this theory, the comparisons of modes are not unfolded.\<close>
+
+declare rec_mode_le_simps(3-7)[simp del]
 
 (*<*)
 end
