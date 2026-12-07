@@ -200,8 +200,12 @@ qed
 
 subsection \<open>Transfer of the kernel's theorems\<close>
 
-text \<open>The kernel's results hold with @{const emonitor} in place of the kernel's monitor and the
-  verdict tables widened back, for every related initial state.\<close>
+text \<open>The kernel's results hold with @{const emonitor} in place of the kernel's monitor, for every
+  related initial state: its verdict tables are the kernel's with the columns @{text cs}.\<close>
+
+lemma flatten_verdicts_map_image:
+  "flatten_verdicts (map (\<lambda>(i, t, X). (i, t, f ` X)) Vs) = (\<lambda>(i, t, v). (i, t, f v)) ` flatten_verdicts Vs"
+  by (auto simp: flatten_verdicts_def image_UN image_image split_beta)
 
 lemma map_etabw_etabc:
   "eframe ks cs \<Longrightarrow> \<forall>(i, t, X) \<in> set V. table ks X \<Longrightarrow>
@@ -229,9 +233,10 @@ theorem emonitor_widen:
 theorem emonitor_mverdicts:
   assumes r: "emsim_state n (Formula.fv_list \<phi>) cs 0 (minit_safe \<phi>) dst"
     and f: "pfinite \<pi>" and wty: "wty_prefix SIG \<pi>"
-  shows "flatten_verdicts (map (\<lambda>(i, t, X). (i, t, etabw (Formula.fv_list \<phi>) cs X)) (emonitor dst \<pi>)) = Mt \<pi>"
-  unfolding emonitor_widen[OF r f wty] Monitor_Instance.monitor_def
-  by (rule dmon.monitor_mverdicts[OF wty f])
+  shows "flatten_verdicts (emonitor dst \<pi>) =
+    (\<lambda>(i, t, v). (i, t, restrict cs (Formula.fv_list \<phi>) v)) ` Mt \<pi>"
+  unfolding emonitor_monitor(1)[OF r f wty] etabc_def flatten_verdicts_map_image
+    Monitor_Instance.monitor_def dmon.monitor_mverdicts[OF wty f] ..
 
 theorem emstep_mverdicts:
   assumes r: "emsim_state n (Formula.fv_list \<phi>) cs (last_ts \<pi>) st dst"

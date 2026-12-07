@@ -366,10 +366,37 @@ lemma Mt_perm: "q.Mt \<pi> = (\<lambda>(i, t, v). (i, t, restrict (Formula.fv_li
 
 end
 
-lemma flatten_verdicts_map_comp:
-  "flatten_verdicts (map (\<lambda>(i, t, X). (i, t, f ` g X)) Vs) =
-    (\<lambda>(i, t, v). (i, t, f v)) ` flatten_verdicts (map (\<lambda>(i, t, X). (i, t, g X)) Vs)"
-  by (auto simp: flatten_verdicts_def image_UN image_image split_beta)
+text \<open>The verdicts with their tuples over other columns of the free variables.\<close>
+
+lemma (in future_bounded_mfodl) Mt_cols:
+  assumes d: "distinct cs" and s: "set cs = Formula.fv \<phi>"
+  shows "(\<lambda>(i, t, v). (i, t, restrict cs (Formula.fv_list \<phi>) v)) ` Mt \<pi> =
+    {(i, pts \<pi> ! i, v) | i v. i < pprogress \<phi> \<pi> \<and> wf_tuple cs v \<and>
+      (\<forall>\<sigma> \<in> traces. prefix_of \<pi> \<sigma> \<longrightarrow>
+        Formula.sat \<sigma> Map.empty (val (Formula.nfv \<phi>) cs v) i \<phi>)}" (is "?L = ?R")
+proof -
+  let ?ks = "Formula.fv_list \<phi>"
+  have sets: "set cs = set ?ks" "set ?ks = set cs"
+    by (simp_all add: s)
+  have inv: "restrict cs ?ks (restrict ?ks cs v) = v" if "wf_tuple cs v" for v :: "event_data list"
+    using that by (subst restrict_restrict) (simp_all add: s restrict_idle[OF d])
+  have "?L \<subseteq> ?R"
+    by (auto simp: Mt_def M_def wf_tuple_def val_restrict_perm[OF sets(1)])
+  moreover have "x \<in> ?L" if "x \<in> ?R" for x
+  proof -
+    from that obtain i v where x: "x = (i, pts \<pi> ! i, v)" and i: "i < pprogress \<phi> \<pi>"
+      and wf: "wf_tuple cs v"
+      and sat: "\<forall>\<sigma> \<in> traces. prefix_of \<pi> \<sigma> \<longrightarrow> Formula.sat \<sigma> Map.empty (val (Formula.nfv \<phi>) cs v) i \<phi>"
+      by blast
+    have "(i, pts \<pi> ! i, restrict ?ks cs v) \<in> Mt \<pi>"
+      using i sat by (auto simp: Mt_def M_def wf_tuple_def val_restrict_perm[OF sets(2)])
+    then show ?thesis
+      unfolding x by (rule image_eqI[rotated]) (simp add: inv[OF wf])
+  qed
+  ultimately show ?thesis
+    by blast
+qed
+
 
 subsection \<open>Monitor on the prepared formula\<close>
 
@@ -386,10 +413,9 @@ theorem emonitor_mverdicts_push:
   assumes zf: "efail_nodes (eabs (emstate_m (eof_state (Formula.nfv \<phi>) (Formula.fv_list (eprep \<phi>))
       (ecols (Formula.fv_list (eprep \<phi>))) (minit_safe (eprep \<phi>))))) = 0"
     and f: "pfinite \<pi>" and wty: "wty_prefix SIG \<pi>"
-  shows "flatten_verdicts (map (\<lambda>(i, t, X).
-      (i, t, etabw (Formula.fv_list \<phi>) (ecols (Formula.fv_list \<phi>)) X))
-      (emonitor (eof_state (Formula.nfv \<phi>) (Formula.fv_list (eprep \<phi>))
-         (ecols (Formula.fv_list (eprep \<phi>))) (minit_safe (eprep \<phi>))) \<pi>)) = Mt \<pi>"
+  shows "flatten_verdicts (emonitor (eof_state (Formula.nfv \<phi>) (Formula.fv_list (eprep \<phi>))
+      (ecols (Formula.fv_list (eprep \<phi>))) (minit_safe (eprep \<phi>))) \<pi>) =
+    (\<lambda>(i, t, v). (i, t, restrict (ecols (Formula.fv_list \<phi>)) (Formula.fv_list \<phi>) v)) ` Mt \<pi>"
 proof -
   let ?\<chi> = "eprep \<phi>"
   interpret p: verimon_spec ?\<chi> SIG ENV
@@ -398,18 +424,16 @@ proof -
   let ?ks = "Formula.fv_list ?\<chi>" and ?ls = "Formula.fv_list \<phi>" and ?cs = "ecols (Formula.fv_list \<phi>)"
   have cs: "ecols ?ks = ?cs"
     by (rule fv_list_eprep_ecols)
-  have v: "flatten_verdicts (map (\<lambda>(i, t, X). (i, t, etabw ?ks ?cs X))
-      (emonitor (eof_state (Formula.nfv \<phi>) ?ks ?cs (minit_safe ?\<chi>)) \<pi>)) = p.Mt \<pi>"
+  have v: "flatten_verdicts (emonitor (eof_state (Formula.nfv \<phi>) ?ks ?cs (minit_safe ?\<chi>)) \<pi>) =
+      (\<lambda>(i, t, v). (i, t, restrict ?cs ?ks v)) ` p.Mt \<pi>"
     using p.emonitor_mverdicts_dof[OF _ f wty] zf by (simp add: cs)
   have Mt: "Mt \<pi> = (\<lambda>(i, t, v). (i, t, restrict ?ls ?ks v)) ` p.Mt \<pi>"
     by (rule Mt_perm[where S = SIG and E = ENV])
       (simp_all add: future_bounded_mfodl_axioms p.future_bounded_mfodl_axioms fun_eq_iff)
-  have r: "restrict ?ls ?ks (restrict ?ks ?cs d) = restrict ?ls ?cs d" for d :: "event_data list"
-    by (rule restrict_restrict) simp
-  have w: "etabw ?ls ?cs X = restrict ?ls ?ks ` etabw ?ks ?cs X" for X :: "event_data list set"
-    by (simp add: etabw_def image_image r)
+  have r: "restrict ?cs ?ls (restrict ?ls ?ks d) = restrict ?cs ?ks d" for d :: "event_data list"
+    by (rule restrict_restrict) (simp add: eframeD(3)[OF eframe_fv_list])
   show ?thesis
-    unfolding cs w flatten_verdicts_map_comp v Mt ..
+    unfolding cs v Mt image_image by (simp add: split_beta r)
 qed
 
 end
@@ -471,18 +495,19 @@ interpretation monitor_\<phi>: future_bounded_mfodl "Formula.formula.map_formula
   using future_bounded_\<phi> by (auto simp: future_bounded_mfodl_def future_bounded_mfodl_axioms_def wty_mfodl_def)
 
 text \<open>Started from the state of @{const eminit_verimon}, the executable monitor outputs the verdicts
-  the input formula prescribes, provided no node failed to compile.\<close>
+  the input formula prescribes, with the columns in ascending order, provided no node failed to
+  compile.\<close>
 
 theorem eminit_verimon_mverdicts:
   assumes init: "eminit_verimon ix mw rw sig \<phi> = Inr ust"
     and zf: "efail_nodes (eabs (emstate_m ust)) = 0"
     and f: "pfinite \<pi>" and wty: "wty_prefix (map_sig (convert_tysym o check_subst) sig) \<pi>"
-  shows "flatten_verdicts (map (\<lambda>(i, t, X).
-      (i, t, etabw (Formula.fv_list \<phi>) (ecols (Formula.fv_list \<phi>)) X))
-      (emonitor ust \<pi>)) = monitor_\<phi>.Mt \<pi>"
+  shows "flatten_verdicts (emonitor ust \<pi>) =
+    (\<lambda>(i, t, v). (i, t, restrict (ecols (Formula.fv_list \<phi>)) (Formula.fv_list \<phi>) v)) ` monitor_\<phi>.Mt \<pi>"
 proof -
   let ?\<psi> = "\<psi>_mw mw"
   let ?\<chi> = "eprep ?\<psi>"
+  let ?cs = "ecols (Formula.fv_list \<phi>)"
   have ust: "ust = eindex ix (eminit_push ?\<psi>)"
     using init by (simp add: eminit_verimon_\<psi>_mw)
   have R: "eminit_push ?\<psi> = eof_state (Formula.nfv ?\<psi>) (Formula.fv_list ?\<chi>)
@@ -491,23 +516,21 @@ proof -
   have zf': "efail_nodes (eabs (emstate_m (eof_state (Formula.nfv ?\<psi>) (Formula.fv_list ?\<chi>)
       (ecols (Formula.fv_list ?\<chi>)) (minit_safe ?\<chi>)))) = 0"
     using zf by (simp only: ust eabs_eindex R)
-  have A: "flatten_verdicts (map (\<lambda>(i, t, X).
-      (i, t, etabw (Formula.fv_list ?\<psi>) (ecols (Formula.fv_list ?\<psi>)) X))
-      (emonitor ust \<pi>)) = verimon_mw.Mt \<pi>"
-    using verimon_mw.emonitor_mverdicts_push[OF zf' f wty] by (simp only: ust emonitor_eindex R)
+  have cs: "ecols (Formula.fv_list ?\<psi>) = ?cs"
+    by (rule ecols_cong) (simp add: fvi_\<psi>_mw)
+  have A: "flatten_verdicts (emonitor ust \<pi>) =
+      (\<lambda>(i, t, v). (i, t, restrict ?cs (Formula.fv_list ?\<psi>) v)) ` verimon_mw.Mt \<pi>"
+    using verimon_mw.emonitor_mverdicts_push[OF zf' f wty] by (simp only: ust emonitor_eindex R cs)
   have Mt: "monitor_\<phi>.Mt \<pi> = (\<lambda>(i, t, v). (i, t, restrict
       (Formula.fv_list (Formula.formula.map_formula (convert_tysym \<circ> check_subst) \<phi>))
       (Formula.fv_list ?\<psi>) v)) ` verimon_mw.Mt \<pi>"
     by (rule Mt_perm) (auto simp: fvi_\<psi>_mw nfv_\<psi>_mw sat_\<psi>_mw sat_\<psi> pprogress_\<psi>_mw pprogress_\<psi> fun_eq_iff
       intro: monitor_\<phi>.future_bounded_mfodl_axioms verimon_mw.future_bounded_mfodl_axioms)
-  have cs: "ecols (Formula.fv_list ?\<psi>) = ecols (Formula.fv_list \<phi>)"
-    by (rule ecols_cong) (simp add: fvi_\<psi>_mw)
-  have w: "etabw (Formula.fv_list \<phi>) (ecols (Formula.fv_list \<phi>)) X =
-      restrict (Formula.fv_list \<phi>) (Formula.fv_list ?\<psi>) ` etabw (Formula.fv_list ?\<psi>) (ecols (Formula.fv_list \<phi>)) X"
-    for X :: "event_data list set"
-    by (simp add: etabw_def image_image restrict_restrict fvi_\<psi>_mw)
+  have r: "restrict ?cs (Formula.fv_list \<phi>) (restrict (Formula.fv_list \<phi>) (Formula.fv_list ?\<psi>) d) =
+      restrict ?cs (Formula.fv_list ?\<psi>) d" for d :: "event_data list"
+    by (rule restrict_restrict) (simp add: eframeD(3)[OF eframe_fv_list])
   show ?thesis
-    unfolding w flatten_verdicts_map_comp Mt using A by (simp add: cs)
+    unfolding A Mt image_image by (simp add: split_beta r)
 qed
 
 end

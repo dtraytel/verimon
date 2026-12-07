@@ -1156,10 +1156,9 @@ theorem emonitor_mverdicts_dof:
   assumes zf: "efail_nodes (eabs (emstate_m (eof_state (Formula.nfv \<phi>) (Formula.fv_list \<phi>)
       (ecols (Formula.fv_list \<phi>)) (minit_safe \<phi>)))) = 0"
     and f: "pfinite \<pi>" and wty: "wty_prefix SIG \<pi>"
-  shows "flatten_verdicts (map (\<lambda>(i, t, X).
-      (i, t, etabw (Formula.fv_list \<phi>) (ecols (Formula.fv_list \<phi>)) X))
-      (emonitor (eof_state (Formula.nfv \<phi>) (Formula.fv_list \<phi>) (ecols (Formula.fv_list \<phi>))
-         (minit_safe \<phi>)) \<pi>)) = Mt \<pi>"
+  shows "flatten_verdicts (emonitor (eof_state (Formula.nfv \<phi>) (Formula.fv_list \<phi>)
+      (ecols (Formula.fv_list \<phi>)) (minit_safe \<phi>)) \<pi>) =
+    (\<lambda>(i, t, v). (i, t, restrict (ecols (Formula.fv_list \<phi>)) (Formula.fv_list \<phi>) v)) ` Mt \<pi>"
 proof -
   have mm: "mmonitorable \<phi>" by (rule monitorable)
   then have s: "safe_formula \<phi>" by (simp add: mmonitorable_def)

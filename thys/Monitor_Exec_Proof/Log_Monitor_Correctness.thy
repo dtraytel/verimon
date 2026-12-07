@@ -543,16 +543,10 @@ proof -
     by (simp add: Mt_def)
 qed
 
-subsection \<open>Kept events and widened verdicts\<close>
-
-text \<open>The specification's tuples list the free variables in the order of @{const Formula.fv_list};
-  the executable monitor's list them in ascending order.\<close>
+subsection \<open>Kept events\<close>
 
 definition keep_spec :: "bool \<Rightarrow> 't Formula.formula \<Rightarrow> lsig \<Rightarrow> string \<Rightarrow> bool" where
   "keep_spec filt \<phi> S p \<longleftrightarrow> \<not> filt \<or> Abs_string8 p \<in> fst ` Rewriting.preds \<phi> \<or> Abs_string8 p \<notin> fst ` set S"
-
-definition vwiden :: "'t Formula.formula \<Rightarrow> (nat \<times> ts \<times> utable) list \<Rightarrow> (nat \<times> ts \<times> event_data table) list" where
-  "vwiden \<phi> = map (\<lambda>(i, t, X). (i, t, etabw (Formula.fv_list \<phi>) (ecols (Formula.fv_list \<phi>)) X))"
 
 lemma vinit_Inr:
   assumes "vinit ix mw rw filt S pf \<phi> = Inr (cf, z)"
@@ -611,6 +605,19 @@ proof -
     by (simp add: prefix_of_items_def \<pi> comp_def del: map_append split: option.splits)
 qed
 
+subsection \<open>Specification of the verdicts\<close>
+
+text \<open>The verdicts prescribed for a prefix @{text \<pi>}: up to the progress, the tuples of values of
+  the free variables, in ascending order of the variables, under which @{text \<phi>} holds on every
+  well-typed extension of @{text \<pi>}.\<close>
+
+definition verdict_spec :: "lsig \<Rightarrow> ty Formula.formula \<Rightarrow> Formula.prefix \<Rightarrow>
+    (nat \<times> nat \<times> event_data tuple) set" where
+  "verdict_spec L \<phi> \<pi> = (let cs = sorted_list_of_set (Formula.fv \<phi>) in
+     {(i, pts \<pi> ! i, v) | i v. i < pprogress \<phi> \<pi> \<and> wf_tuple cs v \<and>
+       (\<forall>\<sigma>. wty_trace (lsig_lookup L) \<sigma> \<longrightarrow> prefix_of \<pi> \<sigma> \<longrightarrow>
+         Formula.sat \<sigma> Map.empty (val (Formula.nfv \<phi>) cs v) i \<phi>)})"
+
 subsection \<open>Locale of the log monitor\<close>
 
 locale verimon_log = verimon_prepare rw "lsig_tsig S" \<phi>
@@ -625,32 +632,53 @@ proof -
     by (auto simp: fun_eq_iff map_sig_def lsig_tsig_def option.map_comp comp_def option.map_ident)
 qed
 
-context
-  fixes mw :: bool
-begin
+text \<open>The formula with the types that the type checker infers.\<close>
 
-interpretation monitor_\<phi>: future_bounded_mfodl "Formula.formula.map_formula (convert_tysym \<circ> check_subst) \<phi>"
+abbreviation typed_\<phi> :: "ty Formula.formula" where
+  "typed_\<phi> \<equiv> Formula.formula.map_formula (convert_tysym \<circ> check_subst) \<phi>"
+
+interpretation monitor_\<phi>: future_bounded_mfodl typed_\<phi>
   "map_sig (convert_tysym o check_subst) (lsig_tsig S)" "convert_tysym o check_subst o TAny"
   using future_bounded_\<phi> by (auto simp: future_bounded_mfodl_def future_bounded_mfodl_axioms_def wty_mfodl_def)
+
+text \<open>The executable monitor's columns are the free variables in ascending order.\<close>
+
+lemma ecols_fv_list: "ecols (Formula.fv_list \<phi>) = sorted_list_of_set (Formula.fv \<phi>)"
+  unfolding ecols_def by (rule set_cols_eqI[symmetric]) simp_all
+
+lemma verdict_spec_Mt: "verdict_spec S typed_\<phi> \<pi> =
+  (\<lambda>(i, t, v). (i, t, restrict (ecols (Formula.fv_list \<phi>)) (Formula.fv_list \<phi>) v)) ` monitor_\<phi>.Mt \<pi>"
+proof -
+  have "distinct (ecols (Formula.fv_list \<phi>))" "set (ecols (Formula.fv_list \<phi>)) = Formula.fv typed_\<phi>"
+    using eframeD(3,4)[OF eframe_fv_list[of \<phi>]] by simp_all
+  note M = monitor_\<phi>.Mt_cols[OF this, of \<pi>]
+  have "verdict_spec S typed_\<phi> \<pi> = {(i, pts \<pi> ! i, v) | i v. i < pprogress typed_\<phi> \<pi> \<and>
+      wf_tuple (ecols (Formula.fv_list \<phi>)) v \<and> (\<forall>\<sigma> \<in> monitor_\<phi>.traces. prefix_of \<pi> \<sigma> \<longrightarrow>
+        Formula.sat \<sigma> Map.empty (val (Formula.nfv typed_\<phi>) (ecols (Formula.fv_list \<phi>)) v) i typed_\<phi>)}"
+    unfolding monitor_\<phi>.traces_def by (simp add: verdict_spec_def ecols_fv_list Let_def map_sig_lsig)
+  with M show ?thesis
+    by simp
+qed
 
 text \<open>The verdicts depend only on the events of the predicates that occur freely in the
   formula.\<close>
 
-theorem Mt_preds:
+lemma verdict_spec_restrict:
+  assumes "wty_prefix (lsig_lookup S) \<pi>" and "\<And>v e. Safety.matches v typed_\<phi> e \<Longrightarrow> e \<in> E"
+  shows "verdict_spec S typed_\<phi> (pmap_\<Gamma> (\<lambda>D. D \<inter> E) \<pi>) = verdict_spec S typed_\<phi> \<pi>"
+  unfolding verdict_spec_Mt using monitor_\<phi>.Mt_restrict[OF _ assms(2)] assms(1) by (simp add: map_sig_lsig)
+
+theorem verdict_spec_preds:
   assumes "wty_prefix (lsig_lookup S) \<pi>" "wty_prefix (lsig_lookup S) \<pi>'"
     and "pmap_\<Gamma> (\<lambda>D. D \<inter> {e. (fst e, length (snd e)) \<in> Rewriting.preds \<phi>}) \<pi> =
       pmap_\<Gamma> (\<lambda>D. D \<inter> {e. (fst e, length (snd e)) \<in> Rewriting.preds \<phi>}) \<pi>'"
-  shows "monitor_\<phi>.Mt \<pi> = monitor_\<phi>.Mt \<pi>'"
+  shows "verdict_spec S typed_\<phi> \<pi> = verdict_spec S typed_\<phi> \<pi>'"
 proof -
-  have E: "Safety.matches v (Formula.formula.map_formula (convert_tysym \<circ> check_subst) \<phi>) e \<Longrightarrow>
-    e \<in> {e. (fst e, length (snd e)) \<in> Rewriting.preds \<phi>}" for v e
-    using matches_preds[of v "Formula.formula.map_formula (convert_tysym \<circ> check_subst) \<phi>" e] by simp
-  from assms show ?thesis
-    using monitor_\<phi>.Mt_restrict[OF _ E, of \<pi>] monitor_\<phi>.Mt_restrict[OF _ E, of \<pi>']
-    by (simp add: map_sig_lsig)
+  have E: "Safety.matches v typed_\<phi> e \<Longrightarrow> e \<in> {e. (fst e, length (snd e)) \<in> Rewriting.preds \<phi>}" for v e
+    using matches_preds[of v typed_\<phi> e] by simp
+  from assms(3) show ?thesis
+    using verdict_spec_restrict[OF assms(1) E] verdict_spec_restrict[OF assms(2) E] by simp
 qed
-
-end
 
 end
 
