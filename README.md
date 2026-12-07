@@ -144,20 +144,24 @@ the inputs differs from MonPoly's.
 Correctness
 -----------
 
-Theorem `verimon_correct` (theory `CLI` in `thys/VeriMon_CLI`) states that whenever VeriMon
-starts monitoring:
+Theorem `verimon_correct` (theory `CLI_Correctness` in `thys/VeriMon_CLI_Proof`) states that
+whenever VeriMon starts monitoring:
 
-- the formula file and the signature file are derived by the grammars of MonPoly's formulas
-  and signatures, and denote the formula and the signature that VeriMon monitors (with
-  `-negate`, the formula's negation);
-- on a log, an error is reported exactly when the log does not denote a trace prefix;
-- on a log that denotes a trace prefix, the verdicts output are exactly the time points below
-  the monitor's progress, with the tuples of values of the free variables that satisfy the
-  formula there on every trace that extends the prefix.
+- the formula file and the signature file denote the formula and the signature that VeriMon
+  monitors (with `-negate`, the formula's negation), and are derived by the grammars of
+  MonPoly's formulas and signatures (`monitored_Some_iff`);
+- on every log, an error is reported exactly when the log does not denote a trace prefix, and
+  otherwise the verdicts output are exactly the time points below the monitor's progress, with
+  the tuples of values of the free variables that satisfy the formula there on every trace that
+  extends the prefix.
+
+The log is read without the events that VeriMon skips, those of declared predicates that do
+not occur in the formula (with `-nofilterrel`, no event is skipped); the verdicts do not depend
+on them (`verimon_correct_log`).
 
 `verimon_correct_online` states the same for the log read in chunks: after each chunk, the
-verdicts output so far are those of the prefix read so far, and each verdict is output as soon
-as the bytes that determine it have been read.
+outputs so far are those of the prefix read so far, so that each verdict is output as soon as
+the bytes that determine it have been read (`verimon_correct_chunk`, `verimon_correct_end`).
 
 The unverified parts are small: the OCaml driver (`src/verimon.ml`, `src/verimon_io.ml`),
 which reads the files and the log, prints the texts and verdicts the generated code gives it,

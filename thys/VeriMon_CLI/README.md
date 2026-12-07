@@ -26,49 +26,59 @@ errors in the log by line and column.
 | `CLI_Options` | MonPoly's options and `Arg.parse`'s messages: `parse_command`, `config` |
 | `CLI_Output` | Verdicts (`show_results`), timestamps (`-unix`), MonPoly's tuple order, and the messages for errors in the log |
 | `CLI` | `cli_main` |
-| `CLI_Correctness` (session `VeriMon_CLI_Proof`) | The correctness theorems `cli_run`, `verimon_correct` and `verimon_correct_online` |
+| `CLI_Correctness` (session `VeriMon_CLI_Proof`) | What the input files denote (`monitored`), the specification of the verdicts (`verdict_spec`), and the correctness theorems `verimon_correct` and `verimon_correct_online` |
 | `CLI_Export` | The code export (`src/verimon_code.ml`) |
 
 ## Correctness
 
-`CLI_Correctness.verimon_correct`: if `cli_main` starts the monitor on the contents of
-the formula file and the signature file, then
+`CLI_Correctness.verimon_correct`: if the program starts the monitor on the contents of the
+formula file and the signature file (`cli_start prog args pf ftext stext = Run …`), then
 
-- the formula file is lexed into tokens that the grammar of MonPoly's formulas
-  derives (`mfodl_Formula`), denoting a formula `ψ0`;
-- the signature file is lexed into tokens that the grammar of signatures
-  derives (`sig_lang`), denoting a signature `S`;
-- the monitor's formula `φ` is the conversion of `ψ0` (its negation with
-  `-negate`), and `f` gives the types that the type checker infers for it;
-- the run on a log reports an error exactly when the log's events of the
-  formula's predicates and of undeclared predicates (all events with
-  `-nofilterrel`) denote no prefix;
-- on a log that denotes a prefix `π`, there is no error, and the verdicts are
-  exactly `verdict_spec L φ f π`: the time points `i` below the progress on
-  `π`, with their timestamps, and the tuples `v` over the free variables of
-  `φ` such that `Formula.sat σ Map.empty (val … v) i φ'` holds on every
-  well-typed trace `σ` that extends `π`, where `φ'` is `φ` with the inferred
-  types.
+- the two files denote a signature `L` and a formula `φ`
+  (`monitored conf pf ftext stext = Some (L, φ)`): the parsed formula (its negation with
+  `-negate`), converted, with the types that the type checker infers;
+- on every log, given in chunks `ss`, the outputs are those that `φ` prescribes for the prefix
+  that the log denotes:
+
+  ```
+  vresult φ (vrun cf fin z ss) = map_option (verdict_spec L φ)
+    (log_prefix (keep_spec (c_filter conf) φ L) (sf pf) L fin (concat (map Rep_bytes ss)))
+  ```
+
+  `vresult` is `None` if the outputs contain an error and otherwise their verdicts. So the run
+  reports an error exactly when the log denotes no prefix, and on a log that denotes a prefix
+  `π` the verdicts are exactly `verdict_spec L φ π`: the time points `i` below the progress on
+  `π`, with their timestamps, and the tuples `v` over the free variables of `φ` such that
+  `Formula.sat σ Map.empty (val … v) i φ` holds on every well-typed trace `σ` that extends `π`.
+
+The log is read without the events that the monitor skips (`keep_spec`): those of declared
+predicates that do not occur in the formula, and none with `-nofilterrel`. A malformed event of
+such a predicate is not an error. The verdicts do not depend on the skipped events
+(`verimon_correct_log`): if the whole log denotes a prefix `π`, they are `verdict_spec L φ π`.
+
+`monitored_Some_iff` characterizes `monitored` by the grammars: the formula file is lexed into
+tokens that the grammar of MonPoly's formulas derives (`mfodl_Formula`), and the signature file
+into tokens that the grammar of signatures derives (`sig_lang`).
 
 `CLI_Correctness.verimon_correct_online` states the same online, as the driver runs the
-monitor. After the chunks read so far:
+monitor: after the chunks `ss` read so far,
 
-- the outputs so far contain an error exactly when the bytes read so far
-  (restricted to the events the monitor keeps) denote no prefix;
-- if the bytes read so far denote a prefix `π`, the outputs so far contain no
-  error and their verdicts are exactly `verdict_spec L φ f π`;
-- the outputs of a further chunk, after which the bytes denote `π'`, contain no
-  error, and their verdicts are exactly `verdict_spec L φ f π' -
-  verdict_spec L φ f π`, so every verdict is output once, as soon as the bytes
-  that determine it have been read;
-- the outputs at the end of the log are those of the prefix the whole log
-  denotes, minus those of `π`;
-- a chunk, or the end of the log, after which the bytes no longer denote a
-  prefix outputs an error.
+```
+vresult φ (fst (vfeed_chunks cf ss z)) = map_option (verdict_spec L φ)
+  (stream_prefix (keep_spec (c_filter conf) φ L) (sf pf) L (concat (map Rep_bytes ss)))
+```
+
+so the outputs so far contain an error exactly when the bytes read so far denote no prefix, and
+otherwise their verdicts are exactly those of the prefix `π` that these bytes denote. Since the
+outputs of a further chunk are appended, it outputs an error if the bytes then no longer denote
+a prefix, and otherwise the verdicts `verdict_spec L φ π' - verdict_spec L φ π` that the longer
+prefix `π'` adds (`verimon_correct_chunk`), and so does the end of the log, for the prefix that
+the whole log denotes (`verimon_correct_end`). Every verdict is thus output as soon as the
+bytes that determine it have been read, and not again by a later chunk.
 
 The types matter for aggregations (an aggregation's type annotation decides,
-for example, whether `SUM` is an integer or a floating point sum), so the
-semantics is that of `φ'`.
+for example, whether `SUM` is an integer or a floating point sum), so `φ` carries
+the inferred types.
 
 Not covered: the driver's printing of the verdicts (`verdict_out`), the
 location of errors in the log, what is output after the first error, and the four functions that `CLI_Export` implements in OCaml (strings of
