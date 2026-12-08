@@ -21,6 +21,11 @@ lemma mfodl_examples:
   (FAnd (FPred (''A'', []))
     (FLet (''P'', [TVar ''x'']) (FPred (''Q'', [TVar ''x'']))
       (FSince dfintv (FPred (''P'', [TVar ''x''])) (FPred (''B'', [])))))) \<and>
+   (parse_formula ''LETREC T(x, y) = E(x, y) OR (EXISTS z. T(x, z) AND E(z, y)) GUARD N(x) AND N(y) IN T(a, b)'' = Some
+  (FLetRec (''T'', [TVar ''x'', TVar ''y'']) (FAnd (FPred (''N'', [TVar ''x''])) (FPred (''N'', [TVar ''y''])))
+    (FOr (FPred (''E'', [TVar ''x'', TVar ''y'']))
+      (FExists [''z''] (FAnd (FPred (''T'', [TVar ''x'', TVar ''z''])) (FPred (''E'', [TVar ''z'', TVar ''y''])))))
+    (FPred (''T'', [TVar ''a'', TVar ''b''])))) \<and>
    (parse_formula ''ONCE (1m, 2h] x > -y * 2 + 1'' = Some
   (FOnce (OBnd 60, CBnd 7200)
     (FLess (TPlus (TMult (TUMinus (TVar ''y'')) (TCst (CInt 2))) (TCst (CInt 1))) (TVar ''x'')))) \<and>

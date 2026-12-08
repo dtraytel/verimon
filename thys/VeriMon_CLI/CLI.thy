@@ -75,6 +75,7 @@ and intervals_ok_r :: "regex \<Rightarrow> bool" where
 | "intervals_ok (FEquiv f g) = (intervals_ok f \<and> intervals_ok g)"
 | "intervals_ok (FLet _ f g) = (intervals_ok f \<and> intervals_ok g)"
 | "intervals_ok (FLetPast _ f g) = (intervals_ok f \<and> intervals_ok g)"
+| "intervals_ok (FLetRec _ h f g) = (intervals_ok h \<and> intervals_ok f \<and> intervals_ok g)"
 | "intervals_ok (FFrz _ f g) = (intervals_ok f \<and> intervals_ok g)"
 | "intervals_ok (FEventually i f) = (intv_ok i \<and> intervals_ok f)"
 | "intervals_ok (FAlways i f) = (intv_ok i \<and> intervals_ok f)"
@@ -117,6 +118,7 @@ and bounds_ok_r :: "regex \<Rightarrow> bool" where
 | "bounds_ok (FTrigger _ f g) = (bounds_ok f \<and> bounds_ok g)"
 | "bounds_ok (FLet _ f g) = (bounds_ok f \<and> bounds_ok g)"
 | "bounds_ok (FLetPast _ f g) = (bounds_ok f \<and> bounds_ok g)"
+| "bounds_ok (FLetRec _ h f g) = (bounds_ok h \<and> bounds_ok f \<and> bounds_ok g)"
 | "bounds_ok (FFrz _ f g) = (bounds_ok f \<and> bounds_ok g)"
 | "bounds_ok (FEventually i f) = (ub_ok i \<and> bounds_ok f)"
 | "bounds_ok (FAlways i f) = (ub_ok i \<and> bounds_ok f)"
@@ -142,6 +144,8 @@ and unknown_pred_r :: "(string \<times> nat) list \<Rightarrow> regex \<Rightarr
 | "unknown_pred K (FLet (p, ts) f g) = oelse (unknown_pred K f) (unknown_pred ((p, length ts) # K) g)"
 | "unknown_pred K (FLetPast (p, ts) f g) =
      oelse (unknown_pred ((p, length ts) # K) f) (unknown_pred ((p, length ts) # K) g)"
+| "unknown_pred K (FLetRec (p, ts) h f g) = oelse (unknown_pred K h)
+     (oelse (unknown_pred ((p, length ts) # K) f) (unknown_pred ((p, length ts) # K) g))"
 | "unknown_pred K (FFrz (p, ts) f g) = oelse (unknown_pred K f) (unknown_pred ((p, length ts) # K) g)"
 | "unknown_pred K (FNeg f) = unknown_pred K f"
 | "unknown_pred K (FExists _ f) = unknown_pred K f"
@@ -211,6 +215,7 @@ and is_future_r :: "regex \<Rightarrow> bool" where
 | "is_future (FTrigger _ f g) = (is_future f \<or> is_future g)"
 | "is_future (FLet _ f g) = (is_future f \<or> is_future g)"
 | "is_future (FLetPast _ f g) = (is_future f \<or> is_future g)"
+| "is_future (FLetRec _ h f g) = (is_future h \<or> is_future f \<or> is_future g)"
 | "is_future (FFrz _ f g) = (is_future f \<or> is_future g)"
 | "is_future (FNext _ _) = True"
 | "is_future (FEventually _ _) = True"

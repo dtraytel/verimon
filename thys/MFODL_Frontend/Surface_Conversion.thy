@@ -54,6 +54,7 @@ and mp_fv_r :: "regex \<Rightarrow> string list" where
 | "mp_fv (FPred p) = mp_pvars p"
 | "mp_fv (FLet _ _ g) = mp_fv g"
 | "mp_fv (FLetPast _ _ g) = mp_fv g"
+| "mp_fv (FLetRec _ _ _ g) = mp_fv g"
 | "mp_fv (FFrz _ _ g) = mp_fv g"
 | "mp_fv (FNeg f) = mp_fv f"
 | "mp_fv (FAnd f g) = mp_union (mp_fv f) (mp_fv g)"
@@ -102,6 +103,7 @@ fun elim_sugar :: "formula \<Rightarrow> formula"
 and elim_sugar_r :: "regex \<Rightarrow> regex" where
   "elim_sugar (FLet p f g) = FLet p (elim_sugar f) (elim_sugar g)"
 | "elim_sugar (FLetPast p f g) = FLetPast p (elim_sugar f) (elim_sugar g)"
+| "elim_sugar (FLetRec p h f g) = FLetRec p (elim_sugar h) (elim_sugar f) (elim_sugar g)"
 | "elim_sugar (FFrz p f g) = FFrz p (elim_sugar f) (elim_sugar g)"
 | "elim_sugar (FNeg f) = FNeg (elim_sugar f)"
 | "elim_sugar (FAnd f g) = FAnd (elim_sugar f) (elim_sugar g)"
@@ -343,6 +345,11 @@ and conv_r :: "(bytes \<Rightarrow> double option) \<Rightarrow> string list \<R
      a \<leftarrow> conv_f pf (def_vars p) [] ((fst p, length (snd p)) # lets) f;
      b \<leftarrow> conv_f pf fvl bvl ((fst p, length (snd p)) # lets) g;
      cret (Formula.LetPast (str8_of_string (fst p)) a b) }"
+| "conv_f pf fvl bvl lets (FLetRec p h f g) = do {
+     c \<leftarrow> conv_f pf (def_vars p) [] lets h;
+     a \<leftarrow> conv_f pf (def_vars p) [] ((fst p, length (snd p)) # lets) f;
+     b \<leftarrow> conv_f pf fvl bvl ((fst p, length (snd p)) # lets) g;
+     cret (Formula.LetRec (str8_of_string (fst p)) c a b) }"
 | "conv_f pf fvl bvl lets (FFrz p f g) = do {
      a \<leftarrow> conv_f pf (def_vars p) [] lets f;
      b \<leftarrow> conv_f pf fvl bvl ((fst p, length (snd p)) # lets) g;
@@ -430,6 +437,7 @@ fun fold_ground :: "'t Formula.formula \<Rightarrow> 't Formula.formula" where
 | "fold_ground (Formula.Let p f g) = Formula.Let p (fold_ground f) (fold_ground g)"
 | "fold_ground (Formula.Frz p f g) = Formula.Frz p (fold_ground f) (fold_ground g)"
 | "fold_ground (Formula.LetPast p f g) = Formula.LetPast p (fold_ground f) (fold_ground g)"
+| "fold_ground (Formula.LetRec p h f g) = Formula.LetRec p (fold_ground h) (fold_ground f) (fold_ground g)"
 | "fold_ground (Formula.Eq t u) = Formula.Eq (fold_trm t) (fold_trm u)"
 | "fold_ground (Formula.Less t u) = Formula.Less (fold_trm t) (fold_trm u)"
 | "fold_ground (Formula.LessEq t u) = Formula.LessEq (fold_trm t) (fold_trm u)"
