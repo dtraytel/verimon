@@ -130,6 +130,7 @@ grammar mfodl =
       | Quant VarList "." Formula (prec PFX) \<Rightarrow> \<open>\<lambda>c vs f. c vs f\<close>
       | "LET" Pred "=" Formula "IN" Formula (prec LETS) \<Rightarrow> \<open>FLet\<close>
       | "LETPAST" Pred "=" Formula "IN" Formula (prec LETS) \<Rightarrow> \<open>FLetPast\<close>
+      | "LETREC" Pred "=" Formula "IN" Formula (prec LETS) \<Rightarrow> \<open>FLetRecU\<close>
       | "LETREC" Pred "=" Formula "GUARD" Formula "IN" Formula (prec LETS) \<Rightarrow> \<open>\<lambda>p f h g. FLetRec p h f g\<close>
       | "FRZ" Pred "=" Formula "IN" Formula (prec LETS) \<Rightarrow> \<open>FFrz\<close>
       | Var "<-" AggOp NAME Formula (prec LETS) \<Rightarrow> \<open>\<lambda>y op x f. FAggreg y op (lexeme x) [] f\<close>

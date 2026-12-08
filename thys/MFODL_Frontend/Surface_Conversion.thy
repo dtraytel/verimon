@@ -1,6 +1,6 @@
 (*<*)
 theory Surface_Conversion
-  imports "MFODL_Logic.Typing" "MFODL_Syntax.String_Escape" "MFODL_Syntax.Byte_String" "MFODL_Syntax.Surface_Postprocessing"
+  imports "MFODL_Logic.Typing" "MFODL_Logic.Generators" "MFODL_Syntax.String_Escape" "MFODL_Syntax.Byte_String" "MFODL_Syntax.Surface_Postprocessing"
 begin
 (*>*)
 
@@ -55,6 +55,7 @@ and mp_fv_r :: "regex \<Rightarrow> string list" where
 | "mp_fv (FLet _ _ g) = mp_fv g"
 | "mp_fv (FLetPast _ _ g) = mp_fv g"
 | "mp_fv (FLetRec _ _ _ g) = mp_fv g"
+| "mp_fv (FLetRecU _ _ g) = mp_fv g"
 | "mp_fv (FFrz _ _ g) = mp_fv g"
 | "mp_fv (FNeg f) = mp_fv f"
 | "mp_fv (FAnd f g) = mp_union (mp_fv f) (mp_fv g)"
@@ -104,6 +105,7 @@ and elim_sugar_r :: "regex \<Rightarrow> regex" where
   "elim_sugar (FLet p f g) = FLet p (elim_sugar f) (elim_sugar g)"
 | "elim_sugar (FLetPast p f g) = FLetPast p (elim_sugar f) (elim_sugar g)"
 | "elim_sugar (FLetRec p h f g) = FLetRec p (elim_sugar h) (elim_sugar f) (elim_sugar g)"
+| "elim_sugar (FLetRecU p f g) = FLetRecU p (elim_sugar f) (elim_sugar g)"
 | "elim_sugar (FFrz p f g) = FFrz p (elim_sugar f) (elim_sugar g)"
 | "elim_sugar (FNeg f) = FNeg (elim_sugar f)"
 | "elim_sugar (FAnd f g) = FAnd (elim_sugar f) (elim_sugar g)"
@@ -348,6 +350,15 @@ and conv_r :: "(bytes \<Rightarrow> double option) \<Rightarrow> string list \<R
 | "conv_f pf fvl bvl lets (FLetRec p h f g) = do {
      c \<leftarrow> conv_f pf (def_vars p) [] lets h;
      a \<leftarrow> conv_f pf (def_vars p) [] ((fst p, length (snd p)) # lets) f;
+     b \<leftarrow> conv_f pf fvl bvl ((fst p, length (snd p)) # lets) g;
+     cret (Formula.LetRec (str8_of_string (fst p)) c a b) }"
+| "conv_f pf fvl bvl lets (FLetRecU p f g) = do {
+     a \<leftarrow> conv_f pf (def_vars p) [] ((fst p, length (snd p)) # lets) f;
+     tys \<leftarrow> fresh_tys (length (snd p));
+     c \<leftarrow> clift (case infer_guard tys (str8_of_string (fst p), length (snd p)) a of
+         None \<Rightarrow> Inl (''Cannot infer a guard for the recursive definition of '' @ fst p @
+           '': add GUARD'')
+       | Some c \<Rightarrow> Inr c);
      b \<leftarrow> conv_f pf fvl bvl ((fst p, length (snd p)) # lets) g;
      cret (Formula.LetRec (str8_of_string (fst p)) c a b) }"
 | "conv_f pf fvl bvl lets (FFrz p f g) = do {
