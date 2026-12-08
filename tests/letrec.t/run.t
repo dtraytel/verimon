@@ -1,7 +1,16 @@
 LETREC: the transitive closure of the edges of each time point.  The monitor iterates the body
-until no tuple is added; the safety check shows that the relation is finite (its values come
+until no tuple is added (as the body is linear in the predicate, each round evaluates it on the
+tuples the previous one added); the safety check shows that the relation is finite (its values come
 from the edges), so the iteration ends.
   $ verimon -sig e.sig -formula tc.mfotl -log tc.log
+  @0 (time point 0): (1,2) (1,3) (1,4) (2,3) (2,4) (3,4)
+  @1 (time point 1): (5,6)
+  @2 (time point 2): (1,1)
+  @3 (time point 3): (1,1) (1,2) (2,1) (2,2)
+
+The same closure with a body that is not linear in the predicate (it joins the predicate with
+itself), so each round evaluates it on all tuples found so far rather than on the new ones.
+  $ verimon -sig e.sig -formula tc_square.mfotl -log tc.log
   @0 (time point 0): (1,2) (1,3) (1,4) (2,3) (2,4) (3,4)
   @1 (time point 1): (5,6)
   @2 (time point 2): (1,1)
