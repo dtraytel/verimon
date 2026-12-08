@@ -318,7 +318,7 @@ qualified datatype (discs_sels) 't formula = Pred name "trm list"
   | Trigger "'t formula" \<I> "'t formula" | Release "'t formula" \<I> "'t formula"
   | MatchF \<I> "'t formula Regex.regex" | MatchP \<I> "'t formula Regex.regex"
   | TP trm | TS trm
-  | LetRec name "'t formula" "'t formula"
+  | LetRec name "'t formula" "'t formula" "'t formula"
 
 
 qualified abbreviation "frwd_diam r I \<equiv> MatchF I r"
@@ -377,7 +377,7 @@ qualified fun fvi :: "nat \<Rightarrow> 't formula \<Rightarrow> nat set" where
 | "fvi b (MatchP I r) = Regex.fv_regex (fvi b) r"
 | "fvi b (TP t) = fvi_trm b t"
 | "fvi b (TS t) = fvi_trm b t"
-| "fvi b (LetRec p \<phi> \<psi>) = fvi b \<psi>"
+| "fvi b (LetRec p \<gamma> \<phi> \<psi>) = fvi b \<psi>"
 
 abbreviation "fv \<equiv> fvi 0"
 abbreviation "fv_regex \<equiv> Regex.fv_regex fv"
@@ -504,7 +504,7 @@ qualified fun fvi_list :: "nat \<Rightarrow> 't formula \<Rightarrow> nat list" 
 | "fvi_list b (MatchP I r) = fv_regex_list (fvi_list b) r"
 | "fvi_list b (TP t) = fvi_trm_list b t"
 | "fvi_list b (TS t) = fvi_trm_list b t"
-| "fvi_list b (LetRec p \<phi> \<psi>) = fvi_list b \<psi>"
+| "fvi_list b (LetRec p \<gamma> \<phi> \<psi>) = fvi_list b \<psi>"
 
 abbreviation "fv_list \<equiv> fvi_list 0"
 
@@ -568,7 +568,7 @@ lemma nfv_simps[simp]:
   "nfv (Let p \<phi> \<psi>) = nfv \<psi>"
   "nfv (Frz p \<phi> \<psi>) = nfv \<psi>"
   "nfv (LetPast p \<phi> \<psi>) = nfv \<psi>"
-  "nfv (LetRec p \<phi> \<psi>) = nfv \<psi>"
+  "nfv (LetRec p \<gamma> \<phi> \<psi>) = nfv \<psi>"
   "nfv (Neg \<phi>) = nfv \<phi>"
   "nfv (Or \<phi> \<psi>) = max (nfv \<phi>) (nfv \<psi>)"
   "nfv (And \<phi> \<psi>) = max (nfv \<phi>) (nfv \<psi>)"
@@ -638,7 +638,8 @@ fun contains_pred :: "name \<times> nat \<Rightarrow> 't formula \<Rightarrow> b
 |  "contains_pred p (MatchF I r) =  (\<exists>\<phi>\<in>Regex.atms r. contains_pred p \<phi>)"
 |  "contains_pred p (TP t) = False"
 |  "contains_pred p (TS t) = False"
-|  "contains_pred p (LetRec e \<phi> \<psi>) =  (p \<noteq> (e, nfv \<phi>) \<and> ((contains_pred p \<phi> \<and> contains_pred (e, nfv \<phi>) \<psi>) \<or> contains_pred p \<psi>))"
+|  "contains_pred p (LetRec e \<gamma> \<phi> \<psi>) = (p \<noteq> (e, nfv \<gamma>) \<and>
+      (((contains_pred p \<gamma> \<or> contains_pred p \<phi>) \<and> contains_pred (e, nfv \<gamma>) \<psi>) \<or> contains_pred p \<psi>))"
 
 lemma TT_no_pred [simp]: 
   "\<not> contains_pred p Formula.TT"
@@ -698,9 +699,10 @@ qualified fun sat :: "trace \<Rightarrow> (name \<times> nat \<rightharpoonup> e
 | "sat \<sigma> V v i (MatchF I r) = (\<exists>j\<ge>i. mem I (\<tau> \<sigma> j - \<tau> \<sigma> i) \<and> Regex.match (sat \<sigma> V v) r i j)"
 | "sat \<sigma> V v i (TP t) = (eval_trm v t = EInt (integer_of_nat i))"
 | "sat \<sigma> V v i (TS t) = (eval_trm v t = EInt (integer_of_nat (\<tau> \<sigma> i)))"
-| "sat \<sigma> V v i (LetRec p \<phi> \<psi>) =
-    (let pn = (p, nfv \<phi>) in
-    sat \<sigma> (V(pn \<mapsto> letrec_sat (nfv \<phi>) (\<lambda>X u k. sat \<sigma> (V(pn \<mapsto> X)) u k \<phi>))) v i \<psi>)"
+| "sat \<sigma> V v i (LetRec p \<gamma> \<phi> \<psi>) =
+    (let pn = (p, nfv \<gamma>) in
+    sat \<sigma> (V(pn \<mapsto> letrec_sat (nfv \<gamma>)
+      (\<lambda>X u k. sat \<sigma> (V(pn \<mapsto> X)) u k \<gamma> \<and> sat \<sigma> (V(pn \<mapsto> X)) u k \<phi>))) v i \<psi>)"
 
 lemma sat_abbrevs[simp]:
   "sat \<sigma> V v i TT" "\<not> sat \<sigma> V v i FF"
@@ -1041,7 +1043,7 @@ lemma formula_release_safe_bounded_induct[case_names Pred Let Frz LetPast
     and MatchF: "(\<And>I r. (\<And>z. z \<in> regex.atms r \<Longrightarrow> Q z) \<Longrightarrow> Q (formula.MatchF I r))"
     and TP: "\<And>t. Q (Formula.TP t)"
     and TS: "\<And>t. Q (Formula.TS t)"
-    and LetRec: "\<And>p \<phi> \<psi>. Q \<phi> \<Longrightarrow> Q \<psi> \<Longrightarrow> Q (formula.LetRec p \<phi> \<psi>)"
+    and LetRec: "\<And>p \<gamma> \<phi> \<psi>. Q \<gamma> \<Longrightarrow> Q \<phi> \<Longrightarrow> Q \<psi> \<Longrightarrow> Q (formula.LetRec p \<gamma> \<phi> \<psi>)"
   shows "Q \<phi>"
   by (induct \<phi>)
     (auto simp: release_safe_bounded_def Formula.eventually_def
@@ -1168,28 +1170,29 @@ next
   then show ?case
     by (simp add: Let_def)
 next
-  case (24 p e \<phi> \<psi> V v x i)
-  let ?q = "(e, Formula.nfv \<phi>)"
-  let ?L = "\<lambda>V. letrec_sat (Formula.nfv \<phi>) (\<lambda>X u k. Formula.sat \<sigma> (V(?q \<mapsto> X)) u k \<phi>)"
+  case (24 p e \<gamma> \<phi> \<psi> V v x i)
+  let ?q = "(e, Formula.nfv \<gamma>)"
+  let ?L = "\<lambda>V. letrec_sat (Formula.nfv \<gamma>)
+    (\<lambda>X u k. Formula.sat \<sigma> (V(?q \<mapsto> X)) u k \<gamma> \<and> Formula.sat \<sigma> (V(?q \<mapsto> X)) u k \<phi>)"
   have "Formula.sat \<sigma> (V(p \<mapsto> x, ?q \<mapsto> ?L (V(p \<mapsto> x)))) v i \<psi> =
     Formula.sat \<sigma> (V(?q \<mapsto> ?L V)) v i \<psi>"
   proof (cases "p = ?q")
     case False
     with "24.prems" have p: "\<not> contains_pred p \<psi>"
       by simp
-    from False "24.prems" have "\<not> contains_pred p \<phi> \<or> \<not> contains_pred ?q \<psi>"
+    from False "24.prems" have "\<not> contains_pred p \<gamma> \<and> \<not> contains_pred p \<phi> \<or> \<not> contains_pred ?q \<psi>"
       by simp
     then show ?thesis
     proof
-      assume "\<not> contains_pred p \<phi>"
+      assume "\<not> contains_pred p \<gamma> \<and> \<not> contains_pred p \<phi>"
       then have "?L (V(p \<mapsto> x)) = ?L V"
-        by (simp add: fun_upd_twist[OF False] "24.IH"(1))
+        by (simp add: fun_upd_twist[OF False] "24.IH"(1,2))
       with p show ?thesis
-        by (simp add: fun_upd_twist[OF False] "24.IH"(3))
+        by (simp add: fun_upd_twist[OF False] "24.IH"(4))
     next
       assume "\<not> contains_pred ?q \<psi>"
       with p show ?thesis
-        by (simp add: "24.IH"(2,3))
+        by (simp add: "24.IH"(3,4))
     qed
   qed simp
   then show ?case
@@ -1217,7 +1220,8 @@ fun wf_formula :: "'t formula \<Rightarrow> bool"
 | "wf_formula (Release \<phi> I \<psi>) = (wf_formula \<phi> \<and> wf_formula \<psi>)"
 | "wf_formula (MatchP I r) = Regex.pred_regex wf_formula r"
 | "wf_formula (MatchF I r) = Regex.pred_regex wf_formula r"
-| "wf_formula (LetRec p \<phi> \<psi>) = ({0..<nfv \<phi>} \<subseteq> fv \<phi> \<and> wf_formula \<phi> \<and> wf_formula \<psi>)"
+| "wf_formula (LetRec p \<gamma> \<phi> \<psi>) = ({0..<nfv \<gamma>} \<subseteq> fv \<gamma> \<and> fv \<phi> \<subseteq> fv \<gamma> \<and>
+    wf_formula \<gamma> \<and> wf_formula \<phi> \<and> wf_formula \<psi>)"
 | "wf_formula _ = True"
 
 subsection \<open>Mapping type annotations\<close>
