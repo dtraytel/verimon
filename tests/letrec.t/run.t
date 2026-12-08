@@ -80,15 +80,26 @@ predicate defined from r (the second formula), where q passes on the classificat
   @1 (time point 1): (1,3) (2,3)
   @3 (time point 3): (3,1)
 
-Recursion at the current time point through FRZ, and any recursion through a nested LETREC, are
-rejected by the checks of how the body refers to the predicate, before the boundedness analysis:
-FRZ makes the current relation the frozen predicate's value at every time point, so the reference
-does not count as a positive one at the current time point, and a nested LETREC's body counts as
-referring to the predicate at any time point.
+Recursion at the current time point through FRZ is rejected by the check of how the body refers
+to the predicate, before the boundedness analysis: FRZ makes the current relation the frozen
+predicate's value at every time point, so the reference does not count as a positive one at the
+current time point.
   $ verimon -sig e.sig -formula frz.mfotl -log tc.log
   The formula is NOT monitorable. Use the -check or -verbose flags.
+
+A nested LETREC may refer to the predicates defined around it: here the transitive closure is
+computed by an inner recursion started from the outer predicate's tuples, and in the second formula
+a LETREC in a LETPAST body extends the previous time point's paths by the current edges.
   $ verimon -sig e.sig -formula inner.mfotl -log tc.log
-  The formula is NOT monitorable. Use the -check or -verbose flags.
+  @0 (time point 0): (1,2) (1,3) (1,4) (2,3) (2,4) (3,4)
+  @1 (time point 1): (5,6)
+  @2 (time point 2): (1,1)
+  @3 (time point 3): (1,1) (1,2) (2,1) (2,2)
+  $ verimon -sig e.sig -formula letpast_inner.mfotl -log reach.log
+  @0 (time point 0): (1,2)
+  @1 (time point 1): (1,2) (1,3) (2,3)
+  @2 (time point 2): (1,2) (1,3) (2,3)
+  @3 (time point 3): (1,1) (1,2) (1,3) (2,1) (2,3) (3,1)
 
 A value computed from the predicate's own values fails the boundedness check: the least fixpoint
 may be infinite, and the formula is rejected, also when the computation is in a LET.
