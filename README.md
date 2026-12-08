@@ -261,6 +261,12 @@ has no guard and no safety condition, and its analysis of the variables that a f
 determines finitely is unfinished. A predicate bound by an enclosing `LetPast`
 or `LetRec` may occur in the rest `ψ` of a nested `LetRec`, but not in its guard or body.
 
+The iteration is naive: every round evaluates the body on all tuples found so far, and it runs
+on the specification-level algorithm, not on the optimized evaluator that runs the other
+operators (only the algorithm's general join got an index, `join_code` in
+`Monitor_Impl/Monitor_Instance`). The transitive closure of a chain of 200 edges at one time
+point (about 20 000 pairs, 200 rounds) takes 8 seconds, that of 100 edges 0.9 seconds.
+
 
 Performance
 -----------

@@ -1,0 +1,35 @@
+LETREC: the transitive closure of the edges of each time point.  The guard bounds the relation
+by the sources and the targets of the edges.
+  $ verimon -sig e.sig -formula tc.mfotl -log tc.log
+  @0 (time point 0): (1,2) (1,3) (1,4) (2,3) (2,4) (3,4)
+  @1 (time point 1): (5,6)
+  @2 (time point 2): (1,1)
+  @3 (time point 3): (1,1) (1,2) (2,1) (2,2)
+
+Reachability over all edges seen so far; the recursion is not linear.
+  $ verimon -sig e.sig -formula reach.mfotl -log reach.log
+  @0 (time point 0): (1,2)
+  @1 (time point 1): (1,2) (1,3) (2,3)
+  @2 (time point 2): (1,2) (1,3) (2,3)
+  @3 (time point 3): (1,1) (1,2) (1,3) (2,1) (2,2) (2,3) (3,1) (3,2) (3,3)
+
+The body refers to the predicate at the current and at the previous time point: paths extend
+only by an edge of the current time point.
+  $ verimon -sig e.sig -formula prev.mfotl -log reach.log
+  @0 (time point 0): (1,2)
+  @1 (time point 1): (1,2) (1,3) (2,3)
+  @2 (time point 2): (1,2) (1,3) (2,3)
+  @3 (time point 3): (1,1) (1,2) (1,3) (2,1) (2,3) (3,1)
+
+The defined predicate under a temporal operator.
+  $ verimon -sig e.sig -formula window.mfotl -log tc.log
+  @1 (time point 1): (2) (3) (4)
+  @2 (time point 2): (2) (3) (4)
+  @3 (time point 3): (1)
+  @4 (time point 4): (1) (2)
+
+Recursion through a negation and recursion into the future are rejected.
+  $ verimon -sig e.sig -formula neg.mfotl -log tc.log
+  The formula is NOT monitorable. Use the -check or -verbose flags.
+  $ verimon -sig e.sig -formula future.mfotl -log tc.log
+  The formula is NOT monitorable. Use the -check or -verbose flags.
