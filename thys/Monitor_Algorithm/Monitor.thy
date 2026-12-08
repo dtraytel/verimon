@@ -486,8 +486,8 @@ datatype (dead 'msaux, dead 'muaux, dead 'mtaux) mformula =
   | MMatchF \<I> "nat list" "nat list list" "mregex" "mregex list" "('msaux, 'muaux, 'mtaux) mformula list" "event_data mbufn" "ts list" ts "event_data ml\<delta>aux"
   | MTP mtrm nat
   | MTS mtrm
-  | MLetRec Formula.name nat "nat list" "nat list" "('msaux, 'muaux, 'mtaux) mformula" "('msaux, 'muaux, 'mtaux) mformula" "('msaux, 'muaux, 'mtaux) mformula"
-      nat "event_data table list" "event_data table list"
+  | MLetRec Formula.name nat "nat list" "('msaux, 'muaux, 'mtaux) mformula" "('msaux, 'muaux, 'mtaux) mformula"
+      nat "event_data table list"
 
 record ('msaux, 'muaux, 'mtaux) mstate =
   mstate_i :: nat
@@ -928,8 +928,7 @@ fun neg_pred :: "Formula.name \<times> nat \<Rightarrow> 't Formula.formula \<Ri
 | "neg_pred p (Formula.Release \<phi> I \<psi>) = (neg_pred p \<phi> \<or> neg_pred p \<psi>)"
 | "neg_pred p (Formula.MatchP I r) = (\<exists>\<phi>\<in>Regex.atms r. neg_pred p \<phi>)"
 | "neg_pred p (Formula.MatchF I r) = (\<exists>\<phi>\<in>Regex.atms r. neg_pred p \<phi>)"
-| "neg_pred p (Formula.LetRec e \<gamma> \<phi> \<psi>) =
-    (Formula.contains_pred p \<gamma> \<or> Formula.contains_pred p \<phi> \<or> neg_pred p \<psi>)"
+| "neg_pred p (Formula.LetRec e \<phi> \<psi>) = (Formula.contains_pred p \<phi> \<or> neg_pred p \<psi>)"
 | "neg_pred p _ = False"
 
 definition frz_sep_init :: "Formula.name \<times> nat \<Rightarrow> 't Formula.formula \<Rightarrow> ('a set, 'b) frz_sep" where
@@ -995,8 +994,8 @@ function (in maux_ops) (sequential) minit0 :: "nat \<Rightarrow> ty Formula.form
     in MMatchF I (Formula.fv_list (Formula.MatchF I r)) (map Formula.fv_list \<phi>s) mr
       (sorted_list_of_set (LPDs mr)) (map (minit0 n) \<phi>s) (replicate (length \<phi>s) []) [] 0 [])"| "minit0 n (Formula.TP t) = MTP (mtrm_of_trm t) 0"
 | "minit0 n (Formula.TS t) = MTS (mtrm_of_trm t)"
-| "minit0 n (Formula.LetRec p \<gamma> \<phi> \<psi>) = MLetRec p (Formula.nfv \<gamma>) (Formula.fv_list \<gamma>) (Formula.fv_list \<phi>)
-    (minit0 (Formula.nfv \<gamma>) \<gamma>) (minit0 (Formula.nfv \<gamma>) \<phi>) (minit0 n \<psi>) 0 [] []"
+| "minit0 n (Formula.LetRec p \<phi> \<psi>) = MLetRec p (Formula.nfv \<phi>) (Formula.fv_list \<phi>)
+    (minit0 (Formula.nfv \<phi>) \<phi>) (minit0 n \<psi>) 0 []"
 | "minit0 n _ = MRel empty_table"
   by pat_completeness auto
 
@@ -1327,161 +1326,160 @@ qed
 subsubsection \<open>Recursive definitions\<close>
 
 text \<open>The table of a recursively defined predicate at a time point is the least fixpoint of the
-  body's table within the guard's table @{term G}.  It is reached from the empty table by
-  evaluating the body, each time from the same state, on the tuples found so far; @{term step}
-  answers the body's table and what remains of the evaluation, or nothing if the body's table at
-  the time point is not known yet.\<close>
+  body.  It is reached from the empty table by evaluating the body, each time from the same state,
+  on the tuples found so far, until no new tuple appears; @{term step} answers the body's table and
+  what remains of the evaluation, or nothing if the body's table at the time point is not known
+  yet.  No bound is computed: the iteration stops because the fixpoint is finite, which
+  @{const letrec_bounded} guarantees and only the correctness proof uses.\<close>
 
-partial_function (tailrec) letrec_iter :: "('a set \<Rightarrow> ('a set \<times> 'r) option) \<Rightarrow> 'a set \<Rightarrow> 'a set \<Rightarrow>
+partial_function (tailrec) letrec_iter :: "('a set \<Rightarrow> ('a set \<times> 'r) option) \<Rightarrow> 'a set \<Rightarrow>
     ('a set \<times> 'r) option" where
-  "letrec_iter step G X = (case step X of
+  "letrec_iter step X = (case step X of
        None \<Rightarrow> None
-     | Some (Y, r) \<Rightarrow> if G \<inter> Y \<subseteq> X then Some (X, r) else letrec_iter step G (X \<union> (G \<inter> Y)))"
+     | Some (Y, r) \<Rightarrow> if Y \<subseteq> X then Some (X, r) else letrec_iter step (X \<union> Y))"
 
 declare letrec_iter.simps[code]
 
-text \<open>The predicate's tables are known up to the time point @{term i}; @{term gs} and @{term ys}
-  are the tables of the guard and of the body from there on.  A table of the body that is there
-  before the predicate's own table at its time point does not depend on it.\<close>
+text \<open>The predicate's tables are known up to the time point @{term i}, of the @{term j} time
+  points seen so far; @{term ys} are the body's tables from there on.  A table of the body that is
+  there before the predicate's own table at its time point does not depend on it.\<close>
 
 function letrec_meval0 where
-  "letrec_meval0 eval p i gs ys xs db \<phi> =
-     (case gs of
-        [] \<Rightarrow> (xs, i, gs, ys, \<phi>)
-      | G # gs' \<Rightarrow> (case ys of
-          Y # ys' \<Rightarrow> (let (zs, \<phi>') = eval [] (Mapping.update p [G \<inter> Y] db) \<phi> in
-            if size \<phi>' \<noteq> size \<phi> then (xs, i, gs, ys, \<phi>)
-            else letrec_meval0 eval p (Suc i) gs' (ys' @ zs) (xs @ [G \<inter> Y]) db \<phi>')
+  "letrec_meval0 eval j p i ys xs db \<phi> =
+     (if j \<le> i then (xs, i, ys, \<phi>)
+      else (case ys of
+          Y # ys' \<Rightarrow> (let (zs, \<phi>') = eval [] (Mapping.update p [Y] db) \<phi> in
+            if size \<phi>' \<noteq> size \<phi> then (xs, i, ys, \<phi>)
+            else letrec_meval0 eval j p (Suc i) (ys' @ zs) (xs @ [Y]) db \<phi>')
         | [] \<Rightarrow> (case letrec_iter (\<lambda>X. let (zs, \<phi>') = eval [] (Mapping.update p [X] db) \<phi> in
               if size \<phi>' \<noteq> size \<phi> then None else (case zs of [] \<Rightarrow> None | Y # zs' \<Rightarrow> Some (Y, zs', \<phi>')))
-              G {} of
-            None \<Rightarrow> (xs, i, gs, ys, \<phi>)
-          | Some (T, zs', \<phi>') \<Rightarrow> if size \<phi>' \<noteq> size \<phi> then (xs, i, gs, ys, \<phi>)
-              else letrec_meval0 eval p (Suc i) gs' zs' (xs @ [T]) db \<phi>')))"
+              {} of
+            None \<Rightarrow> (xs, i, ys, \<phi>)
+          | Some (T, zs', \<phi>') \<Rightarrow> if size \<phi>' \<noteq> size \<phi> then (xs, i, ys, \<phi>)
+              else letrec_meval0 eval j p (Suc i) zs' (xs @ [T]) db \<phi>')))"
   by auto
 termination
-  by (relation "measure (\<lambda>(_, _, _, gs, _). length gs)") auto
+  by (relation "measure (\<lambda>(_, j, _, i, _). j - i)") auto
 
 declare letrec_meval0.simps[simp del]
 
 lemma letrec_meval0_cong:
   assumes "(\<And>ts db \<psi>. size \<psi> = size \<phi> \<Longrightarrow> eval ts db \<psi> = eval' ts db \<psi>)"
-  shows "letrec_meval0 eval p i gs ys xs db \<phi> = letrec_meval0 eval' p i gs ys xs db \<phi>"
+  shows "letrec_meval0 eval j p i ys xs db \<phi> = letrec_meval0 eval' j p i ys xs db \<phi>"
   using assms
-proof (induct eval p i gs ys xs db \<phi> rule: letrec_meval0.induct)
-  case (1 eval p i gs ys xs db \<phi>)
+proof (induct eval j p i ys xs db \<phi> rule: letrec_meval0.induct)
+  case (1 eval j p i ys xs db \<phi>)
   let ?step = "\<lambda>eval X. let (zs, \<phi>') = eval [] (Mapping.update p [X] db) \<phi> in
     if size \<phi>' \<noteq> size \<phi> then None else (case zs of [] \<Rightarrow> None | Y # zs' \<Rightarrow> Some (Y, zs', \<phi>'))"
   have step: "?step eval = ?step eval'"
     using 1(3)[of \<phi>] by simp
   show ?case
-  proof (cases gs)
-    case Nil
+  proof (cases "j \<le> i")
+    case True
     then show ?thesis
       by (subst (1 2) letrec_meval0.simps) simp
   next
-    case gs: (Cons G gs')
+    case ji: False
     show ?thesis
     proof (cases ys)
       case ys: (Cons Y ys')
-      obtain zs \<phi>' where ev: "eval [] (Mapping.update p [G \<inter> Y] db) \<phi> = (zs, \<phi>')"
+      obtain zs \<phi>' where ev: "eval [] (Mapping.update p [Y] db) \<phi> = (zs, \<phi>')"
         by fastforce
-      have ev': "eval' [] (Mapping.update p [G \<inter> Y] db) \<phi> = (zs, \<phi>')"
+      have ev': "eval' [] (Mapping.update p [Y] db) \<phi> = (zs, \<phi>')"
         using 1(3)[of \<phi>] ev by simp
-      have "letrec_meval0 eval p (Suc i) gs' (ys' @ zs) (xs @ [G \<inter> Y]) db \<phi>' =
-        letrec_meval0 eval' p (Suc i) gs' (ys' @ zs) (xs @ [G \<inter> Y]) db \<phi>'" if "size \<phi>' = size \<phi>"
-        using 1(2)[OF gs ys refl ev[symmetric]] 1(3) that by simp
+      have "letrec_meval0 eval j p (Suc i) (ys' @ zs) (xs @ [Y]) db \<phi>' =
+        letrec_meval0 eval' j p (Suc i) (ys' @ zs) (xs @ [Y]) db \<phi>'" if "size \<phi>' = size \<phi>"
+        using 1(2)[OF ji ys refl ev[symmetric]] 1(3) that by simp
       then show ?thesis
-        using ev ev' gs ys by (subst (1 2) letrec_meval0.simps) (simp add: Let_def)
+        using ev ev' ji ys by (subst (1 2) letrec_meval0.simps) (simp add: Let_def)
     next
       case ys: Nil
       show ?thesis
-      proof (cases "letrec_iter (?step eval) G {}")
+      proof (cases "letrec_iter (?step eval) {}")
         case None
         then show ?thesis
-          using gs ys step by (subst (1 2) letrec_meval0.simps) simp
+          using ji ys step by (subst (1 2) letrec_meval0.simps) simp
       next
         case (Some r)
         obtain T zs' \<phi>' where r: "r = (T, zs', \<phi>')"
           by (cases r) auto
-        have "letrec_meval0 eval p (Suc i) gs' zs' (xs @ [T]) db \<phi>' =
-          letrec_meval0 eval' p (Suc i) gs' zs' (xs @ [T]) db \<phi>'" if "size \<phi>' = size \<phi>"
-          using 1(1)[OF gs ys Some[unfolded r] refl refl] 1(3) that by simp
+        have "letrec_meval0 eval j p (Suc i) zs' (xs @ [T]) db \<phi>' =
+          letrec_meval0 eval' j p (Suc i) zs' (xs @ [T]) db \<phi>'" if "size \<phi>' = size \<phi>"
+          using 1(1)[OF ji ys Some[unfolded r] refl refl] 1(3) that by simp
         then show ?thesis
-          using gs ys step Some r by (subst (1 2) letrec_meval0.simps) simp
+          using ji ys step Some r by (subst (1 2) letrec_meval0.simps) simp
       qed
     qed
   qed
 qed
 
-lemma size_letrec_meval0: "size (snd (snd (snd (snd (letrec_meval0 eval p i gs ys xs db \<phi>))))) = size \<phi>"
-proof (induct eval p i gs ys xs db \<phi> rule: letrec_meval0.induct)
-  case (1 eval p i gs ys xs db \<phi>)
+lemma size_letrec_meval0: "size (snd (snd (snd (letrec_meval0 eval j p i ys xs db \<phi>)))) = size \<phi>"
+proof (induct eval j p i ys xs db \<phi> rule: letrec_meval0.induct)
+  case (1 eval j p i ys xs db \<phi>)
   let ?step = "\<lambda>X. let (zs, \<phi>') = eval [] (Mapping.update p [X] db) \<phi> in
     if size \<phi>' \<noteq> size \<phi> then None else (case zs of [] \<Rightarrow> None | Y # zs' \<Rightarrow> Some (Y, zs', \<phi>'))"
   show ?case
-  proof (cases gs)
-    case Nil
+  proof (cases "j \<le> i")
+    case True
     then show ?thesis
       by (subst letrec_meval0.simps) simp
   next
-    case gs: (Cons G gs')
+    case ji: False
     show ?thesis
     proof (cases ys)
       case ys: (Cons Y ys')
-      obtain zs \<phi>' where ev: "eval [] (Mapping.update p [G \<inter> Y] db) \<phi> = (zs, \<phi>')"
+      obtain zs \<phi>' where ev: "eval [] (Mapping.update p [Y] db) \<phi> = (zs, \<phi>')"
         by fastforce
-      have "size (snd (snd (snd (snd (letrec_meval0 eval p (Suc i) gs' (ys' @ zs) (xs @ [G \<inter> Y]) db \<phi>'))))) = size \<phi>"
+      have "size (snd (snd (snd (letrec_meval0 eval j p (Suc i) (ys' @ zs) (xs @ [Y]) db \<phi>')))) = size \<phi>"
         if "size \<phi>' = size \<phi>"
-        using 1(2)[OF gs ys refl ev[symmetric]] that by simp
+        using 1(2)[OF ji ys refl ev[symmetric]] that by simp
       then show ?thesis
-        using ev gs ys by (subst letrec_meval0.simps) (simp add: Let_def)
+        using ev ji ys by (subst letrec_meval0.simps) (simp add: Let_def)
     next
       case ys: Nil
       show ?thesis
-      proof (cases "letrec_iter ?step G {}")
+      proof (cases "letrec_iter ?step {}")
         case None
         then show ?thesis
-          using gs ys by (subst letrec_meval0.simps) simp
+          using ji ys by (subst letrec_meval0.simps) simp
       next
         case (Some r)
         obtain T zs' \<phi>' where r: "r = (T, zs', \<phi>')"
           by (cases r) auto
-        have "size (snd (snd (snd (snd (letrec_meval0 eval p (Suc i) gs' zs' (xs @ [T]) db \<phi>'))))) = size \<phi>"
+        have "size (snd (snd (snd (letrec_meval0 eval j p (Suc i) zs' (xs @ [T]) db \<phi>')))) = size \<phi>"
           if "size \<phi>' = size \<phi>"
-          using 1(1)[OF gs ys Some[unfolded r] refl refl] that by simp
+          using 1(1)[OF ji ys Some[unfolded r] refl refl] that by simp
         then show ?thesis
-          using gs ys Some r by (subst letrec_meval0.simps) simp
+          using ji ys Some r by (subst letrec_meval0.simps) simp
       qed
     qed
   qed
 qed
 
-text \<open>A step first feeds the body the new time points, without tables of the predicate.  The
-  guard, which does not refer to the predicate, is evaluated with empty tables for it.\<close>
+text \<open>A step first feeds the body the new time points, without tables of the predicate.\<close>
 
 definition letrec_meval1 where
-  "letrec_meval1 eval p i gs ys ts db \<phi> =
+  "letrec_meval1 eval j p i ys ts db \<phi> =
      (let (ys0, \<phi>') = eval ts (Mapping.update p [] db) \<phi> in
-      if size \<phi>' \<noteq> size \<phi> then ([], i, gs, ys, \<phi>)
-      else letrec_meval0 eval p i gs (ys @ ys0) [] (Mapping.map_values (\<lambda>_ _. []) db) \<phi>')"
+      if size \<phi>' \<noteq> size \<phi> then ([], i, ys, \<phi>)
+      else letrec_meval0 eval j p i (ys @ ys0) [] (Mapping.map_values (\<lambda>_ _. []) db) \<phi>')"
 
 lemma letrec_meval1_cong[fundef_cong]:
   assumes "(\<And>ts db \<psi>. size \<psi> = size \<phi> \<Longrightarrow> eval ts db \<psi> = eval' ts db \<psi>)"
-  shows "letrec_meval1 eval p i gs ys ts db \<phi> = letrec_meval1 eval' p i gs ys ts db \<phi>"
+  shows "letrec_meval1 eval j p i ys ts db \<phi> = letrec_meval1 eval' j p i ys ts db \<phi>"
 proof -
   obtain ys0 \<phi>' where ev: "eval ts (Mapping.update p [] db) \<phi> = (ys0, \<phi>')"
     by fastforce
   have ev': "eval' ts (Mapping.update p [] db) \<phi> = (ys0, \<phi>')"
     using assms[of \<phi>] ev by simp
-  have "letrec_meval0 eval p i gs (ys @ ys0) [] (Mapping.map_values (\<lambda>_ _. []) db) \<phi>' =
-    letrec_meval0 eval' p i gs (ys @ ys0) [] (Mapping.map_values (\<lambda>_ _. []) db) \<phi>'" if "size \<phi>' = size \<phi>"
+  have "letrec_meval0 eval j p i (ys @ ys0) [] (Mapping.map_values (\<lambda>_ _. []) db) \<phi>' =
+    letrec_meval0 eval' j p i (ys @ ys0) [] (Mapping.map_values (\<lambda>_ _. []) db) \<phi>'" if "size \<phi>' = size \<phi>"
     by (rule letrec_meval0_cong) (use assms that in simp)
   then show ?thesis
     by (simp add: letrec_meval1_def ev ev')
 qed
 
-lemma size_letrec_meval1: "size (snd (snd (snd (snd (letrec_meval1 eval p i gs ys ts db \<phi>))))) = size \<phi>"
+lemma size_letrec_meval1: "size (snd (snd (snd (letrec_meval1 eval j p i ys ts db \<phi>)))) = size \<phi>"
   by (simp add: letrec_meval1_def size_letrec_meval0 split: prod.split)
 
 subsection \<open>Step function of the freeze\<close>
@@ -2100,12 +2098,11 @@ function (sequential) meval :: "nat \<Rightarrow> ts list \<Rightarrow> database
     in (zs, MMatchF I cs dss mr mrs \<phi>s buf nts' nt aux))"
 | "meval n ts db (MTP mt i) = (map (\<lambda>x. eval_mtrm mt (EInt (integer_of_nat x))) [i..<j], MTP mt j)"
 | "meval n ts db (MTS mt) = (map (\<lambda>x. eval_mtrm mt (EInt (integer_of_nat x))) ts, MTS mt)"
-| "meval n ts db (MLetRec p m csg cs \<gamma> \<phi> \<psi> i gbuf ybuf) =
-    (let (gs, \<gamma>) = meval m ts (Mapping.update (p, m) (replicate (length ts) {}) db) \<gamma>;
-         (xs, i, gbuf, ybuf, \<phi>) = letrec_meval1 (\<lambda>ts db \<phi>. apfst (map (reorder [0..<m] cs)) (meval m ts db \<phi>))
-           (p, m) i (gbuf @ map (reorder [0..<m] csg) gs) ybuf ts db \<phi>;
+| "meval n ts db (MLetRec p m cs \<phi> \<psi> i ybuf) =
+    (let (xs, i, ybuf, \<phi>) = letrec_meval1 (\<lambda>ts db \<phi>. apfst (map (reorder [0..<m] cs)) (meval m ts db \<phi>))
+           j (p, m) i ybuf ts db \<phi>;
          (zs, \<psi>) = meval n ts (Mapping.update (p, m) xs db) \<psi>
-    in (zs, MLetRec p m csg cs \<gamma> \<phi> \<psi> i gbuf ybuf))"
+    in (zs, MLetRec p m cs \<phi> \<psi> i ybuf))"
   by pat_completeness (simp_all only: prod.inject mformula.inject mformula.distinct simp_thms)
 
 lemma
@@ -2126,24 +2123,18 @@ proof (induct rule: meval.pinduct)
   show ?case
     using size_\<phi>' size_\<psi>' by (simp add: meval.psimps(6)[OF 6(1)] lp \<psi>')
 next
-  case (25 n ts db p m csg cs \<gamma> \<phi> \<psi> i gbuf ybuf)
+  case (25 n ts db p m cs \<phi> \<psi> i ybuf)
   let ?eval = "\<lambda>ts db \<phi>. apfst (map (reorder [0..<m] cs)) (meval m ts db \<phi>)"
-  obtain gs \<gamma>' where \<gamma>': "meval m ts (Mapping.update (p, m) (replicate (length ts) {}) db) \<gamma> = (gs, \<gamma>')"
-    by fastforce
-  have size_\<gamma>': "size \<gamma>' = size \<gamma>"
-    using 25(2) \<gamma>' by simp
-  obtain xs i' gbuf' ybuf' \<phi>' where lr: "letrec_meval1 ?eval (p, m) i (gbuf @ map (reorder [0..<m] csg) gs) ybuf ts db \<phi> =
-      (xs, i', gbuf', ybuf', \<phi>')"
-    by (metis prod_cases5)
+  obtain xs i' ybuf' \<phi>' where lr: "letrec_meval1 ?eval j (p, m) i ybuf ts db \<phi> = (xs, i', ybuf', \<phi>')"
+    by (metis prod_cases4)
   have size_\<phi>': "size \<phi>' = size \<phi>"
-    using size_letrec_meval1[of ?eval "(p, m)" i "gbuf @ map (reorder [0..<m] csg) gs" ybuf ts db \<phi>]
-    by (simp add: lr)
+    using size_letrec_meval1[of ?eval j "(p, m)" i ybuf ts db \<phi>] by (simp add: lr)
   obtain zs \<psi>' where \<psi>': "meval n ts (Mapping.update (p, m) xs db) \<psi> = (zs, \<psi>')"
     by fastforce
   have size_\<psi>': "size \<psi>' = size \<psi>"
-    using 25(4)[OF \<gamma>'[symmetric] refl lr[symmetric] refl refl refl refl] \<psi>' by simp
+    using 25(3)[OF lr[symmetric] refl refl refl] \<psi>' by simp
   show ?case
-    using size_\<gamma>' size_\<phi>' size_\<psi>' by (simp add: meval.psimps(25)[OF 25(1)] \<gamma>' lr \<psi>')
+    using size_\<phi>' size_\<psi>' by (simp add: meval.psimps(25)[OF 25(1)] lr \<psi>')
 next
   case (15 n ts db I \<phi> first buf nts)
   obtain xs \<phi>' where \<phi>': "meval n ts db \<phi> = (xs, \<phi>')"
