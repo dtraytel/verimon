@@ -9860,6 +9860,37 @@ let rec funpow
   n f = (if equal_nata n zero_nata then id
           else comp f (funpow (minus_nata n one_nata) f));;
 
+let rec nat_member
+  x xa1 = match x, xa1 with x, Set_Monad xs -> list_member equal_nata xs x
+    | xa, Complement x -> not (nat_member xa x)
+    | x, RBT_set rbt -> memberb ccompare_nat rbt x
+    | x, DList_set dxs -> memberc ceq_nat dxs x
+    | x, Collect_set a -> a x;;
+
+let rec equal_gstat x0 x1 = match x0, x1 with GCopy, GNone -> false
+                      | GNone, GCopy -> false
+                      | GGen, GNone -> false
+                      | GNone, GGen -> false
+                      | GGen, GCopy -> false
+                      | GCopy, GGen -> false
+                      | GNone, GNone -> true
+                      | GCopy, GCopy -> true
+                      | GGen, GGen -> true;;
+
+let rec rec_stats
+  gs = mapa (fun g ->
+              (if equal_gstat g GGen then GGen
+                else (if list_all (fun ga -> not (equal_gstat ga GNone)) gs
+                       then GCopy else GNone)))
+         gs;;
+
+let rec genv_del
+  q g = filtera (fun (r, _) -> not (equal_proda equal_string8 equal_nat r q))
+          g;;
+
+let rec genv_ext
+  q u d gs g = (if u then genv_del q g else (q, (d, gs)) :: genv_del q g);;
+
 let rec sup_rec_mode x0 uu = match x0, uu with RAny, uu -> RAny
                        | RUnused, RAny -> RAny
                        | RPast, RAny -> RAny
@@ -10263,69 +10294,15 @@ let rec safe_letrec
     | p, TP t -> RUnused
     | p, TS t -> RUnused;;
 
-let rec nat_member
-  x xa1 = match x, xa1 with x, Set_Monad xs -> list_member equal_nata xs x
-    | xa, Complement x -> not (nat_member xa x)
-    | x, RBT_set rbt -> memberb ccompare_nat rbt x
-    | x, DList_set dxs -> memberc ceq_nat dxs x
-    | x, Collect_set a -> a x;;
+let rec lmode m d = (if d then RUnused else m);;
 
-let rec top_fun _B x = top _B;;
-
-let rec pred_regex p x1 = match p, x1 with p, Skip a -> top_fun top_bool a
-                     | p, Test a -> p a
-                     | p, Plusa (a, aa) -> pred_regex p a && pred_regex p aa
-                     | p, Times (a, aa) -> pred_regex p a && pred_regex p aa
-                     | p, Star a -> pred_regex p a;;
-
-let rec contains_pred
-  p x1 = match p, x1 with p, Eq (t1, t2) -> false
-    | p, Less (t1, t2) -> false
-    | p, LessEq (t1, t2) -> false
-    | p, Pred (e, ts) ->
-        equal_proda equal_string8 equal_nat p (e, size_lista ts)
-    | p, Let (e, phi, psi) ->
-        contains_pred p phi && contains_pred (e, nfv phi) psi ||
-          not (equal_proda equal_string8 equal_nat p (e, nfv phi)) &&
-            contains_pred p psi
-    | p, Frz (e, phi, psi) ->
-        contains_pred p phi && contains_pred (e, nfv phi) psi ||
-          not (equal_proda equal_string8 equal_nat p (e, nfv phi)) &&
-            contains_pred p psi
-    | p, LetPast (e, phi, psi) ->
-        not (equal_proda equal_string8 equal_nat p (e, nfv phi)) &&
-          (contains_pred p phi && contains_pred (e, nfv phi) psi ||
-            contains_pred p psi)
-    | p, Neg phi -> contains_pred p phi
-    | p, Or (phi, psi) -> contains_pred p phi || contains_pred p psi
-    | p, And (phi, psi) -> contains_pred p phi || contains_pred p psi
-    | p, Ands l -> list_ex (contains_pred p) l
-    | p, Exists (t, phi) -> contains_pred p phi
-    | p, Agg (y, omega, tys, f, phi) -> contains_pred p phi
-    | p, Prev (i, phi) -> contains_pred p phi
-    | p, Next (i, phi) -> contains_pred p phi
-    | p, Since (phi, i, psi) -> contains_pred p phi || contains_pred p psi
-    | p, Until (phi, i, psi) -> contains_pred p phi || contains_pred p psi
-    | p, Trigger (phi, i, psi) -> contains_pred p phi || contains_pred p psi
-    | p, Release (phi, i, psi) -> contains_pred p phi || contains_pred p psi
-    | p, MatchP (i, r) -> not (pred_regex (comp not (contains_pred p)) r)
-    | p, MatchF (i, r) -> not (pred_regex (comp not (contains_pred p)) r)
-    | p, TP t -> false
-    | p, TS t -> false
-    | p, LetRec (e, phi, psi) ->
-        not (equal_proda equal_string8 equal_nat p (e, nfv phi)) &&
-          (contains_pred p phi && contains_pred (e, nfv phi) psi ||
-            contains_pred p psi);;
-
-let rec equal_gstat x0 x1 = match x0, x1 with GCopy, GNone -> false
-                      | GNone, GCopy -> false
-                      | GGen, GNone -> false
-                      | GNone, GGen -> false
-                      | GGen, GCopy -> false
-                      | GCopy, GGen -> false
-                      | GNone, GNone -> true
-                      | GCopy, GCopy -> true
-                      | GGen, GGen -> true;;
+let rec genv_ok
+  m g chi =
+    list_all
+      (fun (q, _) ->
+        (match map_of (equal_prod equal_string8 equal_nat) g q with None -> true
+          | Some (d, _) -> less_eq_rec_mode (safe_letrec q chi) (lmode m d)))
+      g;;
 
 let rec tstat
   a t = (match t with Var b -> a b
@@ -10377,98 +10354,123 @@ let rec eq_stat
     gmin (if equal_trma t1 (Var x) then tstat a t2 else GNone)
       (if equal_trma t2 (Var x) then tstat a t1 else GNone);;
 
+let rec replicate
+  n x = (if equal_nata n zero_nata then []
+          else x :: replicate (minus_nata n one_nata) x);;
+
 let rec memR x = fst (snd (rep_I x));;
 
+let rec gget gs c = (if less_nat c (size_lista gs) then nth gs c else GNone);;
+
+let rec pstat
+  gs ts x =
+    foldr (comp gmin
+            (fun c ->
+              (if equal_trma (nth ts c) (Var x) then gget gs c else GNone)))
+      (upt zero_nata (size_lista ts)) GNone;;
+
 let rec bleaf
-  pn chi x r =
-    (if less_eq_rec_mode (safe_letrec pn chi) RPast &&
-          nat_member x (fvi zero_nata chi)
-      then GGen else r);;
+  g chi x r =
+    (if genv_ok RPast g chi && nat_member x (fvi zero_nata chi) then GGen
+      else r);;
 
 let rec gmax a b = (if less_eq_nat (gnum a) (gnum b) then b else a);;
 
-let rec membera _A x0 y = match x0, y with [], y -> false
-                     | x :: xs, y -> eq _A x y || membera _A xs y;;
-
 let rec bst
-  pn xa1 x = match pn, xa1, x with
-    pn, Pred (e, ts), x ->
-      bleaf pn (Pred (e, ts)) x
-        (if equal_proda equal_string8 equal_nat (e, size_lista ts) pn &&
-              membera equal_trm ts (Var x)
-          then GCopy else GNone)
-    | pn, Or (phi, psi), x ->
-        bleaf pn (Or (phi, psi)) x (gmax (bst pn phi x) (bst pn psi x))
-    | pn, And (phi, psi), x ->
-        gmin (bst pn phi x)
-          (match psi with Pred (_, _) -> bst pn psi x
-            | Let (_, _, _) -> bst pn psi x | Frz (_, _, _) -> bst pn psi x
-            | LetPast (_, _, _) -> bst pn psi x
-            | Eq (t1, t2) -> eq_stat (bst pn phi) t1 t2 x | Less (_, _) -> GNone
-            | LessEq (_, _) -> GNone | Neg _ -> GNone
-            | Or (_, _) -> bst pn psi x | And (_, _) -> bst pn psi x
-            | Ands _ -> bst pn psi x | Exists (_, _) -> bst pn psi x
-            | Agg (_, _, _, _, _) -> bst pn psi x | Prev (_, _) -> bst pn psi x
-            | Next (_, _) -> bst pn psi x | Since (_, _, _) -> bst pn psi x
-            | Until (_, _, _) -> bst pn psi x
+  g xa1 x = match g, xa1, x with
+    g, Pred (e, ts), x ->
+      bleaf g (Pred (e, ts)) x
+        (match map_of (equal_prod equal_string8 equal_nat) g (e, size_lista ts)
+          with None -> GNone | Some (_, gs) -> pstat gs ts x)
+    | g, Or (phi, psi), x ->
+        bleaf g (Or (phi, psi)) x (gmax (bst g phi x) (bst g psi x))
+    | g, And (phi, psi), x ->
+        gmin (bst g phi x)
+          (match psi with Pred (_, _) -> bst g psi x
+            | Let (_, _, _) -> bst g psi x | Frz (_, _, _) -> bst g psi x
+            | LetPast (_, _, _) -> bst g psi x
+            | Eq (t1, t2) -> eq_stat (bst g phi) t1 t2 x | Less (_, _) -> GNone
+            | LessEq (_, _) -> GNone | Neg _ -> GNone | Or (_, _) -> bst g psi x
+            | And (_, _) -> bst g psi x | Ands _ -> bst g psi x
+            | Exists (_, _) -> bst g psi x | Agg (_, _, _, _, _) -> bst g psi x
+            | Prev (_, _) -> bst g psi x | Next (_, _) -> bst g psi x
+            | Since (_, _, _) -> bst g psi x | Until (_, _, _) -> bst g psi x
             | Trigger (_, i, psia) ->
-              (if memL i zero_nata && memR i zero_nata then bst pn psia x
+              (if memL i zero_nata && memR i zero_nata then bst g psia x
                 else GNone)
             | Release (_, i, _) ->
-              (if memL i zero_nata && memR i zero_nata then bst pn psi x
+              (if memL i zero_nata && memR i zero_nata then bst g psi x
                 else GNone)
-            | MatchF (_, _) -> bst pn psi x | MatchP (_, _) -> bst pn psi x
-            | TP _ -> bst pn psi x | TS _ -> bst pn psi x
-            | LetRec (_, _, _) -> bst pn psi x)
-    | pn, Ands l, x -> foldr (comp gmin (fun phi -> bst pn phi x)) l GNone
-    | pn, Neg phi, x -> GNone
-    | pn, Exists (t, phi), x ->
-        bleaf pn (Exists (t, phi)) x (bst pn phi (suc x))
-    | pn, Since (phi, i, psi), x ->
-        bleaf pn (Since (phi, i, psi)) x
-          (if less_eq_rec_mode (safe_letrec pn psi) RNonFutu
-            then (if memL i zero_nata then bst pn psi x
+            | MatchF (_, _) -> bst g psi x | MatchP (_, _) -> bst g psi x
+            | TP _ -> bst g psi x | TS _ -> bst g psi x
+            | LetRec (_, _, _) -> bst g psi x)
+    | g, Ands l, x -> foldr (comp gmin (fun phi -> bst g phi x)) l GNone
+    | g, Neg phi, x -> GNone
+    | g, Exists (t, phi), x -> bleaf g (Exists (t, phi)) x (bst g phi (suc x))
+    | g, Since (phi, i, psi), x ->
+        bleaf g (Since (phi, i, psi)) x
+          (if genv_ok RNonFutu g psi
+            then (if memL i zero_nata then bst g psi x
                    else (if nat_member x (fvi zero_nata psi) then GGen
                           else GNone))
             else GNone)
-    | pn, Trigger (phi, i, psi), x ->
-        bleaf pn (Trigger (phi, i, psi)) x
-          (if memL i zero_nata && memR i zero_nata then bst pn psi x else GNone)
-    | pn, Release (phi, i, psi), x ->
+    | g, Trigger (phi, i, psi), x ->
+        bleaf g (Trigger (phi, i, psi)) x
+          (if memL i zero_nata && memR i zero_nata then bst g psi x else GNone)
+    | g, Release (phi, i, psi), x ->
         (if memL i zero_nata && memR i zero_nata
-          then bleaf pn (Release (phi, i, psi)) x (bst pn psi x) else GNone)
-    | pn, Let (q, alpha, beta), x ->
-        bleaf pn (Let (q, alpha, beta)) x
-          (if not (equal_proda equal_string8 equal_nat (q, nfv alpha) pn) &&
-                not (contains_pred pn alpha)
-            then bst pn beta x else GNone)
-    | pn, Frz (q, alpha, beta), x ->
-        bleaf pn (Frz (q, alpha, beta)) x
-          (if not (equal_proda equal_string8 equal_nat (q, nfv alpha) pn) &&
-                not (contains_pred pn alpha)
-            then bst pn beta x else GNone)
-    | pn, LetPast (q, alpha, beta), x ->
-        bleaf pn (LetPast (q, alpha, beta)) x
-          (if not (equal_proda equal_string8 equal_nat (q, nfv alpha) pn) &&
-                not (contains_pred pn alpha)
-            then bst pn beta x else GNone)
-    | pn, LetRec (q, alpha, beta), x ->
-        bleaf pn (LetRec (q, alpha, beta)) x
-          (if not (equal_proda equal_string8 equal_nat (q, nfv alpha) pn) &&
-                not (contains_pred pn alpha)
-            then bst pn beta x else GNone)
-    | pn, Eq (v, va), x -> bleaf pn (Eq (v, va)) x GNone
-    | pn, Less (v, va), x -> bleaf pn (Less (v, va)) x GNone
-    | pn, LessEq (v, va), x -> bleaf pn (LessEq (v, va)) x GNone
-    | pn, Agg (v, va, vb, vc, vd), x ->
-        bleaf pn (Agg (v, va, vb, vc, vd)) x GNone
-    | pn, Prev (v, va), x -> bleaf pn (Prev (v, va)) x GNone
-    | pn, Next (v, va), x -> bleaf pn (Next (v, va)) x GNone
-    | pn, Until (v, va, vb), x -> bleaf pn (Until (v, va, vb)) x GNone
-    | pn, MatchF (v, va), x -> bleaf pn (MatchF (v, va)) x GNone
-    | pn, MatchP (v, va), x -> bleaf pn (MatchP (v, va)) x GNone
-    | pn, TP v, x -> bleaf pn (TP v) x GNone
-    | pn, TS v, x -> bleaf pn (TS v) x GNone;;
+          then bleaf g (Release (phi, i, psi)) x (bst g psi x) else GNone)
+    | g, Let (q, alpha, beta), x ->
+        bleaf g (Let (q, alpha, beta)) x
+          (bst (genv_ext (q, nfv alpha) (genv_ok RUnused g alpha)
+                 (not (genv_ok RNonFutu g alpha))
+                 (mapa (bst g alpha) (upt zero_nata (nfv alpha))) g)
+            beta x)
+    | g, Frz (q, alpha, beta), x ->
+        bleaf g (Frz (q, alpha, beta)) x
+          (bst (genv_ext (q, nfv alpha) (genv_ok RPast g alpha) true
+                 (mapa (bst g alpha) (upt zero_nata (nfv alpha))) g)
+            beta x)
+    | g, LetPast (q, alpha, beta), x ->
+        bleaf g (LetPast (q, alpha, beta)) x
+          (bst (genv_ext (q, nfv alpha)
+                 (genv_ok RUnused (genv_del (q, nfv alpha) g) alpha)
+                 (not (genv_ok RNonFutu (genv_del (q, nfv alpha) g) alpha))
+                 (mapa (bst (((q, nfv alpha),
+                               (not (genv_ok RNonFutu
+                                      (genv_del (q, nfv alpha) g) alpha),
+                                 replicate (nfv alpha) GNone)) ::
+                              genv_del (q, nfv alpha) g)
+                         alpha)
+                   (upt zero_nata (nfv alpha)))
+                 g)
+            beta x)
+    | g, LetRec (q, alpha, beta), x ->
+        bleaf g (LetRec (q, alpha, beta)) x
+          (bst (genv_ext (q, nfv alpha)
+                 (genv_ok RUnused (genv_del (q, nfv alpha) g) alpha)
+                 (not (genv_ok RNonFutu (genv_del (q, nfv alpha) g) alpha))
+                 (rec_stats
+                   (mapa (bst (((q, nfv alpha),
+                                 (not (genv_ok RNonFutu
+(genv_del (q, nfv alpha) g) alpha),
+                                   replicate (nfv alpha) GCopy)) ::
+                                genv_del (q, nfv alpha) g)
+                           alpha)
+                     (upt zero_nata (nfv alpha))))
+                 g)
+            beta x)
+    | g, Eq (v, va), x -> bleaf g (Eq (v, va)) x GNone
+    | g, Less (v, va), x -> bleaf g (Less (v, va)) x GNone
+    | g, LessEq (v, va), x -> bleaf g (LessEq (v, va)) x GNone
+    | g, Agg (v, va, vb, vc, vd), x -> bleaf g (Agg (v, va, vb, vc, vd)) x GNone
+    | g, Prev (v, va), x -> bleaf g (Prev (v, va)) x GNone
+    | g, Next (v, va), x -> bleaf g (Next (v, va)) x GNone
+    | g, Until (v, va, vb), x -> bleaf g (Until (v, va, vb)) x GNone
+    | g, MatchF (v, va), x -> bleaf g (MatchF (v, va)) x GNone
+    | g, MatchP (v, va), x -> bleaf g (MatchP (v, va)) x GNone
+    | g, TP v, x -> bleaf g (TP v) x GNone
+    | g, TS v, x -> bleaf g (TS v) x GNone;;
 
 let rec filter (_A1, _A2) p a = inf_seta (_A1, _A2) a (Collect_set p);;
 
@@ -10806,6 +10808,9 @@ let rec ty_of_sty = function SInt -> TInt
                     | SStr -> TString
                     | SFloat -> TFloat
                     | SRegexp -> TString;;
+
+let rec membera _A x0 y = match x0, y with [], y -> false
+                     | x :: xs, y -> eq _A x y || membera _A xs y;;
 
 let rec lsig_of
   s phi =
@@ -57372,7 +57377,10 @@ let rec safe_assignment
 
 let rec letrec_bounded
   pn phi =
-    list_all (fun c -> not (equal_gstat (bst pn phi c) GNone))
+    list_all
+      (fun c ->
+        not (equal_gstat (bst [(pn, (false, replicate (snd pn) GCopy))] phi c)
+              GNone))
       (upt zero_nata (snd pn));;
 
 let rec is_constraint = function Eq (t1, t2) -> true
@@ -58616,6 +58624,53 @@ let rec pred_mode_of
 let rec init_aggargs
   cs n g0 y omega tys f = Aggargs_ext (cs, n, g0, y, omega, tys, f, ());;
 
+let rec top_fun _B x = top _B;;
+
+let rec pred_regex p x1 = match p, x1 with p, Skip a -> top_fun top_bool a
+                     | p, Test a -> p a
+                     | p, Plusa (a, aa) -> pred_regex p a && pred_regex p aa
+                     | p, Times (a, aa) -> pred_regex p a && pred_regex p aa
+                     | p, Star a -> pred_regex p a;;
+
+let rec contains_pred
+  p x1 = match p, x1 with p, Eq (t1, t2) -> false
+    | p, Less (t1, t2) -> false
+    | p, LessEq (t1, t2) -> false
+    | p, Pred (e, ts) ->
+        equal_proda equal_string8 equal_nat p (e, size_lista ts)
+    | p, Let (e, phi, psi) ->
+        contains_pred p phi && contains_pred (e, nfv phi) psi ||
+          not (equal_proda equal_string8 equal_nat p (e, nfv phi)) &&
+            contains_pred p psi
+    | p, Frz (e, phi, psi) ->
+        contains_pred p phi && contains_pred (e, nfv phi) psi ||
+          not (equal_proda equal_string8 equal_nat p (e, nfv phi)) &&
+            contains_pred p psi
+    | p, LetPast (e, phi, psi) ->
+        not (equal_proda equal_string8 equal_nat p (e, nfv phi)) &&
+          (contains_pred p phi && contains_pred (e, nfv phi) psi ||
+            contains_pred p psi)
+    | p, Neg phi -> contains_pred p phi
+    | p, Or (phi, psi) -> contains_pred p phi || contains_pred p psi
+    | p, And (phi, psi) -> contains_pred p phi || contains_pred p psi
+    | p, Ands l -> list_ex (contains_pred p) l
+    | p, Exists (t, phi) -> contains_pred p phi
+    | p, Agg (y, omega, tys, f, phi) -> contains_pred p phi
+    | p, Prev (i, phi) -> contains_pred p phi
+    | p, Next (i, phi) -> contains_pred p phi
+    | p, Since (phi, i, psi) -> contains_pred p phi || contains_pred p psi
+    | p, Until (phi, i, psi) -> contains_pred p phi || contains_pred p psi
+    | p, Trigger (phi, i, psi) -> contains_pred p phi || contains_pred p psi
+    | p, Release (phi, i, psi) -> contains_pred p phi || contains_pred p psi
+    | p, MatchP (i, r) -> not (pred_regex (comp not (contains_pred p)) r)
+    | p, MatchF (i, r) -> not (pred_regex (comp not (contains_pred p)) r)
+    | p, TP t -> false
+    | p, TS t -> false
+    | p, LetRec (e, phi, psi) ->
+        not (equal_proda equal_string8 equal_nat p (e, nfv phi)) &&
+          (contains_pred p phi && contains_pred (e, nfv phi) psi ||
+            contains_pred p psi);;
+
 let rec key_sep
   pn x1 = match pn, x1 with
     pn, Pred (e, ts) ->
@@ -58844,10 +58899,6 @@ let rec eq_rel
     | uu, Mod (v, va) -> failwith "undefined"
     | uu, F2i v -> failwith "undefined"
     | uu, I2f v -> failwith "undefined";;
-
-let rec replicate
-  n x = (if equal_nata n zero_nata then []
-          else x :: replicate (minus_nata n one_nata) x);;
 
 let rec mregex_member
   x xa1 = match x, xa1 with x, Set_Monad xs -> list_member equal_mregexa xs x
