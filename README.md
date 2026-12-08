@@ -270,14 +270,16 @@ takes the worse of its sides and conjunction the better; an equation `x = t` in 
 passes on the classification of `t`'s variables; existential quantifiers, `SINCE`, `TRIGGER` and
 `RELEASE` with an interval containing 0, and nested definitions not involving `p` are followed;
 arithmetic on copied values, negation, and aggregations, `UNTIL` and regular expressions that
-refer to `p` at the current time point give `GNone`. The body passes if no parameter is `GNone`. Then every tuple of the fixpoint is built
-from a finite set of values, so the fixpoint is finite (`letrec_bounded_finite`). Without the
-analysis, the least fixpoint need not be finite (`p(x) = a(x) OR (EXISTS y. p(y) AND x = y + 1)`
-fails it: `x` is computed from `p`'s values).
+refer to `p` at the current time point give `GNone`. The body passes if no parameter is
+`GNone`. Then every tuple of the fixpoint is built from a finite set of values, so the fixpoint
+is finite (`letrec_bounded_finite`). Without the analysis, the least fixpoint need not be finite (`p(x) = a(x) OR (EXISTS y. p(y) AND x = y + 1)`
+fails it: `x` is computed from `p`'s values). The analysis is not complete: it does not follow,
+for example, a `LET` that renames `p` inside the body, so some definitions with a finite fixpoint
+are rejected (`tests/letrec.t`).
 
 The finiteness needs finite databases, so the correctness of the monitoring algorithm is now
-stated for traces with finite databases: the invariants (`wf_envs`, `wf_mformula`, `wf_mstate`)
-carry it, and the monitor's interface (`mstep`) receives finite databases anyway.
+stated for traces with finite databases: the invariants `wf_envs` and `wf_mstate` carry it, and
+the monitor's interface (`mstep`) receives finite databases anyway.
 
 The iteration is naive: every round evaluates the body on all tuples found so far, and it runs
 on the specification-level algorithm, not on the optimized evaluator that runs the other

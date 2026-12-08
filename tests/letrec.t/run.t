@@ -29,6 +29,37 @@ The defined predicate under a temporal operator.
   @3 (time point 3): (1)
   @4 (time point 4): (1) (2)
 
+A value copied from the predicate's own tuples by an equation is accepted: the symmetric closure.
+  $ verimon -sig e.sig -formula sym.mfotl -log tc.log
+  @0 (time point 0): (1,2) (2,1) (2,3) (3,2) (3,4) (4,3)
+  @1 (time point 1): (5,6) (6,5)
+  @2 (time point 2): (1,1)
+  @3 (time point 3): (1,2) (2,1)
+
+The predicate under ONCE, at the current and at earlier time points: paths extend by an edge of
+the current time point from any path found so far.
+  $ verimon -sig e.sig -formula once.mfotl -log reach.log
+  @0 (time point 0): (1,2)
+  @1 (time point 1): (1,3) (2,3)
+  @3 (time point 3): (1,1) (2,1) (3,1)
+
+Nested definitions: a LET that does not mention the predicate inside the body, and a LETREC whose
+predicate is used by another LETREC.
+  $ verimon -sig e.sig -formula let_in_body.mfotl -log tc.log
+  @0 (time point 0): (1,2) (1,3) (1,4) (2,3) (2,4) (3,4)
+  @1 (time point 1): (5,6)
+  @2 (time point 2): (1,1)
+  @3 (time point 3): (1,1) (1,2) (2,1) (2,2)
+  $ verimon -sig e.sig -formula nested.mfotl -log reach.log
+  @0 (time point 0): (1,2)
+  @1 (time point 1): (2,3)
+  @3 (time point 3): (3,1)
+
+The analysis does not follow a LET that renames the predicate, so this transitive closure is
+rejected, although its fixpoint is finite.
+  $ verimon -sig e.sig -formula alias.mfotl -log tc.log
+  The formula is NOT monitorable. Use the -check or -verbose flags.
+
 A value computed from the predicate's own values fails the boundedness check: the least fixpoint
 may be infinite, and the formula is rejected.
   $ verimon -sig e.sig -formula arith.mfotl -log tc.log
