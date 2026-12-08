@@ -720,14 +720,112 @@ qed
 lemma eq_stat_mono: "(\<And>y. gnum (A' y) \<le> gnum (A y)) \<Longrightarrow> gnum (eq_stat A' t1 t2 x) \<le> gnum (eq_stat A t1 t2 x)"
   unfolding eq_stat_def by (intro gmin_mono) (simp_all add: tstat_mono)
 
-lemma bleaf_mono: "safe_letrec pn \<chi>' \<le> safe_letrec pn \<chi> \<Longrightarrow> fv \<chi>' = fv \<chi> \<Longrightarrow> gnum r' \<le> gnum r \<Longrightarrow>
-    gnum (bleaf pn \<chi>' x r') \<le> gnum (bleaf pn \<chi> x r)"
-  by (auto simp: bleaf_def dest: order_trans)
-
-lemma bleaf_le: "gnum (bleaf pn \<chi> x r) \<le> gnum r"
+lemma bleaf_le: "gnum (bleaf G \<chi> x r) \<le> gnum r"
   by (simp add: bleaf_def)
 
-lemma bst_Ands: "bst pn (Formula.Ands l) x = foldr gmin (map (\<lambda>\<phi>. bst pn \<phi> x) l) GNone"
+text \<open>The analysis is monotone in the statuses of the environment.\<close>
+
+definition genv_le :: "genv \<Rightarrow> genv \<Rightarrow> bool" where
+  "genv_le G' G \<longleftrightarrow> (\<forall>q d' gs'. map_of G' q = Some (d', gs') \<longrightarrow>
+     (\<exists>d gs. map_of G q = Some (d, gs) \<and> (d' \<longrightarrow> d) \<and> (\<forall>c. gnum (gget gs' c) \<le> gnum (gget gs c))))"
+
+lemma genv_le_refl: "genv_le G G"
+  unfolding genv_le_def by blast
+
+lemma genv_leD: "genv_le G' G \<Longrightarrow> map_of G' q = Some (d', gs') \<Longrightarrow>
+    \<exists>d gs. map_of G q = Some (d, gs) \<and> (d' \<longrightarrow> d) \<and> (\<forall>c. gnum (gget gs' c) \<le> gnum (gget gs c))"
+  unfolding genv_le_def by blast
+
+lemma lmode_mono: "(d' \<longrightarrow> d) \<Longrightarrow> lmode m d \<le> lmode m d'"
+  by (cases d; cases d') (simp_all add: lmode_def rec_mode_le_simps)
+
+lemma genv_ok_le:
+  assumes "genv_le G' G" "\<And>q. safe_letrec q \<chi>' \<le> safe_letrec q \<chi>" "genv_ok m G \<chi>"
+  shows "genv_ok m G' \<chi>'"
+  unfolding genv_ok_def
+proof (intro allI impI)
+  fix q d' gs'
+  assume "map_of G' q = Some (d', gs')"
+  from genv_leD[OF assms(1) this] obtain d gs where "map_of G q = Some (d, gs)" "d' \<longrightarrow> d"
+    by blast
+  then show "safe_letrec q \<chi>' \<le> lmode m d'"
+    using assms(2)[of q] genv_okD[OF assms(3)] lmode_mono[of d' d m] by (blast intro: order_trans)
+qed
+
+lemma genv_ok_cm: "genv_ok m G \<chi> \<Longrightarrow> genv_ok m G (convert_multiway \<chi>)"
+  by (rule genv_ok_le[OF genv_le_refl safe_letrec_convert_multiway])
+
+lemma bleaf_mono: "(\<And>q. safe_letrec q \<chi>' \<le> safe_letrec q \<chi>) \<Longrightarrow> fv \<chi>' = fv \<chi> \<Longrightarrow> gnum r' \<le> gnum r \<Longrightarrow>
+    gnum (bleaf G \<chi>' x r') \<le> gnum (bleaf G \<chi> x r)"
+  using genv_ok_le[OF genv_le_refl, of \<chi>' \<chi> RPast G] by (auto simp: bleaf_def)
+
+lemma genv_le_ext:
+  assumes "genv_le G' G" "u \<Longrightarrow> u'" "\<not> u' \<Longrightarrow> \<not> u \<Longrightarrow> d' \<Longrightarrow> d"
+    "\<And>c. \<not> u' \<Longrightarrow> \<not> u \<Longrightarrow> gnum (gget gs' c) \<le> gnum (gget gs c)"
+  shows "genv_le (genv_ext q u' d' gs' G') (genv_ext q u d gs G)"
+  unfolding genv_le_def
+proof (intro allI impI)
+  fix r d1 gs1
+  assume H: "map_of (genv_ext q u' d' gs' G') r = Some (d1, gs1)"
+  show "\<exists>d2 gs2. map_of (genv_ext q u d gs G) r = Some (d2, gs2) \<and> (d1 \<longrightarrow> d2) \<and>
+    (\<forall>c. gnum (gget gs1 c) \<le> gnum (gget gs2 c))"
+  proof (cases "r = q")
+    case True
+    with H have "\<not> u'" "d1 = d'" "gs1 = gs'"
+      by (auto simp: map_of_genv_ext split: if_splits)
+    with True assms(2-4) show ?thesis
+      by (auto simp: map_of_genv_ext)
+  next
+    case False
+    with H have "map_of G' r = Some (d1, gs1)"
+      by (simp add: map_of_genv_ext)
+    from genv_leD[OF assms(1) this] False show ?thesis
+      by (simp add: map_of_genv_ext)
+  qed
+qed
+
+lemma genv_ext_False: "(q, d, gs) # genv_del q G = genv_ext q False d gs G"
+  by (simp add: genv_ext_def)
+
+lemma gnum_lt2_iff: "gnum g < 2 \<longleftrightarrow> g \<noteq> GNone"
+  by (cases g) simp_all
+
+lemma rec_stats_mono:
+  assumes "length gs' = length gs" "\<And>c. gnum (gget gs' c) \<le> gnum (gget gs c)"
+  shows "gnum (gget (rec_stats gs') c) \<le> gnum (gget (rec_stats gs) c)"
+proof (cases "c < length gs")
+  case True
+  have le: "gnum (gs' ! c) \<le> gnum (gs ! c)" if "c < length gs" for c
+    using assms that by (metis gget_def)
+  have all: "list_all (\<lambda>g. g \<noteq> GNone) gs'" if "list_all (\<lambda>g. g \<noteq> GNone) gs"
+    using that le assms(1) unfolding list_all_length gnum_lt2_iff[symmetric] by (metis le_less_trans)
+  show ?thesis
+  proof (cases "gs ! c")
+    case GGen
+    with le[OF True] have "gs' ! c = GGen"
+      by (cases "gs' ! c") simp_all
+    with GGen True assms(1) show ?thesis
+      by (simp add: gget_def rec_stats_def)
+  next
+    case GCopy
+    with True assms(1) all show ?thesis
+      by (auto simp: gget_def rec_stats_def gnum_le2)
+  next
+    case GNone
+    with True have "\<not> list_all (\<lambda>g. g \<noteq> GNone) gs"
+      by (auto simp: list_all_length)
+    with GNone True assms(1) show ?thesis
+      by (simp add: gget_def rec_stats_def gnum_le2)
+  qed
+qed (simp add: gget_def rec_stats_def assms(1))
+
+lemma pstat_fv: "pstat gs ts x \<noteq> GNone \<Longrightarrow> x \<in> fv (Formula.Pred e ts :: 'a Formula.formula)"
+  using pstat_GNoneD[of gs ts x] by (force dest: nth_mem)
+
+lemma genv_ok_Pred_None: "map_of G (e, length ts) = None \<Longrightarrow> genv_ok m G (Formula.Pred e ts :: 'a Formula.formula)"
+  unfolding genv_ok_def by (auto simp: rec_mode_le_simps)
+
+lemma bst_Ands: "bst G (Formula.Ands l) x = foldr gmin (map (\<lambda>\<phi>. bst G \<phi> x) l) GNone"
   by (rule bst.simps(4))
 
 lemma foldr_gmin_init: "foldr gmin xs a = gmin (foldr gmin xs GNone) a"
@@ -743,32 +841,199 @@ lemma foldr_gmin_mono: "list_all2 (\<lambda>a b. gnum a \<le> gnum b) xs ys \<Lo
 lemma foldr_gmin_le: "a \<in> set xs \<Longrightarrow> gnum (foldr gmin xs GNone) \<le> gnum a"
   by (induct xs) (auto intro: order_trans[OF gmin_le2] gmin_le1)
 
-lemma bst_get_and_list: "foldr gmin (map (\<lambda>\<phi>. bst pn \<phi> x) (get_and_list \<chi>)) GNone = bst pn \<chi> x"
+lemma bst_get_and_list: "foldr gmin (map (\<lambda>\<phi>. bst G \<phi> x) (get_and_list \<chi>)) GNone = bst G \<chi> x"
   by (cases \<chi> rule: get_and_list.cases) simp_all
 
-lemma bst_Ands_append: "bst pn (Formula.Ands (get_and_list \<alpha> @ get_and_list \<beta>)) x = gmin (bst pn \<alpha> x) (bst pn \<beta> x)"
+lemma bst_Ands_append: "bst G (Formula.Ands (get_and_list \<alpha> @ get_and_list \<beta>)) x = gmin (bst G \<alpha> x) (bst G \<beta> x)"
   by (simp only: bst_Ands map_append foldr_gmin_append bst_get_and_list)
 
-lemma bst_Ands_Cons: "bst pn (Formula.Ands (\<beta> # get_and_list \<alpha>)) x = gmin (bst pn \<beta> x) (bst pn \<alpha> x)"
+lemma bst_Ands_Cons: "bst G (Formula.Ands (\<beta> # get_and_list \<alpha>)) x = gmin (bst G \<beta> x) (bst G \<alpha> x)"
   by (simp add: bst_get_and_list)
+
+lemma pstat_mono: "(\<And>c. gnum (gget gs' c) \<le> gnum (gget gs c)) \<Longrightarrow> gnum (pstat gs' ts x) \<le> gnum (pstat gs ts x)"
+  unfolding pstat_def by (rule foldr_gmin_mono) (auto simp: list_all2_conv_all_nth)
+
+lemma rhs_mono_env:
+  assumes "\<And>y. gnum (A' y) \<le> gnum (A y)" "gnum (bst G' \<psi> x) \<le> gnum (bst G \<psi> x)"
+    "\<And>\<phi>' I \<psi>'. \<psi> = Formula.Trigger \<phi>' I \<psi>' \<Longrightarrow> gnum (bst G' \<psi>' x) \<le> gnum (bst G \<psi>' x)"
+  shows "gnum (case \<psi> of Formula.Eq t1 t2 \<Rightarrow> eq_stat A' t1 t2 x
+      | Formula.Less t1 t2 \<Rightarrow> GNone
+      | Formula.LessEq t1 t2 \<Rightarrow> GNone
+      | Formula.Neg \<psi>' \<Rightarrow> GNone
+      | Formula.Trigger \<phi>' I \<psi>' \<Rightarrow> (if mem I 0 then bst G' \<psi>' x else GNone)
+      | Formula.Release \<phi>' I \<psi>' \<Rightarrow> (if mem I 0 then bst G' \<psi> x else GNone)
+      | _ \<Rightarrow> bst G' \<psi> x) \<le> gnum (case \<psi> of Formula.Eq t1 t2 \<Rightarrow> eq_stat A t1 t2 x
+      | Formula.Less t1 t2 \<Rightarrow> GNone
+      | Formula.LessEq t1 t2 \<Rightarrow> GNone
+      | Formula.Neg \<psi>' \<Rightarrow> GNone
+      | Formula.Trigger \<phi>' I \<psi>' \<Rightarrow> (if mem I 0 then bst G \<psi>' x else GNone)
+      | Formula.Release \<phi>' I \<psi>' \<Rightarrow> (if mem I 0 then bst G \<psi> x else GNone)
+      | _ \<Rightarrow> bst G \<psi> x)"
+  using assms(2,3) by (cases \<psi>) (simp_all add: eq_stat_mono[OF assms(1)] del: bst.simps)
+
+lemma bst_mono_env: "genv_le G' G \<Longrightarrow> gnum (bst G' \<phi> x) \<le> gnum (bst G \<phi> x)"
+proof (induction "size' \<phi>" arbitrary: \<phi> G' G x rule: less_induct)
+  case less
+  have IH: "gnum (bst G1 \<psi> y) \<le> gnum (bst G2 \<psi> y)" if "size' \<psi> < size' \<phi>" "genv_le G1 G2"
+    for \<psi> :: "'a Formula.formula" and G1 G2 y
+    using less.hyps[OF that(1) that(2)] .
+  have ok: "genv_ok m G' \<chi>" if "genv_ok m G \<chi>" for m and \<chi> :: "'a Formula.formula"
+    by (rule genv_ok_le[OF less.prems order_refl that])
+  have bl: "gnum (bleaf G' \<chi> x r') \<le> gnum (bleaf G \<chi> x r)" if "gnum r' \<le> gnum r" for \<chi> :: "'a Formula.formula" and r r'
+    using that ok[of RPast \<chi>] by (auto simp: bleaf_def)
+  have ext: "genv_le (genv_ext q u' d' gs' G') (genv_ext q u d gs G)"
+    if "u \<Longrightarrow> u'" "\<not> u' \<Longrightarrow> \<not> u \<Longrightarrow> d' \<Longrightarrow> d" "\<And>c. \<not> u' \<Longrightarrow> \<not> u \<Longrightarrow> gnum (gget gs' c) \<le> gnum (gget gs c)"
+    for q u' d' gs' u d gs
+    by (rule genv_le_ext[OF less.prems that])
+  have del: "genv_le (genv_del q G') (genv_del q G)" for q
+    using less.prems by (auto simp: genv_le_def map_of_genv_del)
+  have gget_map: "gnum (gget (map (\<lambda>c. bst G1 \<alpha> c) [0..<m]) c) \<le> gnum (gget (map (\<lambda>c. bst G2 \<alpha> c) [0..<m]) c)"
+    if "size' \<alpha> < size' \<phi>" "genv_le G1 G2" for \<alpha> :: "'a Formula.formula" and G1 G2 m c
+    using IH[OF that] by (simp add: gget_def)
+  show ?case
+  proof (cases \<phi>)
+    case (Pred e ts)
+    show ?thesis
+    proof (cases "map_of G' (e, length ts)")
+      case None
+      then have okP: "genv_ok RPast G' \<phi>"
+        by (simp add: Pred genv_ok_Pred_None)
+      show ?thesis
+      proof (cases "x \<in> fv \<phi>")
+        case False
+        then have "pstat gs ts x = GNone" for gs
+          using pstat_fv[of gs ts x e] by (auto simp: Pred)
+        with False None show ?thesis
+          by (simp add: Pred bleaf_def split: option.splits)
+      qed (use okP in \<open>simp add: Pred bleaf_def\<close>)
+    next
+      case (Some e')
+      then obtain d' gs' where G': "map_of G' (e, length ts) = Some (d', gs')"
+        by (cases e') auto
+      from genv_leD[OF less.prems G'] obtain d gs where G: "map_of G (e, length ts) = Some (d, gs)"
+        "\<forall>c. gnum (gget gs' c) \<le> gnum (gget gs c)"
+        by blast
+      have "gnum (pstat gs' ts x) \<le> gnum (pstat gs ts x)"
+        by (rule pstat_mono) (use G(2) in blast)
+      then show ?thesis
+        using bl[of "pstat gs' ts x" "pstat gs ts x" \<phi>] by (simp add: Pred G G')
+    qed
+  next
+    case (Or \<alpha> \<beta>)
+    have "gnum (bst G' \<alpha> x) \<le> gnum (bst G \<alpha> x)" "gnum (bst G' \<beta> x) \<le> gnum (bst G \<beta> x)"
+      by (rule IH[OF _ less.prems], simp add: Or)+
+    then show ?thesis
+      by (simp add: Or bl gmax_mono)
+  next
+    case (And \<alpha> \<beta>)
+    have IH\<alpha>: "gnum (bst G' \<alpha> y) \<le> gnum (bst G \<alpha> y)" for y
+      by (rule IH[OF _ less.prems]) (auto simp: And split: formula.splits)
+    have IH\<beta>: "gnum (bst G' \<beta> y) \<le> gnum (bst G \<beta> y)" for y
+      by (rule IH[OF _ less.prems]) (auto simp: And split: formula.splits)
+    have IH\<psi>: "gnum (bst G' \<psi>' x) \<le> gnum (bst G \<psi>' x)" if "\<beta> = Formula.Trigger \<phi>' I \<psi>'" for \<phi>' I \<psi>'
+      by (rule IH[OF _ less.prems]) (simp add: And that)
+    show ?thesis
+      unfolding And bst.simps(3) by (rule gmin_mono[OF IH\<alpha> rhs_mono_env[OF IH\<alpha> IH\<beta> IH\<psi>]])
+  next
+    case (Ands l)
+    have "gnum (bst G' \<chi> x) \<le> gnum (bst G \<chi> x)" if "\<chi> \<in> set l" for \<chi>
+      by (rule IH[OF _ less.prems]) (use that sum_list_mem_leq[of \<chi> l size'] in \<open>simp add: Ands le_imp_less_Suc\<close>)
+    then have "list_all2 (\<lambda>a b. gnum a \<le> gnum b) (map (\<lambda>\<chi>. bst G' \<chi> x) l) (map (\<lambda>\<chi>. bst G \<chi> x) l)"
+      by (auto simp: list_all2_conv_all_nth)
+    then show ?thesis
+      by (simp add: Ands bst_Ands foldr_gmin_mono)
+  next
+    case (Exists t \<alpha>)
+    have "gnum (bst G' \<alpha> (Suc x)) \<le> gnum (bst G \<alpha> (Suc x))"
+      by (rule IH[OF _ less.prems]) (simp add: Exists)
+    then show ?thesis
+      by (simp add: Exists bl)
+  next
+    case (Since \<alpha> I \<beta>)
+    have "gnum (bst G' \<beta> x) \<le> gnum (bst G \<beta> x)"
+      by (rule IH[OF _ less.prems]) (auto simp: Since split: formula.splits)
+    then show ?thesis
+      unfolding Since bst.simps by (intro bl) (use ok[of RNonFutu \<beta>] in \<open>auto simp: gnum_le2\<close>)
+  next
+    case (Trigger \<alpha> I \<beta>)
+    show ?thesis
+      unfolding Trigger bst.simps by (intro bl) (auto intro!: IH less.prems simp: Trigger)
+  next
+    case (Release \<alpha> I \<beta>)
+    have "gnum (bst G' \<beta> x) \<le> gnum (bst G \<beta> x)"
+      by (rule IH[OF _ less.prems]) (simp add: Release)
+    then show ?thesis
+      unfolding Release bst.simps by (auto intro!: bl)
+  next
+    case (Let q \<alpha> \<beta>)
+    have s: "size' \<alpha> < size' \<phi>" "size' \<beta> < size' \<phi>"
+      by (simp_all add: Let)
+    show ?thesis
+      unfolding Let bst.simps
+      by (intro bl IH[OF s(2)] ext gget_map[OF s(1) less.prems]) (auto dest: ok)
+  next
+    case (Frz q \<alpha> \<beta>)
+    have s: "size' \<alpha> < size' \<phi>" "size' \<beta> < size' \<phi>"
+      by (simp_all add: Frz)
+    show ?thesis
+      unfolding Frz bst.simps
+      by (intro bl IH[OF s(2)] ext gget_map[OF s(1) less.prems]) (auto dest: ok)
+  next
+    case (LetPast q \<alpha> \<beta>)
+    let ?q = "(q, Formula.nfv \<alpha>)"
+    have s: "size' \<alpha> < size' \<phi>" "size' \<beta> < size' \<phi>"
+      by (simp_all add: LetPast)
+    have ok0: "genv_ok m (genv_del ?q G') \<alpha>" if "genv_ok m (genv_del ?q G) \<alpha>" for m
+      by (rule genv_ok_le[OF del order_refl that])
+    have le\<alpha>: "genv_le (genv_ext ?q False (\<not> genv_ok RNonFutu (genv_del ?q G') \<alpha>) gs G')
+        (genv_ext ?q False (\<not> genv_ok RNonFutu (genv_del ?q G) \<alpha>) gs G)" for gs
+      by (rule ext) (auto dest: ok0)
+    then have le\<alpha>': "genv_le ((?q, \<not> genv_ok RNonFutu (genv_del ?q G') \<alpha>, gs) # genv_del ?q G')
+        ((?q, \<not> genv_ok RNonFutu (genv_del ?q G) \<alpha>, gs) # genv_del ?q G)" for gs
+      by (simp add: genv_ext_def)
+    show ?thesis
+      unfolding LetPast bst.simps
+      by (intro bl IH[OF s(2)] ext gget_map[OF s(1) le\<alpha>']) (auto dest: ok0)
+  next
+    case (LetRec q \<alpha> \<beta>)
+    let ?q = "(q, Formula.nfv \<alpha>)"
+    have s: "size' \<alpha> < size' \<phi>" "size' \<beta> < size' \<phi>"
+      by (simp_all add: LetRec)
+    have ok0: "genv_ok m (genv_del ?q G') \<alpha>" if "genv_ok m (genv_del ?q G) \<alpha>" for m
+      by (rule genv_ok_le[OF del order_refl that])
+    have le\<alpha>: "genv_le (genv_ext ?q False (\<not> genv_ok RNonFutu (genv_del ?q G') \<alpha>) gs G')
+        (genv_ext ?q False (\<not> genv_ok RNonFutu (genv_del ?q G) \<alpha>) gs G)" for gs
+      by (rule ext) (auto dest: ok0)
+    then have le\<alpha>': "genv_le ((?q, \<not> genv_ok RNonFutu (genv_del ?q G') \<alpha>, gs) # genv_del ?q G')
+        ((?q, \<not> genv_ok RNonFutu (genv_del ?q G) \<alpha>, gs) # genv_del ?q G)" for gs
+      by (simp add: genv_ext_def)
+    show ?thesis
+      unfolding LetRec bst.simps
+      by (intro bl IH[OF s(2)] ext rec_stats_mono gget_map[OF s(1) le\<alpha>']) (auto dest: ok0)
+  next
+    case (Neg \<alpha>)
+    then show ?thesis
+      by simp
+  qed (simp_all add: bl)
+qed
 
 lemma contains_pred_convert_multiway': "\<not> Formula.contains_pred p \<phi> \<Longrightarrow> \<not> Formula.contains_pred p (convert_multiway \<phi>)"
   using safe_letrec_convert_multiway[of p \<phi>] by (auto simp: safe_letrec_RUnused_iff[symmetric] rec_mode_le_simps)
 
 lemma bst_rhs_le:
   assumes "safe_formula \<psi>"
-  shows "gnum (bst pn \<psi> x) \<le> gnum (case \<psi> of Formula.Eq t1 t2 \<Rightarrow> eq_stat A t1 t2 x
+  shows "gnum (bst G \<psi> x) \<le> gnum (case \<psi> of Formula.Eq t1 t2 \<Rightarrow> eq_stat A t1 t2 x
       | Formula.Less t1 t2 \<Rightarrow> GNone
       | Formula.LessEq t1 t2 \<Rightarrow> GNone
       | Formula.Neg \<psi>' \<Rightarrow> GNone
-      | Formula.Trigger \<phi>' I \<psi>' \<Rightarrow> (if mem I 0 then bst pn \<psi>' x else GNone)
-      | Formula.Release \<phi>' I \<psi>' \<Rightarrow> (if mem I 0 then bst pn \<psi> x else GNone)
-      | _ \<Rightarrow> bst pn \<psi> x)"
+      | Formula.Trigger \<phi>' I \<psi>' \<Rightarrow> (if mem I 0 then bst G \<psi>' x else GNone)
+      | Formula.Release \<phi>' I \<psi>' \<Rightarrow> (if mem I 0 then bst G \<psi> x else GNone)
+      | _ \<Rightarrow> bst G \<psi> x)"
   using assms
 proof (cases \<psi>)
   case (Eq t1 t2)
   with assms show ?thesis
-    by (cases t1; cases t2) (auto simp: bleaf_def eq_stat_def tstat_def gmin_def trm.is_Const_def trm.is_Var_def)
+    by (cases t1; cases t2) (auto simp: bleaf_def eq_stat_def tstat_def gmin_def trm.is_Const_def trm.is_Var_def genv_ok_def)
 next
   case (Trigger \<phi>' I \<psi>')
   then show ?thesis
@@ -785,69 +1050,132 @@ lemma rhs_mono:
       | Formula.Less t1 t2 \<Rightarrow> GNone
       | Formula.LessEq t1 t2 \<Rightarrow> GNone
       | Formula.Neg \<psi>' \<Rightarrow> GNone
-      | Formula.Trigger \<phi>' I \<psi>' \<Rightarrow> (if mem I 0 then bst pn \<psi>' x else GNone)
-      | Formula.Release \<phi>' I \<psi>' \<Rightarrow> (if mem I 0 then bst pn \<psi> x else GNone)
-      | _ \<Rightarrow> bst pn \<psi> x) \<le> gnum (case \<psi> of Formula.Eq t1 t2 \<Rightarrow> eq_stat A t1 t2 x
+      | Formula.Trigger \<phi>' I \<psi>' \<Rightarrow> (if mem I 0 then bst G \<psi>' x else GNone)
+      | Formula.Release \<phi>' I \<psi>' \<Rightarrow> (if mem I 0 then bst G \<psi> x else GNone)
+      | _ \<Rightarrow> bst G \<psi> x) \<le> gnum (case \<psi> of Formula.Eq t1 t2 \<Rightarrow> eq_stat A t1 t2 x
       | Formula.Less t1 t2 \<Rightarrow> GNone
       | Formula.LessEq t1 t2 \<Rightarrow> GNone
       | Formula.Neg \<psi>' \<Rightarrow> GNone
-      | Formula.Trigger \<phi>' I \<psi>' \<Rightarrow> (if mem I 0 then bst pn \<psi>' x else GNone)
-      | Formula.Release \<phi>' I \<psi>' \<Rightarrow> (if mem I 0 then bst pn \<psi> x else GNone)
-      | _ \<Rightarrow> bst pn \<psi> x)"
+      | Formula.Trigger \<phi>' I \<psi>' \<Rightarrow> (if mem I 0 then bst G \<psi>' x else GNone)
+      | Formula.Release \<phi>' I \<psi>' \<Rightarrow> (if mem I 0 then bst G \<psi> x else GNone)
+      | _ \<Rightarrow> bst G \<psi> x)"
   by (cases \<psi>) (simp_all add: eq_stat_mono[OF assms])
 
 text \<open>The conversion into multiway conjunctions does not make the analysis less precise.\<close>
 
-lemma bst_convert_multiway: "gnum (bst pn (convert_multiway \<phi>) x) \<le> gnum (bst pn \<phi> x)"
-proof (induction "size' \<phi>" arbitrary: \<phi> x rule: less_induct)
+lemma bst_binder_cm:
+  assumes "genv_le G1 G2" "gnum (bst G1 \<beta>' x) \<le> gnum (bst G1 \<beta> x)"
+    "\<And>q. safe_letrec q \<chi>' \<le> safe_letrec q \<chi>" "fv \<chi>' = fv \<chi>"
+  shows "gnum (bleaf G \<chi>' x (bst G1 \<beta>' x)) \<le> gnum (bleaf G \<chi> x (bst G2 \<beta> x))"
+  by (rule bleaf_mono[OF assms(3,4)]) (rule order_trans[OF assms(2) bst_mono_env[OF assms(1)]])
+
+lemma bst_convert_multiway: "gnum (bst G (convert_multiway \<phi>) x) \<le> gnum (bst G \<phi> x)"
+proof (induction "size' \<phi>" arbitrary: \<phi> x G rule: less_induct)
   case less
   note IH = less.hyps
-  have sl: "safe_letrec pn (convert_multiway \<chi>) \<le> safe_letrec pn \<chi>" for \<chi> :: "'a Formula.formula"
+  have IH': "gnum (bst G' (convert_multiway \<psi>) y) \<le> gnum (bst G' \<psi> y)" if "size' \<psi> < size' \<phi>" for \<psi> :: "'a Formula.formula" and G' y
+    using IH[OF that] .
+  have sl: "safe_letrec q (convert_multiway \<chi>) \<le> safe_letrec q \<chi>" for q and \<chi> :: "'a Formula.formula"
     by (rule safe_letrec_convert_multiway)
   have fv: "fv (convert_multiway \<chi>) = fv \<chi>" for \<chi> :: "'a Formula.formula"
     by (rule fv_convert_multiway)
-  note sl_simps = sl[simplified] and cm_nfv = nfv_convert_multiway
+  note cm_nfv = nfv_convert_multiway
   show ?case
   proof (cases \<phi>)
     case (Let q \<alpha> \<beta>)
+    let ?m = "Formula.nfv \<alpha>"
+    have s: "size' \<alpha> < size' \<phi>" "size' \<beta> < size' \<phi>"
+      by (simp_all add: Let)
+    have le: "genv_le (genv_ext (q, ?m) (genv_ok RUnused G (convert_multiway \<alpha>))
+        (\<not> genv_ok RNonFutu G (convert_multiway \<alpha>)) (map (\<lambda>c. bst G (convert_multiway \<alpha>) c) [0..<?m]) G)
+      (genv_ext (q, ?m) (genv_ok RUnused G \<alpha>) (\<not> genv_ok RNonFutu G \<alpha>) (map (\<lambda>c. bst G \<alpha> c) [0..<?m]) G)"
+      by (rule genv_le_ext[OF genv_le_refl]) (auto simp: gget_def intro: IH'[OF s(1)] dest: genv_ok_cm)
     show ?thesis
-      unfolding Let using sl[of \<phi>] IH[of \<beta>]
-      by (auto simp: Let cm_nfv fv contains_pred_convert_multiway' gnum_le2 intro!: bleaf_mono)
+      using bst_binder_cm[OF le IH'[OF s(2)] sl[of _ \<phi>] fv[of \<phi>]] by (simp add: Let cm_nfv)
   next
     case (Frz q \<alpha> \<beta>)
+    let ?m = "Formula.nfv \<alpha>"
+    have s: "size' \<alpha> < size' \<phi>" "size' \<beta> < size' \<phi>"
+      by (simp_all add: Frz)
+    have le: "genv_le (genv_ext (q, ?m) (genv_ok RPast G (convert_multiway \<alpha>))
+        True (map (\<lambda>c. bst G (convert_multiway \<alpha>) c) [0..<?m]) G)
+      (genv_ext (q, ?m) (genv_ok RPast G \<alpha>) True (map (\<lambda>c. bst G \<alpha> c) [0..<?m]) G)"
+      by (rule genv_le_ext[OF genv_le_refl]) (auto simp: gget_def intro: IH'[OF s(1)] dest: genv_ok_cm)
     show ?thesis
-      unfolding Frz using sl[of \<phi>] IH[of \<beta>]
-      by (auto simp: Frz cm_nfv fv contains_pred_convert_multiway' gnum_le2 intro!: bleaf_mono)
+      using bst_binder_cm[OF le IH'[OF s(2)] sl[of _ \<phi>] fv[of \<phi>]] by (simp add: Frz cm_nfv)
   next
     case (LetPast q \<alpha> \<beta>)
+    let ?m = "Formula.nfv \<alpha>"
+    let ?q = "(q, ?m)"
+    let ?d1 = "\<not> genv_ok RNonFutu (genv_del ?q G) (convert_multiway \<alpha>)"
+    let ?d2 = "\<not> genv_ok RNonFutu (genv_del ?q G) \<alpha>"
+    let ?G1 = "(?q, ?d1, replicate ?m GNone) # genv_del ?q G"
+    let ?G2 = "(?q, ?d2, replicate ?m GNone) # genv_del ?q G"
+    have s: "size' \<alpha> < size' \<phi>" "size' \<beta> < size' \<phi>"
+      by (simp_all add: LetPast)
+    have le\<alpha>: "genv_le ?G1 ?G2"
+      unfolding genv_ext_False by (rule genv_le_ext[OF genv_le_refl]) (auto dest: genv_ok_cm)
+    have c\<alpha>: "gnum (bst ?G1 (convert_multiway \<alpha>) c) \<le> gnum (bst ?G2 \<alpha> c)" for c
+      using IH'[OF s(1), of ?G1 c] bst_mono_env[OF le\<alpha>, of \<alpha> c] by (rule order_trans)
+    have le: "genv_le (genv_ext ?q (genv_ok RUnused (genv_del ?q G) (convert_multiway \<alpha>)) ?d1
+        (map (\<lambda>c. bst ?G1 (convert_multiway \<alpha>) c) [0..<?m]) G)
+      (genv_ext ?q (genv_ok RUnused (genv_del ?q G) \<alpha>) ?d2 (map (\<lambda>c. bst ?G2 \<alpha> c) [0..<?m]) G)"
+      by (rule genv_le_ext[OF genv_le_refl]) (auto simp: gget_def c\<alpha> dest: genv_ok_cm)
     show ?thesis
-      unfolding LetPast using sl[of \<phi>] IH[of \<beta>]
-      by (auto simp: LetPast cm_nfv fv contains_pred_convert_multiway' gnum_le2 intro!: bleaf_mono)
+      using bst_binder_cm[OF le IH'[OF s(2)] sl[of _ \<phi>] fv[of \<phi>]] by (simp add: LetPast cm_nfv)
   next
     case (LetRec q \<alpha> \<beta>)
+    let ?m = "Formula.nfv \<alpha>"
+    let ?q = "(q, ?m)"
+    let ?d1 = "\<not> genv_ok RNonFutu (genv_del ?q G) (convert_multiway \<alpha>)"
+    let ?d2 = "\<not> genv_ok RNonFutu (genv_del ?q G) \<alpha>"
+    let ?G1 = "(?q, ?d1, replicate ?m GCopy) # genv_del ?q G"
+    let ?G2 = "(?q, ?d2, replicate ?m GCopy) # genv_del ?q G"
+    have s: "size' \<alpha> < size' \<phi>" "size' \<beta> < size' \<phi>"
+      by (simp_all add: LetRec)
+    have le\<alpha>: "genv_le ?G1 ?G2"
+      unfolding genv_ext_False by (rule genv_le_ext[OF genv_le_refl]) (auto dest: genv_ok_cm)
+    have c\<alpha>: "gnum (bst ?G1 (convert_multiway \<alpha>) c) \<le> gnum (bst ?G2 \<alpha> c)" for c
+      using IH'[OF s(1), of ?G1 c] bst_mono_env[OF le\<alpha>, of \<alpha> c] by (rule order_trans)
+    have le: "genv_le (genv_ext ?q (genv_ok RUnused (genv_del ?q G) (convert_multiway \<alpha>)) ?d1
+        (rec_stats (map (\<lambda>c. bst ?G1 (convert_multiway \<alpha>) c) [0..<?m])) G)
+      (genv_ext ?q (genv_ok RUnused (genv_del ?q G) \<alpha>) ?d2 (rec_stats (map (\<lambda>c. bst ?G2 \<alpha> c) [0..<?m])) G)"
+    proof (rule genv_le_ext[OF genv_le_refl])
+      show "gnum (gget (rec_stats (map (\<lambda>c. bst ?G1 (convert_multiway \<alpha>) c) [0..<?m])) c)
+        \<le> gnum (gget (rec_stats (map (\<lambda>c. bst ?G2 \<alpha> c) [0..<?m])) c)" for c
+        by (rule rec_stats_mono) (auto simp: gget_def c\<alpha>)
+    qed (auto dest: genv_ok_cm)
     show ?thesis
-      unfolding LetRec using sl[of \<phi>] IH[of \<beta>]
-      by (auto simp: LetRec cm_nfv fv contains_pred_convert_multiway' gnum_le2 intro!: bleaf_mono)
+      using bst_binder_cm[OF le IH'[OF s(2)] sl[of _ \<phi>] fv[of \<phi>]] by (simp add: LetRec cm_nfv)
   next
     case (Or \<alpha> \<beta>)
-    show ?thesis
-      unfolding Or using sl[of \<phi>] IH[of \<alpha>] IH[of \<beta>]
-      by (auto simp: Or fv intro!: bleaf_mono gmax_mono)
+    have "gnum (bst G (convert_multiway \<alpha>) x) \<le> gnum (bst G \<alpha> x)" "gnum (bst G (convert_multiway \<beta>) x) \<le> gnum (bst G \<beta> x)"
+      by (simp_all add: IH' Or)
+    then show ?thesis
+      using sl[of _ \<phi>] fv[of \<phi>] by (simp add: Or bleaf_mono gmax_mono)
   next
     case (Exists t \<alpha>)
-    show ?thesis
-      unfolding Exists using sl[of \<phi>] IH[of \<alpha>]
-      by (auto simp: Exists fv_convert_multiway intro!: bleaf_mono)
+    have "gnum (bst G (convert_multiway \<alpha>) (Suc x)) \<le> gnum (bst G \<alpha> (Suc x))"
+      by (simp add: IH' Exists)
+    then show ?thesis
+      using sl[of _ \<phi>] fv[of \<phi>] by (simp add: Exists bleaf_mono)
   next
     case (Since \<alpha> I \<beta>)
+    have "gnum (bst G (convert_multiway \<beta>) x) \<le> gnum (bst G \<beta> x)"
+      by (simp add: IH' Since)
+    then have r: "gnum (if genv_ok RNonFutu G (convert_multiway \<beta>) then
+        (if memL I 0 then bst G (convert_multiway \<beta>) x else if x \<in> fv (convert_multiway \<beta>) then GGen else GNone)
+        else GNone) \<le> gnum (if genv_ok RNonFutu G \<beta> then
+        (if memL I 0 then bst G \<beta> x else if x \<in> fv \<beta> then GGen else GNone) else GNone)"
+      using genv_ok_cm[of RNonFutu G \<beta>] fv[of \<beta>] by (cases "genv_ok RNonFutu G \<beta>") (simp_all add: gnum_le2)
     show ?thesis
-      unfolding Since using sl[of \<phi>] IH[of \<beta>] sl[of \<beta>]
-      by (auto simp: Since fv gnum_le2 intro!: bleaf_mono dest: order_trans)
+      using bleaf_mono[OF sl[of _ \<phi>] fv[of \<phi>] r] by (simp add: Since)
   next
     case (Trigger \<alpha> I \<beta>)
-    show ?thesis
-      unfolding Trigger using sl[of \<phi>] IH[of \<beta>]
-      by (auto simp: Trigger fv gnum_le2 intro!: bleaf_mono)
+    have "gnum (bst G (convert_multiway \<beta>) x) \<le> gnum (bst G \<beta> x)"
+      by (simp add: IH' Trigger)
+    then show ?thesis
+      using sl[of _ \<phi>] fv[of \<phi>] by (auto simp: Trigger gnum_le2 intro!: bleaf_mono)
   next
     case (Release \<alpha> I \<beta>)
     show ?thesis
@@ -855,35 +1183,35 @@ proof (induction "size' \<phi>" arbitrary: \<phi> x rule: less_induct)
       case True
       have "convert_multiway \<phi> = Formula.Release (convert_multiway (Formula.And \<beta> \<alpha>)) I (convert_multiway \<beta>)"
         using True by (simp add: Release)
-      moreover have "gnum (bst pn (convert_multiway \<beta>) x) \<le> gnum (bst pn \<beta> x)"
+      moreover have "gnum (bst G (convert_multiway \<beta>) x) \<le> gnum (bst G \<beta> x)"
         by (rule IH) (simp add: Release)
       ultimately show ?thesis
-        using True sl[of \<phi>] fv[of \<phi>] by (simp add: Release bleaf_mono)
+        using True sl[of _ \<phi>] fv[of \<phi>] by (simp add: Release bleaf_mono)
     qed (simp add: Release gnum_le2)
   next
     case (Ands l)
-    have "list_all2 (\<lambda>a b. gnum a \<le> gnum b) (map (\<lambda>\<chi>. bst pn \<chi> x) (map convert_multiway l))
-        (map (\<lambda>\<chi>. bst pn \<chi> x) l)"
+    have "list_all2 (\<lambda>a b. gnum a \<le> gnum b) (map (\<lambda>\<chi>. bst G \<chi> x) (map convert_multiway l))
+        (map (\<lambda>\<chi>. bst G \<chi> x) l)"
       using IH sum_list_mem_leq[of _ l size'] by (auto simp: Ands list_all2_conv_all_nth le_imp_less_Suc)
     then show ?thesis
       unfolding Ands convert_multiway.simps bst_Ands by (rule foldr_gmin_mono)
   next
     case (And \<alpha> \<beta>)
-    have IH\<alpha>: "gnum (bst pn (convert_multiway \<alpha>) y) \<le> gnum (bst pn \<alpha> y)" for y
+    have IH\<alpha>: "gnum (bst G (convert_multiway \<alpha>) y) \<le> gnum (bst G \<alpha> y)" for y
       by (rule IH) (simp add: And split: formula.splits)
-    have IH\<beta>: "gnum (bst pn (convert_multiway \<beta>) y) \<le> gnum (bst pn \<beta> y)" for y
+    have IH\<beta>: "gnum (bst G (convert_multiway \<beta>) y) \<le> gnum (bst G \<beta> y)" for y
       by (rule IH) (simp add: And split: formula.splits)
     let ?R = "\<lambda>A. (case \<beta> of Formula.Eq t1 t2 \<Rightarrow> eq_stat A t1 t2 x
       | Formula.Less t1 t2 \<Rightarrow> GNone
       | Formula.LessEq t1 t2 \<Rightarrow> GNone
       | Formula.Neg \<psi>' \<Rightarrow> GNone
-      | Formula.Trigger \<phi>' I \<psi>' \<Rightarrow> (if mem I 0 then bst pn \<psi>' x else GNone)
-      | Formula.Release \<phi>' I \<psi>' \<Rightarrow> (if mem I 0 then bst pn \<beta> x else GNone)
-      | _ \<Rightarrow> bst pn \<beta> x)"
-    have orig: "bst pn \<phi> x = gmin (bst pn \<alpha> x) (?R (\<lambda>y. bst pn \<alpha> y))"
+      | Formula.Trigger \<phi>' I \<psi>' \<Rightarrow> (if mem I 0 then bst G \<psi>' x else GNone)
+      | Formula.Release \<phi>' I \<psi>' \<Rightarrow> (if mem I 0 then bst G \<beta> x else GNone)
+      | _ \<Rightarrow> bst G \<beta> x)"
+    have orig: "bst G \<phi> x = gmin (bst G \<alpha> x) (?R (\<lambda>y. bst G \<alpha> y))"
       by (simp add: And)
-    have cm_ands: "gnum (bst pn (Formula.Ands (get_and_list (convert_multiway \<alpha>) @ get_and_list (convert_multiway \<beta>))) x)
-        \<le> gnum (gmin (bst pn \<alpha> x) (bst pn \<beta> x))"
+    have cm_ands: "gnum (bst G (Formula.Ands (get_and_list (convert_multiway \<alpha>) @ get_and_list (convert_multiway \<beta>))) x)
+        \<le> gnum (gmin (bst G \<alpha> x) (bst G \<beta> x))"
       unfolding bst_Ands_append by (rule gmin_mono[OF IH\<alpha> IH\<beta>])
     show ?thesis
     proof (cases "safe_assignment (fv \<alpha>) \<beta>")
@@ -901,9 +1229,9 @@ proof (induction "size' \<phi>" arbitrary: \<phi> x rule: less_induct)
         case True
         have cm: "convert_multiway \<phi> = Formula.Ands (get_and_list (convert_multiway \<alpha>) @ get_and_list (convert_multiway \<beta>))"
           using nassign True by (simp add: And)
-        have "gnum (bst pn \<beta> x) \<le> gnum (?R (\<lambda>y. bst pn \<alpha> y))"
+        have "gnum (bst G \<beta> x) \<le> gnum (?R (\<lambda>y. bst G \<alpha> y))"
           by (rule bst_rhs_le[OF True])
-        then have "gnum (gmin (bst pn \<alpha> x) (bst pn \<beta> x)) \<le> gnum (gmin (bst pn \<alpha> x) (?R (\<lambda>y. bst pn \<alpha> y)))"
+        then have "gnum (gmin (bst G \<alpha> x) (bst G \<beta> x)) \<le> gnum (gmin (bst G \<alpha> x) (?R (\<lambda>y. bst G \<alpha> y)))"
           by (rule gmin_mono[OF order_refl])
         with cm_ands show ?thesis
           unfolding orig cm by (rule order_trans)
@@ -925,7 +1253,7 @@ proof (induction "size' \<phi>" arbitrary: \<phi> x rule: less_induct)
               by blast
             have cm: "convert_multiway \<phi> = Formula.And (convert_multiway \<alpha>) (Formula.Trigger (convert_multiway \<phi>') I (convert_multiway \<psi>'))"
               using nassign nsafe ncon by (simp add: And \<beta>)
-            have "gnum (bst pn (convert_multiway \<psi>') x) \<le> gnum (bst pn \<psi>' x)"
+            have "gnum (bst G (convert_multiway \<psi>') x) \<le> gnum (bst G \<psi>' x)"
               by (rule IH) (simp add: And \<beta>)
             then show ?thesis
               unfolding orig cm by (simp add: \<beta> gmin_mono IH\<alpha>)
@@ -951,15 +1279,15 @@ proof (induction "size' \<phi>" arbitrary: \<phi> x rule: less_induct)
                 case False
                 have cm: "convert_multiway \<phi> = convert_multiway (and_release_safe_bounded \<alpha> \<phi>' I \<psi>')"
                   using nassign nsafe ncon False by (simp add: And \<beta>)
-                have "gnum (bst pn (convert_multiway (and_release_safe_bounded \<alpha> \<phi>' I \<psi>')) x)
-                    \<le> gnum (bst pn (and_release_safe_bounded \<alpha> \<phi>' I \<psi>') x)"
+                have "gnum (bst G (convert_multiway (and_release_safe_bounded \<alpha> \<phi>' I \<psi>')) x)
+                    \<le> gnum (bst G (and_release_safe_bounded \<alpha> \<phi>' I \<psi>') x)"
                   by (rule IH) (use size'_and_release[of \<alpha> \<phi>' I \<psi>'] in \<open>simp add: And \<beta>\<close>)
-                also have "gnum (bst pn (and_release_safe_bounded \<alpha> \<phi>' I \<psi>') x) \<le> gnum (bst pn \<alpha> x)"
+                also have "gnum (bst G (and_release_safe_bounded \<alpha> \<phi>' I \<psi>') x) \<le> gnum (bst G \<alpha> x)"
                 proof -
                   let ?E = "Formula.eventually I Formula.TT" and ?B = "release_safe_bounded \<phi>' I \<psi>'"
-                  have 1: "bst pn (Formula.And \<alpha> (Formula.Neg ?E)) x = bst pn \<alpha> x"
+                  have 1: "bst G (Formula.And \<alpha> (Formula.Neg ?E)) x = bst G \<alpha> x"
                     by simp
-                  have 2: "gnum (bst pn (Formula.And \<alpha> ?B) x) \<le> gnum (bst pn \<alpha> x)"
+                  have 2: "gnum (bst G (Formula.And \<alpha> ?B) x) \<le> gnum (bst G \<alpha> x)"
                     by (simp add: release_safe_bounded_def gmin_le1)
                   show ?thesis
                     unfolding and_release_safe_bounded_def bst.simps(2)
@@ -972,17 +1300,17 @@ proof (induction "size' \<phi>" arbitrary: \<phi> x rule: less_induct)
               case nrel: False
               have cm: "convert_multiway \<phi> = Formula.Ands (convert_multiway \<beta> # get_and_list (convert_multiway \<alpha>))"
                 using nassign nsafe ncon ntrig nrel by (simp add: And split: formula.splits)
-              have "gnum (bst pn (convert_multiway \<phi>) x) \<le> gnum (gmin (bst pn (convert_multiway \<beta>) x) (bst pn \<alpha> x))"
+              have "gnum (bst G (convert_multiway \<phi>) x) \<le> gnum (gmin (bst G (convert_multiway \<beta>) x) (bst G \<alpha> x))"
                 unfolding cm bst_Ands_Cons by (rule gmin_mono[OF order_refl IH\<alpha>])
-              moreover have "gnum (gmin (bst pn (convert_multiway \<beta>) x) (bst pn \<alpha> x))
-                  \<le> gnum (gmin (bst pn \<alpha> x) (?R (\<lambda>y. bst pn \<alpha> y)))"
+              moreover have "gnum (gmin (bst G (convert_multiway \<beta>) x) (bst G \<alpha> x))
+                  \<le> gnum (gmin (bst G \<alpha> x) (?R (\<lambda>y. bst G \<alpha> y)))"
               proof (cases "\<exists>\<beta>'. \<beta> = Formula.Neg \<beta>'")
                 case True
                 then show ?thesis
                   by (auto simp: gmin_def)
               next
                 case False
-                with ntrig nrel ncon have "?R (\<lambda>y. bst pn \<alpha> y) = bst pn \<beta> x"
+                with ntrig nrel ncon have "?R (\<lambda>y. bst G \<alpha> y) = bst G \<beta> x"
                   by (cases \<beta>) (simp_all add: is_constraint_iff)
                 then show ?thesis
                   using IH\<beta>[of x] by (auto simp: gmin_def)
@@ -997,33 +1325,33 @@ proof (induction "size' \<phi>" arbitrary: \<phi> x rule: less_induct)
   next
     case (Agg y \<omega> tys f \<alpha>)
     then show ?thesis
-      using bleaf_mono[OF sl[of \<phi>] fv[of \<phi>], of GNone GNone x] by simp
+      using bleaf_mono[OF sl[of _ \<phi>] fv[of \<phi>], of GNone GNone G x] by simp
   next
     case (Prev I \<alpha>)
     then show ?thesis
-      using bleaf_mono[OF sl[of \<phi>] fv[of \<phi>], of GNone GNone x] by simp
+      using bleaf_mono[OF sl[of _ \<phi>] fv[of \<phi>], of GNone GNone G x] by simp
   next
     case (Next I \<alpha>)
     then show ?thesis
-      using bleaf_mono[OF sl[of \<phi>] fv[of \<phi>], of GNone GNone x] by simp
+      using bleaf_mono[OF sl[of _ \<phi>] fv[of \<phi>], of GNone GNone G x] by simp
   next
     case (Until \<alpha> I \<beta>)
     then show ?thesis
-      using bleaf_mono[OF sl[of \<phi>] fv[of \<phi>], of GNone GNone x] by simp
+      using bleaf_mono[OF sl[of _ \<phi>] fv[of \<phi>], of GNone GNone G x] by simp
   next
     case (MatchP I r)
     then show ?thesis
-      using bleaf_mono[OF sl[of \<phi>] fv[of \<phi>], of GNone GNone x] by simp
+      using bleaf_mono[OF sl[of _ \<phi>] fv[of \<phi>], of GNone GNone G x] by simp
   next
     case (MatchF I r)
     then show ?thesis
-      using bleaf_mono[OF sl[of \<phi>] fv[of \<phi>], of GNone GNone x] by simp
+      using bleaf_mono[OF sl[of _ \<phi>] fv[of \<phi>], of GNone GNone G x] by simp
   qed simp_all
 qed
 
 lemma letrec_bounded_convert_multiway:
   "letrec_bounded pn \<phi> \<Longrightarrow> letrec_bounded pn (convert_multiway \<phi>)"
-  using bst_convert_multiway[of pn \<phi>] gnum_le2
+  using bst_convert_multiway[of "[(pn, False, replicate (snd pn) GCopy)]" \<phi>] gnum_le2
   by (auto simp: letrec_bounded_def) (metis gnum.simps(3) gnum_eq_iff le_antisym)
 
 subsubsection \<open>Safe formulas\<close>
