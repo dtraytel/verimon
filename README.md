@@ -292,8 +292,9 @@ to `p` at earlier time points is accepted.
 
 A nested `LETREC` may refer to the predicates defined around it, also recursively: the predicate
 it defines refers to them at a time point as its body does at that and the earlier time points
-(the clause of `safe_letpast` for `LetRec` is the one for `LetPast`), so recursion through it is
-positive and does not reach the future if the body's reference is. The `LetRec` cases of the
+(the clause of `safe_letpast`, which tracks the time points, is now for `LetRec` the one for
+`LetPast`; `safe_letrec`, which tracks positivity, already treated both alike), so recursion
+through it is positive and does not reach the future if the body's reference is. The `LetRec` cases of the
 lemmas about `safe_letpast` follow those for `LetPast`: the semantics depends on the predicate only
 at the time points the mode allows (`V_subst_letpast_gen` in `Safety`, by `V_subst_letrec_sat`),
 and so does the progress (`safe_letpast_progress_upd'` in `Progress`): updating the outer
