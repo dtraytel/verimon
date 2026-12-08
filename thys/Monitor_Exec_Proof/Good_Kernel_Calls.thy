@@ -23,7 +23,7 @@ abbreviation "kletpast_meval_post \<equiv> maux.letpast_meval_post valid_mmasaux
 lemmas kmaux_meval_correct = maux.meval_correct[OF default_maux.maux_axioms, folded meval_def]
 lemmas kmaux_wf_mformula_cases = maux.wf_mformula.cases[OF default_maux.maux_axioms, consumes 1,
   case_names Eq Pred Let Frz LetPast And AndAssign AndRel And_Trigger And_Release Ands Or Neg Exists
-    Agg Prev Next Since Until Trigger_0 Release MatchP MatchF MTP MTS]
+    Agg Prev Next Since Until Trigger_0 Release MatchP MatchF MTP MTS LetRec]
 lemmas kmaux_wf_minit0 = maux.wf_minit0[OF default_maux.maux_axioms, folded minit0_def]
 lemmas kmaux_wf_mstate_def = maux.wf_mstate_def[OF default_maux.maux_axioms]
 lemmas kmaux_wf_mstate_minit_safe =

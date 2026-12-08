@@ -23,6 +23,10 @@ proof (induction \<phi> arbitrary: P rule: safe_formula_induct)
   then show ?case
     by (auto simp add: letpast_progress_def Let_def nfv_convert_multiway simp del: fun_upd_apply)
 next
+  case (LetRec p \<gamma> \<phi> \<psi>)
+  then show ?case
+    by (auto simp add: letrec_progress_def Let_def nfv_convert_multiway simp del: fun_upd_apply)
+next
   case (And_safe \<phi> \<psi>)
   let ?c = "convert_multiway (Formula.And \<phi> \<psi>)"
   let ?c\<phi> = "convert_multiway \<phi>"

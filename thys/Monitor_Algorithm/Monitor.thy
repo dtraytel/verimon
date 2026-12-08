@@ -1457,7 +1457,8 @@ proof (induct eval p i gs ys xs db \<phi> rule: letrec_meval0.induct)
   qed
 qed
 
-text \<open>A step first feeds the body the new time points, without tables of the predicate.\<close>
+text \<open>A step first feeds the body the new time points, without tables of the predicate.  The
+  guard, which does not refer to the predicate, is evaluated with empty tables for it.\<close>
 
 definition letrec_meval1 where
   "letrec_meval1 eval p i gs ys ts db \<phi> =
@@ -2100,7 +2101,7 @@ function (sequential) meval :: "nat \<Rightarrow> ts list \<Rightarrow> database
 | "meval n ts db (MTP mt i) = (map (\<lambda>x. eval_mtrm mt (EInt (integer_of_nat x))) [i..<j], MTP mt j)"
 | "meval n ts db (MTS mt) = (map (\<lambda>x. eval_mtrm mt (EInt (integer_of_nat x))) ts, MTS mt)"
 | "meval n ts db (MLetRec p m csg cs \<gamma> \<phi> \<psi> i gbuf ybuf) =
-    (let (gs, \<gamma>) = meval m ts db \<gamma>;
+    (let (gs, \<gamma>) = meval m ts (Mapping.update (p, m) (replicate (length ts) {}) db) \<gamma>;
          (xs, i, gbuf, ybuf, \<phi>) = letrec_meval1 (\<lambda>ts db \<phi>. apfst (map (reorder [0..<m] cs)) (meval m ts db \<phi>))
            (p, m) i (gbuf @ map (reorder [0..<m] csg) gs) ybuf ts db \<phi>;
          (zs, \<psi>) = meval n ts (Mapping.update (p, m) xs db) \<psi>
@@ -2127,7 +2128,7 @@ proof (induct rule: meval.pinduct)
 next
   case (25 n ts db p m csg cs \<gamma> \<phi> \<psi> i gbuf ybuf)
   let ?eval = "\<lambda>ts db \<phi>. apfst (map (reorder [0..<m] cs)) (meval m ts db \<phi>)"
-  obtain gs \<gamma>' where \<gamma>': "meval m ts db \<gamma> = (gs, \<gamma>')"
+  obtain gs \<gamma>' where \<gamma>': "meval m ts (Mapping.update (p, m) (replicate (length ts) {}) db) \<gamma> = (gs, \<gamma>')"
     by fastforce
   have size_\<gamma>': "size \<gamma>' = size \<gamma>"
     using 25(2) \<gamma>' by simp
