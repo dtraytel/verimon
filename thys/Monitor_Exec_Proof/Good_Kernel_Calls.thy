@@ -1343,7 +1343,7 @@ proof -
     unfolding \<chi> fv by (cases pred: wty_formula) simp_all
   show ?thesis
     by (rule that[OF g envs wty1 wty2 fv safe1 fb1 _ kks wf\<phi> wf\<psi> st jfrz jpsi0 wf\<rho> win live cS sep_ok stock sep])
-      (simp add: ks \<chi>)
+      (simp_all add: ks \<chi>)
 qed
 
 lemma kgood_MFrz_phi:
@@ -1686,8 +1686,8 @@ lemma lpgood_correct:
     "kletpast_meval_invar n V \<sigma> P \<phi>1 m j i ys xs p ts db \<phi> k"
     "wf_envs S \<sigma> (j - length ts) (length ts) P P' V db"
     "length ts \<le> j" "ts = map (\<tau> \<sigma>) [j - length ts..<j]" "safe_letpast (p, m) \<phi>1 \<le> PastRec"
-    "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1" "safe_formula \<phi>1" "kks = Formula.fv_list \<phi>1"
-    "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E' \<turnstile> \<phi>1"
+    "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1" "safe_formula \<phi>1" "Safety.future_bounded \<phi>1"
+    "kks = Formula.fv_list \<phi>1" "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E' \<turnstile> \<phi>1"
     "case apfst (map (reorder [0..<m] kks)) (meval j m ts (Mapping.update (p, m) xs db) \<phi>) of (xs', \<phi>\<^sub>n) \<Rightarrow>
       kwf_mformula \<sigma> j (P'((p, m) \<mapsto> i + length xs))
         (V((p, m) \<mapsto> letpast_sat (\<lambda>X v i. Formula.sat \<sigma> (V((p, m) \<mapsto> X)) v i \<phi>1))) m UNIV \<phi>\<^sub>n \<phi>1 \<and>
