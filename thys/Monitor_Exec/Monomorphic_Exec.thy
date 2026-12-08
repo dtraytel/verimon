@@ -215,6 +215,21 @@ lemma ed_image_rbt[code]:
   unfolding ed_image_def ed_insert_def
   by (simp add: Set_image_code(1) ID_ccompare_etuple ccomp_etuple ID_ceq_etuple comp_def)
 
+text \<open>The other representations reach the image only from the kernel (\<open>EKernel\<close>); a list
+  becomes a tree.\<close>
+
+lemma ed_image_other[code]:
+  "ed_image h (Set_Monad xs) = fold (\<lambda>x. ed_insert (h x)) xs {}"
+  "ed_image h (DList_set d) = h ` DList_set d"
+  "ed_image h (Collect_set P) = h ` Collect_set P"
+  "ed_image h (Complement Q) = h ` Complement Q"
+proof -
+  have "fold (\<lambda>x. Set.insert (h x)) xs A = A \<union> h ` set xs" for A
+    by (induct xs arbitrary: A) auto
+  then show "ed_image h (Set_Monad xs) = fold (\<lambda>x. ed_insert (h x)) xs {}"
+    by (simp add: ed_image_def ed_insert_def Set_Monad_def)
+qed (simp_all add: ed_image_def)
+
 text \<open>On a tree, matching a predicate's table is one fold inserting the matches.\<close>
 
 lemma these_image_fold:

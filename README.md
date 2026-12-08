@@ -229,14 +229,19 @@ Recursive definitions
 ---------------------
 
 `LETREC p(x̄) = φ GUARD γ IN ψ`, in the formalization `LetRec p γ φ ψ` (theory `Formula`),
-defines the predicate `p` for use in `ψ` by recursion through the current time point: at each time point, taken in order, `p` is the least relation
-with `p(x̄) ⟷ γ ∧ φ`, where the body `φ` may refer to `p` itself. `LetPast` is the case in
-which the body refers to `p` at earlier time points only. An example is the transitive closure
-of the edges `e` reported at a time point, `tc(x, y) = e(x, y) ∨ (∃z. tc(x, z) ∧ e(z, y))`
-with the guard `(∃z. e(x, z)) ∧ (∃z. e(z, y))` (theorem `letrec_sat_tc`). The construct and
-its analysis follow J. Schneider's development for MonPoly (branch `letrec2`), whose theory of
-lexicographic least fixpoints is `Lexicographic_Fixpoint`; the guard, the monitoring algorithm
-and the proofs below are new.
+defines the predicate `p` for use in `ψ` by recursion through the current time point: at each
+time point, taken in order, `p` is the least relation with `p(x̄) ⟷ γ ∧ φ`, where the body `φ`
+may refer to `p` itself. `LetPast` is the case in which the body refers to `p` at earlier time
+points only. An example is the transitive closure of the edges `e` reported at a time point
+(theorem `letrec_sat_tc`; `tests/letrec.t` has this and other formulas):
+
+    LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND e(z, y))
+      GUARD e(x, _) AND e(_, y)
+    IN tc(x, y)
+
+The construct and its analysis follow J. Schneider's development for MonPoly (branch
+`letrec2`), whose theory of lexicographic least fixpoints is `Lexicographic_Fixpoint`; the
+guard, the monitoring algorithm, the proofs below and the syntax are new.
 
 | Where | What |
 |---|---|
@@ -249,7 +254,11 @@ and the proofs below are new.
 | `Monitor_Exec/Exec_Eval` | The executable monitor runs a `LetRec` by the algorithm itself (node `EKernel`), converting only its tables |
 
 The guard bounds the relation at each time point by a table the monitor has, which is why the
-iteration ends; it is evaluated like any formula. A predicate bound by an enclosing `LetPast`
+iteration ends; it is evaluated like any formula. It is part of the meaning: tuples outside the
+guard are not in `p`, so a guard that is too small truncates the relation. Without a guard the
+least fixpoint need not be finite (`p(x) = a(x) ∨ ∃y. p(y) ∧ x = y + 1`); the branch `letrec2`
+has no guard and no safety condition, and its analysis of the variables that a formula
+determines finitely is unfinished. A predicate bound by an enclosing `LetPast`
 or `LetRec` may occur in the rest `ψ` of a nested `LetRec`, but not in its guard or body.
 
 
