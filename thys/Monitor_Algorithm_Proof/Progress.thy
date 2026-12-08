@@ -184,7 +184,10 @@ function (sequential) progress :: "(Formula.name \<times> nat \<rightharpoonup> 
     Inf {i. \<forall>k. k < j \<and> k \<le> min_regex_default (progress P) r j \<longrightarrow> memR I (\<tau> \<sigma> k - \<tau> \<sigma> i)}"
 | "progress P (Formula.TP t) j = j"
 | "progress P (Formula.TS t) j = j"
-| "progress P (Formula.LetRec p \<gamma> \<phi> \<psi>) j = 0"
+| "progress P (Formula.LetRec p \<gamma> \<phi> \<psi>) j =
+    (let pn = (p, Formula.nfv \<gamma>) in
+    progress (P(pn \<mapsto> (LEAST i. j \<le> i \<or>
+      min (progress (P(pn \<mapsto> Suc i)) \<gamma> j) (progress (P(pn \<mapsto> Suc i)) \<phi> j) \<le> i))) \<psi> j)"
   by pat_completeness auto
 termination
   using size'_Or
@@ -294,9 +297,16 @@ definition "frz_progress P p \<phi> \<psi> j =
   (let pn = (p, Formula.nfv \<phi>) in
    (LEAST i. i \<le> j \<and> progress (P(pn \<mapsto> (if i < progress P \<phi> j then j else 0))) \<psi> j \<le> i))"
 
+text \<open>The tables of a recursively defined predicate are known up to the first time point at
+  which the guard or the body is not, given the predicate up to and including that time point.\<close>
+
+definition "letrec_progress P pn \<gamma> \<phi> j = (LEAST i. j \<le> i \<or>
+  min (progress (P(pn \<mapsto> Suc i)) \<gamma> j) (progress (P(pn \<mapsto> Suc i)) \<phi> j) \<le> i)"
+
 declare progress.simps[simp del]
 lemmas progress_simps[simp] 
-  = progress.simps[folded progress_regex_def[THEN fun_cong, THEN fun_cong] letpast_progress_def frz_progress_def]
+  = progress.simps[folded progress_regex_def[THEN fun_cong, THEN fun_cong] letpast_progress_def frz_progress_def
+      letrec_progress_def]
 
 end
 
@@ -536,6 +546,49 @@ next
       by simp
   qed
 next
+  case (LetRec p \<gamma> \<phi> \<psi>) case 1
+  let ?pn = "(p, Formula.nfv \<gamma>)"
+  have "(LEAST i. j \<le> i \<or> min (progress \<sigma> (P(?pn \<mapsto> Suc i)) \<gamma> j) (progress \<sigma> (P(?pn \<mapsto> Suc i)) \<phi> j) \<le> i) \<le> j"
+    by (rule Least_le) simp
+  then show ?case
+    unfolding progress.simps Let_def
+    by (intro LetRec(5) pred_mapping_map_upd[OF _ 1])
+next
+  case (LetRec p \<gamma> \<phi> \<psi>) case 2
+  let ?pn = "(p, Formula.nfv \<gamma>)"
+  let ?c = "\<lambda>P j i. j \<le> i \<or> min (progress \<sigma> (P(?pn \<mapsto> Suc i)) \<gamma> j) (progress \<sigma> (P(?pn \<mapsto> Suc i)) \<phi> j) \<le> i"
+  let ?L = "LEAST i. ?c P j i" and ?L' = "LEAST i. ?c P' j' i"
+  have L'j: "?L' \<le> j'"
+    by (rule Least_le) simp
+  have c': "?c P' j' ?L'"
+    by (rule LeastI[of _ j']) simp
+  have "?c P j ?L'"
+  proof (cases "j \<le> ?L'")
+    case False
+    with c' 2(1) have m: "min (progress \<sigma> (P'(?pn \<mapsto> Suc ?L')) \<gamma> j') (progress \<sigma> (P'(?pn \<mapsto> Suc ?L')) \<phi> j') \<le> ?L'"
+      by auto
+    have pm: "pred_mapping (\<lambda>x. x \<le> j) (P(?pn \<mapsto> Suc ?L'))"
+      using 2 False by auto
+    have pm': "pred_mapping (\<lambda>x. x \<le> j') (P'(?pn \<mapsto> Suc ?L'))"
+      using 2 False by auto
+    have rm: "rel_mapping (\<le>) (P(?pn \<mapsto> Suc ?L')) (P'(?pn \<mapsto> Suc ?L'))"
+      by (rule rel_mapping_map_upd[OF order_refl 2(4)])
+    have "progress \<sigma> (P(?pn \<mapsto> Suc ?L')) \<gamma> j \<le> progress \<sigma> (P'(?pn \<mapsto> Suc ?L')) \<gamma> j'"
+      by (rule LetRec(2)[OF 2(1) pm pm' rm])
+    moreover have "progress \<sigma> (P(?pn \<mapsto> Suc ?L')) \<phi> j \<le> progress \<sigma> (P'(?pn \<mapsto> Suc ?L')) \<phi> j'"
+      by (rule LetRec(4)[OF 2(1) pm pm' rm])
+    ultimately show ?thesis
+      using m by (auto simp: min_le_iff_disj)
+  qed simp
+  then have LL': "?L \<le> ?L'"
+    by (rule Least_le)
+  have Lj: "?L \<le> j"
+    by (rule Least_le) simp
+  show ?case
+    unfolding progress.simps Let_def
+    using Lj L'j LL' 2
+    by (intro LetRec(6)[OF 2(1)] pred_mapping_map_upd rel_mapping_map_upd) simp_all
+next
   case (LetPast p \<phi>1 \<phi>2) case 2
   obtain i where fp: "i = progress \<sigma> (P((p, Formula.nfv \<phi>1) \<mapsto> i)) \<phi>1 j" "i \<le> j"
     using progress_fixpoint_ex'[OF LetPast(1,2)] 2 by blast
@@ -753,6 +806,36 @@ next
     by (auto simp: release_safe_bounded_def Formula.eventually_def
         intro!: arg_cong2[where f=min])
       (clarsimp simp: always_safe_bounded_def progress_eventually)
+next
+  case (24 p e \<gamma> \<phi> \<psi>)
+  let ?en = "(e, Formula.nfv \<gamma>)"
+  show ?case
+  proof (cases "p = ?en")
+    case True
+    then show ?thesis
+      by (simp add: letrec_progress_def Let_def del: fun_upd_apply)
+  next
+    case neq: False
+    with "24.prems" have \<psi>: "\<not> contains_pred p \<psi>"
+      by simp
+    show ?thesis
+    proof (cases "contains_pred p \<gamma> \<or> contains_pred p \<phi>")
+      case True
+      with neq "24.prems" have "\<not> contains_pred ?en \<psi>"
+        by auto
+      with \<psi> show ?thesis
+        by (simp add: Let_def "24.IH"(3,4) del: fun_upd_apply)
+    next
+      case False
+      have "progress \<sigma> (P(p \<mapsto> x, ?en \<mapsto> i)) \<gamma> j = progress \<sigma> (P(?en \<mapsto> i)) \<gamma> j"
+        "progress \<sigma> (P(p \<mapsto> x, ?en \<mapsto> i)) \<phi> j = progress \<sigma> (P(?en \<mapsto> i)) \<phi> j" for i
+        using neq False by (simp_all add: fun_upd_twist[of p] "24.IH"(1,2) del: fun_upd_apply)
+      then have "letrec_progress \<sigma> (P(p \<mapsto> x)) ?en \<gamma> \<phi> j = letrec_progress \<sigma> P ?en \<gamma> \<phi> j"
+        by (simp add: letrec_progress_def del: fun_upd_apply)
+      with neq \<psi> show ?thesis
+        by (simp add: Let_def fun_upd_twist[of p] "24.IH"(4) del: fun_upd_apply)
+    qed
+  qed
 qed (simp_all add: progress_regex_def)
 
 lemma progress_regex_le: "pred_mapping (\<lambda>x. x \<le> j) P \<Longrightarrow> progress_regex \<sigma> P r j \<le> j"
@@ -865,6 +948,72 @@ proof (rule cInf_greatest)
     using k(2)[symmetric] by (rule ord_le_eq_trans)
 qed
 
+
+subsection \<open> Progress of LetRec \<close>
+
+lemma letrec_progress_le: "letrec_progress \<sigma> P p \<gamma> \<phi> j \<le> j"
+  unfolding letrec_progress_def by (rule Least_le) simp
+
+lemma letrec_progress_cond:
+  "j \<le> letrec_progress \<sigma> P p \<gamma> \<phi> j \<or>
+    min (progress \<sigma> (P(p \<mapsto> Suc (letrec_progress \<sigma> P p \<gamma> \<phi> j))) \<gamma> j)
+      (progress \<sigma> (P(p \<mapsto> Suc (letrec_progress \<sigma> P p \<gamma> \<phi> j))) \<phi> j) \<le> letrec_progress \<sigma> P p \<gamma> \<phi> j"
+  unfolding letrec_progress_def by (rule LeastI[of _ j]) simp
+
+lemma less_letrec_progressD:
+  assumes "i < letrec_progress \<sigma> P p \<gamma> \<phi> j"
+  shows "i < j" "i < progress \<sigma> (P(p \<mapsto> Suc i)) \<gamma> j" "i < progress \<sigma> (P(p \<mapsto> Suc i)) \<phi> j"
+  using not_less_Least[OF assms[unfolded letrec_progress_def]] by (auto simp: min_le_iff_disj not_le)
+
+lemma letrec_progress_eqI:
+  assumes "\<And>k. k < i \<Longrightarrow> k < j \<and> k < progress \<sigma> (P(p \<mapsto> Suc k)) \<gamma> j \<and> k < progress \<sigma> (P(p \<mapsto> Suc k)) \<phi> j"
+    and "j \<le> i \<or> min (progress \<sigma> (P(p \<mapsto> Suc i)) \<gamma> j) (progress \<sigma> (P(p \<mapsto> Suc i)) \<phi> j) \<le> i"
+  shows "letrec_progress \<sigma> P p \<gamma> \<phi> j = i"
+  unfolding letrec_progress_def
+proof (rule Least_equality)
+  show "j \<le> i \<or> min (progress \<sigma> (P(p \<mapsto> Suc i)) \<gamma> j) (progress \<sigma> (P(p \<mapsto> Suc i)) \<phi> j) \<le> i"
+    by (rule assms(2))
+next
+  fix y
+  assume "j \<le> y \<or> min (progress \<sigma> (P(p \<mapsto> Suc y)) \<gamma> j) (progress \<sigma> (P(p \<mapsto> Suc y)) \<phi> j) \<le> y"
+  then show "i \<le> y"
+    using assms(1)[of y] by (auto simp: not_less[symmetric])
+qed
+
+lemma letrec_progress_mono:
+  assumes "pred_mapping (\<lambda>x. x \<le> j1) P1" and "pred_mapping (\<lambda>x. x \<le> j2) P2" and "j1 \<le> j2"
+    and "rel_mapping (\<le>) P1 P2"
+  shows "letrec_progress \<sigma> P1 p \<gamma> \<phi> j1 \<le> letrec_progress \<sigma> P2 p \<gamma> \<phi> j2"
+proof -
+  let ?L' = "letrec_progress \<sigma> P2 p \<gamma> \<phi> j2"
+  have "j1 \<le> ?L' \<or> min (progress \<sigma> (P1(p \<mapsto> Suc ?L')) \<gamma> j1) (progress \<sigma> (P1(p \<mapsto> Suc ?L')) \<phi> j1) \<le> ?L'"
+  proof (cases "j1 \<le> ?L'")
+    case False
+    with letrec_progress_cond[of j2 \<sigma> P2 p \<gamma> \<phi>] assms(3)
+    have m: "min (progress \<sigma> (P2(p \<mapsto> Suc ?L')) \<gamma> j2) (progress \<sigma> (P2(p \<mapsto> Suc ?L')) \<phi> j2) \<le> ?L'"
+      by auto
+    have pm: "pred_mapping (\<lambda>x. x \<le> j1) (P1(p \<mapsto> Suc ?L'))"
+      using assms(1) False by auto
+    have pm': "pred_mapping (\<lambda>x. x \<le> j2) (P2(p \<mapsto> Suc ?L'))"
+      using assms(2,3) False by auto
+    have rm: "rel_mapping (\<le>) (P1(p \<mapsto> Suc ?L')) (P2(p \<mapsto> Suc ?L'))"
+      by (rule rel_mapping_map_upd[OF order_refl assms(4)])
+    have "progress \<sigma> (P1(p \<mapsto> Suc ?L')) \<gamma> j1 \<le> progress \<sigma> (P2(p \<mapsto> Suc ?L')) \<gamma> j2"
+      "progress \<sigma> (P1(p \<mapsto> Suc ?L')) \<phi> j1 \<le> progress \<sigma> (P2(p \<mapsto> Suc ?L')) \<phi> j2"
+      by (rule progress_mono_gen[OF assms(3) pm pm' rm])+
+    then show ?thesis
+      using m by (auto simp: min_le_iff_disj)
+  qed simp
+  then show ?thesis
+    unfolding letrec_progress_def[of \<sigma> P1] by (rule Least_le)
+qed
+
+lemma letrec_progress_ignore_upd:
+  "letrec_progress \<sigma> (P(p := x)) p \<gamma> \<phi> j = letrec_progress \<sigma> P p \<gamma> \<phi> j"
+  by (simp add: letrec_progress_def)
+
+lemma letrec_progress0: "letrec_progress \<sigma> P p \<gamma> \<phi> 0 = 0"
+  using letrec_progress_le[of \<sigma> P p \<gamma> \<phi> 0] by simp
 
 subsection \<open> Progress under safe recursion \<close>
 
@@ -1512,6 +1661,50 @@ next
       by simp
   }
   then show ?case by (simp add: progress_regex_def del: fun_upd_apply)
+next
+  case (LetRec e \<gamma> \<phi> \<psi>)
+  let ?en = "(e, Formula.nfv \<gamma>)"
+  show ?case
+  proof (cases "p = ?en")
+    case True
+    then show ?thesis
+      by (simp add: letrec_progress_def del: fun_upd_apply)
+  next
+    case False
+    let ?L = "letrec_progress \<sigma> P ?en \<gamma> \<phi> j"
+    from LetRec.prems(1) False
+    have m: "safe_letpast ?en \<psi> * (AnyRec * (safe_letpast p \<gamma> \<squnion> safe_letpast p \<phi>)) \<le> NonFutuRec"
+      and p\<psi>: "safe_letpast p \<psi> \<le> NonFutuRec"
+      by simp_all
+    have "safe_letpast p (Formula.LetRec e \<gamma> \<phi> \<psi>) = safe_letpast p \<psi> \<and>
+      progress \<sigma> (P(p \<mapsto> x)) (Formula.LetRec e \<gamma> \<phi> \<psi>) j = progress \<sigma> (P(?en \<mapsto> ?L, p \<mapsto> x)) \<psi> j"
+    proof (cases "safe_letpast p \<gamma> \<squnion> safe_letpast p \<phi> = Unused")
+      case True
+      then have "\<not> contains_pred p \<gamma>" "\<not> contains_pred p \<phi>"
+        by (simp_all add: sup_eq_Unused_iff safe_letpast_Unused)
+      then have "letrec_progress \<sigma> (P(p \<mapsto> x)) ?en \<gamma> \<phi> j = ?L"
+        using False by (simp add: letrec_progress_def fun_upd_twist[of p ?en] del: fun_upd_apply)
+      with True False show ?thesis
+        by (simp add: Let_def fun_upd_twist[of p ?en] del: fun_upd_apply)
+    next
+      case nu: False
+      with m have u: "safe_letpast ?en \<psi> = Unused"
+        by (cases "safe_letpast p \<gamma> \<squnion> safe_letpast p \<phi>") (simp_all add: mult_le_NonFutuRec_iff)
+      then have "\<not> contains_pred ?en \<psi>"
+        by (rule safe_letpast_Unused)
+      with u False show ?thesis
+        by (simp add: Let_def fun_upd_twist[of ?en p] del: fun_upd_apply)
+    qed
+    then have sl: "safe_letpast p (Formula.LetRec e \<gamma> \<phi> \<psi>) = safe_letpast p \<psi>"
+      and eq: "progress \<sigma> (P(p \<mapsto> x)) (Formula.LetRec e \<gamma> \<phi> \<psi>) j = progress \<sigma> (P(?en \<mapsto> ?L, p \<mapsto> x)) \<psi> j"
+      by simp_all
+    have pm: "pred_mapping (\<lambda>x. x \<le> j) (P(?en \<mapsto> ?L))"
+      using LetRec.prems(2) by (simp add: letrec_progress_le)
+    have "min y (progress \<sigma> (P(?en \<mapsto> ?L)) \<psi> j) \<le> progress \<sigma> (P(?en \<mapsto> ?L, p \<mapsto> x)) \<psi> j"
+      by (rule LetRec.IH(3)[OF p\<psi> pm LetRec.prems(3)]) (use LetRec.prems(4) sl in simp)
+    then show ?thesis
+      unfolding eq by (simp add: Let_def del: fun_upd_apply)
+  qed
 qed simp_all
 
 
@@ -1609,6 +1802,71 @@ qed
 lemma letpast_progress_ignore_upd: 
   "letpast_progress \<sigma> (P(p := x)) p \<phi> j = letpast_progress \<sigma> P p \<phi> j"
   by (simp add: letpast_progress_def)
+
+lemma safe_letpast_progress_upd_min:
+  assumes "safe_letpast p \<phi> \<le> NonFutuRec" "pred_mapping (\<lambda>x. x \<le> j) P" "x \<le> j"
+  shows "min x (progress \<sigma> P \<phi> j) \<le> progress \<sigma> (P(p \<mapsto> x)) \<phi> j"
+proof -
+  let ?y = "if safe_letpast p \<phi> = NonFutuRec then x else min (Suc x) j"
+  have "min ?y (progress \<sigma> P \<phi> j) \<le> progress \<sigma> (P(p \<mapsto> x)) \<phi> j"
+    by (rule safe_letpast_progress_upd'[OF assms refl])
+  moreover have "x \<le> ?y"
+    using assms(3) by simp
+  ultimately show ?thesis
+    by (meson min.mono order_refl order_trans)
+qed
+
+lemma letrec_progress_ge_min:
+  assumes "safe_letpast p \<gamma> \<le> NonFutuRec" "safe_letpast p \<phi> \<le> NonFutuRec"
+    and Pj: "pred_mapping (\<lambda>x. x \<le> j) P"
+  shows "min (progress \<sigma> P \<gamma> j) (progress \<sigma> P \<phi> j) \<le> letrec_progress \<sigma> P p \<gamma> \<phi> j"
+proof (rule ccontr)
+  let ?L = "letrec_progress \<sigma> P p \<gamma> \<phi> j"
+  assume "\<not> min (progress \<sigma> P \<gamma> j) (progress \<sigma> P \<phi> j) \<le> ?L"
+  then have lt: "?L < progress \<sigma> P \<gamma> j" "?L < progress \<sigma> P \<phi> j"
+    by simp_all
+  have "progress \<sigma> P \<gamma> j \<le> j"
+    by (rule progress_le_gen[OF Pj])
+  with lt have Lj: "Suc ?L \<le> j"
+    by simp
+  have "min (Suc ?L) (progress \<sigma> P \<gamma> j) \<le> progress \<sigma> (P(p \<mapsto> Suc ?L)) \<gamma> j"
+    by (rule safe_letpast_progress_upd_min[OF assms(1) Pj Lj])
+  moreover have "min (Suc ?L) (progress \<sigma> P \<phi> j) \<le> progress \<sigma> (P(p \<mapsto> Suc ?L)) \<phi> j"
+    by (rule safe_letpast_progress_upd_min[OF assms(2) Pj Lj])
+  ultimately have "?L < progress \<sigma> (P(p \<mapsto> Suc ?L)) \<gamma> j" "?L < progress \<sigma> (P(p \<mapsto> Suc ?L)) \<phi> j"
+    using lt by simp_all
+  with letrec_progress_cond[of j \<sigma> P p \<gamma> \<phi>] Lj show False
+    by (auto simp: min_le_iff_disj)
+qed
+
+lemma letrec_progress_ge:
+  assumes safe: "safe_letpast p \<gamma> \<le> NonFutuRec" "safe_letpast p \<phi> \<le> NonFutuRec"
+    and ge_\<gamma>: "\<exists>P j. dom P = S \<and> range_mapping x j P \<and> x \<le> progress \<sigma> P \<gamma> j"
+    and ge_\<phi>: "\<exists>P j. dom P = S \<and> range_mapping x j P \<and> x \<le> progress \<sigma> P \<phi> j"
+  shows "\<exists>P j. dom P = S \<and> range_mapping x j P \<and> x \<le> letrec_progress \<sigma> P p \<gamma> \<phi> j"
+proof -
+  from ge_\<gamma> obtain P1 j1 where P1: "dom P1 = S" "range_mapping x j1 P1"
+    and x1: "x \<le> progress \<sigma> P1 \<gamma> j1"
+    by blast
+  from ge_\<phi> obtain P2 j2 where P2: "dom P2 = S" "range_mapping x j2 P2"
+    and x2: "x \<le> progress \<sigma> P2 \<phi> j2"
+    by blast
+  let ?P = "max_mapping P1 P2" and ?j = "max j1 j2"
+  have P1j: "pred_mapping (\<lambda>x. x \<le> j1) P1" and P2j: "pred_mapping (\<lambda>x. x \<le> j2) P2"
+    using P1(2) P2(2) by (auto intro: range_mapping_to_pred_mapping)
+  have Pj: "pred_mapping (\<lambda>x. x \<le> ?j) ?P"
+    using P1j P2j by (rule pred_mapping_max_mapping)
+  have "progress \<sigma> P1 \<gamma> j1 \<le> progress \<sigma> ?P \<gamma> ?j"
+    by (rule progress_mono_gen[OF max.cobounded1 P1j Pj]) (use P1(1) P2(1) in \<open>simp add: max_mapping_cobounded1\<close>)
+  moreover have "progress \<sigma> P2 \<phi> j2 \<le> progress \<sigma> ?P \<phi> ?j"
+    by (rule progress_mono_gen[OF max.cobounded2 P2j Pj]) (use P1(1) P2(1) in \<open>simp add: max_mapping_cobounded2\<close>)
+  ultimately have "x \<le> min (progress \<sigma> ?P \<gamma> ?j) (progress \<sigma> ?P \<phi> ?j)"
+    using x1 x2 by simp
+  also have "\<dots> \<le> letrec_progress \<sigma> ?P p \<gamma> \<phi> ?j"
+    by (rule letrec_progress_ge_min[OF safe Pj])
+  finally show ?thesis
+    using P1 P2 by (intro exI[of _ ?P] exI[of _ ?j]) simp
+qed
 
 
 subsection \<open> Eventual progress \<close>
@@ -1828,6 +2086,76 @@ next
     also have "... \<le> progress \<sigma> (?P12'(?pn \<mapsto>(Inf {i. i \<le> max j1 j2 \<and> i = progress \<sigma> (?P12'(?pn \<mapsto> i)) \<phi> (max j1 j2)}))) \<psi> (max j1 j2)"
       unfolding letpast_progress_def by(auto)
     finally show "i \<le> ..." .
+  qed
+next
+  case (LetRec p \<gamma> \<phi> \<psi>)
+  let ?pn = "(p, Formula.nfv \<gamma>)"
+  from LetRec.prems obtain P2 j2 
+    where P2: "dom P2 = insert ?pn S" "range_mapping i j2 P2" "i \<le> progress \<sigma> P2 \<psi> j2"
+    by (atomize_elim, intro LetRec(3)) auto
+  from LetRec.prems have safe: "safe_letpast ?pn \<gamma> \<le> NonFutuRec" "safe_letpast ?pn \<phi> \<le> NonFutuRec"
+    and fb: "Safety.future_bounded \<gamma>" "Safety.future_bounded \<phi>"
+    by simp_all
+  obtain P1 j1 
+    where P1: "dom P1 = insert ?pn S" "range_mapping (the (P2 ?pn)) j1 P1"
+    "the (P2 ?pn) \<le>letrec_progress \<sigma> P1 ?pn \<gamma> \<phi> j1"
+    using letrec_progress_ge[OF safe LetRec(1)[OF fb(1)] LetRec(2)[OF fb(2)]] by blast
+  let ?P12 = "max_mapping P1 P2"
+  have P1j: "pred_mapping (\<lambda>x. x \<le> j1) P1"
+    using P1(2) by (rule range_mapping_to_pred_mapping)
+  have P2j: "pred_mapping (\<lambda>x. x \<le> j2) P2"
+    using P2(2) by (rule range_mapping_to_pred_mapping)
+  have P12_bound: "pred_mapping (\<lambda>x. x \<le> max j1 j2) ?P12"
+    using P1j P2j by (rule pred_mapping_max_mapping)
+  have P12_upd_bound: "pred_mapping (\<lambda>x. x \<le> max j1 j2) (?P12(?pn \<mapsto> letrec_progress \<sigma> P1 ?pn \<gamma> \<phi> j1))"
+  proof -
+    have "letrec_progress \<sigma> P1 ?pn \<gamma> \<phi> j1 \<le> max j1 j2"
+      by (rule max.coboundedI1[OF letrec_progress_le])
+    with P12_bound show ?thesis
+      by simp
+  qed
+  have le2: "progress \<sigma> P2 \<psi> j2 
+    \<le> progress \<sigma> (?P12(?pn \<mapsto> letrec_progress \<sigma> P1 ?pn \<gamma> \<phi> j1)) \<psi> (max j1 j2)"
+  proof (rule progress_mono_gen[OF max.cobounded2 P2j P12_upd_bound])
+    show "rel_mapping (\<le>) P2 (?P12(?pn \<mapsto> letrec_progress \<sigma> P1 ?pn \<gamma> \<phi> j1))"
+      using P1(1,3) P2(1) by (intro rel_mapping_max_mapping_fun_upd) simp_all
+  qed
+  let ?P12' = "?P12(?pn := if ?pn \<in> S then P1 ?pn else None)"
+  show ?case
+    unfolding progress.simps Let_def letrec_progress_def[symmetric]
+  proof (intro exI[of _ "?P12'"] exI[of _ "max j1 j2"] conjI)
+    have "P1 ?pn \<noteq> None"
+      using P1(1) by auto
+    then show "dom ?P12' = S"
+      using P1(1) P2(1) by auto
+  next
+    have "i \<le> the (P2 ?pn)"
+      using P2(1,2) by (simp add: pred_mapping_alt)
+    with P1(2) have P1i: "range_mapping i j1 P1"
+      by (rule range_mapping_relax) simp
+    have "range_mapping i (max j1 j2) P1"
+      using P1i by (rule range_mapping_relax) simp_all
+    with range_mapping_max_mapping[OF P1i P2(2)]
+    show "range_mapping i (max j1 j2) ?P12'"
+      by (auto simp: pred_mapping_def)
+  next
+    have "i \<le> progress \<sigma> P2 \<psi> j2" by fact
+    also have "... \<le> progress \<sigma> (?P12(?pn \<mapsto> letrec_progress \<sigma> P1 ?pn \<gamma> \<phi> j1)) \<psi> (max j1 j2)"
+      using le2 by blast
+    also have "... \<le> progress \<sigma> (?P12'(?pn \<mapsto> letrec_progress \<sigma> ?P12' ?pn \<gamma> \<phi> (max j1 j2))) \<psi> (max j1 j2)"
+      unfolding fun_upd_upd letrec_progress_ignore_upd
+    proof (rule progress_mono_gen[OF order_refl P12_upd_bound])
+      show "pred_mapping (\<lambda>x. x \<le> max j1 j2) (?P12(?pn \<mapsto> letrec_progress \<sigma> ?P12 ?pn \<gamma> \<phi> (max j1 j2)))"
+        by (intro pred_mapping_map_upd letrec_progress_le P12_bound)
+      have "rel_mapping (\<le>) P1 ?P12"
+        using P1(1) P2(1) by (intro max_mapping_cobounded1) simp
+      then have "letrec_progress \<sigma> P1 ?pn \<gamma> \<phi> j1 \<le> letrec_progress \<sigma> ?P12 ?pn \<gamma> \<phi> (max j1 j2)"
+        by (rule letrec_progress_mono[OF P1j P12_bound max.cobounded1])
+      then show "rel_mapping (\<le>) (?P12(?pn \<mapsto> letrec_progress \<sigma> P1 ?pn \<gamma> \<phi> j1))
+        (?P12(?pn \<mapsto> letrec_progress \<sigma> ?P12 ?pn \<gamma> \<phi> (max j1 j2)))"
+        by (rule rel_mapping_le_map_upd)
+    qed
+    finally show "i \<le> progress \<sigma> (?P12'(?pn \<mapsto> letrec_progress \<sigma> ?P12' ?pn \<gamma> \<phi> (max j1 j2))) \<psi> (max j1 j2)" .
   qed
 next
   case (Eq _ _)
@@ -2207,6 +2535,14 @@ next
       using Frz by (intro ext) (auto simp del: fun_upd_apply)
   qed
 next
+  case (LetRec p \<gamma> \<phi> \<psi>)
+  let ?pn = "(p, Formula.nfv \<gamma>)"
+  have "(LEAST i. j \<le> i \<or> min (progress \<sigma> (P(?pn \<mapsto> Suc i)) \<gamma> j) (progress \<sigma> (P(?pn \<mapsto> Suc i)) \<phi> j) \<le> i) =
+    (LEAST i. j \<le> i \<or> min (progress \<sigma>' (P(?pn \<mapsto> Suc i)) \<gamma> j) (progress \<sigma>' (P(?pn \<mapsto> Suc i)) \<phi> j) \<le> i)"
+    using LetRec by (simp del: fun_upd_apply)
+  with LetRec show ?case
+    unfolding progress.simps Let_def by (simp del: fun_upd_apply)
+next
   case(LetPast p \<phi> \<psi>)
   with LetPast show ?case
     by (auto simp: letpast_progress_def 
@@ -2488,6 +2824,110 @@ next
     next
       case False
       with 1 2 3 LetPast.prems(5) show ?thesis by fastforce
+    qed
+  qed
+next
+  case (LetRec p \<gamma> \<phi> \<psi>)
+  let ?pn = "(p, Formula.nfv \<gamma>)"
+  let ?L = "letrec_progress \<sigma> P ?pn \<gamma> \<phi> (plen \<pi>)"
+  let ?F = "\<lambda>X u k. Formula.sat \<sigma> (V(?pn \<mapsto> X)) u k \<gamma> \<and> Formula.sat \<sigma> (V(?pn \<mapsto> X)) u k \<phi>"
+  let ?F' = "\<lambda>X u k. Formula.sat \<sigma>' (V'(?pn \<mapsto> X)) u k \<gamma> \<and> Formula.sat \<sigma>' (V'(?pn \<mapsto> X)) u k \<phi>"
+  let ?W = "V(?pn \<mapsto> letrec_sat (Formula.nfv \<gamma>) ?F)"
+  let ?W' = "V'(?pn \<mapsto> letrec_sat (Formula.nfv \<gamma>) ?F')"
+  show ?case unfolding sat.simps Let_def
+  proof (rule LetRec.IH(3))
+    from LetRec.prems show "i < progress \<sigma> (P(?pn \<mapsto> ?L)) \<psi> (plen \<pi>)"
+      by (simp add: Let_def)
+    from LetRec.prems show "dom ?W = dom ?W'"
+      by simp
+    from LetRec.prems show "dom (P(?pn \<mapsto> ?L)) = dom ?W"
+      by simp
+    from LetRec.prems show "pred_mapping (\<lambda>x. x \<le> plen \<pi>) (P(?pn \<mapsto> ?L))"
+      by (auto simp: pred_mapping_alt letrec_progress_le)
+  next
+    fix p' n v i \<phi>'
+    assume 1: "(p', n) \<in> dom ?W" and 2: "i < the ((P(?pn \<mapsto> ?L)) (p', n))"
+      and 3: "n = length (v :: event_data list)"
+    show "the (?W (p', n)) v i = the (?W' (p', n)) v i"
+    proof (cases "(p', n) = ?pn")
+      case True
+      with 2 have iL: "i < ?L"
+        by simp
+      have "letrec_sat (Formula.nfv \<gamma>) ?F w k = letrec_sat (Formula.nfv \<gamma>) ?F' w k" if "k \<le> i" for w k
+        using that
+      proof (induction k arbitrary: w rule: less_induct)
+        case (less k)
+        from less.prems iL have kL: "k < ?L"
+          by simp
+        note d = less_letrec_progressD[OF kL]
+        let ?Z = "\<lambda>A u k'. if k' < k then letrec_sat (Formula.nfv \<gamma>) ?F u k' else u \<in> A"
+        let ?Z' = "\<lambda>A u k'. if k' < k then letrec_sat (Formula.nfv \<gamma>) ?F' u k' else u \<in> A"
+        have P': "pred_mapping (\<lambda>x. x \<le> plen \<pi>) (P(?pn \<mapsto> Suc k))"
+          using LetRec.prems(4) d(1) by (auto simp: pred_mapping_alt)
+        have agree: "the ((V(?pn \<mapsto> ?Z A)) (p'', n')) v' i' = the ((V'(?pn \<mapsto> ?Z' A)) (p'', n')) v' i'"
+          if dom: "(p'', n') \<in> dom (V(?pn \<mapsto> ?Z A))" and lt: "i' < the ((P(?pn \<mapsto> Suc k)) (p'', n'))"
+            and len: "n' = length v'" for A p'' n' i' and v' :: "event_data list"
+        proof (cases "(p'', n') = ?pn")
+          case True
+          have "?Z A v' i' = ?Z' A v' i'"
+          proof (cases "i' < k")
+            case lt: True
+            then have "i' \<le> i"
+              using less.prems by simp
+            from less.IH[OF lt this, of v'] lt show ?thesis
+              by (simp only: if_True)
+          next
+            case False
+            then show ?thesis
+              by (simp only: if_False)
+          qed
+          with True show ?thesis
+            by auto
+        next
+          case False
+          from dom False have "(p'', n') \<in> dom V"
+            by auto
+          moreover from lt False have "i' < the (P (p'', n'))"
+            by auto
+          ultimately have "the (V (p'', n')) v' i' = the (V' (p'', n')) v' i'"
+            using len by (rule LetRec.prems(5))
+          with False show ?thesis
+            by auto
+        qed
+        have eq\<gamma>: "Formula.sat \<sigma> (V(?pn \<mapsto> ?Z A)) u k \<gamma> = Formula.sat \<sigma>' (V'(?pn \<mapsto> ?Z' A)) u k \<gamma>" for A u
+        proof (rule LetRec.IH(1)[OF d(2) _ _ P'])
+          show "dom (V(?pn \<mapsto> ?Z A)) = dom (V'(?pn \<mapsto> ?Z' A))"
+            using LetRec.prems(2) by simp
+          show "dom (P(?pn \<mapsto> Suc k)) = dom (V(?pn \<mapsto> ?Z A))"
+            using LetRec.prems(3) by simp
+        next
+          fix p'' n' i' \<phi>'' and v' :: "event_data list"
+          assume "(p'', n') \<in> dom (V(?pn \<mapsto> ?Z A))" "i' < the ((P(?pn \<mapsto> Suc k)) (p'', n'))" "n' = length v'"
+          then show "the ((V(?pn \<mapsto> ?Z A)) (p'', n')) v' i' = the ((V'(?pn \<mapsto> ?Z' A)) (p'', n')) v' i'"
+            by (rule agree)
+        qed
+        have eq\<phi>: "Formula.sat \<sigma> (V(?pn \<mapsto> ?Z A)) u k \<phi> = Formula.sat \<sigma>' (V'(?pn \<mapsto> ?Z' A)) u k \<phi>" for A u
+        proof (rule LetRec.IH(2)[OF d(3) _ _ P'])
+          show "dom (V(?pn \<mapsto> ?Z A)) = dom (V'(?pn \<mapsto> ?Z' A))"
+            using LetRec.prems(2) by simp
+          show "dom (P(?pn \<mapsto> Suc k)) = dom (V(?pn \<mapsto> ?Z A))"
+            using LetRec.prems(3) by simp
+        next
+          fix p'' n' i' \<phi>'' and v' :: "event_data list"
+          assume "(p'', n') \<in> dom (V(?pn \<mapsto> ?Z A))" "i' < the ((P(?pn \<mapsto> Suc k)) (p'', n'))" "n' = length v'"
+          then show "the ((V(?pn \<mapsto> ?Z A)) (p'', n')) v' i' = the ((V'(?pn \<mapsto> ?Z' A)) (p'', n')) v' i'"
+            by (rule agree)
+        qed
+        show ?case
+          unfolding letrec_sat.simps[of "Formula.nfv \<gamma>" ?F w k] letrec_sat.simps[of "Formula.nfv \<gamma>" ?F' w k]
+          by (simp only: eq\<gamma> eq\<phi>)
+      qed
+      with True show ?thesis
+        by simp
+    next
+      case False
+      with 1 2 3 LetRec.prems(5) show ?thesis
+        by fastforce
     qed
   qed
 next
