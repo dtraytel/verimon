@@ -232,6 +232,54 @@ next
   qed
 qed (use assms in \<open>auto simp: wf_envs_def subset_iff\<close>)
 
+text \<open>An update by the tables of any well-typed predicate.\<close>
+
+lemma wf_envs_update_gen:
+  assumes wf_envs: "wf_envs S \<sigma> j \<delta> P P' V db"
+    and le: "i \<le> i'" "i \<le> j" "i' \<le> j + \<delta>"
+    and xs: "list_all2 (\<lambda>k X. X = {v. length v = m \<and> Q v k}) [i..<i'] xs"
+    and fin: "\<forall>X \<in> set xs. finite X"
+    and wty: "wty_envs S' \<sigma> (V((p, m) \<mapsto> Q))"
+  shows "wf_envs S' \<sigma> j \<delta> (P((p, m) \<mapsto> i)) (P'((p, m) \<mapsto> i')) (V((p, m) \<mapsto> Q))
+    (Mapping.update (p, m) xs db)"
+  unfolding wf_envs_def
+proof (intro conjI ballI, goal_cases)
+  case 3
+  from assms show ?case
+    by (auto simp: wf_envs_def intro!: rel_mapping_map_upd)
+next
+  case (6 p')
+  with assms show ?case by (cases "p' \<in> dom P") (auto simp: wf_envs_def lookup_update')
+next
+  case (7 p')
+  have "list_all2 (\<lambda>i X. X = {v. length v = snd p' \<and> the (V p') v i}) [the (P p')..<the (P' p')] (the (Mapping.lookup db p'))"
+    if "(p, m) \<noteq> p'"
+  proof -
+    from that 7 have "p' \<in> dom P" by simp
+    with wf_envs show ?thesis by (simp add: wf_envs_def)
+  qed
+  with xs show ?case
+    by (auto simp add: lookup_update')
+next
+  case 8
+  show ?case
+    by (rule wty)
+next
+  case (9 p' X)
+  show ?case
+  proof (cases "p' = (p, m)")
+    case True
+    with 9 fin show ?thesis
+      by (simp add: lookup_update')
+  next
+    case False
+    with 9 have "p' \<in> Mapping.keys db" "X \<in> set (the (Mapping.lookup db p'))"
+      by (simp_all add: lookup_update' keys_dom_lookup domIff)
+    with wf_envs show ?thesis
+      by (simp add: wf_envs_def)
+  qed
+qed (use assms in \<open>auto simp: wf_envs_def subset_iff\<close>)
+
 subsection \<open>Finiteness and progress bounds\<close>
 
 lemma wf_envs_finite:

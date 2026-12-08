@@ -195,6 +195,7 @@ function (sequential) eof ::
       else EFail)"
 | "eof n ks cs (MTP mt i) = (if ks = mtrm_ecols mt \<and> cs = ks then ETP mt i else EFail)"
 | "eof n ks cs (MTS mt) = (if ks = mtrm_ecols mt \<and> cs = ks then ETS mt else EFail)"
+| "eof n ks cs (MLetRec p m kkg kks \<gamma> \<phi> \<psi> i gbuf ybuf) = EFail"
   by pat_completeness (simp_all only: prod.inject mformula.inject mformula.distinct simp_thms)
 
 termination eof
