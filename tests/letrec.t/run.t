@@ -68,9 +68,23 @@ point from any path found so far).
   @1 (time point 1): (1,3) (2,3)
   @3 (time point 3): (1,1) (2,1) (3,1)
 
-The analysis also follows FRZ and nested LETREC, but recursion through them is rejected before:
-through FRZ it is not positive at the current time point, and through a nested LETREC the
-dependency on the recursive predicate is not known to be on the current and earlier time points.
+A frozen definition may refer to the predicate at earlier time points: q is the relation r had
+at the previous time point.  Its uses are then sources of values, also when q is frozen from a
+predicate defined from r (the second formula), where q passes on the classification of s.
+  $ verimon -sig e.sig -formula frz_prev.mfotl -log reach.log
+  @0 (time point 0): (1,2)
+  @1 (time point 1): (1,3) (2,3)
+  @3 (time point 3): (3,1)
+  $ verimon -sig e.sig -formula frz_flag.mfotl -log reach.log
+  @0 (time point 0): (1,2)
+  @1 (time point 1): (1,3) (2,3)
+  @3 (time point 3): (3,1)
+
+Recursion at the current time point through FRZ, and any recursion through a nested LETREC, are
+rejected by the checks of how the body refers to the predicate, before the boundedness analysis:
+FRZ makes the current relation the frozen predicate's value at every time point, so the reference
+does not count as a positive one at the current time point, and a nested LETREC's body counts as
+referring to the predicate at any time point.
   $ verimon -sig e.sig -formula frz.mfotl -log tc.log
   The formula is NOT monitorable. Use the -check or -verbose flags.
   $ verimon -sig e.sig -formula inner.mfotl -log tc.log
@@ -81,6 +95,11 @@ may be infinite, and the formula is rejected, also when the computation is in a 
   $ verimon -sig e.sig -formula arith.mfotl -log tc.log
   The formula is NOT monitorable. Use the -check or -verbose flags.
   $ verimon -sig e.sig -formula alias_arith.mfotl -log tc.log
+  The formula is NOT monitorable. Use the -check or -verbose flags.
+
+The analysis is not complete: here the computed values are bounded, so the fixpoint is finite,
+but the formula is rejected.
+  $ verimon -sig e.sig -formula bounded.mfotl -log tc.log
   The formula is NOT monitorable. Use the -check or -verbose flags.
 
 Recursion through a negation and recursion into the future are rejected.

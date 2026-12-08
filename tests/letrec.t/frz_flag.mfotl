@@ -1,0 +1,1 @@
+LETREC r(x, y) = e(x, y) OR (LET s(a, b) = PREV r(a, b) IN FRZ q(a, b) = s(a, b) IN EXISTS z. q(x, z) AND r(z, y)) IN r(x, y)

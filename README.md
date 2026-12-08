@@ -267,12 +267,15 @@ far (`GCopy`), or from nowhere known (`GNone`). It keeps an environment `G` of t
 depend on the current relation of `p`: `p` itself, whose parameters copy values, and the
 predicates that `LET`, `LETPAST`, `FRZ` and nested `LETREC` define from it, with the
 classification of their parameters computed from their definitions (a nested `LETREC`'s body is
-analysed with its own parameters copying values; if one of them is then `GNone`, so are all that are not `GGen`). An entry also
-records whether the predicate may depend on the current relation of `p` at earlier time points
-(a frozen predicate does); such a predicate must not be used at all. A subformula that refers to
-the predicates of the environment only at earlier time points is a source of values (it is safe,
-so its satisfying valuations are finite); a predicate of the environment passes on the
-classification of its parameters; disjunction takes the worse of its sides and conjunction the
+analysed with its own parameters copying values; if one of them is then `GNone`, so are all that are not `GGen`). A
+definition that refers to no predicate of the environment (for `FRZ`: only at earlier time points)
+removes the defined predicate from it. An entry also records whether the predicate may depend on
+the current relation of `p` at earlier time points (a frozen predicate does, and so does one whose
+definition refers to such a predicate or to a predicate of the environment at a later time
+point). A subformula other than a conjunction or negation that refers to the predicates of the
+environment only at earlier time points, and not at all to those flagged so, is a source of values
+(it is safe, so its satisfying valuations are finite); a predicate of the environment passes on
+the classification of its parameters; disjunction takes the worse of its sides and conjunction the
 better; an equation `x = t` in a conjunction passes on the classification of `t`'s variables;
 existential quantifiers, `SINCE`, `TRIGGER` and `RELEASE` with an interval containing 0 are
 followed; arithmetic on copied values, negation, and aggregations, `UNTIL` and regular expressions
@@ -282,10 +285,11 @@ values, so the fixpoint is finite (`letrec_bounded_finite`). Without the analysi
 fixpoint need not be finite (`p(x) = a(x) OR (EXISTS y. p(y) AND x = y + 1)` fails it: `x` is
 computed from `p`'s values, also when the computation is hidden in a `LET`). The analysis is not
 complete: a body whose fixpoint is finite for a reason the analysis does not see, for example a
-bound on the computed values, is rejected (`tests/letrec.t`). Recursion through `FRZ` or through a
-nested `LETREC` is rejected already by the checks of how the body refers to `p` (through `FRZ` it is
-not positive at the current time point; through a nested `LETREC` it counts as a reference at any
-time point), so for now the analysis follows these definitions only for completeness of the proof.
+bound on the computed values, is rejected (`tests/letrec.t`). Recursion at the current time point
+through `FRZ`, and any recursion through a nested `LETREC`, are rejected already by the checks of
+how the body refers to `p` (`FRZ` makes the current relation the frozen predicate's value at every
+time point, and `safe_letpast` counts a nested `LETREC`'s body as referring to `p` at any time
+point); a frozen definition that refers to `p` at earlier time points is accepted.
 
 The finiteness needs finite databases, so the correctness of the monitoring algorithm is now
 stated for traces with finite databases: the invariants `wf_envs` and `wf_mstate` carry it, and
