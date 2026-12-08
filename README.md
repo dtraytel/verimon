@@ -282,7 +282,10 @@ values, so the fixpoint is finite (`letrec_bounded_finite`). Without the analysi
 fixpoint need not be finite (`p(x) = a(x) OR (EXISTS y. p(y) AND x = y + 1)` fails it: `x` is
 computed from `p`'s values, also when the computation is hidden in a `LET`). The analysis is not
 complete: a body whose fixpoint is finite for a reason the analysis does not see, for example a
-bound on the computed values, is rejected (`tests/letrec.t`).
+bound on the computed values, is rejected (`tests/letrec.t`). Recursion through `FRZ` or through a
+nested `LETREC` is rejected already by the checks of how the body refers to `p` (through `FRZ` it is
+not positive at the current time point; through a nested `LETREC` it counts as a reference at any
+time point), so for now the analysis follows these definitions only for completeness of the proof.
 
 The finiteness needs finite databases, so the correctness of the monitoring algorithm is now
 stated for traces with finite databases: the invariants `wf_envs` and `wf_mstate` carry it, and
