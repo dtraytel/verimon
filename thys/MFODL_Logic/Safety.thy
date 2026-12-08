@@ -282,7 +282,8 @@ fun safe_letpast :: "Formula.name \<times> nat \<Rightarrow> 't Formula.formula 
   | "safe_letpast p (Formula.TS t) = Unused"
   | "safe_letpast p (Formula.LetRec e \<gamma> \<phi> \<psi>) =
         (if p = (e, Formula.nfv \<gamma>) then Unused else
-          (safe_letpast (e, Formula.nfv \<gamma>) \<psi> * (safe_letpast p \<gamma> \<squnion> safe_letpast p \<phi>)) \<squnion> safe_letpast p \<psi>)"
+          (safe_letpast (e, Formula.nfv \<gamma>) \<psi> *
+            (AnyRec * (safe_letpast p \<gamma> \<squnion> safe_letpast p \<phi>))) \<squnion> safe_letpast p \<psi>)"
 
 lemma safe_letpast_simps2[simp]: 
   "safe_letpast p Formula.TT = Unused"
@@ -502,16 +503,9 @@ next
   qed
 next
   case (LetRec e \<gamma> \<phi> \<psi>)
-  let ?\<beta> = "Formula.And \<gamma> \<phi>"
   let ?en = "(e, Formula.nfv \<gamma>)"
-  let ?s\<phi>1 = "\<lambda>V v i. Formula.sat \<sigma> V v i ?\<beta>"
-  let ?s\<phi> = "\<lambda>V. letrec_sat (Formula.nfv \<gamma>) (\<lambda>X. ?s\<phi>1 (V(?en \<mapsto> X)))"
-  have IH1: "Formula.sat \<sigma> (V(p \<mapsto> f)) v i ?\<beta> = Formula.sat \<sigma> (V(p \<mapsto> g)) v i ?\<beta>"
-    if "safe_letpast p ?\<beta> \<le> NonFutuRec"
-      "safe_letpast p ?\<beta> = NonFutuRec \<Longrightarrow> (\<And>v j. j \<le> i \<Longrightarrow> f v j = g v j)"
-      "\<And>v j. j < i \<Longrightarrow> f v j = g v j" for p i f g V v
-    using LetRec.IH(1,2)[of p i f g V v] that
-    by (simp add: sup.absorb1 sup.absorb2 del: fun_upd_apply)
+  let ?s\<phi> = "\<lambda>V. letrec_sat (Formula.nfv \<gamma>)
+    (\<lambda>X v i. Formula.sat \<sigma> (V(?en \<mapsto> X)) v i \<gamma> \<and> Formula.sat \<sigma> (V(?en \<mapsto> X)) v i \<phi>)"
   let ?s\<psi> = "\<lambda>V. Formula.sat \<sigma> V v i \<psi>"
   show ?case
   proof (cases "p = ?en")
@@ -519,66 +513,30 @@ next
     then show ?thesis by (simp add: Let_def del: fun_upd_apply)
   next
     case False
-    with LetRec.prems(1) have "safe_letpast ?en \<psi> * safe_letpast p ?\<beta> \<le> NonFutuRec"
-      by simp
-    then have "?s\<psi> (V(p \<mapsto> f, ?en \<mapsto> ?s\<phi> (V(p \<mapsto> f)))) = ?s\<psi> (V(p \<mapsto> f, ?en \<mapsto> ?s\<phi> (V(p \<mapsto> g))))"
-    proof (cases rule: mult_le_NonFutuRec_cases)
-      case unused1
-      then show ?thesis by (simp add: safe_letpast_Unused)
+    let ?c = "AnyRec * (safe_letpast p \<gamma> \<squnion> safe_letpast p \<phi>)"
+    from LetRec.prems(1) False have m: "safe_letpast ?en \<psi> * ?c \<le> NonFutuRec"
+      and p\<psi>: "safe_letpast p \<psi> \<le> NonFutuRec"
+      by simp_all
+    have "?s\<psi> (V(p \<mapsto> f, ?en \<mapsto> ?s\<phi> (V(p \<mapsto> f)))) = ?s\<psi> (V(p \<mapsto> f, ?en \<mapsto> ?s\<phi> (V(p \<mapsto> g))))"
+    proof (cases "safe_letpast p \<gamma> \<squnion> safe_letpast p \<phi> = Unused")
+      case False
+      with m have "safe_letpast ?en \<psi> = Unused"
+        by (cases "safe_letpast p \<gamma> \<squnion> safe_letpast p \<phi>") (simp_all add: mult_le_NonFutuRec_iff)
+      then show ?thesis
+        by (simp add: safe_letpast_Unused)
     next
-      case unused2
-      with False show ?thesis by (simp add: safe_letpast_Unused sup_eq_Unused_iff fun_upd_twist[of p])
-    next
-      case NonFutuRec
-      have \<phi>_le: "?s\<phi>1 (W(p \<mapsto> f)) v j = ?s\<phi>1 (W(p \<mapsto> g)) v j"
-        if "safe_letpast ?en \<psi> = NonFutuRec" "j \<le> i" for W v j
-        using NonFutuRec(2)
-      proof (rule IH1)
-        assume "safe_letpast p ?\<beta> = NonFutuRec"
-        with that(1) LetRec.prems(1) False
-        have "safe_letpast p (Formula.LetRec e \<gamma> \<phi> \<psi>) = NonFutuRec"
-          by (simp add: sup.absorb1)
-        then show "f v' j' = g v' j'" if "j' \<le> j" for v' j'
-          using LetRec.prems(2) that \<open>j \<le> i\<close> by simp
-      next
-        show "f v' j' = g v' j'" if "j' < j" for v' j'
-          using LetRec.prems(3) that \<open>j \<le> i\<close> by simp
-      qed
-      have \<phi>_less: "?s\<phi>1 (W(p \<mapsto> f)) v j = ?s\<phi>1 (W(p \<mapsto> g)) v j" if "j < i" for W v j
-        using NonFutuRec(2)
-      proof (rule IH1)
-        show "f v' j' = g v' j'" if "j' \<le> j" for v' j'
-          using LetRec.prems(3) that \<open>j < i\<close> by simp
-        show "f v' j' = g v' j'" if "j' < j" for v' j'
-          using LetRec.prems(3) that \<open>j < i\<close> by simp
-      qed
-      have twist: "V(p \<mapsto> h, ?en \<mapsto> X) = (V(?en \<mapsto> X))(p \<mapsto> h)" for h X
-        using False by (rule fun_upd_twist)
-      show ?thesis
-        using NonFutuRec(1)
-      proof (rule LetRec.IH(3))
-        assume en\<psi>: "safe_letpast ?en \<psi> = NonFutuRec"
-        show "?s\<phi> (V(p \<mapsto> f)) v' j = ?s\<phi> (V(p \<mapsto> g)) v' j" if "j \<le> i" for v' j
-          unfolding twist
-        proof (rule V_subst_letrec_sat)
-          show "?s\<phi>1 ((V(?en \<mapsto> X))(p \<mapsto> f)) v'' j' = ?s\<phi>1 ((V(?en \<mapsto> X))(p \<mapsto> g)) v'' j'"
-            if "j' \<le> j" for X v'' j'
-            using en\<psi> that \<open>j \<le> i\<close> by (intro \<phi>_le) simp_all
-        qed
-      next
-        show "?s\<phi> (V(p \<mapsto> f)) v' j = ?s\<phi> (V(p \<mapsto> g)) v' j" if "j < i" for v' j
-          unfolding twist
-        proof (rule V_subst_letrec_sat)
-          show "?s\<phi>1 ((V(?en \<mapsto> X))(p \<mapsto> f)) v'' j' = ?s\<phi>1 ((V(?en \<mapsto> X))(p \<mapsto> g)) v'' j'"
-            if "j' \<le> j" for X v'' j'
-            using that \<open>j < i\<close> by (intro \<phi>_less) simp
-        qed
-      qed
+      case True
+      then have "\<not> contains_pred p \<gamma>" "\<not> contains_pred p \<phi>"
+        by (simp_all add: sup_eq_Unused_iff safe_letpast_Unused)
+      then have "?s\<phi> (V(p \<mapsto> f)) = ?s\<phi> (V(p \<mapsto> g))"
+        using \<open>p \<noteq> ?en\<close> by (simp add: fun_upd_twist[of p ?en])
+      then show ?thesis
+        by simp
     qed
     moreover have "?s\<psi> (V(?en \<mapsto> ?s\<phi> (V(p \<mapsto> g)), p \<mapsto> f)) = ?s\<psi> (V(?en \<mapsto> ?s\<phi> (V(p \<mapsto> g)), p \<mapsto> g))"
     proof (rule LetRec.IH(3))
       show "safe_letpast p \<psi> \<le> NonFutuRec"
-        using LetRec.prems(1) False by simp
+        by (rule p\<psi>)
     next
       assume "safe_letpast p \<psi> = NonFutuRec"
       with LetRec.prems(1) False have "safe_letpast p (Formula.LetRec e \<gamma> \<phi> \<psi>) = NonFutuRec"
@@ -871,7 +829,9 @@ function (sequential) safe_formula :: "'t Formula.formula \<Rightarrow> bool"
        (g = Lax \<and> (case \<phi> of \<not>\<^sub>F \<phi>' \<Rightarrow> safe_formula \<phi>' | _ \<Rightarrow> False))) Futu Strict r"
   | "safe_formula (Formula.TP t) = (Formula.is_Var t \<or> Formula.is_Const t)"
   | "safe_formula (Formula.TS t) = (Formula.is_Var t \<or> Formula.is_Const t)"
-  | "safe_formula (Formula.LetRec p \<gamma> \<phi> \<psi>) = False"
+  | "safe_formula (Formula.LetRec p \<gamma> \<phi> \<psi>) = (safe_letpast (p, Formula.nfv \<gamma>) \<gamma> = Unused \<and>
+      safe_letrec (p, Formula.nfv \<gamma>) \<phi> \<le> RPos \<and> safe_letpast (p, Formula.nfv \<gamma>) \<phi> \<le> NonFutuRec \<and>
+      {0..<Formula.nfv \<gamma>} \<subseteq> fv \<gamma> \<and> fv \<phi> = fv \<gamma> \<and> safe_formula \<gamma> \<and> safe_formula \<phi> \<and> safe_formula \<psi>)"
   by pat_completeness auto
 
 termination safe_formula
@@ -1041,7 +1001,7 @@ lemma safe_formula_induct[consumes 1, case_names Eq_Const Eq_Var1 Eq_Var2 Pred L
     Prev Next Since Not_Since Until Not_Until
     Trigger_0 Trigger
     Release_0 Release
-    MatchP MatchF TP TS]:
+    MatchP MatchF TP TS LetRec]:
   assumes "safe_formula \<phi>"
     and Eq_Const: "\<And>c d. P (\<^bold>c c =\<^sub>F \<^bold>c d)"
     and Eq_Var1: "\<And>c x. P (\<^bold>c c =\<^sub>F \<^bold>v x)"
@@ -1110,6 +1070,11 @@ lemma safe_formula_induct[consumes 1, case_names Eq_Const Eq_Var1 Eq_Var2 Pred L
     and MatchF: "\<And>I r. Regex.safe_regex fv rgx_safe_pred Futu Strict r \<Longrightarrow> \<forall>\<phi> \<in> safe_atms r. P \<phi> \<Longrightarrow> P (Formula.MatchF I r)"
     and TP: "\<And>t. Formula.is_Var t \<or> Formula.is_Const t \<Longrightarrow> P (Formula.TP t)"
     and TS: "\<And>t. Formula.is_Var t \<or> Formula.is_Const t \<Longrightarrow> P (Formula.TS t)"
+    and LetRec: "\<And>p \<gamma> \<phi> \<psi>. safe_letpast (p, Formula.nfv \<gamma>) \<gamma> = Unused
+      \<Longrightarrow> safe_letrec (p, Formula.nfv \<gamma>) \<phi> \<le> RPos \<Longrightarrow> safe_letpast (p, Formula.nfv \<gamma>) \<phi> \<le> NonFutuRec
+      \<Longrightarrow> {0..<Formula.nfv \<gamma>} \<subseteq> fv \<gamma> \<Longrightarrow> fv \<phi> = fv \<gamma>
+      \<Longrightarrow> safe_formula \<gamma> \<Longrightarrow> safe_formula \<phi> \<Longrightarrow> safe_formula \<psi>
+      \<Longrightarrow> P \<gamma> \<Longrightarrow> P \<phi> \<Longrightarrow> P \<psi> \<Longrightarrow> P (Formula.LetRec p \<gamma> \<phi> \<psi>)"
   shows "P \<phi>"
   using assms(1) 
 proof (induction "size' \<phi>" arbitrary: \<phi> rule: nat_less_induct)
@@ -1367,7 +1332,8 @@ qualified fun future_bounded :: "'t Formula.formula \<Rightarrow> bool" where
 | "future_bounded (Formula.Let p \<phi> \<psi>) = (future_bounded \<phi> \<and> future_bounded \<psi>)"
 | "future_bounded (Formula.Frz p \<phi> \<psi>) = (future_bounded \<phi> \<and> future_bounded \<psi>)"
 | "future_bounded (Formula.LetPast p \<phi> \<psi>) = (safe_letpast (p, Formula.nfv \<phi>) \<phi> \<le> PastRec \<and> future_bounded \<phi> \<and> future_bounded \<psi>)"
-| "future_bounded (Formula.LetRec p \<gamma> \<phi> \<psi>) = False"
+| "future_bounded (Formula.LetRec p \<gamma> \<phi> \<psi>) = (safe_letpast (p, Formula.nfv \<gamma>) \<gamma> \<le> NonFutuRec \<and>
+    safe_letpast (p, Formula.nfv \<gamma>) \<phi> \<le> NonFutuRec \<and> future_bounded \<gamma> \<and> future_bounded \<phi> \<and> future_bounded \<psi>)"
 | "future_bounded (Formula.Eq _ _) = True"
 | "future_bounded (Formula.Less _ _) = True"
 | "future_bounded (Formula.LessEq _ _) = True"

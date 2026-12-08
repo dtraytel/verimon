@@ -547,6 +547,47 @@ next
   then show ?case
     by (simp add: Let_def)
 next
+  case (LetRec p \<gamma> \<phi> \<psi>)
+  let ?pn = "(p, Formula.nfv \<gamma>)"
+  let ?F = "\<lambda>X u k. Formula.sat \<sigma> (V(?pn \<mapsto> X)) u k \<gamma> \<and> Formula.sat \<sigma> (V(?pn \<mapsto> X)) u k \<phi>"
+  let ?V = "V(?pn \<mapsto> letrec_sat (Formula.nfv \<gamma>) ?F)"
+  have \<gamma>_const: "Formula.sat \<sigma> (V(?pn \<mapsto> X)) u k \<gamma> = Formula.sat \<sigma> V u k \<gamma>" for X u k
+    using LetRec.hyps(1) by (simp add: safe_letpast_Unused)
+  have fin\<gamma>: "finite {v. length v = Formula.nfv \<gamma> \<and> Formula.sat \<sigma> V v j \<gamma>}" for j
+  proof -
+    have "{v. length v = Formula.nfv \<gamma> \<and> Formula.sat \<sigma> V v j \<gamma>}
+      = map the ` {v. pwf_tuple (Formula.nfv \<gamma>) (fv \<gamma>) v \<and> Formula.sat \<sigma> V (map the v) j \<gamma>}"
+      using LetRec.hyps(4) by (auto simp: pwf_tuple_def intro!: image_eqI[where x="map Some _"])
+    moreover have "finite {v. pwf_tuple (Formula.nfv \<gamma>) (fv \<gamma>) v \<and> Formula.sat \<sigma> V (map the v) j \<gamma>}"
+      using LetRec.prems by (intro LetRec.hyps(9)) auto
+    ultimately show ?thesis
+      by simp
+  qed
+  have dom_V: "\<forall>pn\<in>dom ?V. \<forall>j. finite {v. length v = snd pn \<and> the (?V pn) v j}"
+  proof (intro ballI allI)
+    fix pn j
+    assume "pn \<in> dom ?V"
+    show "finite {v. length v = snd pn \<and> the (?V pn) v j}"
+    proof (cases "pn = ?pn")
+      case True
+      have "finite {v. letrec_sat (Formula.nfv \<gamma>) ?F v j}"
+        by (rule finite_letrec_sat[where G = "{v. length v = Formula.nfv \<gamma> \<and> Formula.sat \<sigma> V v j \<gamma>}"])
+          (auto simp: \<gamma>_const fin\<gamma>)
+      then have "finite {v. length v = Formula.nfv \<gamma> \<and> letrec_sat (Formula.nfv \<gamma>) ?F v j}"
+        by (rule rev_finite_subset) auto
+      with True show ?thesis
+        by simp
+    next
+      case False
+      with \<open>pn \<in> dom ?V\<close> LetRec.prems show ?thesis
+        by auto
+    qed
+  qed
+  have "finite {v. pwf_tuple n (fv \<psi>) v \<and> Formula.sat \<sigma> ?V (map the v) i \<psi>}"
+    by (rule LetRec.hyps(11)[OF _ _ _ dom_V]) (use LetRec.prems in \<open>simp_all add: Formula.nfv_def\<close>)
+  then show ?case
+    by (simp add: Let_def)
+next
   case (And_assign \<phi> \<psi>)
   then have IH: " finite {v. pwf_tuple n (fv \<phi>) v \<and> Formula.sat \<sigma> V (map the v) i \<phi>}"
     by simp

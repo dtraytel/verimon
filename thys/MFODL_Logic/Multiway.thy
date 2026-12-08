@@ -459,12 +459,240 @@ next
     by (auto simp add: contains_pred_convert_multiway nfv_convert_multiway)
 qed (auto simp add: image_image)
 
+text \<open>The conversion does not worsen the mode in which a formula refers to a predicate.\<close>
+
+lemma safe_letrec_get_and: "\<Squnion>(safe_letrec p ` set (get_and_list \<phi>)) = safe_letrec p \<phi>"
+  by (induction \<phi> rule: get_and_list.induct) simp_all
+
+lemma safe_letrec_cmultiway_conj:
+  assumes "\<And>\<phi>' I \<psi>'. \<psi> = \<phi>' \<^bold>R I \<psi>' \<Longrightarrow> mem I 0"
+  shows "safe_letrec p (convert_multiway (\<phi> \<and>\<^sub>F \<psi>)) \<le>
+    safe_letrec p (convert_multiway \<phi>) \<squnion> safe_letrec p (convert_multiway \<psi>) \<squnion> safe_letrec p \<psi>"
+proof -
+  let ?c\<phi> = "convert_multiway \<phi>" and ?c\<psi> = "convert_multiway \<psi>"
+  let ?b = "safe_letrec p ?c\<phi> \<squnion> safe_letrec p ?c\<psi> \<squnion> safe_letrec p \<psi>"
+  have 1: "safe_letrec p (?c\<phi> \<and>\<^sub>F \<psi>) \<le> ?b"
+    by (simp add: le_supI1 le_supI2)
+  have 2: "safe_letrec p (\<And>\<^sub>F (get_and_list ?c\<phi> @ get_and_list ?c\<psi>)) \<le> ?b"
+    by (simp add: safe_letrec_get_and Sup_rec_mode_union image_Un le_supI1 le_supI2)
+  have 3: "safe_letrec p (?c\<phi> \<and>\<^sub>F ?c\<psi>) \<le> ?b"
+    by (simp add: le_supI1 le_supI2)
+  have 4: "safe_letrec p (\<And>\<^sub>F (?c\<psi> # get_and_list ?c\<phi>)) \<le> ?b"
+    by (simp add: safe_letrec_get_and le_supI1 le_supI2)
+  note simps = convert_multiway.simps(10) formula.case if_True if_False simp_thms
+  show ?thesis
+  proof (cases "safe_assignment (fv \<phi>) \<psi>")
+    case True
+    with 1 show ?thesis
+      by (simp only: simps)
+  next
+    case a: False
+    show ?thesis
+    proof (cases "safe_formula \<psi>")
+      case True
+      with a 2 show ?thesis
+        by (simp only: simps)
+    next
+      case s: False
+      show ?thesis
+      proof (cases "is_constraint \<psi>")
+        case True
+        with a s 1 show ?thesis
+          by (simp only: simps)
+      next
+        case c: False
+        show ?thesis
+        proof (cases \<psi>)
+          case (Trigger \<phi>' I \<psi>')
+          with a s c 3 show ?thesis
+            by (simp only: simps)
+        next
+          case (Release \<phi>' I \<psi>')
+          with assms have "mem I 0"
+            by simp
+          with a s c 3 Release show ?thesis
+            by (simp only: simps)
+        qed (use a s c 4 in \<open>simp_all only: simps\<close>)
+      qed
+    qed
+  qed
+qed
+
+lemma safe_letrec_cmultiway_conj_unused:
+  assumes "\<not> contains_pred p \<psi>"
+  shows "safe_letrec p (convert_multiway (\<phi> \<and>\<^sub>F \<psi>)) \<le> safe_letrec p (convert_multiway \<phi>)"
+proof -
+  have main: "safe_letrec p (convert_multiway (\<phi> \<and>\<^sub>F \<chi>)) \<le> safe_letrec p (convert_multiway \<phi>)"
+    if ncp: "\<not> contains_pred p \<chi>" and rel: "\<And>\<phi>' I \<psi>'. \<chi> = \<phi>' \<^bold>R I \<psi>' \<Longrightarrow> mem I 0" for \<chi>
+  proof -
+    have u: "safe_letrec p (convert_multiway \<chi>) = RUnused" "safe_letrec p \<chi> = RUnused"
+      using ncp contains_pred_convert_multiway[of p \<chi>] by (simp_all add: safe_letrec_RUnused_iff)
+    from safe_letrec_cmultiway_conj[of \<chi> p \<phi>, OF rel] show ?thesis
+      by (simp add: u)
+  qed
+  show ?thesis
+  proof (cases "\<exists>\<phi>' I \<psi>'. \<psi> = \<phi>' \<^bold>R I \<psi>' \<and> \<not> mem I 0")
+    case False
+    then show ?thesis
+      using assms by (intro main) blast+
+  next
+    case True
+    then obtain \<phi>' I \<psi>' where \<psi>: "\<psi> = \<phi>' \<^bold>R I \<psi>'" "\<not> mem I 0"
+      by blast
+    then have eq: "convert_multiway (\<phi> \<and>\<^sub>F \<psi>) = convert_multiway (\<phi> \<and>\<^sub>F \<not>\<^sub>F Formula.eventually I Formula.TT)
+      \<or>\<^sub>F convert_multiway (\<phi> \<and>\<^sub>F release_safe_bounded \<phi>' I \<psi>')"
+      by (simp add: and_release_safe_bounded_def safe_assignment_iff)
+    have 1: "safe_letrec p (convert_multiway (\<phi> \<and>\<^sub>F \<not>\<^sub>F Formula.eventually I Formula.TT)) \<le> safe_letrec p (convert_multiway \<phi>)"
+      by (rule main) (simp_all add: Formula.eventually_def Formula.TT_def Formula.FF_def)
+    have "\<not> contains_pred p (release_safe_bounded \<phi>' I \<psi>')"
+      using assms \<psi> by (auto simp: release_safe_bounded_def always_safe_bounded_def
+          Formula.eventually_def once_def Formula.TT_def Formula.FF_def)
+    then have 2: "safe_letrec p (convert_multiway (\<phi> \<and>\<^sub>F release_safe_bounded \<phi>' I \<psi>')) \<le> safe_letrec p (convert_multiway \<phi>)"
+      by (rule main) (simp add: release_safe_bounded_def)
+    show ?thesis
+      unfolding eq using 1 2 by simp
+  qed
+qed
+
+lemma RAny_mult_sup_cases: "RAny * (x::rec_mode) \<squnion> RAny * y = RUnused \<or> RAny * x \<squnion> RAny * y = RAny"
+  by (cases x; cases y) simp_all
+
+lemma safe_letrec_convert_multiway: "safe_letrec p (convert_multiway \<phi>) \<le> safe_letrec p \<phi>"
+proof (induction p \<phi> rule: safe_letrec.induct)
+  case (2 p e \<phi> \<psi>)
+  then show ?case
+    by (auto simp: nfv_convert_multiway le_supI1 le_supI2 mult_rec_mode_mono)
+next
+  case (3 p e \<phi> \<psi>)
+  then show ?case
+    by (auto simp: nfv_convert_multiway rec_mode_le_simps le_supI1 le_supI2 mult_rec_mode_mono)
+next
+  case (4 p e \<phi> \<psi>)
+  then show ?case
+    by (auto simp: nfv_convert_multiway le_supI1 le_supI2 mult_rec_mode_mono)
+next
+  case (5 p e \<gamma> \<phi> \<psi>)
+  then show ?case
+    by (auto simp: nfv_convert_multiway le_supI1 le_supI2 mult_rec_mode_mono)
+next
+  case (9 p \<phi>)
+  then show ?case
+    by (auto simp: le_supI1 le_supI2 mult_rec_mode_mono)
+next
+  case (10 p \<phi> \<psi>)
+  then show ?case
+    by (auto simp: le_supI1 le_supI2 mult_rec_mode_mono)
+next
+  case (11 p \<phi> \<psi>)
+  show ?case
+  proof (cases "contains_pred p \<psi>")
+    case False
+    then have "safe_letrec p (convert_multiway (\<phi> \<and>\<^sub>F \<psi>)) \<le> safe_letrec p (convert_multiway \<phi>)"
+      by (rule safe_letrec_cmultiway_conj_unused)
+    also have "\<dots> \<le> safe_letrec p \<phi>"
+      by (rule 11)
+    finally show ?thesis
+      by (simp add: le_supI1)
+  next
+    case True
+    show ?thesis
+    proof (cases "\<exists>\<phi>' I \<psi>'. \<psi> = \<phi>' \<^bold>R I \<psi>'")
+      case True
+      then obtain \<phi>' I \<psi>' where \<psi>: "\<psi> = \<phi>' \<^bold>R I \<psi>'"
+        by blast
+      have "safe_letrec p \<psi> \<noteq> RUnused"
+        using \<open>contains_pred p \<psi>\<close> by (simp add: safe_letrec_RUnused_iff)
+      then have "safe_letrec p \<psi> = RAny"
+        using RAny_mult_sup_cases[of "safe_letrec p \<phi>'" "safe_letrec p \<psi>'"] by (simp add: \<psi>)
+      then show ?thesis
+        by (simp add: le_supI2 del: convert_multiway.simps)
+    next
+      case False
+      then have "safe_letrec p (convert_multiway (\<phi> \<and>\<^sub>F \<psi>)) \<le>
+        safe_letrec p (convert_multiway \<phi>) \<squnion> safe_letrec p (convert_multiway \<psi>) \<squnion> safe_letrec p \<psi>"
+        by (intro safe_letrec_cmultiway_conj) blast
+      also have "\<dots> \<le> safe_letrec p \<phi> \<squnion> safe_letrec p \<psi>"
+        using 11 by (simp add: le_supI1 le_supI2)
+      finally show ?thesis
+        by simp
+    qed
+  qed
+next
+  case (12 p l)
+  have "safe_letrec p (convert_multiway \<phi>) \<le> \<Squnion>(safe_letrec p ` set l)" if "\<phi> \<in> set l" for \<phi>
+    using 12[OF that] Sup_rec_mode_upper[of "safe_letrec p \<phi>" "safe_letrec p ` set l"] that by auto
+  then show ?case
+    by (auto intro!: Sup_rec_mode_least)
+next
+  case (14 p y \<omega> tys f \<phi>)
+  then show ?case
+    by (auto simp: le_supI1 le_supI2 mult_rec_mode_mono)
+next
+  case (15 p I \<phi>)
+  then show ?case
+    by (auto simp: le_supI1 le_supI2 mult_rec_mode_mono)
+next
+  case (16 p I \<phi>)
+  then show ?case
+    by (auto simp: le_supI1 le_supI2 mult_rec_mode_mono)
+next
+  case (17 p \<phi> I \<psi>)
+  then show ?case
+    by (auto simp: le_supI1 le_supI2 mult_rec_mode_mono)
+next
+  case (18 p \<phi> I \<psi>)
+  then show ?case
+    by (auto simp: le_supI1 le_supI2 mult_rec_mode_mono)
+next
+  case (19 p \<phi> I \<psi>)
+  then show ?case
+    by (auto simp: le_supI1 le_supI2 mult_rec_mode_mono)
+next
+  case (20 p \<phi> I \<psi>)
+  show ?case
+  proof (cases "contains_pred p (\<phi> \<^bold>R I \<psi>)")
+    case False
+    then have "\<not> contains_pred p (convert_multiway (\<phi> \<^bold>R I \<psi>))"
+      by (rule contains_pred_convert_multiway)
+    then have "safe_letrec p (convert_multiway (\<phi> \<^bold>R I \<psi>)) = RUnused"
+      by (simp only: safe_letrec_RUnused_iff simp_thms)
+    then show ?thesis
+      by (simp only: rec_mode_le_simps)
+  next
+    case True
+    then have "safe_letrec p (\<phi> \<^bold>R I \<psi>) \<noteq> RUnused"
+      by (simp only: safe_letrec_RUnused_iff not_not)
+    then have "safe_letrec p (\<phi> \<^bold>R I \<psi>) = RAny"
+      using RAny_mult_sup_cases[of "safe_letrec p \<phi>" "safe_letrec p \<psi>"] by simp
+    then show ?thesis
+      by (simp only: rec_mode_le_simps)
+  qed
+next
+  case (21 p I r)
+  have "safe_letrec p (convert_multiway \<phi>) \<le> \<Squnion>(safe_letrec p ` Regex.atms r)" if "\<phi> \<in> Regex.atms r" for \<phi>
+    using 21[OF that] Sup_rec_mode_upper[of "safe_letrec p \<phi>" "safe_letrec p ` Regex.atms r"] that by auto
+  then show ?case
+    by (auto simp: regex.set_map intro!: mult_rec_mode_mono Sup_rec_mode_least)
+next
+  case (22 p I r)
+  have "safe_letrec p (convert_multiway \<phi>) \<le> \<Squnion>(safe_letrec p ` Regex.atms r)" if "\<phi> \<in> Regex.atms r" for \<phi>
+    using 22[OF that] Sup_rec_mode_upper[of "safe_letrec p \<phi>" "safe_letrec p ` Regex.atms r"] that by auto
+  then show ?case
+    by (auto simp: regex.set_map intro!: mult_rec_mode_mono Sup_rec_mode_least)
+qed simp_all
+
 subsubsection \<open>Safe formulas\<close>
 
 lemma safe_convert_multiway: "safe_formula \<phi> \<Longrightarrow> safe_formula (convert_multiway \<phi>)"
 proof (induction \<phi> rule: safe_formula_induct)
   case (LetPast p \<phi> \<psi>)
   then show ?case
+    by (auto simp: safe_letpast_convert_multiway nfv_convert_multiway fv_convert_multiway)
+next
+  case (LetRec p \<gamma> \<phi> \<psi>)
+  have "safe_letrec (p, Formula.nfv \<gamma>) (convert_multiway \<phi>) \<le> RPos"
+    by (rule order_trans[OF safe_letrec_convert_multiway LetRec(2)])
+  with LetRec show ?case
     by (auto simp: safe_letpast_convert_multiway nfv_convert_multiway fv_convert_multiway)
 next
   case (And_safe \<phi> \<psi>)
@@ -824,6 +1052,9 @@ lemma future_bounded_convert_multiway:
   "safe_formula \<phi> \<Longrightarrow> Safety.future_bounded (convert_multiway \<phi>) = Safety.future_bounded \<phi>"
 proof (induction \<phi> rule: safe_formula_induct)
   case (LetPast p \<phi> \<psi>)
+  then show ?case by (auto simp: safe_letpast_convert_multiway nfv_convert_multiway)
+next
+  case (LetRec p \<gamma> \<phi> \<psi>)
   then show ?case by (auto simp: safe_letpast_convert_multiway nfv_convert_multiway)
 next
   case (And_safe \<phi> \<psi>)

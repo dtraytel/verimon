@@ -738,6 +738,78 @@ proof -
   } ultimately show ?thesis unfolding wty_envs_def by blast
 qed
 
+text \<open>The tuples of a recursively defined predicate are well-typed if those satisfying the guard
+  are, whatever the predicate is.\<close>
+
+lemma wty_envs_upd:
+  assumes "wty_envs S \<sigma> V" and "\<And>xs i. length xs = n \<Longrightarrow> X xs i \<Longrightarrow> wty_tuple tys xs"
+  shows "wty_envs (S((p, n) \<mapsto> tys)) \<sigma> (V((p, n) \<mapsto> X))"
+proof -
+  have 1: "wty_event (S((p, n) \<mapsto> tys)) pa xs"
+    if "(pa, xs) \<in> \<Gamma> \<sigma> i" "(pa, length xs) \<notin> dom (V((p, n) \<mapsto> X))" for i pa xs
+  proof -
+    from that(2) have ne: "(pa, length xs) \<noteq> (p, n)" and nV: "(pa, length xs) \<notin> dom V"
+      by auto
+    from assms(1) that(1) nV have "wty_event S pa xs"
+      unfolding wty_envs_def by blast
+    with ne show ?thesis
+      by (auto simp: wty_event_def)
+  qed
+  have 2: "wty_event (S((p, n) \<mapsto> tys)) pa xs"
+    if a: "(pa, length xs) \<in> dom (V((p, n) \<mapsto> X))" "the ((V((p, n) \<mapsto> X)) (pa, length xs)) xs i" for i pa xs
+  proof (cases "(pa, length xs) = (p, n)")
+    case True
+    with a assms(2)[of xs i] show ?thesis
+      by (auto simp: wty_event_def)
+  next
+    case False
+    with a have "(pa, length xs) \<in> dom V" "the (V (pa, length xs)) xs i"
+      by auto
+    with assms(1) have "wty_event S pa xs"
+      unfolding wty_envs_def by blast
+    with False show ?thesis
+      by (auto simp: wty_event_def)
+  qed
+  show ?thesis
+    unfolding wty_envs_def using 1 2 by blast
+qed
+
+lemma wty_letrec_sat:
+  assumes wty_envs: "wty_envs S \<sigma> V"
+    and wty: "S((p, n) \<mapsto> tabulate E 0 n), E \<turnstile> \<gamma>" and fv: "{0..<n} \<subseteq> fv \<gamma>"
+    and IH: "\<And>S E V v i x. S, E \<turnstile> \<gamma> \<Longrightarrow> wty_envs S \<sigma> V \<Longrightarrow> sat' \<sigma> V v i \<gamma> \<Longrightarrow> x \<in> fv \<gamma> \<Longrightarrow> ty_of (v ! x) = E x"
+    and L: "letrec_sat n (\<lambda>X u k. sat' \<sigma> (V((p, n) \<mapsto> X)) u k \<gamma> \<and> G X u k) xs i"
+  shows "wty_tuple (tabulate E 0 n) xs"
+  using L
+proof (induction i arbitrary: xs rule: less_induct)
+  case (less i)
+  define F where "F = (\<lambda>X u k. sat' \<sigma> (V((p, n) \<mapsto> X)) u k \<gamma> \<and> G X u k)"
+  let ?T = "{w. length w = n \<and> wty_tuple (tabulate E 0 n) w}"
+  let ?Z = "\<lambda>A u k. if k < i then letrec_sat n F u k else u \<in> A"
+  let ?f = "\<lambda>A. {w. length w = n \<and> F (?Z A) w i}"
+  have "?f ?T \<subseteq> ?T"
+  proof (intro subsetI)
+    fix w
+    assume "w \<in> ?f ?T"
+    then have len: "length w = n" and "F (?Z ?T) w i"
+      by auto
+    then have sat: "sat' \<sigma> (V((p, n) \<mapsto> ?Z ?T)) w i \<gamma>"
+      by (simp add: F_def)
+    have env: "wty_envs (S((p, n) \<mapsto> tabulate E 0 n)) \<sigma> (V((p, n) \<mapsto> ?Z ?T))"
+      by (rule wty_envs_upd[OF wty_envs]) (auto simp: F_def dest: less.IH split: if_splits)
+    have "ty_of (w ! x) = E x" if "x < n" for x
+      using IH[OF wty env sat, of x] that fv by auto
+    then show "w \<in> ?T"
+      using len by (auto simp: wty_tuple_def list_all2_conv_all_nth)
+  qed
+  then have "lfp ?f \<subseteq> ?T"
+    by (rule lfp_lowerbound)
+  moreover have "xs \<in> lfp ?f"
+    using less.prems unfolding F_def[symmetric] letrec_sat.simps[of n F xs i] .
+  ultimately show ?case
+    by auto
+qed
+
 lemma wty_formula_TT [simp]: "S, E \<turnstile> Formula.TT"
   by (auto simp: Formula.TT_def 
       intro: wty_formula.intros wty_trm.intros)
@@ -1311,6 +1383,25 @@ next
     "wty_envs (S((p, Formula.nfv \<phi>) \<mapsto> ?tys)) \<sigma> ?V'" 
     using wty_envs_update[OF LetPast(3, 8) wty_phi LetPast(2)] LetPast(5) by auto
   show ?case using LetPast.IH(2)[OF wty_psi wty_envs sat' x_fv] by auto
+next
+  case (LetRec p \<gamma> \<phi> \<psi>)
+  let ?pn = "(p, Formula.nfv \<gamma>)"
+  obtain E' where
+    wty_gamma: "S(?pn \<mapsto> tabulate E' 0 (Formula.nfv \<gamma>)), E' \<turnstile> \<gamma>" and
+    wty_psi: "S(?pn \<mapsto> tabulate E' 0 (Formula.nfv \<gamma>)), E \<turnstile> \<psi>"
+    using LetRec.prems(1) by (auto elim: wty_formula.cases)
+  let ?L = "letrec_sat (Formula.nfv \<gamma>) (\<lambda>X u k. sat' \<sigma> (V(?pn \<mapsto> X)) u k \<gamma> \<and> sat' \<sigma> (V(?pn \<mapsto> X)) u k \<phi>)"
+  have x_fv: "x \<in> fv \<psi>" using LetRec.prems(4) by auto
+  note sat' = LetRec.prems(3)[unfolded sat'.simps Let_def]
+  have wty_envs: "wty_envs (S(?pn \<mapsto> tabulate E' 0 (Formula.nfv \<gamma>))) \<sigma> (V(?pn \<mapsto> ?L))"
+  proof (rule wty_envs_upd[OF LetRec.prems(2)])
+    fix xs i
+    assume "?L xs i"
+    then show "wty_tuple (tabulate E' 0 (Formula.nfv \<gamma>)) xs"
+      by (rule wty_letrec_sat[OF LetRec.prems(2) wty_gamma LetRec.hyps(4), rotated])
+        (rule LetRec.IH(1); assumption)
+  qed
+  show ?case using LetRec.IH(3)[OF wty_psi wty_envs sat' x_fv] by auto
 next
   case (TP t)
   then show ?case by(cases t) (auto elim!:wty_formula.cases wty_trm.cases)

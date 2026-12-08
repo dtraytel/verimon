@@ -792,6 +792,30 @@ fun safe_letrec :: "Formula.name \<times> nat \<Rightarrow> 't Formula.formula \
 | "safe_letrec p (Formula.TP t) = RUnused"
 | "safe_letrec p (Formula.TS t) = RUnused"
 
+text \<open>A formula refers to the predicates that occur in it.\<close>
+
+lemma sup_eq_RUnused_iff: "(x::rec_mode) \<squnion> y = RUnused \<longleftrightarrow> x = RUnused \<and> y = RUnused"
+  by (cases x; cases y) simp_all
+
+lemma mult_eq_RUnused_iff: "(x::rec_mode) * y = RUnused \<longleftrightarrow> x = RUnused \<or> y = RUnused"
+  by (cases x; cases y) simp_all
+
+lemma Sup_eq_RUnused_iff: "\<Squnion>A = RUnused \<longleftrightarrow> (\<forall>x \<in> A. x = (RUnused :: rec_mode))"
+  using finite[of A] by (induction A rule: finite_induct) (auto simp: sup_eq_RUnused_iff)
+
+lemma Sup_rec_mode_union: "\<Squnion>((A::rec_mode set) \<union> B) = \<Squnion>A \<squnion> \<Squnion>B"
+  using finite[of A] by (induction A rule: finite_induct) (simp_all add: sup_assoc)
+
+lemma Sup_rec_mode_least: "(\<And>x. x \<in> A \<Longrightarrow> x \<le> (z::rec_mode)) \<Longrightarrow> \<Squnion>A \<le> z"
+  using finite[of A] by (induction A rule: finite_induct) simp_all
+
+lemma mult_rec_mode_mono: "(a::rec_mode) \<le> b \<Longrightarrow> c \<le> d \<Longrightarrow> a * c \<le> b * d"
+  by (cases a; cases b; cases c; cases d) (simp_all add: less_eq_rec_mode_def)
+
+lemma safe_letrec_RUnused_iff: "safe_letrec p \<phi> = RUnused \<longleftrightarrow> \<not> Formula.contains_pred p \<phi>"
+  by (induction p \<phi> rule: Formula.contains_pred.induct)
+    (auto simp: sup_eq_RUnused_iff mult_eq_RUnused_iff Sup_eq_RUnused_iff split: if_splits)
+
 text \<open>A formula with a bound predicate refers to another predicate through the bound one's
   definition and directly.\<close>
 
