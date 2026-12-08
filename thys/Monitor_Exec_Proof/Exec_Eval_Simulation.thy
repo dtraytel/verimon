@@ -2905,6 +2905,10 @@ next
       by (rule esim.EsLetPast[OF wf s1 s2])
   qed
 next
+  case (EsKernel ks cs n tw \<phi>)
+  from EsKernel.prems(2) show ?case
+    by (auto intro!: esim.EsKernel[OF EsKernel.hyps(1)])
+next
   case (EsTrigger kR cR n kL cL tw \<phi>d \<phi> \<psi>d \<psi> args dags pl aux daux buf dbuf nts dnts)
   note wf = EsTrigger.hyps(1)
     and sim1 = EsTrigger.hyps(2) and IH1 = EsTrigger.hyps(3)
