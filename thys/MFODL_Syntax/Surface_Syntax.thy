@@ -33,7 +33,7 @@ datatype formula =
   | FMatches trm trm \<open>trm option list\<close>
   | FPred predicate
   | FLet predicate formula formula | FLetPast predicate formula formula
-  | FLetRec predicate formula formula formula
+  | FLetRec predicate formula formula formula | FLetRecU predicate formula formula
   | FFrz predicate formula formula
   | FNeg formula | FAnd formula formula | FOr formula formula
   | FImplies formula formula | FEquiv formula formula

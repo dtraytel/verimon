@@ -228,16 +228,21 @@ sessions `MFODL_Syntax`, `Log_Parser`, `MFODL_Frontend`, `Monitor_Data_Structure
 Recursive definitions
 ---------------------
 
-`LETREC p(x̄) = φ GUARD γ IN ψ`, in the formalization `LetRec p γ φ ψ` (theory `Formula`),
-defines the predicate `p` for use in `ψ` by recursion through the current time point: at each
-time point, taken in order, `p` is the least relation with `p(x̄) ⟷ γ ∧ φ`, where the body `φ`
-may refer to `p` itself. `LetPast` is the case in which the body refers to `p` at earlier time
-points only. An example is the transitive closure of the edges `e` reported at a time point
-(theorem `letrec_sat_tc`; `tests/letrec.t` has this and other formulas):
+`LETREC p(x̄) = φ IN ψ` defines the predicate `p` for use in `ψ` by recursion through the
+current time point: at each time point, taken in order, `p` is the least relation with
+`p(x̄) ⟷ φ`, where the body `φ` may refer to `p` itself. `LETPAST` is the case in which the body
+refers to `p` at earlier time points only. An example is the transitive closure of the edges `e`
+reported at a time point (`tests/letrec.t` has this and other formulas):
 
-    LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND e(z, y))
-      GUARD e(x, _) AND e(_, y)
-    IN tc(x, y)
+    LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND e(z, y)) IN tc(x, y)
+
+In the formalization, a recursive definition has a guard, `LetRec p γ φ ψ` (theory `Formula`):
+`p` is the least relation with `p(x̄) ⟷ γ ∧ φ`. The guard bounds the relation at each time
+point by a table that the monitor computes, which is why the iteration ends. VeriMon infers the
+guard from the body (theory `Generators`, below), and proves that the inferred guard does not
+change the relation. The guard can also be given, `LETREC p(x̄) = φ GUARD γ IN ψ`; a given
+guard is part of the meaning, so a guard that is too small truncates the relation (for the
+transitive closure, `GUARD e(x, _) AND e(_, y)` is the guard that VeriMon infers).
 
 The construct and its analysis follow J. Schneider's development for MonPoly (branch
 `letrec2`), whose theory of lexicographic least fixpoints is `Lexicographic_Fixpoint`; the
@@ -252,14 +257,29 @@ guard, the monitoring algorithm, the proofs below and the syntax are new.
 | `Monitor_Algorithm_Proof/Progress` | The tables of `p` are known up to the first time point at which the guard's or the body's is not, given `p` up to that time point (`letrec_progress`); bounds, monotonicity, eventual progress and independence of the trace's unread part |
 | `Monitor_Algorithm_Proof/Monitor_Correctness` | The invariant of `MLetRec` (rule `LetRec` of `wf_mformula`), the loop (`letrec_meval0_correct`) and the case of `meval_correct` |
 | `Monitor_Exec/Exec_Eval` | The executable monitor runs a `LetRec` by the algorithm itself (node `EKernel`), converting only its tables |
+| `MFODL_Logic/Generators` | The guard inferred from the body (`infer_guard`), its soundness (`gen_sound`) and its redundancy: the definition with the inferred guard is the least fixpoint of the body alone (`inferred_guard_redundant`, `sat_LetRec_inferred`) |
 
-The guard bounds the relation at each time point by a table the monitor has, which is why the
-iteration ends; it is evaluated like any formula. It is part of the meaning: tuples outside the
-guard are not in `p`, so a guard that is too small truncates the relation. Without a guard the
-least fixpoint need not be finite (`p(x) = a(x) ∨ ∃y. p(y) ∧ x = y + 1`); the branch `letrec2`
-has no guard and no safety condition, and its analysis of the variables that a formula
-determines finitely is unfinished. A predicate bound by an enclosing `LetPast`
-or `LetRec` may occur in the rest `ψ` of a nested `LetRec`, but not in its guard or body.
+Without a guard, the least fixpoint need not be finite (`p(x) = a(x) OR (EXISTS y. p(y) AND
+x = y + 1)`). The inference looks, for each parameter of `p`, for the subformulas of the body
+that generate its values: a value of a parameter either comes from a subformula that does not
+refer to `p` (whose projection to the variable is a generator), is the same parameter of `p` at
+the current time point (which adds no value), or comes from `p` at an earlier time point (the
+projection of `p`'s earlier tuples is a generator, so the guard is itself defined by recursion
+on the past, a `LETPAST`). The analysis covers conjunctions, disjunctions, existential
+quantifiers, `PREV` and `SINCE` (hence `ONCE`); a value that comes from arithmetic on `p`'s
+values, or through `NOT`, an aggregation, a nested definition, `UNTIL` or a regular expression,
+has no generator, and VeriMon then asks for a `GUARD`. A variable equated with another
+(`x = y`) is not followed either. Soundness is proved for any body; whether the inferred guard
+passes the safety check is left to the check, which accepted it on every example tried.
+
+The inference completes J. Schneider's analysis for MonPoly (branch `letrec2`), which classifies
+each variable of the body as bound externally, in the past, directly by the predicate, or not
+at all, and was to show that the variable's values lie in a finite set; its proofs stopped at
+conjunction. Here the classification yields formulas that describe that set, and the monitor
+evaluates them; the monitoring algorithm and its proofs did not change.
+
+A predicate bound by an enclosing `LetPast` or `LetRec` may occur in the rest `ψ` of a nested
+`LetRec`, but not in its guard or body.
 
 The iteration is naive: every round evaluates the body on all tuples found so far, and it runs
 on the specification-level algorithm, not on the optimized evaluator that runs the other

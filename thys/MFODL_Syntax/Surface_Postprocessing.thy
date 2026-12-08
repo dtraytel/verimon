@@ -38,6 +38,8 @@ and number_r :: \<open>regex \<Rightarrow> nat \<Rightarrow> regex \<times> nat\
      (g', k3) = number_f g k2 in (FLetPast p' f' g', k3))\<close>
 | \<open>number_f (FLetRec p h f g) k = (let (p', k1) = number_pred p k; (h', k2) = number_f h k1;
      (f', k3) = number_f f k2; (g', k4) = number_f g k3 in (FLetRec p' h' f' g', k4))\<close>
+| \<open>number_f (FLetRecU p f g) k = (let (p', k1) = number_pred p k; (f', k2) = number_f f k1;
+     (g', k3) = number_f g k2 in (FLetRecU p' f' g', k3))\<close>
 | \<open>number_f (FFrz p f g) k = (let (p', k1) = number_pred p k; (f', k2) = number_f f k1;
      (g', k3) = number_f g k2 in (FFrz p' f' g', k3))\<close>
 | \<open>number_f (FNeg f) k = (let (f', k') = number_f f k in (FNeg f', k'))\<close>
@@ -81,6 +83,7 @@ and add_ex_r :: \<open>regex \<Rightarrow> regex\<close> where
 | \<open>add_ex_f (FLet p f g) = FLet p (add_ex_f f) (add_ex_f g)\<close>
 | \<open>add_ex_f (FLetPast p f g) = FLetPast p (add_ex_f f) (add_ex_f g)\<close>
 | \<open>add_ex_f (FLetRec p h f g) = FLetRec p (add_ex_f h) (add_ex_f f) (add_ex_f g)\<close>
+| \<open>add_ex_f (FLetRecU p f g) = FLetRecU p (add_ex_f f) (add_ex_f g)\<close>
 | \<open>add_ex_f (FFrz p f g) = FFrz p (add_ex_f f) (add_ex_f g)\<close>
 | \<open>add_ex_f (FNeg f) = FNeg (add_ex_f f)\<close>
 | \<open>add_ex_f (FAnd f g) = FAnd (add_ex_f f) (add_ex_f g)\<close>
@@ -139,6 +142,7 @@ and fv_r :: \<open>regex \<Rightarrow> string list\<close> where
 | \<open>fv_f (FLet _ _ g) = fv_f g\<close>
 | \<open>fv_f (FLetPast _ _ g) = fv_f g\<close>
 | \<open>fv_f (FLetRec _ _ _ g) = fv_f g\<close>
+| \<open>fv_f (FLetRecU _ _ g) = fv_f g\<close>
 | \<open>fv_f (FFrz _ _ g) = fv_f g\<close>
 | \<open>fv_f (FNeg f) = fv_f f\<close>
 | \<open>fv_f (FAnd f g) = fv_f f @ fv_f g\<close>
@@ -174,6 +178,7 @@ and ok_r :: \<open>regex \<Rightarrow> bool\<close> where
   \<open>ok_f (FLet p f g) = (def_ok p \<and> ok_f f \<and> ok_f g)\<close>
 | \<open>ok_f (FLetPast p f g) = (def_ok p \<and> ok_f f \<and> ok_f g)\<close>
 | \<open>ok_f (FLetRec p h f g) = (def_ok p \<and> ok_f h \<and> ok_f f \<and> ok_f g)\<close>
+| \<open>ok_f (FLetRecU p f g) = (def_ok p \<and> ok_f f \<and> ok_f g)\<close>
 | \<open>ok_f (FFrz p f g) = (def_ok p \<and> ok_f f \<and> ok_f g)\<close>
 | \<open>ok_f (FNeg f) = ok_f f\<close>
 | \<open>ok_f (FAnd f g) = (ok_f f \<and> ok_f g)\<close>
