@@ -107,6 +107,7 @@ function (sequential) convert_multiway :: "'t Formula.formula \<Rightarrow> 't F
   | "convert_multiway (Formula.MatchF I r) = Formula.MatchF I (Regex.map_regex convert_multiway r)"
   | "convert_multiway (Formula.TP t) = Formula.TP t"
   | "convert_multiway (Formula.TS t) = Formula.TS t"
+  | "convert_multiway (Formula.LetRec p \<phi> \<psi>) = Formula.LetRec p (convert_multiway \<phi>) (convert_multiway \<psi>)"
   by pat_completeness auto
 termination
 proof (relation "measure size'", simp_all only: in_measure size'_Or,
@@ -452,6 +453,10 @@ next
   case(21 p I r)
   then show ?case
     by (simp add: regex.set_map image_image cong: image_cong)
+next
+  case (24 p e \<phi> \<psi>)
+  then show ?case
+    by (auto simp add: contains_pred_convert_multiway nfv_convert_multiway)
 qed (auto simp add: image_image)
 
 subsubsection \<open>Safe formulas\<close>

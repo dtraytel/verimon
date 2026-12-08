@@ -567,6 +567,9 @@ fun sat' :: "Formula.trace \<Rightarrow> (Formula.name \<times> nat \<rightharpo
 | "sat' \<sigma> V v i (Formula.MatchF I r) = (\<exists>j\<ge>i. mem I (\<tau> \<sigma> j - \<tau> \<sigma> i) \<and> Regex.match (sat' \<sigma> V v) r i j)"
 | "sat' \<sigma> V v i (Formula.TP t) = (eval_trm' v t = EInt (integer_of_nat i))"
 | "sat' \<sigma> V v i (Formula.TS t) = (eval_trm' v t = EInt (integer_of_nat (\<tau> \<sigma> i)))"
+| "sat' \<sigma> V v i (Formula.LetRec p \<phi> \<psi>) =
+    (let pn = (p, Formula.nfv \<phi>) in
+    sat' \<sigma> (V(pn \<mapsto> letrec_sat (Formula.nfv \<phi>) (\<lambda>X u k. sat' \<sigma> (V(pn \<mapsto> X)) u k \<phi>))) v i \<psi>)"
 
 subsection \<open>Type soundness\<close>
 
@@ -2524,6 +2527,7 @@ fun check :: "tyssig \<Rightarrow> tysenv \<Rightarrow> tysym Formula.formula \<
       (\<lambda>f2. return (f2 \<circ> f1 \<circ> f0))))"
 | "check S E (Formula.TP t) = check_trm E (TCst TInt) t"
 | "check S E (Formula.TS t) = check_trm E (TCst TInt) t" 
+| "check S E (Formula.LetRec p \<phi> \<psi>) = error (STR ''recursive definitions (LETREC) are not typed yet'')"
 
 subsection \<open>Soundness of formula inference\<close>
 
@@ -3513,6 +3517,9 @@ next
   show ?case using check_trm_sound[OF f_def] 
     unfolding wty_result_fX_trm_def wty_result_fX_def
     by(auto elim!:wty_formula.cases intro!: wty_formula.intros) (auto simp add:wf_f_def)
+next
+  case (24 S E p \<phi> \<psi>)
+  then show ?case by simp
 qed 
 
 subsection \<open>Completeness of formula inference\<close>
@@ -3968,6 +3975,9 @@ next
   case (23 S E t)
   then show ?case using check_trm_complete' 
     by(auto simp del:comp_apply elim!:wty_formula.cases; auto simp:wf_f_def) metis
+next
+  case (24 S E p \<phi> \<psi>)
+  then show ?case by (auto elim: wty_formula.cases)
 qed
 
 lemma check_complete:
@@ -4010,6 +4020,7 @@ fun check_wty_formula :: "tysym Formula.formula \<Rightarrow> bool"
 | "check_wty_formula (Formula.MatchF I r) = check_wty_regex check_wty_formula r"
 | "check_wty_formula (Formula.MatchP I r) =  check_wty_regex check_wty_formula r"
 | "check_wty_formula (Formula.LetPast p \<phi> \<psi>) = (check_wty_formula \<phi> \<and> check_wty_formula \<psi>)"
+| "check_wty_formula (Formula.LetRec p \<phi> \<psi>) = (check_wty_formula \<phi> \<and> check_wty_formula \<psi>)"
 | "check_wty_formula _ = True" 
 
 fun convert_tysym :: "tysym \<Rightarrow> ty" where
