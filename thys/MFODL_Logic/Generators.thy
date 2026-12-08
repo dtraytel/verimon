@@ -124,8 +124,8 @@ datatype gmode = GCur | GPast
 
 definition gleaf :: "Formula.name \<times> nat \<Rightarrow> 't list \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> 't Formula.formula \<Rightarrow>
     't Formula.formula list option \<Rightarrow> 't Formula.formula list option" where
-  "gleaf p Ts tgt x \<psi> r = (if \<not> contains_pred p \<psi> \<and> safe_formula \<psi> \<and> x \<in> Formula.fv \<psi> \<and>
-       Formula.nfv \<psi> \<le> length Ts
+  "gleaf p Ts tgt x \<psi> r = (if safe_letpast p \<psi> = Unused \<and> safe_formula \<psi> \<and> Safety.future_bounded \<psi> \<and>
+       x \<in> Formula.fv \<psi> \<and> Formula.nfv \<psi> \<le> length Ts
      then Some [gproj Ts x tgt \<psi>] else r)"
 
 fun gen :: "Formula.name \<times> nat \<Rightarrow> gmode \<Rightarrow> 't list \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> 't Formula.formula \<Rightarrow>
@@ -134,7 +134,8 @@ fun gen :: "Formula.name \<times> nat \<Rightarrow> gmode \<Rightarrow> 't list 
      (if (e, length ts) = p then
         (case m of
            GCur \<Rightarrow> if tgt < length ts \<and> ts ! tgt = Formula.Var x then Some [] else None
-         | GPast \<Rightarrow> if Formula.Var x \<in> set ts \<and> Formula.nfv (Formula.Pred e ts :: 't Formula.formula) \<le> length Ts
+         | GPast \<Rightarrow> if Formula.Var x \<in> set ts \<and> safe_formula (Formula.Pred e ts :: 't Formula.formula) \<and>
+               Formula.nfv (Formula.Pred e ts :: 't Formula.formula) \<le> length Ts
              then Some [gproj Ts x tgt (Formula.Pred e ts)] else None)
       else None)"
 | "gen p m Ts tgt x (Formula.And \<phi> \<psi>) = gleaf p Ts tgt x (Formula.And \<phi> \<psi>)
@@ -162,9 +163,11 @@ fun gen :: "Formula.name \<times> nat \<Rightarrow> gmode \<Rightarrow> 't list 
 
 lemma gleafE:
   assumes "gleaf p Ts tgt x \<psi> r = Some gs"
-  obtains (leaf) "\<not> contains_pred p \<psi>" "x \<in> Formula.fv \<psi>" "gs = [gproj Ts x tgt \<psi>]"
+  obtains (leaf) "safe_letpast p \<psi> = Unused" "safe_formula \<psi>" "Safety.future_bounded \<psi>"
+    "x \<in> Formula.fv \<psi>" "gs = [gproj Ts x tgt \<psi>]"
   | (struct) "r = Some gs"
-proof (cases "\<not> contains_pred p \<psi> \<and> safe_formula \<psi> \<and> x \<in> Formula.fv \<psi> \<and> Formula.nfv \<psi> \<le> length Ts")
+proof (cases "safe_letpast p \<psi> = Unused \<and> safe_formula \<psi> \<and> Safety.future_bounded \<psi> \<and>
+    x \<in> Formula.fv \<psi> \<and> Formula.nfv \<psi> \<le> length Ts")
   case True
   with assms leaf show ?thesis
     by (simp add: gleaf_def)
@@ -193,10 +196,12 @@ qed
 
 lemma leaf_sound':
   fixes f :: "'t \<Rightarrow> ty"
-  assumes "\<not> contains_pred p \<psi>" "x \<in> Formula.fv \<psi>" "gs = [gproj Ts x tgt \<psi>]"
+  assumes "safe_letpast p \<psi> = Unused" "safe_formula \<psi>" "Safety.future_bounded \<psi>"
+    "x \<in> Formula.fv \<psi>" "gs = [gproj Ts x tgt \<psi>]"
     and "Formula.sat \<sigma> (V(p \<mapsto> X)) v j (formula.map_formula f \<psi>)" "w ! tgt = v ! x"
   shows "(\<exists>g\<in>set gs. Formula.sat \<sigma> (V(p \<mapsto> Dm)) w j (formula.map_formula f g)) \<or> Q"
-  using leaf_sound[OF assms(1,2,4,5), of Dm Ts] unfolding assms(3) by (simp del: fun_upd_apply)
+  using leaf_sound[OF safe_letpast_Unused[OF assms(1)] assms(4,6,7), of Dm Ts] unfolding assms(5)
+  by (simp del: fun_upd_apply)
 
 lemma gleaf_None_sound:
   fixes f :: "'t \<Rightarrow> ty"
@@ -682,6 +687,420 @@ proof -
   then show ?thesis
     using inferred_guard_redundant[OF assms, of \<sigma> V] by (simp add: Let_def)
 qed
+
+subsection \<open>Safety of the inferred guard\<close>
+
+text \<open>Every generator has the parameter as its only free variable, is safe and bounded in the future,
+  and refers to the predicate at earlier time points only (in the past mode: not in the future).\<close>
+
+lemma fvi_exs: "Formula.fvi b (exs ts \<phi>) = Formula.fvi (b + length ts) \<phi>"
+  by (induct ts arbitrary: b) (simp_all add: ac_simps)
+
+lemma fv_fill: "y \<in> Formula.fv \<psi> \<Longrightarrow> Formula.fv (fill M y \<psi>) = Formula.fv \<psi> \<union> ({..<M} - Formula.fv \<psi>)"
+proof (induct M)
+  case (Suc M)
+  have "{..<Suc M} = insert M {..<M}"
+    by auto
+  with Suc show ?case
+    by auto
+qed simp
+
+lemma fvi_empty: "(\<And>x. x \<in> Formula.fv \<phi> \<Longrightarrow> x < b) \<Longrightarrow> Formula.fvi b \<phi> = {}"
+  using fvi_plus[of _ 0 b \<phi>] by fastforce
+
+lemma fv_gproj:
+  assumes "y \<in> Formula.fv \<psi>"
+  shows "Formula.fv (gproj Ts y tgt \<psi>) = {tgt}"
+proof -
+  let ?M = "Formula.nfv \<psi>"
+  have lt: "x < ?M" if "x \<in> Formula.fv \<psi>" for x
+    using that fvi_less_nfv[of \<psi>] by blast
+  have "Formula.fvi ?M (fill ?M y \<psi>) = {}"
+    by (rule fvi_empty) (use lt in \<open>auto simp: fv_fill[OF assms]\<close>)
+  moreover have "y < ?M"
+    using lt[OF assms] .
+  ultimately show ?thesis
+    unfolding gproj_def Let_def fvi_exs by auto
+qed
+
+lemma safe_exs: "safe_formula \<phi> \<Longrightarrow> {0..<length ts} \<subseteq> Formula.fv \<phi> \<Longrightarrow> safe_formula (exs ts \<phi>)"
+proof (induct ts)
+  case (Cons t ts)
+  have "length ts \<in> Formula.fv \<phi>"
+    using Cons.prems(2) by auto
+  then have "0 \<in> Formula.fv (exs ts \<phi>)"
+    unfolding fvi_exs using fvi_plus[of 0 0 "length ts" \<phi>] by simp
+  moreover have "{0..<length ts} \<subseteq> Formula.fv \<phi>"
+    using Cons.prems(2) by auto
+  ultimately show ?case
+    using Cons by simp
+qed simp
+
+lemma safe_fill: "safe_formula \<psi> \<Longrightarrow> y \<in> Formula.fv \<psi> \<Longrightarrow> safe_formula (fill M y \<psi>)"
+  by (induct M) (auto simp: safe_assignment_def fv_fill)
+
+lemma safe_gproj:
+  assumes "safe_formula \<psi>" "y \<in> Formula.fv \<psi>"
+  shows "safe_formula (gproj Ts y tgt \<psi>)"
+proof -
+  let ?M = "Formula.nfv \<psi>"
+  have lt: "x < ?M" if "x \<in> Formula.fv \<psi>" for x
+    using that fvi_less_nfv[of \<psi>] by blast
+  have fv: "Formula.fv (fill ?M y \<psi>) = {0..<?M}"
+    unfolding fv_fill[OF assms(2)] using lt by auto
+  have "safe_formula (Formula.And (fill ?M y \<psi>) (Formula.Eq (Formula.Var (tgt + ?M)) (Formula.Var y)))"
+    using safe_fill[OF assms] lt[OF assms(2)] by (simp add: safe_assignment_def fv)
+  moreover have "{0..<?M} \<subseteq> Formula.fv (Formula.And (fill ?M y \<psi>) (Formula.Eq (Formula.Var (tgt + ?M)) (Formula.Var y)))"
+    by (auto simp: fv)
+  ultimately show ?thesis
+    unfolding gproj_def Let_def by (intro safe_exs) simp_all
+qed
+
+lemma safe_letpast_fill: "safe_letpast p (fill M y \<psi>) = safe_letpast p \<psi>"
+  by (induct M) simp_all
+
+lemma safe_letpast_exs: "safe_letpast p (exs ts \<phi>) = safe_letpast p \<phi>"
+  by (induct ts) simp_all
+
+lemma safe_letpast_gproj: "safe_letpast p (gproj Ts y tgt \<psi>) = safe_letpast p \<psi>"
+  by (simp add: gproj_def Let_def safe_letpast_exs safe_letpast_fill)
+
+lemma future_bounded_fill: "Safety.future_bounded (fill M y \<psi>) = Safety.future_bounded \<psi>"
+  by (induct M) simp_all
+
+lemma future_bounded_exs: "Safety.future_bounded (exs ts \<phi>) = Safety.future_bounded \<phi>"
+  by (induct ts) simp_all
+
+lemma future_bounded_gproj: "Safety.future_bounded (gproj Ts y tgt \<psi>) = Safety.future_bounded \<psi>"
+  by (simp add: gproj_def Let_def future_bounded_exs future_bounded_fill)
+
+lemma once_props:
+  "Formula.fv (Formula.once I g) = Formula.fv g"
+  "safe_formula g \<Longrightarrow> safe_formula (Formula.once I g)"
+  "Safety.future_bounded (Formula.once I g) = Safety.future_bounded g"
+  by (simp_all add: Formula.once_def Formula.TT_def)
+
+definition gbound :: "gmode \<Rightarrow> rec_safety" where
+  "gbound m = (case m of GCur \<Rightarrow> PastRec | GPast \<Rightarrow> NonFutuRec)"
+
+lemma rec_safety_le_cases:
+  "(x :: rec_safety) \<le> NonFutuRec \<Longrightarrow> x = Unused \<or> x = PastRec \<or> x = NonFutuRec"
+  by (cases x) (simp_all add: less_eq_rec_safety.simps)
+
+lemma gen_props:
+  "gen p m Ts tgt x \<psi> = Some gs \<Longrightarrow> g \<in> set gs \<Longrightarrow>
+    Formula.fv g = {tgt} \<and> safe_formula g \<and> Safety.future_bounded g \<and> safe_letpast p g \<le> gbound m"
+proof (induction p m Ts tgt x \<psi> arbitrary: gs g rule: gen.induct)
+  case (1 p m Ts tgt x e ts)
+  from "1.prems"(1)[unfolded gen.simps] show ?case
+  proof (cases rule: gleafE)
+    case leaf
+    with "1.prems"(2) show ?thesis
+      by (auto simp: fv_gproj safe_gproj safe_letpast_gproj future_bounded_gproj)
+  next
+    case struct
+    then have p: "(e, length ts) = p"
+      by (auto split: if_splits)
+    show ?thesis
+    proof (cases m)
+      case GCur
+      with struct p "1.prems"(2) show ?thesis
+        by (auto split: if_splits)
+    next
+      case GPast
+      with struct p have x: "Formula.Var x \<in> set ts" and s: "safe_formula (Formula.Pred e ts :: 't Formula.formula)"
+        and gs: "gs = [gproj Ts x tgt (Formula.Pred e ts)]"
+        by (auto split: if_splits)
+      have "x \<in> Formula.fv (Formula.Pred e ts :: 't Formula.formula)"
+        using x by force
+      with s gs "1.prems"(2) p GPast show ?thesis
+        by (auto simp: fv_gproj safe_gproj safe_letpast_gproj future_bounded_gproj gbound_def)
+    qed
+  qed
+next
+  case (2 p m Ts tgt x \<phi> \<psi>)
+  from "2.prems"(1)[unfolded gen.simps] show ?case
+  proof (cases rule: gleafE)
+    case leaf
+    with "2.prems"(2) show ?thesis
+      by (auto simp: fv_gproj safe_gproj safe_letpast_gproj future_bounded_gproj)
+  next
+    case struct
+    then show ?thesis
+      using "2.IH" "2.prems"(2) by (auto split: option.splits)
+  qed
+next
+  case (3 p m Ts tgt x \<phi> \<psi>)
+  from "3.prems"(1)[unfolded gen.simps] show ?case
+  proof (cases rule: gleafE)
+    case leaf
+    with "3.prems"(2) show ?thesis
+      by (auto simp: fv_gproj safe_gproj safe_letpast_gproj future_bounded_gproj)
+  next
+    case struct
+    then obtain g1 g2 where g: "gen p m Ts tgt x \<phi> = Some g1" "gen p m Ts tgt x \<psi> = Some g2" "gs = g1 @ g2"
+      by (auto split: option.splits)
+    with "3.IH"(1)[OF g(1)] "3.IH"(2)[OF g(1,2)] "3.prems"(2) show ?thesis
+      by auto
+  qed
+next
+  case (4 p m Ts tgt x t \<phi>)
+  from "4.prems"(1)[unfolded gen.simps] show ?case
+  proof (cases rule: gleafE)
+    case leaf
+    with "4.prems"(2) show ?thesis
+      by (auto simp: fv_gproj safe_gproj safe_letpast_gproj future_bounded_gproj)
+  next
+    case struct
+    then show ?thesis
+      using "4.IH" "4.prems"(2) by blast
+  qed
+next
+  case (5 p m Ts tgt x l)
+  from "5.prems"(1)[unfolded gen.simps] show ?case
+  proof (cases rule: gleafE)
+    case leaf
+    with "5.prems"(2) show ?thesis
+      by (auto simp: fv_gproj safe_gproj safe_letpast_gproj future_bounded_gproj)
+  next
+    case struct
+    then have "List.find (\<lambda>r. r \<noteq> None) (map (gen p m Ts tgt x) l) = Some (Some gs)"
+      by (auto split: option.splits)
+    then obtain i where i: "i < length l" "gen p m Ts tgt x (l ! i) = Some gs"
+      by (auto simp: find_Some_iff)
+    then show ?thesis
+      using "5.IH"[OF nth_mem[OF i(1)] i(2) "5.prems"(2)] by blast
+  qed
+next
+  case (6 p m Ts tgt x I \<phi>)
+  from "6.prems"(1)[unfolded gen.simps] show ?case
+  proof (cases rule: gleafE)
+    case leaf
+    with "6.prems"(2) show ?thesis
+      by (auto simp: fv_gproj safe_gproj safe_letpast_gproj future_bounded_gproj)
+  next
+    case struct
+    then obtain gs' g' where gs': "gen p GPast Ts tgt x \<phi> = Some gs'" "g' \<in> set gs'" "g = Formula.Prev I g'"
+      using "6.prems"(2) by auto
+    from "6.IH"[OF gs'(1,2)] have "safe_letpast p g' \<le> NonFutuRec"
+      by (simp add: gbound_def)
+    then have "PastRec * safe_letpast p g' \<le> gbound m"
+      by (auto dest!: rec_safety_le_cases simp: gbound_def less_eq_rec_safety.simps split: gmode.splits)
+    with "6.IH"[OF gs'(1,2)] gs'(3) show ?thesis
+      by simp
+  qed
+next
+  case (7 p m Ts tgt x \<phi> I \<psi>)
+  from "7.prems"(1)[unfolded gen.simps] show ?case
+  proof (cases rule: gleafE)
+    case leaf
+    with "7.prems"(2) show ?thesis
+      by (auto simp: fv_gproj safe_gproj safe_letpast_gproj future_bounded_gproj)
+  next
+    case struct
+    then obtain gsP where gsP: "gen p GPast Ts tgt x \<psi> = Some gsP"
+      by (auto split: option.splits)
+    have P: "Formula.fv g' = {tgt} \<and> safe_formula g' \<and> Safety.future_bounded g' \<and> safe_letpast p g' \<le> NonFutuRec"
+      if "g' \<in> set gsP" for g'
+      using "7.IH"(1)[OF gsP that] by (simp add: gbound_def)
+    have once: "Formula.fv (Formula.once J g') = {tgt} \<and> safe_formula (Formula.once J g') \<and>
+        Safety.future_bounded (Formula.once J g') \<and>
+        safe_letpast p (Formula.once J g') \<le> (if mem J 0 then NonFutuRec else PastRec)"
+      if "g' \<in> set gsP" for g' J
+    proof -
+      have "safe_letpast p g' \<le> NonFutuRec"
+        using P[OF that] by simp
+      then have "safe_letpast p g' = Unused \<or> safe_letpast p g' = PastRec \<or> safe_letpast p g' = NonFutuRec"
+        by (rule rec_safety_le_cases)
+      then have "safe_letpast p (Formula.once J g') \<le> (if mem J 0 then NonFutuRec else PastRec)"
+        by (elim disjE) simp_all
+      moreover have "Formula.fv (Formula.once J g') = {tgt}" "safe_formula (Formula.once J g')"
+        "Safety.future_bounded (Formula.once J g')"
+        using P[OF that] by (simp_all add: once_props)
+      ultimately show ?thesis
+        by blast
+    qed
+    have prev: "Formula.fv (Formula.Prev all (Formula.once J g')) = {tgt} \<and>
+        safe_formula (Formula.Prev all (Formula.once J g')) \<and>
+        Safety.future_bounded (Formula.Prev all (Formula.once J g')) \<and>
+        safe_letpast p (Formula.Prev all (Formula.once J g')) \<le> PastRec"
+      if "g' \<in> set gsP" for g' J
+    proof -
+      note O = once[OF that, of J]
+      have "safe_letpast p (Formula.once J g') \<le> NonFutuRec"
+        using O by (cases "mem J 0") (auto intro: order_trans)
+      then have "safe_letpast p (Formula.once J g') = Unused \<or> safe_letpast p (Formula.once J g') = PastRec \<or>
+          safe_letpast p (Formula.once J g') = NonFutuRec"
+        by (rule rec_safety_le_cases)
+      then have "safe_letpast p (Formula.Prev all (Formula.once J g')) \<le> PastRec"
+        by (elim disjE) simp_all
+      moreover have "Formula.fv (Formula.Prev all (Formula.once J g')) = {tgt}"
+        "safe_formula (Formula.Prev all (Formula.once J g'))"
+        "Safety.future_bounded (Formula.Prev all (Formula.once J g'))"
+        using O by simp_all
+      ultimately show ?thesis
+        by blast
+    qed
+    show ?thesis
+    proof (cases m)
+      case GPast
+      with struct gsP "7.prems"(2) obtain g' where "g' \<in> set gsP" "g = Formula.once I g'"
+        by auto
+      with once[of g' I] GPast show ?thesis
+        by (cases "safe_letpast p g'"; cases "memL I 0") (auto simp: gbound_def)
+    next
+      case GCur
+      show ?thesis
+      proof (cases "memL I 0")
+        case False
+        with struct gsP GCur "7.prems"(2) obtain g' where "g' \<in> set gsP" "g = Formula.once I g'"
+          by auto
+        moreover have "\<not> mem I 0"
+          using False by simp
+        ultimately show ?thesis
+          using once[of g' I] GCur by (auto simp: gbound_def)
+      next
+        case True
+        with struct gsP GCur obtain gsC where gsC: "gen p GCur Ts tgt x \<psi> = Some gsC"
+          "gs = gsC @ map (\<lambda>g. Formula.Prev all (Formula.once (int_remove_lower_bound I) g)) gsP"
+          by auto
+        from "7.prems"(2)[unfolded gsC(2)] consider "g \<in> set gsC"
+          | g' where "g' \<in> set gsP" "g = Formula.Prev all (Formula.once (int_remove_lower_bound I) g')"
+          by auto
+        then show ?thesis
+        proof cases
+          case 1
+          from "7.IH"(2)[OF gsP GCur True gsC(1) 1] GCur show ?thesis
+            by simp
+        next
+          case 2
+          with prev[of g' "int_remove_lower_bound I"] GCur show ?thesis
+            by (simp add: gbound_def)
+        qed
+      qed
+    qed
+  qed
+qed (auto elim!: gleafE simp: fv_gproj safe_gproj safe_letpast_gproj future_bounded_gproj)
+
+lemma fv_disj_list: "gs \<noteq> [] \<Longrightarrow> (\<And>g. g \<in> set gs \<Longrightarrow> Formula.fv g = A) \<Longrightarrow> Formula.fv (disj_list gs) = A"
+  by (induct gs rule: disj_list.induct) auto
+
+lemma safe_disj_list: "gs \<noteq> [] \<Longrightarrow> (\<And>g. g \<in> set gs \<Longrightarrow> Formula.fv g = A \<and> safe_formula g) \<Longrightarrow>
+    safe_formula (disj_list gs)"
+proof (induct gs rule: disj_list.induct)
+  case (3 g h hs)
+  have "Formula.fv (disj_list (h # hs)) = A"
+    using 3 by (intro fv_disj_list) auto
+  with 3 show ?case
+    by auto
+qed simp_all
+
+lemma props_disj_list: "gs \<noteq> [] \<Longrightarrow> Safety.future_bounded (disj_list gs) \<longleftrightarrow> (\<forall>g\<in>set gs. Safety.future_bounded g)"
+  "gs \<noteq> [] \<Longrightarrow> safe_letpast p (disj_list gs) = \<Squnion>(safe_letpast p ` set gs)"
+  by (induct gs rule: disj_list.induct) simp_all
+
+lemma props_conj_list: "gs \<noteq> [] \<Longrightarrow> Formula.fv (conj_list gs) = (\<Union>g\<in>set gs. Formula.fv g)"
+  "gs \<noteq> [] \<Longrightarrow> (\<And>g. g \<in> set gs \<Longrightarrow> safe_formula g) \<Longrightarrow> safe_formula (conj_list gs)"
+  "gs \<noteq> [] \<Longrightarrow> Safety.future_bounded (conj_list gs) \<longleftrightarrow> (\<forall>g\<in>set gs. Safety.future_bounded g)"
+  "gs \<noteq> [] \<Longrightarrow> safe_letpast p (conj_list gs) = \<Squnion>(safe_letpast p ` set gs)"
+  by (induct gs rule: conj_list.induct) simp_all
+
+lemma Sup_rec_safety_le: "(\<And>x. x \<in> A \<Longrightarrow> x \<le> (b :: rec_safety)) \<Longrightarrow> \<Squnion> A \<le> b"
+  using finite[of A] by (induct A rule: finite_induct) auto
+
+text \<open>The inferred guard is safe.\<close>
+
+theorem infer_guard_safe:
+  assumes "infer_guard Ts (p, n) \<phi> = Some \<gamma>"
+  shows "safe_formula \<gamma>" "Safety.future_bounded \<gamma>" "safe_letpast (p, n) \<gamma> = Unused"
+    "Formula.fv \<gamma> = {0..<n}" "Formula.nfv \<gamma> = n"
+proof -
+  let ?pn = "(p, n)"
+  define gss where "gss = map (\<lambda>c. gen ?pn GCur Ts c c \<phi>) [0..<n]"
+  define G where "G = conj_list (map (\<lambda>r. disj_list (the r)) gss)"
+  have unf: "infer_guard Ts ?pn \<phi> =
+      (if 0 < n \<and> length Ts = n \<and> list_all (\<lambda>r. case r of Some (g # gs) \<Rightarrow> True | _ \<Rightarrow> False) gss then
+        (if Formula.nfv G = n \<and> list_all (\<lambda>c. list_all (\<lambda>g. Formula.fv g \<subseteq> {c}) (the (gss ! c))) [0..<n]
+         then Some (Formula.LetPast p G (Formula.Pred p (map Formula.Var [0..<n]))) else None)
+       else None)"
+    unfolding infer_guard_def gss_def G_def Let_def by simp
+  from assms[unfolded unf] have n: "0 < n"
+    and all: "list_all (\<lambda>r. case r of Some (g # gs) \<Rightarrow> True | _ \<Rightarrow> False) gss"
+    and nfvG: "Formula.nfv G = n"
+    and \<gamma>: "\<gamma> = Formula.LetPast p G (Formula.Pred p (map Formula.Var [0..<n]))"
+    by (auto split: if_splits)
+  have some: "\<exists>gs. gss ! c = Some gs \<and> gs \<noteq> [] \<and> gen ?pn GCur Ts c c \<phi> = Some gs" if "c < n" for c
+  proof -
+    from that have "gss ! c \<in> set gss"
+      by (simp add: gss_def)
+    with all have "case gss ! c of Some (g # gs) \<Rightarrow> True | _ \<Rightarrow> False"
+      by (simp add: list_all_iff)
+    with that show ?thesis
+      by (auto simp: gss_def split: option.splits list.splits)
+  qed
+  define D where "D = (\<lambda>c. disj_list (the (gss ! c)))"
+  have G_eq: "G = conj_list (map D [0..<n])"
+    by (auto simp: G_def D_def gss_def intro!: arg_cong[where f = conj_list] map_cong)
+  have Dprops: "Formula.fv (D c) = {c} \<and> safe_formula (D c) \<and> Safety.future_bounded (D c) \<and>
+      safe_letpast ?pn (D c) \<le> PastRec" if "c < n" for c
+  proof -
+    from some[OF that] obtain gs where gs: "gss ! c = Some gs" "gs \<noteq> []" "gen ?pn GCur Ts c c \<phi> = Some gs"
+      by blast
+    have P: "Formula.fv g = {c} \<and> safe_formula g \<and> Safety.future_bounded g \<and> safe_letpast ?pn g \<le> PastRec"
+      if "g \<in> set gs" for g
+      using gen_props[OF gs(3) that] by (simp add: gbound_def)
+    have "Formula.fv (disj_list gs) = {c}"
+      by (rule fv_disj_list[OF gs(2)]) (use P in blast)
+    moreover have "safe_formula (disj_list gs)"
+      by (rule safe_disj_list[OF gs(2)]) (use P in blast)
+    moreover have "Safety.future_bounded (disj_list gs)"
+      using P by (simp add: props_disj_list(1)[OF gs(2)])
+    moreover have "safe_letpast ?pn (disj_list gs) \<le> PastRec"
+      unfolding props_disj_list(2)[OF gs(2)] using P by (auto intro!: Sup_rec_safety_le)
+    ultimately show ?thesis
+      unfolding D_def gs(1) option.sel by blast
+  qed
+  have ne: "map D [0..<n] \<noteq> []"
+    using n by simp
+  have fvG: "Formula.fv G = {0..<n}"
+    unfolding G_eq props_conj_list(1)[OF ne] using Dprops by auto
+  have safeG: "safe_formula G"
+    unfolding G_eq by (rule props_conj_list(2)[OF ne]) (use Dprops in auto)
+  have fbG: "Safety.future_bounded G"
+    unfolding G_eq props_conj_list(3)[OF ne] using Dprops by auto
+  have slG: "safe_letpast ?pn G \<le> PastRec"
+    unfolding G_eq props_conj_list(4)[OF ne] using Dprops by (auto intro!: Sup_rec_safety_le)
+  show "safe_formula \<gamma>"
+    unfolding \<gamma> using nfvG fvG safeG slG by simp
+  show "Safety.future_bounded \<gamma>"
+    unfolding \<gamma> using nfvG fbG slG by simp
+  show "safe_letpast ?pn \<gamma> = Unused"
+    unfolding \<gamma> using nfvG by simp
+  show fv\<gamma>: "Formula.fv \<gamma> = {0..<n}"
+    unfolding \<gamma> by auto
+  have "insert 0 (Suc ` {0..<n}) = {0..n}"
+    by (auto simp: image_iff)
+  moreover have "Max {0..n} = n"
+    by (rule Max_eqI) simp_all
+  ultimately show "Formula.nfv \<gamma> = n"
+    using fv\<gamma> by (simp add: Formula.nfv_def)
+qed
+
+text \<open>A recursive definition without a guard is safe if the guard can be inferred and the body meets
+  the conditions on a body.\<close>
+
+corollary safe_LetRec_inferred:
+  assumes "infer_guard Ts (p, n) \<phi> = Some \<gamma>"
+    and "safe_letrec (p, n) \<phi> \<le> RPos" "safe_letpast (p, n) \<phi> \<le> NonFutuRec" "Formula.fv \<phi> = {0..<n}"
+    and "safe_formula \<phi>" "safe_formula \<psi>"
+  shows "safe_formula (Formula.LetRec p \<gamma> \<phi> \<psi>)"
+  using infer_guard_safe[OF assms(1)] assms(2-) by simp
+
+corollary future_bounded_LetRec_inferred:
+  assumes "infer_guard Ts (p, n) \<phi> = Some \<gamma>"
+    and "safe_letpast (p, n) \<phi> \<le> NonFutuRec" "Safety.future_bounded \<phi>" "Safety.future_bounded \<psi>"
+  shows "Safety.future_bounded (Formula.LetRec p \<gamma> \<phi> \<psi>)"
+  using infer_guard_safe[OF assms(1)] assms(2-) by simp
 
 (*<*)
 end

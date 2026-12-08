@@ -257,7 +257,7 @@ guard, the monitoring algorithm, the proofs below and the syntax are new.
 | `Monitor_Algorithm_Proof/Progress` | The tables of `p` are known up to the first time point at which the guard's or the body's is not, given `p` up to that time point (`letrec_progress`); bounds, monotonicity, eventual progress and independence of the trace's unread part |
 | `Monitor_Algorithm_Proof/Monitor_Correctness` | The invariant of `MLetRec` (rule `LetRec` of `wf_mformula`), the loop (`letrec_meval0_correct`) and the case of `meval_correct` |
 | `Monitor_Exec/Exec_Eval` | The executable monitor runs a `LetRec` by the algorithm itself (node `EKernel`), converting only its tables |
-| `MFODL_Logic/Generators` | The guard inferred from the body (`infer_guard`), its soundness (`gen_sound`) and its redundancy: the definition with the inferred guard is the least fixpoint of the body alone (`inferred_guard_redundant`, `sat_LetRec_inferred`) |
+| `MFODL_Logic/Generators` | The guard inferred from the body (`infer_guard`), its soundness (`gen_sound`) and its redundancy: the definition with the inferred guard is the least fixpoint of the body alone (`inferred_guard_redundant`, `sat_LetRec_inferred`). The inferred guard is safe (`infer_guard_safe`), so a definition without a guard is safe if the guard can be inferred and the body meets the conditions on a body (`safe_LetRec_inferred`, `future_bounded_LetRec_inferred`) |
 
 Without a guard, the least fixpoint need not be finite (`p(x) = a(x) OR (EXISTS y. p(y) AND
 x = y + 1)`). The inference looks, for each parameter of `p`, for the subformulas of the body
@@ -269,14 +269,17 @@ on the past, a `LETPAST`). The analysis covers conjunctions, disjunctions, exist
 quantifiers, `PREV` and `SINCE` (hence `ONCE`); a value that comes from arithmetic on `p`'s
 values, or through `NOT`, an aggregation, a nested definition, `UNTIL` or a regular expression,
 has no generator, and VeriMon then asks for a `GUARD`. A variable equated with another
-(`x = y`) is not followed either. Soundness is proved for any body; whether the inferred guard
-passes the safety check is left to the check, which accepted it on every example tried.
+(`x = y`) is not followed either. The inferred guard is safe whenever it exists, so for a
+definition without a guard, the safety condition is: the guard can be inferred, and the body
+refers to `p` positively at the current time point and not in the future, has the parameters of
+`p` as its free variables, and is safe.
 
 The inference completes J. Schneider's analysis for MonPoly (branch `letrec2`), which classifies
 each variable of the body as bound externally, in the past, directly by the predicate, or not
 at all, and was to show that the variable's values lie in a finite set; its proofs stopped at
-conjunction. Here the classification yields formulas that describe that set, and the monitor
-evaluates them; the monitoring algorithm and its proofs did not change.
+conjunction. Here the classification yields formulas that describe that set, the guard, which
+the monitor evaluates; the monitoring algorithm and its proofs did not change. That the set is
+finite follows from the safety of the guard (`safe_formula_finite`).
 
 A predicate bound by an enclosing `LetPast` or `LetRec` may occur in the rest `ψ` of a nested
 `LetRec`, but not in its guard or body.
