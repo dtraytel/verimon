@@ -736,8 +736,7 @@ proof -
   } ultimately show ?thesis unfolding wty_envs_def by blast
 qed
 
-text \<open>The tuples of a recursively defined predicate are well-typed if those satisfying the guard
-  are, whatever the predicate is.\<close>
+text \<open>The tuples of a predicate are well-typed if each of its tuples of the right length is.\<close>
 
 lemma wty_envs_upd:
   assumes "wty_envs S \<sigma> V" and "\<And>xs i. length xs = n \<Longrightarrow> X xs i \<Longrightarrow> wty_tuple tys xs"

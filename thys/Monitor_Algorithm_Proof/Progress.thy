@@ -297,7 +297,7 @@ definition "frz_progress P p \<phi> \<psi> j =
    (LEAST i. i \<le> j \<and> progress (P(pn \<mapsto> (if i < progress P \<phi> j then j else 0))) \<psi> j \<le> i))"
 
 text \<open>The tables of a recursively defined predicate are known up to the first time point at
-  which the guard or the body is not, given the predicate up to and including that time point.\<close>
+  which the body's table is not, given the predicate up to and including that time point.\<close>
 
 definition "letrec_progress P pn \<phi> j = (LEAST i. j \<le> i \<or> progress (P(pn \<mapsto> Suc i)) \<phi> j \<le> i)"
 
