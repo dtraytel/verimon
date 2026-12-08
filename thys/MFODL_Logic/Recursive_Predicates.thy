@@ -1112,6 +1112,93 @@ proof -
     by (simp add: Let_def)
 qed
 
+subsection \<open>Finiteness\<close>
+
+text \<open>A recursive definition whose body is bounded by a finite set, whatever the defined
+  predicate is, defines a finite relation.\<close>
+
+lemma finite_letrec_sat:
+  assumes "\<And>Z. {v. length v = n \<and> F Z v i} \<subseteq> G" and "finite G"
+  shows "finite {v. letrec_sat n F v i}"
+proof -
+  let ?g = "\<lambda>S. {w. length w = n \<and> F (\<lambda>u k. if k < i then letrec_sat n F u k else u \<in> S) w i}"
+  have "lfp ?g \<subseteq> G"
+    by (rule lfp_lowerbound) (rule assms(1))
+  moreover have "{v. letrec_sat n F v i} = lfp ?g"
+    by (auto simp: letrec_sat.simps[of n F _ i])
+  ultimately show ?thesis
+    using assms(2) by (simp add: finite_subset)
+qed
+
+subsection \<open>Example: transitive closure\<close>
+
+text \<open>The transitive closure of a binary predicate, at each time point:
+  @{text "tc(x, y) = e(x, y) \<or> (\<exists>z. tc(x, z) \<and> e(z, y))"}.\<close>
+
+definition tc_body :: "Formula.name \<Rightarrow> Formula.name \<Rightarrow> ty Formula.formula" where
+  "tc_body tc e = Formula.Or (Formula.Pred e [Formula.Var 0, Formula.Var 1])
+     (Formula.Exists TInt (Formula.And (Formula.Pred tc [Formula.Var 1, Formula.Var 0])
+       (Formula.Pred e [Formula.Var 0, Formula.Var 2])))"
+
+lemma nfv_tc_body[simp]: "Formula.nfv (tc_body tc e) = 2"
+  by (simp add: tc_body_def Formula.nfv_def fvi_Suc insert_commute)
+
+lemma safe_letrec_tc_body: "tc \<noteq> e \<Longrightarrow> safe_letrec (tc, 2) (tc_body tc e) = RPos"
+  by (simp add: tc_body_def)
+
+theorem letrec_sat_tc:
+  assumes ne: "tc \<noteq> e" and V: "V (e, 2) = None"
+  shows "letrec_sat 2 (\<lambda>X u k. Formula.sat \<sigma> (V((tc, 2) \<mapsto> X)) u k (tc_body tc e)) [a, b] i \<longleftrightarrow>
+    (\<lambda>a b. (e, [a, b]) \<in> \<Gamma> \<sigma> i)\<^sup>+\<^sup>+ a b"
+proof -
+  define F where "F = (\<lambda>X u k. Formula.sat \<sigma> (V((tc, 2) \<mapsto> X)) u k (tc_body tc e))"
+  let ?E = "\<lambda>i a b. (e, [a, b]) \<in> \<Gamma> \<sigma> i"
+  have F: "F X [a, b] k \<longleftrightarrow> ?E k a b \<or> (\<exists>z. X [a, z] k \<and> ?E k z b)" for X a b k
+    using ne V by (auto simp: F_def tc_body_def numeral_2_eq_2)
+  have pos: "rec_rel (\<lambda>u. length u = 2) RPos F"
+    using safe_letrec_rel[of "(tc, 2)" "tc_body tc e" \<sigma> V] ne by (simp add: safe_letrec_tc_body F_def)
+  note unfold = letrec_sat_unfold[OF pos]
+  have len2: "length v = 2 \<longleftrightarrow> (\<exists>a b. v = [a, b])" for v :: "event_data list"
+    by (cases v; cases "tl v") auto
+  have "letrec_sat 2 F [a, b] i \<longleftrightarrow> (?E i)\<^sup>+\<^sup>+ a b" for a b
+  proof (induction i arbitrary: a b rule: less_induct)
+    case (less i)
+    show ?case
+    proof
+      assume "(?E i)\<^sup>+\<^sup>+ a b"
+      then show "letrec_sat 2 F [a, b] i"
+      proof (induction rule: tranclp_induct)
+        case (base y)
+        then show ?case
+          by (subst unfold) (simp add: F)
+      next
+        case (step y z)
+        then show ?case
+          by (subst unfold) (auto simp: F)
+      qed
+    next
+      let ?Q = "\<lambda>v k. length v = 2 \<and> (?E k)\<^sup>+\<^sup>+ (v ! 0) (v ! 1)"
+      assume "letrec_sat 2 F [a, b] i"
+      then have "?Q [a, b] i"
+      proof (rule letrec_sat_least[OF pos, rotated 2])
+        fix v :: "event_data list" and k
+        assume "length v = 2" "F ?Q v k"
+        then show "?Q v k"
+          by (auto simp: len2 F intro: tranclp.intros)
+      next
+        fix v :: "event_data list" and j
+        assume "j < i" "length v = 2"
+        then show "?Q v j = letrec_sat 2 F v j"
+          using less.IH[of j] by (auto simp: len2)
+      qed
+      then show "(?E i)\<^sup>+\<^sup>+ a b"
+        by simp
+    qed
+  qed
+  then show ?thesis
+    unfolding F_def .
+qed
+
 text \<open>Outside this theory, the comparisons of modes are not unfolded.\<close>
 
 declare rec_mode_le_simps(3-7)[simp del]

@@ -184,6 +184,7 @@ function (sequential) progress :: "(Formula.name \<times> nat \<rightharpoonup> 
     Inf {i. \<forall>k. k < j \<and> k \<le> min_regex_default (progress P) r j \<longrightarrow> memR I (\<tau> \<sigma> k - \<tau> \<sigma> i)}"
 | "progress P (Formula.TP t) j = j"
 | "progress P (Formula.TS t) j = j"
+| "progress P (Formula.LetRec p \<phi> \<psi>) j = 0"
   by pat_completeness auto
 termination
   using size'_Or
