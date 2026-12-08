@@ -55,10 +55,9 @@ function (sequential) mmonitorable_exec :: "'t Formula.formula \<Rightarrow> boo
 | "mmonitorable_exec (Formula.MatchF I r) = (Regex.safe_regex fv (\<lambda>g \<phi>. mmonitorable_exec \<phi> \<or> (g = Lax \<and> (case \<phi> of Formula.Neg \<phi>' \<Rightarrow> mmonitorable_exec \<phi>' | _ \<Rightarrow> False))) Futu Strict r \<and> bounded I)"
 | "mmonitorable_exec (Formula.TP t) = (Formula.is_Var t \<or> Formula.is_Const t)"
 | "mmonitorable_exec (Formula.TS t) = (Formula.is_Var t \<or> Formula.is_Const t)"
-| "mmonitorable_exec (Formula.LetRec p \<gamma> \<phi> \<psi>) = (Safety.safe_letpast (p, Formula.nfv \<gamma>) \<gamma> = Unused \<and>
-    safe_letrec (p, Formula.nfv \<gamma>) \<phi> \<le> RPos \<and>
-    Safety.safe_letpast (p, Formula.nfv \<gamma>) \<phi> \<le> NonFutuRec \<and> {0..<Formula.nfv \<gamma>} \<subseteq> fv \<gamma> \<and> fv \<phi> = fv \<gamma> \<and>
-    mmonitorable_exec \<gamma> \<and> mmonitorable_exec \<phi> \<and> mmonitorable_exec \<psi>)"
+| "mmonitorable_exec (Formula.LetRec p \<phi> \<psi>) = (safe_letrec (p, Formula.nfv \<phi>) \<phi> \<le> RPos \<and>
+    Safety.safe_letpast (p, Formula.nfv \<phi>) \<phi> \<le> NonFutuRec \<and> {0..<Formula.nfv \<phi>} \<subseteq> fv \<phi> \<and>
+    letrec_bounded (p, Formula.nfv \<phi>) \<phi> \<and> mmonitorable_exec \<phi> \<and> mmonitorable_exec \<psi>)"
 | "mmonitorable_exec _ = False"
   by pat_completeness (simp_all only: formula.inject formula.distinct simp_thms)
 

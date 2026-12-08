@@ -6,15 +6,12 @@ begin
 
 section \<open>Recursively defined predicates\<close>
 
-text \<open>@{term "Formula.LetRec p \<gamma> \<phi> \<psi>"} defines the predicate @{term p} by the conjunction of the
-  guard @{term \<gamma>} and the body @{term \<phi>}, which may refer to @{term p} itself, as the least
-  fixpoint of that conjunction taken one time point after the other (@{const letrec_sat}).  If
-  the conjunction refers to @{term p} positively at the current time point and arbitrarily at
-  earlier ones, which the analysis @{text safe_letrec} of this theory checks, this is the least
-  fixpoint in the lexicographic order on time, and @{term p} satisfies its definition.
-  @{const Formula.LetPast} is the case of a reference to earlier time points only.  The guard
-  is there for monitoring: a guard that does not refer to @{term p} bounds the defined relation
-  at each time point, whatever the body is.
+text \<open>@{term "Formula.LetRec p \<phi> \<psi>"} defines the predicate @{term p} by the body @{term \<phi>},
+  which may refer to @{term p} itself, as the least fixpoint of the body taken one time point after
+  the other (@{const letrec_sat}).  If the body refers to @{term p} positively at the current time
+  point and arbitrarily at earlier ones, which the analysis @{text safe_letrec} of this theory
+  checks, this is the least fixpoint in the lexicographic order on time, and @{term p} satisfies
+  its definition.  @{const Formula.LetPast} is the case of a reference to earlier time points only.
   The lexicographic fixpoints and the analysis follow J. Schneider's development for MonPoly
   (branch @{text letrec2}).\<close>
 
@@ -768,9 +765,9 @@ fun safe_letrec :: "Formula.name \<times> nat \<Rightarrow> 't Formula.formula \
 | "safe_letrec p (Formula.LetPast e \<phi> \<psi>) =
     (if p = (e, Formula.nfv \<phi>) then RUnused else
       (safe_letrec (e, Formula.nfv \<phi>) \<psi> * safe_letrec p \<phi>) \<squnion> safe_letrec p \<psi>)"
-| "safe_letrec p (Formula.LetRec e \<gamma> \<phi> \<psi>) =
-    (if p = (e, Formula.nfv \<gamma>) then RUnused else
-      (safe_letrec (e, Formula.nfv \<gamma>) \<psi> * (safe_letrec p \<gamma> \<squnion> safe_letrec p \<phi>)) \<squnion> safe_letrec p \<psi>)"
+| "safe_letrec p (Formula.LetRec e \<phi> \<psi>) =
+    (if p = (e, Formula.nfv \<phi>) then RUnused else
+      (safe_letrec (e, Formula.nfv \<phi>) \<psi> * safe_letrec p \<phi>) \<squnion> safe_letrec p \<psi>)"
 | "safe_letrec p (Formula.Eq t1 t2) = RUnused"
 | "safe_letrec p (Formula.Less t1 t2) = RUnused"
 | "safe_letrec p (Formula.LessEq t1 t2) = RUnused"
@@ -922,18 +919,17 @@ next
       by (simp add: Let_def)
   qed (simp add: Let_def)
 next
-  case (LetRec e \<gamma> \<phi> \<psi>)
-  let ?q = "(e, Formula.nfv \<gamma>)" and ?D = "\<lambda>u. length u = snd p"
+  case (LetRec e \<phi> \<psi>)
+  let ?q = "(e, Formula.nfv \<phi>)" and ?D = "\<lambda>u. length u = snd p"
   show ?case
   proof (cases "p = ?q")
     case False
-    let ?B = "\<lambda>X Z u k. Formula.sat \<sigma> (V(p \<mapsto> X, ?q \<mapsto> Z)) u k \<gamma> \<and> Formula.sat \<sigma> (V(p \<mapsto> X, ?q \<mapsto> Z)) u k \<phi>"
-    have "rec_rel ?D (safe_letrec p \<gamma> \<squnion> safe_letrec p \<phi>) (\<lambda>X. ?B X Z)" for Z
-      using rec_rel_conj[OF LetRec.IH(1)[of p "V(?q \<mapsto> Z)"] LetRec.IH(2)[of p "V(?q \<mapsto> Z)"]] False
-      by (simp add: fun_upd_twist[of p ?q])
-    then have "rec_rel ?D (safe_letrec p \<gamma> \<squnion> safe_letrec p \<phi>) (\<lambda>X. letrec_sat (Formula.nfv \<gamma>) (?B X))"
+    let ?B = "\<lambda>X Z u k. Formula.sat \<sigma> (V(p \<mapsto> X, ?q \<mapsto> Z)) u k \<phi>"
+    have "rec_rel ?D (safe_letrec p \<phi>) (\<lambda>X. ?B X Z)" for Z
+      using LetRec.IH(1)[of p "V(?q \<mapsto> Z)"] False by (simp add: fun_upd_twist[of p ?q])
+    then have "rec_rel ?D (safe_letrec p \<phi>) (\<lambda>X. letrec_sat (Formula.nfv \<phi>) (?B X))"
       by (rule rec_rel_letrec)
-    from rec_rel_binder[OF LetRec.IH(3) this, where q = ?q and V = V] False show ?thesis
+    from rec_rel_binder[OF LetRec.IH(2) this, where q = ?q and V = V] False show ?thesis
       by (simp add: Let_def)
   qed (simp add: Let_def)
 next
@@ -1120,52 +1116,36 @@ qed simp_all
 
 subsection \<open>Meaning of recursive definitions\<close>
 
-text \<open>If the guard and the body of @{term "Formula.LetRec p \<gamma> \<phi> \<psi>"} are of mode @{const RPos} in
-  @{term p}, then @{term p} is interpreted in @{term \<psi>} by a predicate that satisfies its
-  definition.\<close>
+text \<open>If the body of @{term "Formula.LetRec p \<phi> \<psi>"} is of mode @{const RPos} in @{term p}, then
+  @{term p} is interpreted in @{term \<psi>} by a predicate that satisfies its definition.\<close>
 
 theorem letrec_sat_formula_unfold:
-  fixes \<sigma> V p and \<gamma> \<phi> :: "ty Formula.formula"
-  defines "q \<equiv> (p, Formula.nfv \<gamma>)"
-  defines "P \<equiv> letrec_sat (Formula.nfv \<gamma>)
-    (\<lambda>X u k. Formula.sat \<sigma> (V(q \<mapsto> X)) u k \<gamma> \<and> Formula.sat \<sigma> (V(q \<mapsto> X)) u k \<phi>)"
-  assumes "safe_letrec q \<gamma> \<le> RPos" "safe_letrec q \<phi> \<le> RPos"
-  shows "P v i \<longleftrightarrow> length v = Formula.nfv \<gamma> \<and>
-    Formula.sat \<sigma> (V(q \<mapsto> P)) v i \<gamma> \<and> Formula.sat \<sigma> (V(q \<mapsto> P)) v i \<phi>"
-proof -
-  have "safe_letrec q (Formula.And \<gamma> \<phi>) \<le> RPos"
-    using assms(3,4) by (simp del: rec_mode_le_simps)
-  from letrec_sat_unfold[OF rec_rel_mono[OF this safe_letrec_rel[of q "Formula.And \<gamma> \<phi>" \<sigma> V]], of v i]
-  show ?thesis
-    by (simp add: P_def q_def)
-qed
+  fixes \<sigma> V p and \<phi> :: "ty Formula.formula"
+  defines "q \<equiv> (p, Formula.nfv \<phi>)"
+  defines "P \<equiv> letrec_sat (Formula.nfv \<phi>) (\<lambda>X u k. Formula.sat \<sigma> (V(q \<mapsto> X)) u k \<phi>)"
+  assumes "safe_letrec q \<phi> \<le> RPos"
+  shows "P v i \<longleftrightarrow> length v = Formula.nfv \<phi> \<and> Formula.sat \<sigma> (V(q \<mapsto> P)) v i \<phi>"
+  using letrec_sat_unfold[OF rec_rel_mono[OF assms(3) safe_letrec_rel[of q \<phi> \<sigma> V]], of v i]
+  by (simp add: P_def q_def)
 
 text \<open>A recursive definition that refers to the defined predicate at earlier time points only
   is the one of @{const Formula.LetPast}.\<close>
 
 theorem sat_LetRec_LetPast:
-  assumes "safe_letrec (p, Formula.nfv \<gamma>) \<gamma> \<le> RPast" "safe_letrec (p, Formula.nfv \<gamma>) \<phi> \<le> RPast"
-    and "fv \<phi> \<subseteq> fv \<gamma>"
-  shows "Formula.sat \<sigma> V v i (Formula.LetRec p \<gamma> \<phi> \<psi>) =
-    Formula.sat \<sigma> V v i (Formula.LetPast p (Formula.And \<gamma> \<phi>) \<psi>)"
+  assumes "safe_letrec (p, Formula.nfv \<phi>) \<phi> \<le> RPast"
+  shows "Formula.sat \<sigma> V v i (Formula.LetRec p \<phi> \<psi>) = Formula.sat \<sigma> V v i (Formula.LetPast p \<phi> \<psi>)"
 proof -
-  let ?q = "(p, Formula.nfv \<gamma>)"
-  let ?F = "\<lambda>X u k. Formula.sat \<sigma> (V(?q \<mapsto> X)) u k (Formula.And \<gamma> \<phi>)"
-  have "Formula.nfv (Formula.And \<gamma> \<phi>) = Formula.nfv \<gamma>"
-    using assms(3) by (simp add: Formula.nfv_def Un_absorb2)
-  then have nfv: "max (Formula.nfv \<gamma>) (Formula.nfv \<phi>) = Formula.nfv \<gamma>"
+  let ?q = "(p, Formula.nfv \<phi>)"
+  let ?F = "\<lambda>X u k. Formula.sat \<sigma> (V(?q \<mapsto> X)) u k \<phi>"
+  from rec_rel_mono[OF assms safe_letrec_rel[of ?q \<phi> \<sigma> V]]
+  have "rec_rel (\<lambda>u. length u = Formula.nfv \<phi>) RPast ?F"
     by simp
-  have "safe_letrec ?q (Formula.And \<gamma> \<phi>) \<le> RPast"
-    using assms(1,2) by (simp del: rec_mode_le_simps)
-  from rec_rel_mono[OF this safe_letrec_rel[of ?q "Formula.And \<gamma> \<phi>" \<sigma> V]]
-  have "rec_rel (\<lambda>u. length u = Formula.nfv \<gamma>) RPast ?F"
-    by simp
-  then have "letrec_sat (Formula.nfv \<gamma>) ?F u k = letpast_sat ?F u k" if "length u = Formula.nfv \<gamma>" for u k
+  then have "letrec_sat (Formula.nfv \<phi>) ?F u k = letpast_sat ?F u k" if "length u = Formula.nfv \<phi>" for u k
     using that by (simp add: letrec_sat_letpast_sat)
-  then have "rec_pre (\<lambda>u. length u = snd ?q) RAny i (letrec_sat (Formula.nfv \<gamma>) ?F) (letpast_sat ?F)"
+  then have "rec_pre (\<lambda>u. length u = snd ?q) RAny i (letrec_sat (Formula.nfv \<phi>) ?F) (letpast_sat ?F)"
     by simp
   from rec_rel_symD[OF safe_letrec_rel[of ?q \<psi> \<sigma> V] _ _ this, of v] show ?thesis
-    by (simp add: Let_def nfv)
+    by (simp add: Let_def)
 qed
 
 subsection \<open>Finiteness\<close>
@@ -1189,46 +1169,31 @@ qed
 subsection \<open>Example: transitive closure\<close>
 
 text \<open>The transitive closure of a binary predicate, at each time point:
-  @{text "tc(x, y) = e(x, y) \<or> (\<exists>z. tc(x, z) \<and> e(z, y))"}, guarded by
-  @{text "(\<exists>z. e(x, z)) \<and> (\<exists>z. e(z, y))"}.\<close>
-
-definition tc_guard :: "Formula.name \<Rightarrow> ty Formula.formula" where
-  "tc_guard e = Formula.And (Formula.Exists TInt (Formula.Pred e [Formula.Var 1, Formula.Var 0]))
-     (Formula.Exists TInt (Formula.Pred e [Formula.Var 0, Formula.Var 2]))"
+  @{text "tc(x, y) = e(x, y) \<or> (\<exists>z. tc(x, z) \<and> e(z, y))"}.\<close>
 
 definition tc_body :: "Formula.name \<Rightarrow> Formula.name \<Rightarrow> ty Formula.formula" where
   "tc_body tc e = Formula.Or (Formula.Pred e [Formula.Var 0, Formula.Var 1])
      (Formula.Exists TInt (Formula.And (Formula.Pred tc [Formula.Var 1, Formula.Var 0])
        (Formula.Pred e [Formula.Var 0, Formula.Var 2])))"
 
-lemma nfv_tc_guard[simp]: "Formula.nfv (tc_guard e) = 2"
-  by (simp add: tc_guard_def Formula.nfv_def fvi_Suc insert_commute)
-
 lemma nfv_tc_body[simp]: "Formula.nfv (tc_body tc e) = 2"
   by (simp add: tc_body_def Formula.nfv_def fvi_Suc insert_commute)
-
-lemma safe_letrec_tc_guard: "tc \<noteq> e \<Longrightarrow> safe_letrec (tc, 2) (tc_guard e) = RUnused"
-  by (simp add: tc_guard_def)
 
 lemma safe_letrec_tc_body: "tc \<noteq> e \<Longrightarrow> safe_letrec (tc, 2) (tc_body tc e) = RPos"
   by (simp add: tc_body_def)
 
 theorem letrec_sat_tc:
   assumes ne: "tc \<noteq> e" and V: "V (e, 2) = None"
-  shows "letrec_sat 2 (\<lambda>X u k. Formula.sat \<sigma> (V((tc, 2) \<mapsto> X)) u k (tc_guard e) \<and>
-      Formula.sat \<sigma> (V((tc, 2) \<mapsto> X)) u k (tc_body tc e)) [a, b] i \<longleftrightarrow>
+  shows "letrec_sat 2 (\<lambda>X u k. Formula.sat \<sigma> (V((tc, 2) \<mapsto> X)) u k (tc_body tc e)) [a, b] i \<longleftrightarrow>
     (\<lambda>a b. (e, [a, b]) \<in> \<Gamma> \<sigma> i)\<^sup>+\<^sup>+ a b"
 proof -
-  define F where "F = (\<lambda>X u k. Formula.sat \<sigma> (V((tc, 2) \<mapsto> X)) u k (tc_guard e) \<and>
-    Formula.sat \<sigma> (V((tc, 2) \<mapsto> X)) u k (tc_body tc e))"
+  define F where "F = (\<lambda>X u k. Formula.sat \<sigma> (V((tc, 2) \<mapsto> X)) u k (tc_body tc e))"
   let ?E = "\<lambda>i a b. (e, [a, b]) \<in> \<Gamma> \<sigma> i"
-  have F: "F X [a, b] k \<longleftrightarrow> (\<exists>z. ?E k a z) \<and> (\<exists>z. ?E k z b) \<and> (?E k a b \<or> (\<exists>z. X [a, z] k \<and> ?E k z b))"
+  have F: "F X [a, b] k \<longleftrightarrow> ?E k a b \<or> (\<exists>z. X [a, z] k \<and> ?E k z b)"
     for X a b k
-    using ne V by (auto simp: F_def tc_guard_def tc_body_def numeral_2_eq_2)
-  have "safe_letrec (tc, 2) (Formula.And (tc_guard e) (tc_body tc e)) = RPos"
-    using ne by (simp add: safe_letrec_tc_guard safe_letrec_tc_body)
-  then have pos: "rec_rel (\<lambda>u. length u = 2) RPos F"
-    using safe_letrec_rel[of "(tc, 2)" "Formula.And (tc_guard e) (tc_body tc e)" \<sigma> V] by (simp add: F_def)
+    using ne V by (auto simp: F_def tc_body_def numeral_2_eq_2)
+  have pos: "rec_rel (\<lambda>u. length u = 2) RPos F"
+    using safe_letrec_rel[of "(tc, 2)" "tc_body tc e" \<sigma> V] safe_letrec_tc_body[OF ne] by (simp add: F_def)
   note unfold = letrec_sat_unfold[OF pos]
   have len2: "length v = 2 \<longleftrightarrow> (\<exists>a b. v = [a, b])" for v :: "event_data list"
     by (cases v; cases "tl v") auto
@@ -1245,9 +1210,7 @@ proof -
           by (subst unfold) (auto simp: F)
       next
         case (step y z)
-        from step.hyps(1) obtain w where "?E i a w"
-          by (auto dest: tranclpD)
-        with step show ?case
+        then show ?case
           by (subst unfold) (auto simp: F)
       qed
     next

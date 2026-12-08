@@ -30,7 +30,7 @@ function (sequential) past_reach :: "'t Formula.formula \<Rightarrow> enat" wher
 | "past_reach (Formula.Let p \<phi> \<psi>) = past_reach \<phi> + past_reach \<psi>"
 | "past_reach (Formula.Frz p \<phi> \<psi>) = max (past_reach \<phi>) (past_reach \<psi>)"
 | "past_reach (Formula.LetPast p \<phi> \<psi>) = \<infinity>"
-| "past_reach (Formula.LetRec p \<gamma> \<phi> \<psi>) = \<infinity>"
+| "past_reach (Formula.LetRec p \<phi> \<psi>) = \<infinity>"
 | "past_reach (Formula.Eq t1 t2) = 0"
 | "past_reach (Formula.Less t1 t2) = 0"
 | "past_reach (Formula.LessEq t1 t2) = 0"
@@ -185,7 +185,7 @@ next
   then show ?case
     by simp
 next
-  case (LetRec p \<gamma> \<phi> \<psi>)
+  case (LetRec p \<phi> \<psi>)
   then have "V = V'"
     by (intro agree_from_infinity) simp
   then show ?case
@@ -313,9 +313,8 @@ fun key_sep :: "Formula.name \<times> nat \<Rightarrow> 't Formula.formula \<Rig
      (\<not> Formula.contains_pred pn \<phi> \<and> ((e, Formula.nfv \<phi>) = pn \<or> key_sep pn \<psi>))"
 | "key_sep pn (Formula.LetPast e \<phi> \<psi>) =
      ((e, Formula.nfv \<phi>) = pn \<or> (\<not> Formula.contains_pred pn \<phi> \<and> key_sep pn \<psi>))"
-| "key_sep pn (Formula.LetRec e \<gamma> \<phi> \<psi>) =
-     ((e, Formula.nfv \<gamma>) = pn \<or>
-      (\<not> Formula.contains_pred pn \<gamma> \<and> \<not> Formula.contains_pred pn \<phi> \<and> key_sep pn \<psi>))"
+| "key_sep pn (Formula.LetRec e \<phi> \<psi>) =
+     ((e, Formula.nfv \<phi>) = pn \<or> (\<not> Formula.contains_pred pn \<phi> \<and> key_sep pn \<psi>))"
 | "key_sep pn (Formula.Neg \<phi>) = key_sep pn \<phi>"
 | "key_sep pn (Formula.Or \<phi> \<psi>) = (key_sep pn \<phi> \<and> key_sep pn \<psi>)"
 | "key_sep pn (Formula.And \<phi> \<psi>) = (key_sep pn \<phi> \<and> key_sep pn \<psi>)"
@@ -438,8 +437,8 @@ next
       by (rule LetPast.IH(2)[OF \<psi>, where X=X and X'=X']) (use LetPast.prems(2-5) False in auto)
   qed
 next
-  case (LetRec e \<gamma> \<phi> \<psi>)
-  let ?en = "(e, Formula.nfv \<gamma>)"
+  case (LetRec e \<phi> \<psi>)
+  let ?en = "(e, Formula.nfv \<phi>)"
   show ?case
   proof (cases "?en = (p, m)")
     case True
@@ -449,21 +448,16 @@ next
       by (simp add: Let_def)
   next
     case False
-    then have \<psi>: "key_sep (p, m) \<psi>" and n\<gamma>: "\<not> Formula.contains_pred (p, m) \<gamma>"
-      and n\<phi>: "\<not> Formula.contains_pred (p, m) \<phi>"
+    then have \<psi>: "key_sep (p, m) \<psi>" and n\<phi>: "\<not> Formula.contains_pred (p, m) \<phi>"
       using LetRec.prems(1) by auto
-    have \<gamma>: "Formula.sat \<sigma> (V(?en \<mapsto> Z)) w j \<gamma> = Formula.sat \<sigma> (V'(?en \<mapsto> Z)) w j \<gamma>" for Z w j
-      using n\<gamma> LetRec.prems(4) by (intro sat_not_contains_agree[of "(p, m)"]) auto
     have \<phi>: "Formula.sat \<sigma> (V(?en \<mapsto> Z)) w j \<phi> = Formula.sat \<sigma> (V'(?en \<mapsto> Z)) w j \<phi>" for Z w j
       using n\<phi> LetRec.prems(4) by (intro sat_not_contains_agree[of "(p, m)"]) auto
-    define F where "F = letrec_sat (Formula.nfv \<gamma>)
-      (\<lambda>Z u k. Formula.sat \<sigma> (V(?en \<mapsto> Z)) u k \<gamma> \<and> Formula.sat \<sigma> (V(?en \<mapsto> Z)) u k \<phi>)"
-    have F': "letrec_sat (Formula.nfv \<gamma>)
-      (\<lambda>Z u k. Formula.sat \<sigma> (V'(?en \<mapsto> Z)) u k \<gamma> \<and> Formula.sat \<sigma> (V'(?en \<mapsto> Z)) u k \<phi>) = F"
-      unfolding F_def \<gamma> \<phi> ..
+    define F where "F = letrec_sat (Formula.nfv \<phi>) (\<lambda>Z u k. Formula.sat \<sigma> (V(?en \<mapsto> Z)) u k \<phi>)"
+    have F': "letrec_sat (Formula.nfv \<phi>) (\<lambda>Z u k. Formula.sat \<sigma> (V'(?en \<mapsto> Z)) u k \<phi>) = F"
+      unfolding F_def \<phi> ..
     show ?thesis
       unfolding Formula.sat.simps Let_def F' F_def[symmetric]
-      by (rule LetRec.IH(3)[OF \<psi>, where X=X and X'=X']) (use LetRec.prems(2-5) False in auto)
+      by (rule LetRec.IH(2)[OF \<psi>, where X=X and X'=X']) (use LetRec.prems(2-5) False in auto)
   qed
 next
   case (Exists t \<phi>)
@@ -664,7 +658,7 @@ next
   then show ?case
     by (auto simp: Let_def split: if_splits)
 next
-  case (LetRec e \<gamma> \<phi> \<psi>)
+  case (LetRec e \<phi> \<psi>)
   then show ?case
     by (auto simp: Let_def split: if_splits)
 next
