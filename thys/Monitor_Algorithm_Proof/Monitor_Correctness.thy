@@ -148,17 +148,22 @@ definition frz_row :: "Formula.trace \<Rightarrow> (Formula.name \<times> nat \<
 subsection \<open>Recursive definitions\<close>
 
 text \<open>The state of a recursive definition's body is related to the predicate's meaning before the
-  time point reached and to any continuation within the guard from there on, since the
+  time point reached and to any continuation below that meaning from there on, since the
   evaluation tries tables for the predicate at that time point.\<close>
 
 abbreviation (input) letrec_F :: "Formula.trace \<Rightarrow> (Formula.name \<times> nat \<rightharpoonup> Formula.env \<Rightarrow> nat \<Rightarrow> bool) \<Rightarrow>
-    Formula.name \<times> nat \<Rightarrow> ty Formula.formula \<Rightarrow> ty Formula.formula \<Rightarrow>
+    Formula.name \<times> nat \<Rightarrow> ty Formula.formula \<Rightarrow>
     (Formula.env \<Rightarrow> nat \<Rightarrow> bool) \<Rightarrow> Formula.env \<Rightarrow> nat \<Rightarrow> bool" where
-  "letrec_F \<sigma> V pn \<gamma> \<phi> \<equiv> (\<lambda>X u k. Formula.sat \<sigma> (V(pn \<mapsto> X)) u k \<gamma> \<and> Formula.sat \<sigma> (V(pn \<mapsto> X)) u k \<phi>)"
+  "letrec_F \<sigma> V pn \<phi> \<equiv> (\<lambda>X u k. Formula.sat \<sigma> (V(pn \<mapsto> X)) u k \<phi>)"
 
-definition letrec_guarded :: "Formula.trace \<Rightarrow> (Formula.name \<times> nat \<rightharpoonup> Formula.env \<Rightarrow> nat \<Rightarrow> bool) \<Rightarrow> nat \<Rightarrow>
-    ty Formula.formula \<Rightarrow> (Formula.env \<Rightarrow> nat \<Rightarrow> bool) \<Rightarrow> bool" where
-  "letrec_guarded \<sigma> V m \<gamma> X \<longleftrightarrow> (\<forall>u k. X u k \<longrightarrow> length u = m \<and> Formula.sat \<sigma> V u k \<gamma>)"
+definition letrec_below :: "(Formula.env \<Rightarrow> nat \<Rightarrow> bool) \<Rightarrow> (Formula.env \<Rightarrow> nat \<Rightarrow> bool) \<Rightarrow> bool" where
+  "letrec_below L X \<longleftrightarrow> (\<forall>u k. X u k \<longrightarrow> L u k)"
+
+text \<open>The interpretations of a frozen predicate that the state of the formula using it must
+  cover: finite ones, since the monitor only computes finite tables.\<close>
+
+abbreviation (input) frz_fin :: "nat \<Rightarrow> (Formula.env \<Rightarrow> nat \<Rightarrow> bool) \<Rightarrow> bool" where
+  "frz_fin m M \<equiv> \<forall>k. finite {v. length v = m \<and> M v k}"
 
 definition letrec_ext :: "(Formula.env \<Rightarrow> nat \<Rightarrow> bool) \<Rightarrow> nat \<Rightarrow> (Formula.env \<Rightarrow> nat \<Rightarrow> bool) \<Rightarrow>
     Formula.env \<Rightarrow> nat \<Rightarrow> bool" where
@@ -203,17 +208,18 @@ inductive (in maux) wf_mformula :: "Formula.trace \<Rightarrow> nat \<Rightarrow
     \<Longrightarrow> wf_mformula \<sigma> j (P((p, m) \<mapsto> progress \<sigma> P \<phi>' j)) 
       (V((p, m) \<mapsto> \<lambda>w j. Formula.sat \<sigma> V w j \<phi>')) n R \<psi> \<psi>'
     \<Longrightarrow> {0..<m} \<subseteq> Formula.fv \<phi>' \<Longrightarrow> m = Formula.nfv \<phi>' \<Longrightarrow> safe_formula \<phi>' \<Longrightarrow> safe_formula \<psi>'
-    \<Longrightarrow> cs = Formula.fv_list \<phi>'
+    \<Longrightarrow> Safety.future_bounded \<phi>' \<Longrightarrow> cs = Formula.fv_list \<phi>'
     \<Longrightarrow> wf_mformula \<sigma> j P V n R (MLet p m cs \<phi> \<psi>) (Formula.Let p \<phi>' \<psi>')"
   | Frz: "wf_mformula \<sigma> j P V m UNIV \<phi> \<phi>'
     \<Longrightarrow> \<forall>i. wf_mformula \<sigma> j (P((p, m) \<mapsto> 0)) (V((p, m) \<mapsto> \<lambda>w j. Formula.sat \<sigma> V w i \<phi>')) n R \<psi> \<psi>'
     \<Longrightarrow> wf_frz_state \<sigma> j P V p m \<phi>' \<psi>' jphi \<alpha>s
     \<Longrightarrow> jfrz = progress \<sigma> P (Formula.Frz p \<phi>' \<psi>') j
     \<Longrightarrow> jpsi0 = progress \<sigma> (P((p, m) \<mapsto> 0)) \<psi>' j
-    \<Longrightarrow> \<forall>M. frz_sup \<sigma> V \<phi>' M \<longrightarrow> wf_mformula \<sigma> j (P((p, m) \<mapsto> w))
+    \<Longrightarrow> \<forall>M. frz_sup \<sigma> V \<phi>' M \<longrightarrow> frz_fin m M \<longrightarrow> wf_mformula \<sigma> j (P((p, m) \<mapsto> w))
       (V((p, m) \<mapsto> frz_ext \<sigma> V \<phi>' N w M)) n R \<rho> \<psi>'
     \<Longrightarrow> wf_frz_win \<sigma> j P V n R p m \<phi>' \<psi>' jfrz w pR tq rb d
     \<Longrightarrow> {0..<m} \<subseteq> Formula.fv \<phi>' \<Longrightarrow> m = Formula.nfv \<phi>' \<Longrightarrow> safe_formula \<phi>' \<Longrightarrow> safe_formula \<psi>'
+    \<Longrightarrow> Safety.future_bounded \<phi>'
     \<Longrightarrow> (po \<longrightarrow> safe_letpast (p, m) \<psi>' \<le> NonFutuRec)
     \<Longrightarrow> (\<forall>g. lv = Some g \<longrightarrow> \<not> po \<and> (\<exists>wL NL. (\<forall>k<wL. enat (\<tau> \<sigma> k) + past_reach \<psi>' < enat (\<tau> \<sigma> jfrz)) \<and>
       jfrz = progress \<sigma> (P((p, m) \<mapsto> j)) \<psi>' j + g \<and>
@@ -244,7 +250,7 @@ inductive (in maux) wf_mformula :: "Formula.trace \<Rightarrow> nat \<Rightarrow
           (\<lambda>v. letpast_sat (\<lambda>X u k. Formula.sat \<sigma> (V((p, m) \<mapsto> X)) u k \<phi>') (val m [0..<m] v) i) Z)
     \<Longrightarrow> safe_letpast (p, m) \<phi>' \<le> PastRec 
     \<Longrightarrow> {0..<m} \<subseteq> Formula.fv \<phi>' \<Longrightarrow> m = Formula.nfv \<phi>'
-    \<Longrightarrow> safe_formula \<phi>' \<Longrightarrow> safe_formula \<psi>'
+    \<Longrightarrow> safe_formula \<phi>' \<Longrightarrow> safe_formula \<psi>' \<Longrightarrow> Safety.future_bounded \<phi>'
     \<Longrightarrow> cs = Formula.fv_list \<phi>'
     \<Longrightarrow> wf_mformula \<sigma> j P V n R (MLetPast p m cs \<phi> \<psi> i buf) (Formula.LetPast p \<phi>' \<psi>')"
   | And: "wf_mformula \<sigma> j P V n R \<phi> \<phi>' \<Longrightarrow> wf_mformula \<sigma> j P V n R \<psi> \<psi>'
@@ -378,31 +384,64 @@ inductive (in maux) wf_mformula :: "Formula.trace \<Rightarrow> nat \<Rightarrow
     \<Longrightarrow> mtrm_of_trm t = mt \<Longrightarrow> wf_mformula \<sigma> j P V n R (MTP mt j) (Formula.TP t)"
   | MTS: "\<forall>x\<in>Formula.fv_trm t. x < n \<Longrightarrow> Formula.is_Var t \<or> Formula.is_Const t
     \<Longrightarrow> mtrm_of_trm t = mt \<Longrightarrow> wf_mformula \<sigma> j P V n R (MTS mt) (Formula.TS t)"
-  | LetRec: "wf_mformula \<sigma> j (P((p, m) \<mapsto> j)) (V((p, m) \<mapsto> \<lambda>_ _. False)) m UNIV \<gamma> \<gamma>'
-    \<Longrightarrow> \<forall>X. letrec_guarded \<sigma> V m \<gamma>' X \<longrightarrow> wf_mformula \<sigma> j (P((p, m) \<mapsto> i))
-      (V((p, m) \<mapsto> letrec_ext (letrec_sat m (letrec_F \<sigma> V (p, m) \<gamma>' \<phi>')) i X)) m UNIV \<phi> \<phi>'
-    \<Longrightarrow> wf_mformula \<sigma> j (P((p, m) \<mapsto> i)) (V((p, m) \<mapsto> letrec_sat m (letrec_F \<sigma> V (p, m) \<gamma>' \<phi>'))) n R \<psi> \<psi>'
-    \<Longrightarrow> i = letrec_progress \<sigma> P (p, m) \<gamma>' \<phi>' j
-    \<Longrightarrow> list_all2 (\<lambda>k. dtab m (\<lambda>v. Formula.sat \<sigma> V v k \<gamma>')) [i..<progress \<sigma> P \<gamma>' j] gbuf
-    \<Longrightarrow> list_all2 (\<lambda>k Y. \<forall>X. letrec_guarded \<sigma> V m \<gamma>' X \<longrightarrow>
-        dtab m (\<lambda>v. Formula.sat \<sigma> (V((p, m) \<mapsto> letrec_ext (letrec_sat m (letrec_F \<sigma> V (p, m) \<gamma>' \<phi>')) i X)) v k \<phi>') Y)
+  | LetRec: "\<forall>X. letrec_below L X \<longrightarrow> wf_mformula \<sigma> j (P((p, m) \<mapsto> i))
+      (V((p, m) \<mapsto> letrec_ext L i X)) m UNIV \<phi> \<phi>'
+    \<Longrightarrow> wf_mformula \<sigma> j (P((p, m) \<mapsto> i)) (V((p, m) \<mapsto> L)) n R \<psi> \<psi>'
+    \<Longrightarrow> L = letrec_sat m (letrec_F \<sigma> V (p, m) \<phi>')
+    \<Longrightarrow> i = letrec_progress \<sigma> P (p, m) \<phi>' j
+    \<Longrightarrow> list_all2 (\<lambda>k Y. \<forall>X. letrec_below L X \<longrightarrow>
+        dtab m (\<lambda>v. Formula.sat \<sigma> (V((p, m) \<mapsto> letrec_ext L i X)) v k \<phi>') Y)
       [i..<progress \<sigma> (P((p, m) \<mapsto> i)) \<phi>' j] ybuf
-    \<Longrightarrow> safe_letpast (p, m) \<gamma>' = Unused \<Longrightarrow> safe_letrec (p, m) \<phi>' \<le> RPos
-    \<Longrightarrow> safe_letpast (p, m) \<phi>' \<le> NonFutuRec
-    \<Longrightarrow> {0..<m} \<subseteq> Formula.fv \<gamma>' \<Longrightarrow> Formula.fv \<phi>' = Formula.fv \<gamma>' \<Longrightarrow> m = Formula.nfv \<gamma>'
-    \<Longrightarrow> safe_formula \<gamma>' \<Longrightarrow> safe_formula \<phi>' \<Longrightarrow> safe_formula \<psi>'
-    \<Longrightarrow> csg = Formula.fv_list \<gamma>' \<Longrightarrow> cs = Formula.fv_list \<phi>'
-    \<Longrightarrow> wf_mformula \<sigma> j P V n R (MLetRec p m csg cs \<gamma> \<phi> \<psi> i gbuf ybuf) (Formula.LetRec p \<gamma>' \<phi>' \<psi>')"
+    \<Longrightarrow> safe_letrec (p, m) \<phi>' \<le> RPos \<Longrightarrow> safe_letpast (p, m) \<phi>' \<le> NonFutuRec
+    \<Longrightarrow> letrec_bounded (p, m) \<phi>' \<Longrightarrow> Safety.future_bounded \<phi>'
+    \<Longrightarrow> {0..<m} \<subseteq> Formula.fv \<phi>' \<Longrightarrow> m = Formula.nfv \<phi>'
+    \<Longrightarrow> safe_formula \<phi>' \<Longrightarrow> safe_formula \<psi>'
+    \<Longrightarrow> cs = Formula.fv_list \<phi>'
+    \<Longrightarrow> wf_mformula \<sigma> j P V n R (MLetRec p m cs \<phi> \<psi> i ybuf) (Formula.LetRec p \<phi>' \<psi>')"
 
 
 definition (in maux) wf_mstate :: "sig \<Rightarrow> tyenv \<Rightarrow> ty Formula.formula \<Rightarrow> Formula.prefix 
   \<Rightarrow> event_data list set \<Rightarrow> ('msaux, 'muaux, 'mtaux) mstate \<Rightarrow> bool" 
   where "wf_mstate S E \<phi> \<pi> R st 
-  \<longleftrightarrow> mstate_j st = plen \<pi> \<and> mstate_n st = Formula.nfv \<phi> \<and> S, E \<turnstile> \<phi> \<and> wty_prefix S \<pi> 
-    \<and> (\<forall>\<sigma>. prefix_of \<pi> \<sigma> \<and> wty_trace S \<sigma> 
+  \<longleftrightarrow> mstate_j st = plen \<pi> \<and> mstate_n st = Formula.nfv \<phi> \<and> S, E \<turnstile> \<phi> \<and> wty_prefix S \<pi> \<and> pfinite \<pi>
+    \<and> (\<forall>\<sigma>. prefix_of \<pi> \<sigma> \<and> wty_trace S \<sigma> \<and> (\<forall>k. finite (\<Gamma> \<sigma> k))
       \<longrightarrow> mstate_i st = progress \<sigma> Map.empty \<phi> (plen \<pi>) 
         \<and> wf_mformula \<sigma> (plen \<pi>) Map.empty Map.empty (mstate_n st) R (mstate_m st) \<phi>) 
         \<and> mstate_t st = drop (mstate_i st) (pts \<pi>)"
+
+text \<open>A finite prefix extends to a trace with finite databases only.\<close>
+
+lemma ex_prefix_of_wty_finite:
+  assumes "wty_prefix S p" "pfinite p"
+  shows "\<exists>s. prefix_of p s \<and> wty_trace S s \<and> (\<forall>i. finite (\<Gamma> s i))"
+proof -
+  from assms have "\<exists>s. prefix_of p s \<and> (\<forall>i. wty_db S (\<Gamma> s i)) \<and> (\<forall>i. finite (\<Gamma> s i))"
+  proof (transfer fixing: S, intro bexI CollectI conjI)
+    fix p :: "((string8 \<times> event_data list) set \<times> nat) list"
+    assume *: "sorted (map snd p)"
+    let ?\<sigma> = "p @- smap (Pair {}) (fromN (snd (last p)))"
+    show "stake (length p) ?\<sigma> = p" by (simp add: stake_shift)
+    assume "\<forall>x\<in>set p. wty_db S (fst x)"
+    then show "\<forall>i. wty_db S (fst (snth ?\<sigma> i))"
+      by (simp add: shift_snth wty_db_empty)
+    assume "\<forall>x\<in>set p. finite (fst x)"
+    then show "\<forall>i. finite (fst (snth ?\<sigma> i))"
+      by (simp add: shift_snth)
+    have le_last: "snd (p ! i) \<le> snd (last p)" if "i < length p" for i
+      using sorted_nth_mono[OF *, of i "length p - 1"] that
+      by (cases p) (auto simp: last_conv_nth nth_Cons')
+    with * show "ssorted (smap snd ?\<sigma>)"
+      by (force simp: ssorted_iff_mono sorted_iff_nth_mono shift_snth)
+    show "sincreasing (smap snd ?\<sigma>)"
+    proof (rule sincreasingI)
+      fix x
+      have "x < snth (smap snd ?\<sigma>) (Suc (length p + x))"
+        by simp (metis Suc_pred add.commute diff_Suc_Suc length_greater_0_conv less_add_Suc1 less_diff_conv)
+      then show "\<exists>i. x < snth (smap snd ?\<sigma>) i" ..
+    qed
+  qed
+  then show ?thesis by (auto simp: wty_envs_def wty_db_def)
+qed
 
 subsection \<open>Invariant of the LetPast loop\<close>
 
@@ -629,16 +668,18 @@ lemma letrec_ext_Suc: "letrec_ext L i (\<lambda>u k. if k = i then L u k else X 
 lemma letrec_ext_self: "letrec_ext L i L = L"
   by (simp add: letrec_ext_def fun_eq_iff)
 
-lemma letrec_sat_bound:
-  assumes "\<And>Z v. F Z v i \<Longrightarrow> G v"
-  shows "letrec_sat n F v i \<Longrightarrow> length v = n \<and> G v"
-proof -
-  let ?g = "\<lambda>S. {w. length w = n \<and> F (\<lambda>u k. if k < i then letrec_sat n F u k else u \<in> S) w i}"
-  have "lfp ?g \<subseteq> {w. length w = n \<and> G w}"
-    by (rule lfp_lowerbound) (auto dest: assms)
-  then show "letrec_sat n F v i \<Longrightarrow> length v = n \<and> G v"
-    unfolding letrec_sat.simps[of n F v i] by auto
-qed
+lemma letrec_below_refl: "letrec_below L L"
+  by (simp add: letrec_below_def)
+
+lemma letrec_below_False: "letrec_below L (\<lambda>_ _. False)"
+  by (simp add: letrec_below_def)
+
+lemma letrec_below_ext: "letrec_below L X \<Longrightarrow> letrec_below L (letrec_ext L i X)"
+  by (simp add: letrec_below_def letrec_ext_def)
+
+lemma letrec_below_upd: "letrec_below L X \<Longrightarrow> (\<And>u. u \<in> T \<Longrightarrow> L u i) \<Longrightarrow>
+  letrec_below L (\<lambda>u k. if k = i then u \<in> T else X u k)"
+  by (auto simp: letrec_below_def)
 
 lemma letrec_sat_least_at:
   assumes F: "rec_rel (\<lambda>u. length u = n) RPos F"
@@ -669,74 +710,50 @@ proof -
 qed
 
 lemma letrec_F_pos:
-  assumes "safe_letpast (p, m) \<gamma> = Unused" "safe_letrec (p, m) \<phi> \<le> RPos"
-  shows "rec_rel (\<lambda>u. length u = m) RPos (letrec_F \<sigma> V (p, m) \<gamma> \<phi>)"
-proof -
-  have "safe_letrec (p, m) \<gamma> = RUnused"
-    using safe_letpast_Unused[OF assms(1)] by (simp add: safe_letrec_RUnused_iff)
-  with assms(2) have "safe_letrec (p, m) (Formula.And \<gamma> \<phi>) \<le> RPos"
-    by simp
-  from rec_rel_mono[OF this safe_letrec_rel[of "(p, m)" "Formula.And \<gamma> \<phi>" \<sigma> V]] show ?thesis
-    by simp
-qed
-
-lemma letrec_sat_guarded:
-  assumes "safe_letpast (p, m) \<gamma> = Unused"
-  shows "letrec_guarded \<sigma> V m \<gamma> (letrec_sat m (letrec_F \<sigma> V (p, m) \<gamma> \<phi>))"
-  unfolding letrec_guarded_def
-proof (intro allI impI)
-  fix u k
-  assume "letrec_sat m (letrec_F \<sigma> V (p, m) \<gamma> \<phi>) u k"
-  then show "length u = m \<and> Formula.sat \<sigma> V u k \<gamma>"
-    by (rule letrec_sat_bound[rotated]) (use safe_letpast_Unused[OF assms] in simp)
-qed
+  assumes "safe_letrec (p, m) \<phi> \<le> RPos"
+  shows "rec_rel (\<lambda>u. length u = m) RPos (letrec_F \<sigma> V (p, m) \<phi>)"
+  using rec_rel_mono[OF assms safe_letrec_rel[of "(p, m)" \<phi> \<sigma> V]] by simp
 
 lemma letrec_sat_unfold_formula:
-  assumes "safe_letpast (p, m) \<gamma> = Unused" "safe_letrec (p, m) \<phi> \<le> RPos"
-  shows "letrec_sat m (letrec_F \<sigma> V (p, m) \<gamma> \<phi>) v i \<longleftrightarrow> length v = m \<and> Formula.sat \<sigma> V v i \<gamma> \<and>
-    Formula.sat \<sigma> (V((p, m) \<mapsto> letrec_sat m (letrec_F \<sigma> V (p, m) \<gamma> \<phi>))) v i \<phi>"
-  using letrec_sat_unfold[OF letrec_F_pos[OF assms, of \<sigma> V], of v i] safe_letpast_Unused[OF assms(1)]
-  by simp
+  assumes "safe_letrec (p, m) \<phi> \<le> RPos"
+  shows "letrec_sat m (letrec_F \<sigma> V (p, m) \<phi>) v i \<longleftrightarrow> length v = m \<and>
+    Formula.sat \<sigma> (V((p, m) \<mapsto> letrec_sat m (letrec_F \<sigma> V (p, m) \<phi>))) v i \<phi>"
+  using letrec_sat_unfold[OF letrec_F_pos[OF assms, of \<sigma> V], of v i] by simp
 
-lemma letrec_guarded_wty_envs:
-  assumes "wty_envs S \<sigma> V" "S((p, m) \<mapsto> tabulate E 0 m), E \<turnstile> \<gamma>" "safe_formula \<gamma>" "{0..<m} \<subseteq> fv \<gamma>"
-    "safe_letpast (p, m) \<gamma> = Unused" "letrec_guarded \<sigma> V m \<gamma> Q"
+lemma letrec_below_wty_envs:
+  assumes "wty_envs S \<sigma> V" "S((p, m) \<mapsto> tabulate E 0 m), E \<turnstile> \<phi>" "safe_formula \<phi>" "{0..<m} \<subseteq> fv \<phi>"
+    "letrec_below (letrec_sat m (letrec_F \<sigma> V (p, m) \<phi>)) Q"
   shows "wty_envs (S((p, m) \<mapsto> tabulate E 0 m)) \<sigma> (V((p, m) \<mapsto> Q))"
 proof (rule sat_inst.wty_envs_upd[OF assms(1)])
   fix xs i
-  assume len: "length xs = m" and "Q xs i"
-  then have sat: "Formula.sat \<sigma> V xs i \<gamma>"
-    using assms(6) by (auto simp: letrec_guarded_def)
-  have env0: "wty_envs (S((p, m) \<mapsto> tabulate E 0 m)) \<sigma> (V((p, m) \<mapsto> \<lambda>_ _. False))"
-    by (rule sat_inst.wty_envs_upd[OF assms(1)]) simp
-  from sat have "Formula.sat \<sigma> (V((p, m) \<mapsto> \<lambda>_ _. False)) xs i \<gamma>"
-    using safe_letpast_Unused[OF assms(5)] by simp
-  from ty_of_sat_safe[OF assms(3,2) env0 this] have "ty_of (xs ! x) = E x" if "x < m" for x
-    using that assms(4) by auto
-  then show "wty_tuple (tabulate E 0 m) xs"
-    using len by (auto simp: wty_tuple_def list_all2_conv_all_nth)
+  assume "length xs = m" and "Q xs i"
+  then have L: "letrec_sat m (letrec_F \<sigma> V (p, m) \<phi>) xs i"
+    using assms(5) by (simp add: letrec_below_def)
+  show "wty_tuple (tabulate E 0 m) xs"
+    by (rule sat_inst.wty_letrec_sat[folded sat_inst_of_sat', OF assms(1,2,4) _ L])
+      (use ty_of_sat_safe[OF assms(3)] in blast)
 qed
 
-text \<open>The body's state and tables, for every continuation of the predicate within the guard.\<close>
+text \<open>The body's state and tables, for every continuation of the predicate below its meaning.\<close>
 
 definition (in maux) lr_wf where
-  "lr_wf \<sigma> j P V pn m \<gamma> \<phi>' K \<phi> \<longleftrightarrow>
-    (\<forall>X. letrec_guarded \<sigma> V m \<gamma> X \<longrightarrow> wf_mformula \<sigma> j P (V(pn \<mapsto> K X)) m UNIV \<phi> \<phi>')"
+  "lr_wf \<sigma> j P V pn m L \<phi>' K \<phi> \<longleftrightarrow>
+    (\<forall>X. letrec_below L X \<longrightarrow> wf_mformula \<sigma> j P (V(pn \<mapsto> K X)) m UNIV \<phi> \<phi>')"
 
 definition lr_tabs where
-  "lr_tabs \<sigma> V pn m \<gamma> \<phi>' K ks ys \<longleftrightarrow> list_all2 (\<lambda>k Y. \<forall>X. letrec_guarded \<sigma> V m \<gamma> X \<longrightarrow>
+  "lr_tabs \<sigma> V pn m L \<phi>' K ks ys \<longleftrightarrow> list_all2 (\<lambda>k Y. \<forall>X. letrec_below L X \<longrightarrow>
     dtab m (\<lambda>v. Formula.sat \<sigma> (V(pn \<mapsto> K X)) v k \<phi>') Y) ks ys"
 
 lemma lr_tabs_Suc:
-  assumes "lr_tabs \<sigma> V pn m \<gamma> \<phi>' (letrec_ext L i) ks ys" "letrec_guarded \<sigma> V m \<gamma> L"
-  shows "lr_tabs \<sigma> V pn m \<gamma> \<phi>' (letrec_ext L (Suc i)) ks ys"
+  assumes "lr_tabs \<sigma> V pn m L \<phi>' (letrec_ext L i) ks ys"
+  shows "lr_tabs \<sigma> V pn m L \<phi>' (letrec_ext L (Suc i)) ks ys"
   unfolding lr_tabs_def
 proof (rule list.rel_mono_strong[OF assms(1)[unfolded lr_tabs_def]], intro allI impI)
   fix k Y X
-  assume Y: "\<forall>X. letrec_guarded \<sigma> V m \<gamma> X \<longrightarrow> dtab m (\<lambda>v. Formula.sat \<sigma> (V(pn \<mapsto> letrec_ext L i X)) v k \<phi>') Y"
-    and X: "letrec_guarded \<sigma> V m \<gamma> X"
-  have "letrec_guarded \<sigma> V m \<gamma> (\<lambda>u k. if k = i then L u k else X u k)"
-    using X assms(2) by (auto simp: letrec_guarded_def)
+  assume Y: "\<forall>X. letrec_below L X \<longrightarrow> dtab m (\<lambda>v. Formula.sat \<sigma> (V(pn \<mapsto> letrec_ext L i X)) v k \<phi>') Y"
+    and X: "letrec_below L X"
+  have "letrec_below L (\<lambda>u k. if k = i then L u k else X u k)"
+    using X by (auto simp: letrec_below_def)
   with Y have "dtab m (\<lambda>v. Formula.sat \<sigma> (V(pn \<mapsto> letrec_ext L i (\<lambda>u k. if k = i then L u k else X u k))) v k \<phi>') Y"
     by blast
   then show "dtab m (\<lambda>v. Formula.sat \<sigma> (V(pn \<mapsto> letrec_ext L (Suc i) X)) v k \<phi>') Y"
@@ -748,129 +765,114 @@ lemma list_all2_all:
   shows "list_all2 (\<lambda>k Y. \<forall>X. G X \<longrightarrow> Q X k Y) ks ys"
   using assms by (auto simp: list_all2_conv_all_nth)
 
-text \<open>The loop, given what an evaluation of the body with one table of the predicate yields.\<close>
+text \<open>The loop, given what an evaluation of the body with one table of the predicate yields.  It
+  stops at a time point because the predicate's meaning there is finite: each round adds a tuple of
+  it, as the tuples found so far are below it.\<close>
 
 lemma (in maux) letrec_meval0_correct:
-  fixes \<gamma>' \<phi>' :: "ty Formula.formula"
-  assumes guard: "safe_letpast (p, m) \<gamma>' = Unused" and pos: "safe_letrec (p, m) \<phi>' \<le> RPos"
+  fixes \<phi>' :: "ty Formula.formula"
+  assumes pos: "safe_letrec (p, m) \<phi>' \<le> RPos"
     and nf: "safe_letpast (p, m) \<phi>' \<le> NonFutuRec" and Pj: "pred_mapping (\<lambda>x. x \<le> j) P"
-    and L: "L = letrec_sat m (letrec_F \<sigma> V (p, m) \<gamma>' \<phi>')"
-  shows "(\<And>i \<phi>m T zs \<phi>m'. lr_wf \<sigma> j (P((p, m) \<mapsto> i)) V (p, m) m \<gamma>' \<phi>' (letrec_ext L i) \<phi>m \<Longrightarrow> size \<phi>m = sz \<Longrightarrow>
-        i < j \<Longrightarrow> finite T \<Longrightarrow> (\<And>v. v \<in> T \<Longrightarrow> length v = m \<and> Formula.sat \<sigma> V v i \<gamma>') \<Longrightarrow>
+    and L: "L = letrec_sat m (letrec_F \<sigma> V (p, m) \<phi>')"
+    and Lfin: "\<And>k. finite {v. L v k}"
+  shows "(\<And>i \<phi>m T zs \<phi>m'. lr_wf \<sigma> j (P((p, m) \<mapsto> i)) V (p, m) m L \<phi>' (letrec_ext L i) \<phi>m \<Longrightarrow> size \<phi>m = sz \<Longrightarrow>
+        i < j \<Longrightarrow> (\<And>v. v \<in> T \<Longrightarrow> L v i) \<Longrightarrow>
         eval [] (Mapping.update (p, m) [T] db) \<phi>m = (zs, \<phi>m') \<Longrightarrow>
         size \<phi>m' = sz \<and>
-        lr_wf \<sigma> j (P((p, m) \<mapsto> Suc i)) V (p, m) m \<gamma>' \<phi>'
+        lr_wf \<sigma> j (P((p, m) \<mapsto> Suc i)) V (p, m) m L \<phi>'
           (\<lambda>X. letrec_ext L i (\<lambda>u k. if k = i then u \<in> T else X u k)) \<phi>m' \<and>
-        lr_tabs \<sigma> V (p, m) m \<gamma>' \<phi>' (\<lambda>X. letrec_ext L i (\<lambda>u k. if k = i then u \<in> T else X u k))
+        lr_tabs \<sigma> V (p, m) m L \<phi>' (\<lambda>X. letrec_ext L i (\<lambda>u k. if k = i then u \<in> T else X u k))
           [progress \<sigma> (P((p, m) \<mapsto> i)) \<phi>' j..<progress \<sigma> (P((p, m) \<mapsto> Suc i)) \<phi>' j] zs) \<Longrightarrow>
-    lr_wf \<sigma> j (P((p, m) \<mapsto> i)) V (p, m) m \<gamma>' \<phi>' (letrec_ext L i) \<phi>m \<Longrightarrow> size \<phi>m = sz \<Longrightarrow>
-    list_all2 (\<lambda>k. dtab m (\<lambda>v. Formula.sat \<sigma> V v k \<gamma>')) [i..<progress \<sigma> P \<gamma>' j] gs \<Longrightarrow>
-    lr_tabs \<sigma> V (p, m) m \<gamma>' \<phi>' (letrec_ext L i) [i..<progress \<sigma> (P((p, m) \<mapsto> i)) \<phi>' j] ys \<Longrightarrow>
-    (\<forall>k<i. k < j \<and> k < progress \<sigma> P \<gamma>' j \<and> k < progress \<sigma> (P((p, m) \<mapsto> Suc k)) \<phi>' j) \<Longrightarrow>
+    lr_wf \<sigma> j (P((p, m) \<mapsto> i)) V (p, m) m L \<phi>' (letrec_ext L i) \<phi>m \<Longrightarrow> size \<phi>m = sz \<Longrightarrow>
+    lr_tabs \<sigma> V (p, m) m L \<phi>' (letrec_ext L i) [i..<progress \<sigma> (P((p, m) \<mapsto> i)) \<phi>' j] ys \<Longrightarrow>
+    (\<forall>k<i. k < j \<and> k < progress \<sigma> (P((p, m) \<mapsto> Suc k)) \<phi>' j) \<Longrightarrow>
     list_all2 (\<lambda>k. dtab m (\<lambda>v. L v k)) [i0..<i] xs \<Longrightarrow> i0 \<le> i \<Longrightarrow>
-    letrec_meval0 eval (p, m) i gs ys xs db \<phi>m = (xs', i', gs', ys', \<phi>m') \<Longrightarrow>
-    lr_wf \<sigma> j (P((p, m) \<mapsto> i')) V (p, m) m \<gamma>' \<phi>' (letrec_ext L i') \<phi>m' \<and> size \<phi>m' = sz \<and>
-    list_all2 (\<lambda>k. dtab m (\<lambda>v. Formula.sat \<sigma> V v k \<gamma>')) [i'..<progress \<sigma> P \<gamma>' j] gs' \<and>
-    lr_tabs \<sigma> V (p, m) m \<gamma>' \<phi>' (letrec_ext L i') [i'..<progress \<sigma> (P((p, m) \<mapsto> i')) \<phi>' j] ys' \<and>
+    letrec_meval0 eval j (p, m) i ys xs db \<phi>m = (xs', i', ys', \<phi>m') \<Longrightarrow>
+    lr_wf \<sigma> j (P((p, m) \<mapsto> i')) V (p, m) m L \<phi>' (letrec_ext L i') \<phi>m' \<and> size \<phi>m' = sz \<and>
+    lr_tabs \<sigma> V (p, m) m L \<phi>' (letrec_ext L i') [i'..<progress \<sigma> (P((p, m) \<mapsto> i')) \<phi>' j] ys' \<and>
     list_all2 (\<lambda>k. dtab m (\<lambda>v. L v k)) [i0..<i'] xs' \<and> i \<le> i' \<and>
-    i' = letrec_progress \<sigma> P (p, m) \<gamma>' \<phi>' j"
-proof (induction eval pn\<equiv>"(p, m)" i gs ys xs db \<phi>m rule: letrec_meval0.induct)
-  case (1 eval i gs ys xs db \<phi>m)
+    i' = letrec_progress \<sigma> P (p, m) \<phi>' j"
+proof (induction eval jj\<equiv>j pn\<equiv>"(p, m)" i ys xs db \<phi>m rule: letrec_meval0.induct)
+  case (1 eval i ys xs db \<phi>m)
   let ?pn = "(p, m)"
-  let ?g = "progress \<sigma> P \<gamma>' j"
   let ?a = "\<lambda>i. progress \<sigma> (P(?pn \<mapsto> i)) \<phi>' j"
-  let ?GS = "list_all2 (\<lambda>k. dtab m (\<lambda>v. Formula.sat \<sigma> V v k \<gamma>'))"
   let ?K = "\<lambda>T X. letrec_ext L i (\<lambda>u k. if k = i then u \<in> T else X u k)"
-  note step = "1.prems"(1) and W = "1.prems"(2) and sz = "1.prems"(3) and GS = "1.prems"(4)
-    and YS = "1.prems"(5) and lt = "1.prems"(6) and XS = "1.prems"(7) and i0 = "1.prems"(8)
-    and res = "1.prems"(9)
-  note F_pos = letrec_F_pos[OF guard pos, of \<sigma> V, folded L]
-  note Lg = letrec_sat_guarded[OF guard, of \<sigma> V \<phi>', folded L]
-  note L_unfold = letrec_sat_unfold_formula[OF guard pos, of \<sigma> V, folded L]
-  have sat_g: "Formula.sat \<sigma> (V(?pn \<mapsto> X)) v k \<gamma>' = Formula.sat \<sigma> V v k \<gamma>'" for X v k
-    using safe_letpast_Unused[OF guard] by simp
-  have pg: "progress \<sigma> (P(?pn \<mapsto> x)) \<gamma>' j = ?g" for x
-    using safe_letpast_Unused[OF guard] by simp
-  have g_le: "?g \<le> j"
-    by (rule progress_le_gen[OF Pj])
+  note step = "1.prems"(1) and W = "1.prems"(2) and sz = "1.prems"(3)
+    and YS = "1.prems"(4) and lt = "1.prems"(5) and XS = "1.prems"(6) and i0 = "1.prems"(7)
+    and res = "1.prems"(8)
+  note F_pos = letrec_F_pos[OF pos, of \<sigma> V, folded L]
+  note L_unfold = letrec_sat_unfold_formula[OF pos, of \<sigma> V, folded L]
   have a_mono: "?a i \<le> ?a (Suc i)" if "Suc i \<le> j" for i
     using that Pj by (intro progress_mono_gen) (auto intro!: rel_mapping_map_upd rel_mapping_order_refl)
   have a_nf: "min i (?a (Suc i)) \<le> ?a i" if "Suc i \<le> j" for i
     using safe_letpast_progress_upd_min[OF nf, of j "P(?pn \<mapsto> Suc i)" i \<sigma>] that Pj by simp
-  have fin: "i = letrec_progress \<sigma> P ?pn \<gamma>' \<phi>' j" if "?g \<le> i \<or> ?a (Suc i) \<le> i"
-    by (rule letrec_progress_eqI[symmetric]) (use lt that in \<open>auto simp: pg min_le_iff_disj\<close>)
+  have fin: "i = letrec_progress \<sigma> P ?pn \<phi>' j" if "j \<le> i \<or> ?a (Suc i) \<le> i"
+    by (rule letrec_progress_eqI[symmetric]) (use lt that in auto)
   have L_len: "L v k \<Longrightarrow> length v = m" for v k
     unfolding L by (rule letrec_sat_length)
-  have K_L: "?K {v. length v = m \<and> L v i} = letrec_ext L (Suc i)"
-    by (auto simp: letrec_ext_def fun_eq_iff less_Suc_eq dest: L_len)
-  note res_unf = res[unfolded letrec_meval0.simps[of eval ?pn i gs ys xs db \<phi>m]]
-  let ?concl = "\<lambda>l. lr_wf \<sigma> j (P(?pn \<mapsto> i')) V ?pn m \<gamma>' \<phi>' (letrec_ext L i') \<phi>m' \<and> size \<phi>m' = sz \<and>
-    ?GS [i'..<?g] gs' \<and> lr_tabs \<sigma> V ?pn m \<gamma>' \<phi>' (letrec_ext L i') [i'..<?a i'] ys' \<and>
+  have K_L: "?K {v. L v i} = letrec_ext L (Suc i)"
+    by (auto simp: letrec_ext_def fun_eq_iff less_Suc_eq)
+  note res_unf = res[unfolded letrec_meval0.simps[of eval j ?pn i ys xs db \<phi>m]]
+  let ?concl = "\<lambda>l. lr_wf \<sigma> j (P(?pn \<mapsto> i')) V ?pn m L \<phi>' (letrec_ext L i') \<phi>m' \<and> size \<phi>m' = sz \<and>
+    lr_tabs \<sigma> V ?pn m L \<phi>' (letrec_ext L i') [i'..<?a i'] ys' \<and>
     list_all2 (\<lambda>k. dtab m (\<lambda>v. L v k)) [i0..<i'] xs' \<and> l \<le> i' \<and>
-    i' = letrec_progress \<sigma> P ?pn \<gamma>' \<phi>' j"
+    i' = letrec_progress \<sigma> P ?pn \<phi>' j"
   show ?case
-  proof (cases gs)
-    case Nil
-    with res_unf have r: "xs' = xs" "i' = i" "gs' = gs" "ys' = ys" "\<phi>m' = \<phi>m"
+  proof (cases "j \<le> i")
+    case True
+    with res_unf have r: "xs' = xs" "i' = i" "ys' = ys" "\<phi>m' = \<phi>m"
       by simp_all
-    from GS Nil have "?g \<le> i"
-      by auto
-    then have "i = letrec_progress \<sigma> P ?pn \<gamma>' \<phi>' j"
+    from True have "i = letrec_progress \<sigma> P ?pn \<phi>' j"
       by (intro fin) simp
-    with W sz GS YS XS show ?thesis
+    with W sz YS XS show ?thesis
       by (simp add: r)
   next
-    case gs: (Cons G gst)
-    from GS gs have G: "dtab m (\<lambda>v. Formula.sat \<sigma> V v i \<gamma>') G" and GS': "?GS [Suc i..<?g] gst" and ig: "i < ?g"
-      by (auto simp: list_all2_Cons2 upt_eq_Cons_conv)
-    from ig g_le have ij: "i < j"
+    case ji: False
+    then have ij: "i < j"
       by simp
-    have lt1: "\<forall>k<Suc i. k < j \<and> k < ?g \<and> k < ?a (Suc k)" if "i < ?a (Suc i)"
-      using lt ij ig that by (auto simp: less_Suc_eq)
+    have lt1: "\<forall>k<Suc i. k < j \<and> k < ?a (Suc k)" if "i < ?a (Suc i)"
+      using lt ij that by (auto simp: less_Suc_eq)
     have XS1: "list_all2 (\<lambda>k. dtab m (\<lambda>v. L v k)) [i0..<Suc i] (xs @ [T])" if "dtab m (\<lambda>v. L v i) T" for T
       using XS i0 that by (simp add: list_all2_appendI)
     show ?thesis
     proof (cases ys)
       case ys: (Cons Y yst)
-      from YS ys have Y: "\<forall>X. letrec_guarded \<sigma> V m \<gamma>' X \<longrightarrow>
+      from YS ys have Y: "\<forall>X. letrec_below L X \<longrightarrow>
           dtab m (\<lambda>v. Formula.sat \<sigma> (V(?pn \<mapsto> letrec_ext L i X)) v i \<phi>') Y"
-        and YS': "lr_tabs \<sigma> V ?pn m \<gamma>' \<phi>' (letrec_ext L i) [Suc i..<?a i] yst" and ia: "i < ?a i"
+        and YS': "lr_tabs \<sigma> V ?pn m L \<phi>' (letrec_ext L i) [Suc i..<?a i] yst" and ia: "i < ?a i"
         by (auto simp: lr_tabs_def list_all2_Cons2 upt_eq_Cons_conv)
-      let ?T = "G \<inter> Y"
-      have T: "dtab m (\<lambda>v. L v i) ?T"
+      have T: "dtab m (\<lambda>v. L v i) Y"
       proof -
-        from Y Lg have "dtab m (\<lambda>v. Formula.sat \<sigma> (V(?pn \<mapsto> letrec_ext L i L)) v i \<phi>') Y"
+        from Y letrec_below_refl have "dtab m (\<lambda>v. Formula.sat \<sigma> (V(?pn \<mapsto> letrec_ext L i L)) v i \<phi>') Y"
           by blast
         then have "dtab m (\<lambda>v. Formula.sat \<sigma> (V(?pn \<mapsto> L)) v i \<phi>') Y"
           by (simp only: letrec_ext_self)
-        from dtab_Int[OF G this] show ?thesis
+        then show ?thesis
           by (rule dtab_cong) (simp add: L_unfold)
       qed
-      then have Tset: "?T = {v. length v = m \<and> L v i}" and Tfin: "finite ?T"
-        unfolding dtab_def by blast+
-      have Tg: "length v = m \<and> Formula.sat \<sigma> V v i \<gamma>'" if "v \<in> ?T" for v
-        using G that by (auto simp: dtab_def)
-      obtain zs \<phi>m1 where ev: "eval [] (Mapping.update ?pn [?T] db) \<phi>m = (zs, \<phi>m1)"
+      then have Tset: "Y = {v. L v i}"
+        by (auto simp: dtab_def dest: L_len)
+      obtain zs \<phi>m1 where ev: "eval [] (Mapping.update ?pn [Y] db) \<phi>m = (zs, \<phi>m1)"
         by fastforce
-      from step[OF W sz ij Tfin Tg ev]
+      from step[OF W sz ij _ ev]
       have sz1: "size \<phi>m1 = sz"
-        and W1: "lr_wf \<sigma> j (P(?pn \<mapsto> Suc i)) V ?pn m \<gamma>' \<phi>' (letrec_ext L (Suc i)) \<phi>m1"
-        and ZS: "lr_tabs \<sigma> V ?pn m \<gamma>' \<phi>' (letrec_ext L (Suc i)) [?a i..<?a (Suc i)] zs"
+        and W1: "lr_wf \<sigma> j (P(?pn \<mapsto> Suc i)) V ?pn m L \<phi>' (letrec_ext L (Suc i)) \<phi>m1"
+        and ZS: "lr_tabs \<sigma> V ?pn m L \<phi>' (letrec_ext L (Suc i)) [?a i..<?a (Suc i)] zs"
         unfolding Tset K_L by simp_all
       have aa: "?a i \<le> ?a (Suc i)"
         using ij by (intro a_mono) simp
-      have YS1: "lr_tabs \<sigma> V ?pn m \<gamma>' \<phi>' (letrec_ext L (Suc i)) [Suc i..<?a (Suc i)] (yst @ zs)"
-        using list_all2_upt_append[OF lr_tabs_Suc[OF YS' Lg, unfolded lr_tabs_def] ZS[unfolded lr_tabs_def] _ aa] ia
+      have YS1: "lr_tabs \<sigma> V ?pn m L \<phi>' (letrec_ext L (Suc i)) [Suc i..<?a (Suc i)] (yst @ zs)"
+        using list_all2_upt_append[OF lr_tabs_Suc[OF YS', unfolded lr_tabs_def] ZS[unfolded lr_tabs_def] _ aa] ia
         by (simp add: lr_tabs_def)
-      from res_unf gs ys ev sz sz1
-      have res1: "letrec_meval0 eval ?pn (Suc i) gst (yst @ zs) (xs @ [?T]) db \<phi>m1 = (xs', i', gs', ys', \<phi>m')"
+      from res_unf ji ys ev sz sz1
+      have res1: "letrec_meval0 eval j ?pn (Suc i) (yst @ zs) (xs @ [Y]) db \<phi>m1 = (xs', i', ys', \<phi>m')"
         by simp
       have "i < ?a (Suc i)"
         using ia aa by simp
       have ns: "\<not> size \<phi>m1 \<noteq> size \<phi>m" and i0': "i0 \<le> Suc i"
         using sz sz1 i0 by simp_all
       have "?concl (Suc i)"
-        by (rule "1.hyps"(2)[OF gs ys refl ev[symmetric] ns _ W1 sz1 GS' YS1 lt1[OF \<open>i < ?a (Suc i)\<close>] XS1[OF T] i0' res1])
+        by (rule "1.hyps"(2)[OF ji ys refl ev[symmetric] ns _ W1 sz1 YS1 lt1[OF \<open>i < ?a (Suc i)\<close>] XS1[OF T] i0' res1])
           (rule step; blast)
       then show ?thesis
         by (blast dest: Suc_leD)
@@ -880,24 +882,15 @@ proof (induction eval pn\<equiv>"(p, m)" i gs ys xs db \<phi>m rule: letrec_meva
         by (auto simp: lr_tabs_def)
       define stepf where "stepf = (\<lambda>X. let (zs, \<phi>'') = eval [] (Mapping.update ?pn [X] db) \<phi>m in
         if size \<phi>'' \<noteq> size \<phi>m then None else (case zs of [] \<Rightarrow> None | Y # zs' \<Rightarrow> Some (Y, zs', \<phi>'')))"
-      have res_eq: "letrec_meval0 eval ?pn i gs ys xs db \<phi>m = (case letrec_iter stepf G {} of
-          None \<Rightarrow> (xs, i, gs, ys, \<phi>m)
-        | Some (T, zs', \<phi>'') \<Rightarrow> if size \<phi>'' \<noteq> size \<phi>m then (xs, i, gs, ys, \<phi>m)
-            else letrec_meval0 eval ?pn (Suc i) gst zs' (xs @ [T]) db \<phi>'')"
-        unfolding stepf_def by (subst letrec_meval0.simps) (simp add: gs ys)
-      have GB: "G = {v. length v = m \<and> Formula.sat \<sigma> V v i \<gamma>'}" "finite G"
-        using G unfolding dtab_def by blast+
-      have g0: "letrec_guarded \<sigma> V m \<gamma>' (\<lambda>_ _. False)"
-        by (simp add: letrec_guarded_def)
-      have ev_step: "size \<phi>m1 = sz \<and> lr_wf \<sigma> j (P(?pn \<mapsto> Suc i)) V ?pn m \<gamma>' \<phi>' (?K X) \<phi>m1 \<and>
-          lr_tabs \<sigma> V ?pn m \<gamma>' \<phi>' (?K X) [?a i..<?a (Suc i)] zs"
-        if "X \<subseteq> G" "eval [] (Mapping.update ?pn [X] db) \<phi>m = (zs, \<phi>m1)" for X zs \<phi>m1
-      proof (rule step[OF W sz ij _ _ that(2)])
-        show "finite X"
-          using that(1) GB(2) by (rule finite_subset)
-        show "length v = m \<and> Formula.sat \<sigma> V v i \<gamma>'" if "v \<in> X" for v
-          using that \<open>X \<subseteq> G\<close> GB(1) by auto
-      qed
+      have res_eq: "letrec_meval0 eval j ?pn i ys xs db \<phi>m = (case letrec_iter stepf {} of
+          None \<Rightarrow> (xs, i, ys, \<phi>m)
+        | Some (T, zs', \<phi>'') \<Rightarrow> if size \<phi>'' \<noteq> size \<phi>m then (xs, i, ys, \<phi>m)
+            else letrec_meval0 eval j ?pn (Suc i) zs' (xs @ [T]) db \<phi>'')"
+        unfolding stepf_def by (subst letrec_meval0.simps) (simp add: ji ys)
+      have ev_step: "size \<phi>m1 = sz \<and> lr_wf \<sigma> j (P(?pn \<mapsto> Suc i)) V ?pn m L \<phi>' (?K X) \<phi>m1 \<and>
+          lr_tabs \<sigma> V ?pn m L \<phi>' (?K X) [?a i..<?a (Suc i)] zs"
+        if "X \<subseteq> {v. L v i}" "eval [] (Mapping.update ?pn [X] db) \<phi>m = (zs, \<phi>m1)" for X zs \<phi>m1
+        by (rule step[OF W sz ij _ that(2)]) (use that(1) in auto)
       show ?thesis
       proof (cases "?a (Suc i) \<le> i")
         case True
@@ -909,13 +902,13 @@ proof (induction eval pn\<equiv>"(p, m)" i gs ys xs db \<phi>m rule: letrec_meva
           by (simp add: lr_tabs_def)
         then have "stepf {} = None"
           by (simp add: stepf_def ev)
-        then have "letrec_iter stepf G {} = None"
+        then have "letrec_iter stepf {} = None"
           by (subst letrec_iter.simps) simp
-        with res have r: "xs' = xs" "i' = i" "gs' = gs" "ys' = ys" "\<phi>m' = \<phi>m"
+        with res have r: "xs' = xs" "i' = i" "ys' = ys" "\<phi>m' = \<phi>m"
           by (simp_all add: res_eq)
-        from True have "i = letrec_progress \<sigma> P ?pn \<gamma>' \<phi>' j"
+        from True have "i = letrec_progress \<sigma> P ?pn \<phi>' j"
           by (intro fin) simp
-        with W sz GS YS XS show ?thesis
+        with W sz YS XS show ?thesis
           by (simp add: r)
       next
         case False
@@ -923,32 +916,32 @@ proof (induction eval pn\<equiv>"(p, m)" i gs ys xs db \<phi>m rule: letrec_meva
           by simp
         with a_nf[of i] ij ai have ai': "?a i = i"
           by simp
-        define Li where "Li = {v. length v = m \<and> L v i}"
-        define f where "f X = {v. length v = m \<and> Formula.sat \<sigma> V v i \<gamma>' \<and>
+        define Li where "Li = {v. L v i}"
+        define f where "f X = {v. length v = m \<and>
           Formula.sat \<sigma> (V(?pn \<mapsto> letrec_ext L i (\<lambda>u k. k = i \<and> u \<in> X))) v i \<phi>'}" for X
-        have LiG: "Li \<subseteq> G"
-          using Lg by (auto simp: Li_def GB(1) letrec_guarded_def)
+        have Li_fin: "finite Li"
+          unfolding Li_def by (rule Lfin)
         have key: "\<exists>Y zs' \<phi>m1. stepf X = Some (Y, zs', \<phi>m1) \<and> size \<phi>m1 = sz \<and>
-            lr_wf \<sigma> j (P(?pn \<mapsto> Suc i)) V ?pn m \<gamma>' \<phi>' (?K X) \<phi>m1 \<and>
-            lr_tabs \<sigma> V ?pn m \<gamma>' \<phi>' (?K X) [Suc i..<?a (Suc i)] zs' \<and> G \<inter> Y = f X"
-          if X: "X \<subseteq> G" for X
+            lr_wf \<sigma> j (P(?pn \<mapsto> Suc i)) V ?pn m L \<phi>' (?K X) \<phi>m1 \<and>
+            lr_tabs \<sigma> V ?pn m L \<phi>' (?K X) [Suc i..<?a (Suc i)] zs' \<and> Y = f X"
+          if X: "X \<subseteq> Li" for X
         proof -
           obtain zs \<phi>m1 where ev: "eval [] (Mapping.update ?pn [X] db) \<phi>m = (zs, \<phi>m1)"
             by fastforce
-          from ev_step[OF X ev] have sz1: "size \<phi>m1 = sz"
-            and W1: "lr_wf \<sigma> j (P(?pn \<mapsto> Suc i)) V ?pn m \<gamma>' \<phi>' (?K X) \<phi>m1"
-            and ZS: "lr_tabs \<sigma> V ?pn m \<gamma>' \<phi>' (?K X) [i..<?a (Suc i)] zs"
+          from ev_step[OF X[unfolded Li_def] ev] have sz1: "size \<phi>m1 = sz"
+            and W1: "lr_wf \<sigma> j (P(?pn \<mapsto> Suc i)) V ?pn m L \<phi>' (?K X) \<phi>m1"
+            and ZS: "lr_tabs \<sigma> V ?pn m L \<phi>' (?K X) [i..<?a (Suc i)] zs"
             by (simp_all add: ai')
           from ZS[unfolded upt_conv_Cons[OF ia1]] obtain Y zs' where zs: "zs = Y # zs'"
-            and Yd: "\<forall>X'. letrec_guarded \<sigma> V m \<gamma>' X' \<longrightarrow> dtab m (\<lambda>v. Formula.sat \<sigma> (V(?pn \<mapsto> ?K X X')) v i \<phi>') Y"
-            and ZS': "lr_tabs \<sigma> V ?pn m \<gamma>' \<phi>' (?K X) [Suc i..<?a (Suc i)] zs'"
+            and Yd: "\<forall>X'. letrec_below L X' \<longrightarrow> dtab m (\<lambda>v. Formula.sat \<sigma> (V(?pn \<mapsto> ?K X X')) v i \<phi>') Y"
+            and ZS': "lr_tabs \<sigma> V ?pn m L \<phi>' (?K X) [Suc i..<?a (Suc i)] zs'"
             by (auto simp: lr_tabs_def list_all2_Cons1 upt_eq_Cons_conv)
-          from Yd g0 have "dtab m (\<lambda>v. Formula.sat \<sigma> (V(?pn \<mapsto> ?K X (\<lambda>_ _. False))) v i \<phi>') Y"
+          from Yd letrec_below_False have "dtab m (\<lambda>v. Formula.sat \<sigma> (V(?pn \<mapsto> ?K X (\<lambda>_ _. False))) v i \<phi>') Y"
             by blast
           moreover have "?K X (\<lambda>_ _. False) = letrec_ext L i (\<lambda>u k. k = i \<and> u \<in> X)"
             by (auto simp: letrec_ext_def fun_eq_iff)
-          ultimately have "G \<inter> Y = f X"
-            by (auto simp: dtab_def f_def GB(1))
+          ultimately have "Y = f X"
+            by (auto simp: dtab_def f_def)
           with ev sz sz1 zs W1 ZS' show ?thesis
             by (simp add: stepf_def)
         qed
@@ -959,10 +952,10 @@ proof (induction eval pn\<equiv>"(p, m)" i gs ys xs db \<phi>m rule: letrec_meva
           let ?Z = "letrec_ext L i (\<lambda>u k. k = i \<and> u \<in> X)"
           have "rec_pre (\<lambda>u. length u = m) RPos i ?Z L"
             using that by (auto simp: letrec_ext_def Li_def)
-          from rec_relD[OF F_pos this, of v] v have "letrec_F \<sigma> V ?pn \<gamma>' \<phi>' L v i"
-            by (simp add: f_def sat_g)
+          from rec_relD[OF F_pos this, of v] v have "letrec_F \<sigma> V ?pn \<phi>' L v i"
+            by (simp add: f_def)
           with v show "v \<in> Li"
-            by (simp add: Li_def f_def L_unfold sat_g)
+            by (simp add: Li_def f_def L_unfold)
         qed
         have closed: "Li \<subseteq> X" if fX: "f X \<subseteq> X" for X
         proof
@@ -971,76 +964,74 @@ proof (induction eval pn\<equiv>"(p, m)" i gs ys xs db \<phi>m rule: letrec_meva
           then have Lv: "L v i"
             by (simp add: Li_def)
           let ?Q = "letrec_ext L i (\<lambda>u k. u \<in> X)"
-          have cl: "?Q w i" if len: "length w = m" and "letrec_F \<sigma> V ?pn \<gamma>' \<phi>' ?Q w i" for w
+          have cl: "?Q w i" if len: "length w = m" and "letrec_F \<sigma> V ?pn \<phi>' ?Q w i" for w
           proof -
-            from that(2) have 1: "Formula.sat \<sigma> V w i \<gamma>'" and 2: "Formula.sat \<sigma> (V(?pn \<mapsto> ?Q)) w i \<phi>'"
-              by (simp_all add: sat_g)
+            from that(2) have 2: "Formula.sat \<sigma> (V(?pn \<mapsto> ?Q)) w i \<phi>'"
+              by simp
             have "Formula.sat \<sigma> (V(?pn \<mapsto> ?Q)) w i \<phi>' =
               Formula.sat \<sigma> (V(?pn \<mapsto> letrec_ext L i (\<lambda>u k. k = i \<and> u \<in> X))) w i \<phi>'"
               by (rule V_subst_letpast_gen[OF nf]) (auto simp: letrec_ext_def)
-            with 1 2 len have "w \<in> f X"
+            with 2 len have "w \<in> f X"
               by (simp add: f_def)
             with fX show "?Q w i"
               by (auto simp: letrec_ext_def)
           qed
-          have ea: "?Q w j' = letrec_sat m (letrec_F \<sigma> V ?pn \<gamma>' \<phi>') w j'" if "j' < i" for w j'
+          have ea: "?Q w j' = letrec_sat m (letrec_F \<sigma> V ?pn \<phi>') w j'" if "j' < i" for w j'
             using that by (simp add: letrec_ext_def L)
           have "?Q v i"
             by (rule letrec_sat_least_at[OF F_pos[unfolded L], where Q = ?Q and i = i and v = v, OF cl ea Lv[unfolded L]])
           then show "v \<in> X"
             by (simp add: letrec_ext_def)
         qed
-        have iter: "\<exists>zs' \<phi>m1. letrec_iter stepf G X = Some (Li, zs', \<phi>m1) \<and> size \<phi>m1 = sz \<and>
-            lr_wf \<sigma> j (P(?pn \<mapsto> Suc i)) V ?pn m \<gamma>' \<phi>' (?K Li) \<phi>m1 \<and>
-            lr_tabs \<sigma> V ?pn m \<gamma>' \<phi>' (?K Li) [Suc i..<?a (Suc i)] zs'"
+        have iter: "\<exists>zs' \<phi>m1. letrec_iter stepf X = Some (Li, zs', \<phi>m1) \<and> size \<phi>m1 = sz \<and>
+            lr_wf \<sigma> j (P(?pn \<mapsto> Suc i)) V ?pn m L \<phi>' (?K Li) \<phi>m1 \<and>
+            lr_tabs \<sigma> V ?pn m L \<phi>' (?K Li) [Suc i..<?a (Suc i)] zs'"
           if "X \<subseteq> Li" for X
           using that
-        proof (induction "card (G - X)" arbitrary: X rule: less_induct)
+        proof (induction "card (Li - X)" arbitrary: X rule: less_induct)
           case less
-          from less.prems LiG have "X \<subseteq> G"
-            by simp
-          from key[OF this] obtain Y zs' \<phi>m1 where s: "stepf X = Some (Y, zs', \<phi>m1)"
+          from key[OF less.prems] obtain Y zs' \<phi>m1 where s: "stepf X = Some (Y, zs', \<phi>m1)"
             and sz1: "size \<phi>m1 = sz"
-            and W1: "lr_wf \<sigma> j (P(?pn \<mapsto> Suc i)) V ?pn m \<gamma>' \<phi>' (?K X) \<phi>m1"
-            and ZS': "lr_tabs \<sigma> V ?pn m \<gamma>' \<phi>' (?K X) [Suc i..<?a (Suc i)] zs'"
-            and GY: "G \<inter> Y = f X"
+            and W1: "lr_wf \<sigma> j (P(?pn \<mapsto> Suc i)) V ?pn m L \<phi>' (?K X) \<phi>m1"
+            and ZS': "lr_tabs \<sigma> V ?pn m L \<phi>' (?K X) [Suc i..<?a (Suc i)] zs'"
+            and Yf: "Y = f X"
             by blast
           show ?case
-          proof (cases "G \<inter> Y \<subseteq> X")
+          proof (cases "Y \<subseteq> X")
             case True
-            with closed[of X] less.prems GY have XL: "X = Li"
+            with closed[of X] less.prems Yf have XL: "X = Li"
               by auto
-            have "letrec_iter stepf G X = Some (X, zs', \<phi>m1)"
+            have "letrec_iter stepf X = Some (X, zs', \<phi>m1)"
               using s True by (subst letrec_iter.simps) simp
             with sz1 W1 ZS' show ?thesis
               unfolding XL by blast
           next
             case False
-            let ?X' = "X \<union> (G \<inter> Y)"
+            let ?X' = "X \<union> Y"
             have X'Li: "?X' \<subseteq> Li"
-              using f_sub[OF less.prems] GY less.prems by simp
-            have "G - ?X' \<subset> G - X"
-              using False by auto
-            then have "card (G - ?X') < card (G - X)"
-              using GB(2) by (intro psubset_card_mono) simp_all
+              using f_sub[OF less.prems] Yf less.prems by simp
+            have "Li - ?X' \<subset> Li - X"
+              using False X'Li by auto
+            then have "card (Li - ?X') < card (Li - X)"
+              using Li_fin by (intro psubset_card_mono) simp_all
             from less.hyps[OF this X'Li] s False show ?thesis
               by (subst letrec_iter.simps) simp
           qed
         qed
-        from iter[of "{}"] obtain zs' \<phi>m1 where it: "letrec_iter stepf G {} = Some (Li, zs', \<phi>m1)"
+        from iter[of "{}"] obtain zs' \<phi>m1 where it: "letrec_iter stepf {} = Some (Li, zs', \<phi>m1)"
           and sz1: "size \<phi>m1 = sz"
-          and W1: "lr_wf \<sigma> j (P(?pn \<mapsto> Suc i)) V ?pn m \<gamma>' \<phi>' (letrec_ext L (Suc i)) \<phi>m1"
-          and ZS': "lr_tabs \<sigma> V ?pn m \<gamma>' \<phi>' (letrec_ext L (Suc i)) [Suc i..<?a (Suc i)] zs'"
+          and W1: "lr_wf \<sigma> j (P(?pn \<mapsto> Suc i)) V ?pn m L \<phi>' (letrec_ext L (Suc i)) \<phi>m1"
+          and ZS': "lr_tabs \<sigma> V ?pn m L \<phi>' (letrec_ext L (Suc i)) [Suc i..<?a (Suc i)] zs'"
           unfolding Li_def K_L by auto
         have T: "dtab m (\<lambda>v. L v i) Li"
-          using LiG GB(2) by (auto simp: dtab_def Li_def intro: finite_subset)
+          using Li_fin by (auto simp: dtab_def Li_def dest: L_len)
         from res it sz sz1
-        have res1: "letrec_meval0 eval ?pn (Suc i) gst zs' (xs @ [Li]) db \<phi>m1 = (xs', i', gs', ys', \<phi>m')"
+        have res1: "letrec_meval0 eval j ?pn (Suc i) zs' (xs @ [Li]) db \<phi>m1 = (xs', i', ys', \<phi>m')"
           by (simp add: res_eq)
         have ns: "\<not> size \<phi>m1 \<noteq> size \<phi>m" and i0': "i0 \<le> Suc i"
           using sz sz1 i0 by simp_all
         have "?concl (Suc i)"
-          by (rule "1.hyps"(1)[OF gs ys it[unfolded stepf_def] refl refl ns _ W1 sz1 GS' ZS' lt1[OF ia1] XS1[OF T] i0' res1])
+          by (rule "1.hyps"(1)[OF ji ys it[unfolded stepf_def] refl refl ns _ W1 sz1 ZS' lt1[OF ia1] XS1[OF T] i0' res1])
             (rule step; blast)
         then show ?thesis
           by (blast dest: Suc_leD)
@@ -1198,8 +1189,16 @@ next
   qed
 qed
 
+lemma pred_regex_future_bounded:
+  "regex.pred_regex Safety.future_bounded r \<Longrightarrow> \<phi> \<in> safe_atms r \<Longrightarrow> Safety.future_bounded \<phi>"
+  by (induction r) (auto split: if_splits formula.splits)
+
+lemma future_bounded_remove_neg[simp]:
+  "Safety.future_bounded (remove_neg \<phi>) = Safety.future_bounded \<phi>"
+  by (cases \<phi>) simp_all
+
 lemma (in maux) wf_minit0: "safe_formula \<phi> \<Longrightarrow> \<forall>x\<in>Formula.fv \<phi>. x < n \<Longrightarrow>
-  pred_mapping (\<lambda>x. x = 0) P \<Longrightarrow>
+  pred_mapping (\<lambda>x. x = 0) P \<Longrightarrow> Safety.future_bounded \<phi> \<Longrightarrow>
   wf_mformula \<sigma> 0 P V n R (minit0 n \<phi>) \<phi>"
 proof (induction arbitrary: n R P V rule: safe_formula_induct)
   case (Eq_Const c d)
@@ -1247,6 +1246,8 @@ next
       using Frz by auto
     show "pred_mapping (\<lambda>x. x = 0) (P(?pn \<mapsto> 0))"
       using Frz.prems by (auto simp: pred_mapping_alt)
+    show "Safety.future_bounded \<psi>"
+      using Frz.prems(3) by simp
   qed
   have wf_state: "wf_frz_state \<sigma> 0 P V p (Formula.nfv \<phi>) \<phi> \<psi> 0 []"
   proof -
@@ -1260,7 +1261,7 @@ next
   have pm: "pred_mapping (\<lambda>x. x = 0) (P(?pn \<mapsto> 0))"
     using Frz.prems by (auto simp: pred_mapping_alt)
   have wf_\<phi>: "wf_mformula \<sigma> 0 P V (Formula.nfv \<phi>) UNIV (minit0 (Formula.nfv \<phi>) \<phi>) \<phi>"
-    by (rule Frz.IH(1)[OF fvi_less_nfv Frz.prems(2)])
+    by (rule Frz.IH(1)[OF fvi_less_nfv Frz.prems(2)]) (use Frz.prems(3) in simp)
   have wf_\<psi>: "\<forall>i. wf_mformula \<sigma> 0 (P(?pn \<mapsto> 0)) (V(?pn \<mapsto> \<lambda>w j. Formula.sat \<sigma> V w i \<phi>)) n R
       (minit0 n \<psi>) \<psi>"
     using wf_\<psi>0 by blast
@@ -1277,39 +1278,33 @@ next
       by (rule progress_0_gen[OF Frz.prems(2), symmetric])
     show "0 = progress \<sigma> (P(?pn \<mapsto> 0)) \<psi> 0"
       by (rule progress_0_gen[OF pm, symmetric])
-    show "\<forall>M. frz_sup \<sigma> V \<phi> M \<longrightarrow> wf_mformula \<sigma> 0 (P(?pn \<mapsto> 0))
+    show "\<forall>M. frz_sup \<sigma> V \<phi> M \<longrightarrow> frz_fin (Formula.nfv \<phi>) M \<longrightarrow> wf_mformula \<sigma> 0 (P(?pn \<mapsto> 0))
       (V(?pn \<mapsto> frz_ext \<sigma> V \<phi> Map.empty 0 M)) n R (minit0 n \<psi>) \<psi>"
       using wf_\<psi>0 by blast
     show "wf_frz_win \<sigma> 0 P V n R p (Formula.nfv \<phi>) \<phi> \<psi> 0 0 0 [] [] (past_reach \<psi>)"
       using progress_0_gen[OF pm, of \<sigma> \<psi>] by (simp add: wf_frz_win_def)
-  qed (simp_all add: frz_sep_init_def)
+  qed (use Frz.prems(3) in \<open>simp_all add: frz_sep_init_def\<close>)
 next
   case (LetPast p \<phi> \<psi>)
   then show ?case
     by (auto simp: pred_mapping_alt dom_def letpast_progress0 fvi_less_nfv
         intro!: wf_mformula.LetPast)
 next
-  case (LetRec p \<gamma> \<phi> \<psi>)
-  let ?m = "Formula.nfv \<gamma>"
+  case (LetRec p \<phi> \<psi>)
+  let ?m = "Formula.nfv \<phi>"
   let ?pn = "(p, ?m)"
   have pm: "pred_mapping (\<lambda>x. x = 0) (P(?pn \<mapsto> 0))"
     using LetRec.prems(2) by (auto simp: pred_mapping_alt)
-  have wf\<gamma>: "wf_mformula \<sigma> 0 (P(?pn \<mapsto> 0)) (V(?pn \<mapsto> f)) ?m UNIV (minit0 ?m \<gamma>) \<gamma>" for f
-    by (rule LetRec.IH(1)[OF fvi_less_nfv pm])
-  have "\<forall>x\<in>fv \<phi>. x < ?m"
-    using fvi_less_nfv[of \<gamma>] LetRec.hyps(5) by simp
-  then have wf\<phi>: "wf_mformula \<sigma> 0 (P(?pn \<mapsto> 0)) (V(?pn \<mapsto> f)) ?m UNIV (minit0 ?m \<phi>) \<phi>" for f
-    using pm by (rule LetRec.IH(2))
-  have "\<forall>x\<in>fv \<psi>. x < n"
-    using LetRec.prems(1) by simp
-  then have wf\<psi>: "wf_mformula \<sigma> 0 (P(?pn \<mapsto> 0)) (V(?pn \<mapsto> f)) n R (minit0 n \<psi>) \<psi>" for f
-    using pm by (rule LetRec.IH(3))
-  have p0: "progress \<sigma> P \<gamma> 0 = 0" "progress \<sigma> (P(?pn \<mapsto> 0)) \<phi> 0 = 0"
-    using LetRec.prems(2) pm by simp_all
+  have wf\<phi>: "wf_mformula \<sigma> 0 (P(?pn \<mapsto> 0)) (V(?pn \<mapsto> f)) ?m UNIV (minit0 ?m \<phi>) \<phi>" for f
+    by (rule LetRec.IH(1)[OF fvi_less_nfv pm]) (use LetRec.prems(3) in simp)
+  have wf\<psi>: "wf_mformula \<sigma> 0 (P(?pn \<mapsto> 0)) (V(?pn \<mapsto> f)) n R (minit0 n \<psi>) \<psi>" for f
+    by (rule LetRec.IH(2)[OF _ pm]) (use LetRec.prems(1,3) in simp_all)
+  have p0: "progress \<sigma> (P(?pn \<mapsto> 0)) \<phi> 0 = 0"
+    using pm by simp
   show ?case
     unfolding minit0.simps
-    by (rule wf_mformula.LetRec[OF wf\<gamma> _ wf\<psi>])
-      (use LetRec.hyps p0 in \<open>simp_all add: letrec_progress0 wf\<phi>\<close>)
+    by (rule wf_mformula.LetRec[OF _ wf\<psi> refl])
+      (use LetRec.hyps LetRec.prems(3) p0 in \<open>simp_all add: letrec_progress0 wf\<phi>\<close>)
 next
   case (And_assign \<phi> \<psi>)
   then have 1: "\<forall>x\<in>fv \<psi>. x < n" by simp
@@ -1339,7 +1334,7 @@ next
 next
   case (And_Trigger \<phi> \<phi>' I \<psi>')
   have wf_\<phi>: "wf_mformula \<sigma> 0 P V n R (minit0 n \<phi>) \<phi>"
-    using And_Trigger(5,8,9)
+    using And_Trigger(5,8,9,10)
     by auto
   define t where "t = formula.Trigger \<phi>' I \<psi>'"
   define f where "f = formula.And \<phi> t"
@@ -1354,10 +1349,10 @@ next
     by (auto simp add: t_def)
 
   have wf_\<phi>': "wf_mformula \<sigma> 0 P V n R (minit0 n \<phi>') \<phi>'"
-    using And_Trigger(6,8,9)
+    using And_Trigger(6,8,9,10)
     by auto
   have wf_\<psi>': "wf_mformula \<sigma> 0 P V n R (minit0 n \<psi>') \<psi>'"
-    using And_Trigger(7,8,9)
+    using And_Trigger(7,8,9,10)
     by auto
   have if_pos: "if args_pos args then \<phi>' = \<phi>' else \<phi>' = formula.Neg \<phi>'"
     unfolding args_def init_args_def
@@ -1441,6 +1436,10 @@ next
     using And_Release(7) And_Release.prems(1)
     unfolding fvi.simps
     by auto
+  have fbs: "Safety.future_bounded \<phi>" "Safety.future_bounded \<phi>'" "Safety.future_bounded \<psi>'"
+    "Safety.future_bounded (and_release_safe_bounded \<phi> \<phi>' I \<psi>')"
+    using And_Release.prems(3) release_bounded_future_bounded[of \<phi>' I \<psi>'] And_Release(1-7)
+    by (auto simp add: and_release_safe_bounded_def)
   have wf_formula:
     "wf_mformula \<sigma> 0 P V n R (minit0 n (and_release_safe_bounded \<phi> \<phi>' I \<psi>')) 
       (and_release_safe_bounded \<phi> \<phi>' I \<psi>')"
@@ -1451,7 +1450,7 @@ next
           And_Release.IH(2)[OF And_Release.prems(1)[unfolded fv_eq]]
           And_Release.IH(3)[OF release_subformulas(1)]
           And_Release.IH(4)[OF release_subformulas(2)]
-      And_Release.prems(2)
+      And_Release.prems(2) fbs
     by auto
   let ?L = "MAnd (Formula.fv_list \<phi>) (minit0 n \<phi>) True [] (MNeg (minit0 n (Formula.eventually I Formula.TT))) ([], [])"
   let ?R = "MAnd (Formula.fv_list \<phi>) (minit0 n \<phi>) True (Formula.fv_list (release_safe_bounded \<phi>' I \<psi>'))
@@ -1616,7 +1615,7 @@ next
     using Trigger_0
     by auto
   show ?case
-  proof (cases "safe_formula \<phi> \<and> (\<forall>x. (\<forall>xa\<in>fv \<phi>. xa < x) \<longrightarrow> (\<forall>xa xaa. pred_mapping (\<lambda>x. x = 0) xaa \<longrightarrow> (\<forall>xaaa. wf_mformula \<sigma> 0 xaa xaaa x xa (minit0 x \<phi>) \<phi>)))")
+  proof (cases "safe_formula \<phi> \<and> (\<forall>x. (\<forall>xa\<in>fv \<phi>. xa < x) \<longrightarrow> (\<forall>xa xaa. pred_mapping (\<lambda>x. x = 0) xaa \<longrightarrow> Safety.future_bounded \<phi> \<longrightarrow> (\<forall>xaaa. wf_mformula \<sigma> 0 xaa xaaa x xa (minit0 x \<phi>) \<phi>)))")
     define args where "args = init_args I n (Formula.fv_list \<phi>) (Formula.fv_list \<psi>) True None"
     define aux where "aux = init_mtaux args"
     case True
@@ -1655,7 +1654,7 @@ next
     then obtain \<phi>' where \<phi>'_props: "\<phi> = Formula.Neg \<phi>'" "safe_formula \<phi>'"
       "(\<forall>x. (\<forall>xa\<in>fv \<phi>'. xa < x) 
         \<longrightarrow> (\<forall>xa xaa. pred_mapping (\<lambda>x. x = 0) xaa 
-          \<longrightarrow> (\<forall>xaaa. wf_mformula \<sigma> 0 xaa xaaa x xa (minit0 x \<phi>') \<phi>')))"
+          \<longrightarrow> Safety.future_bounded \<phi>' \<longrightarrow> (\<forall>xaaa. wf_mformula \<sigma> 0 xaa xaaa x xa (minit0 x \<phi>') \<phi>')))"
       using Trigger_0(4)
       by (cases \<phi>) (auto)
     show ?thesis
@@ -1665,7 +1664,7 @@ next
         using \<phi>'_props(1,2)
         by auto
       moreover have "wf_mformula \<sigma> 0 P V n R (minit0 n \<phi>') \<phi>'"
-        using Trigger_0(6,7) \<phi>'_props(1,3)
+        using Trigger_0(6,7,8) \<phi>'_props(1,3)
         by auto
       ultimately have wf_\<phi>: "wf_mformula \<sigma> 0 P V n R (minit0 n \<phi>) \<phi>"
         using \<phi>'_props(1) True
@@ -1739,23 +1738,23 @@ next
   have fvn: "\<forall>x\<in>Formula.fv \<psi>. x < n"
     using Release_0.prems(1) by auto
   have wf_\<psi>: "wf_mformula \<sigma> 0 P V n R (minit0 n \<psi>) \<psi>"
-    by (rule Release_0(6)[OF fvn Release_0.prems(2)])
+    by (rule Release_0(6)[OF fvn Release_0.prems(2)]) (use Release_0.prems(3) in simp)
   have wf_\<phi>'': "wf_mformula \<sigma> 0 P V n R (minit0 n \<phi>'') \<phi>''"
     using release_left_cases[OF rl]
   proof (elim disjE conjE)
     assume "\<phi>'' = \<phi>" "safe_formula \<phi>"
     then show ?thesis
-      using Release_0(8)[of n P V R] fv'' fvn Release_0.prems(2) by auto
+      using Release_0(8)[of n P V R] fv'' fvn Release_0.prems(2,3) by auto
   next
     assume "\<phi> = Formula.Neg \<phi>''" "safe_formula \<phi>''"
     then show ?thesis
-      using Release_0(9)[of \<phi>'' n P V R] fv'' fvn Release_0.prems(2) by auto
+      using Release_0(9)[of \<phi>'' n P V R] fv'' fvn Release_0.prems(2,3) by auto
   next
     assume eq: "\<phi>'' = Formula.And \<psi> \<phi>"
     have "\<forall>x\<in>Formula.fv (Formula.And \<psi> \<phi>). x < n"
       using Release_0(4) fvn by auto
     then show ?thesis
-      unfolding eq by (rule Release_0(7)[OF _ Release_0.prems(2)])
+      unfolding eq by (rule Release_0(7)[OF _ Release_0.prems(2)]) (use Release_0.prems(3) in simp)
   qed
   have m: "minit0 n (Formula.Release \<phi> I \<psi>) = MRelease (init_args I n (Formula.fv_list \<phi>'') (Formula.fv_list \<psi>) pos None)
       (minit0 n \<phi>'') (minit0 n \<psi>) ([], []) [] 0 []"
@@ -1772,12 +1771,14 @@ next
 next
   case (MatchP I r)
   then show ?case
+    using pred_regex_future_bounded[of r]
     by (auto simp: list.rel_map fv_regex_alt2 simp del: progress_simps split: prod.split
         intro!: wf_mformula.MatchP list.rel_refl_strong wf_mbufn'_0 wf_ts_regex_0 wf_matchP_aux_Nil
         dest!: to_mregex_safe_atms)
 next
   case (MatchF I r)
   then show ?case
+    using pred_regex_future_bounded[of r]
     by (auto simp: list.rel_map fv_regex_alt2 progress_le Min_eq_iff progress_regex_def
         simp del: progress_simps split: prod.split
         intro!: wf_mformula.MatchF list.rel_refl_strong wf_mbufn'_0 wf_ts_regex_0 wf_matchF_aux_Nil
@@ -1793,9 +1794,9 @@ next
 qed
 
 lemma (in maux) wf_mstate_minit: 
-  "safe_formula \<phi> \<Longrightarrow> S, E \<turnstile> \<phi> \<Longrightarrow> wf_mstate S E \<phi> pnil R (minit \<phi>)"
+  "safe_formula \<phi> \<Longrightarrow> Safety.future_bounded \<phi> \<Longrightarrow> S, E \<turnstile> \<phi> \<Longrightarrow> wf_mstate S E \<phi> pnil R (minit \<phi>)"
   unfolding wf_mstate_def minit_def Let_def
-  by (auto simp add: pts.rep_eq pnil.rep_eq intro!: wf_minit0 fvi_less_nfv wty_pnil)
+  by (auto simp add: pts.rep_eq pnil.rep_eq pfinite.rep_eq intro!: wf_minit0 fvi_less_nfv wty_pnil)
 
 subsection \<open>Correctness of the LetPast loop\<close>
 
@@ -1819,6 +1820,7 @@ lemma (in maux) letpast_meval_invar_post:
   assumes "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>')), E' \<turnstile> \<phi>'"
   assumes "safe_formula \<phi>'"
   assumes "cs = Formula.fv_list \<phi>'"
+  assumes "Safety.future_bounded \<phi>'"
   shows "letpast_meval_invar n V \<sigma> P \<phi>' m j i ys xs p ts db \<phi> k\<Longrightarrow>
   (ys', i', buf', \<phi>f) = letpast_meval m cs j i ys xs (p, m) ts db \<phi> \<Longrightarrow>
   letpast_meval_post n V \<sigma> P' \<phi>' m j i' ys' buf' p \<phi>f k"
@@ -1926,7 +1928,7 @@ proof (induction i ys xs "(p, m)" ts db \<phi> arbitrary: p i' buf' ys' \<phi>f 
       case (14 \<phi>_m us)
       with size_eq show ?case
         by (intro meval) simp_all
-    qed (use eqs safe PP'(2) fv wty safe_formula cs in \<open>simp_all add: rel_mapping_order_refl\<close>)
+    qed (use eqs safe PP'(2) fv wty safe_formula cs step.prems(16) in \<open>simp_all add: rel_mapping_order_refl\<close>)
   qed
 qed
 
@@ -1967,6 +1969,7 @@ lemma (in maux) wf_envs_update3:
   and m_eq: "m = Formula.nfv \<phi>"
   and in_fv: "{0..<m} \<subseteq> FV \<phi>"
   and safe: "safe_formula \<phi>"
+  and fb: "Safety.future_bounded \<phi>"
   and wty: "S, E \<turnstile> \<phi>"
   shows "wf_envs (S((p, m) \<mapsto> tabulate E 0 (Formula.nfv \<phi>))) \<sigma> j \<delta> (P((p, m) \<mapsto> 0)) (P'((p, m) \<mapsto> 0)) (V((p, m) \<mapsto> \<lambda>w j. \<langle>\<sigma>, V, w, i\<rangle> \<Turnstile> \<phi>)) (Mapping.update (p, m) [] db)"
   unfolding wf_envs_def
@@ -1998,6 +2001,23 @@ next
     using ty_of_sat_safe[OF safe wty] in_fv
     by (auto simp: wty_envs_def wty_event_def wty_tuple_def list_all2_conv_all_nth m_eq domIff)
 next
+  case 10
+  with assms show ?case unfolding wf_envs_def by auto
+next
+  case (11 q)
+  show ?case
+  proof (cases "q = (p, m)")
+    case True
+    then show ?thesis
+      using wf_envs_finite_sat[OF wf_envs safe fb in_fv[unfolded m_eq], of i] m_eq by simp
+  next
+    case False
+    with 11 have "q \<in> dom V"
+      by simp
+    with False wf_envs_fin(2)[OF wf_envs] show ?thesis
+      by simp
+  qed
+next
   case (9 q Y)
   show ?case
   proof (cases "q = (p, m)")
@@ -2011,6 +2031,36 @@ next
     with wf_envs show ?thesis
       by (rule wf_envs_finite)
   qed
+qed
+
+lemma frz_fin_val:
+  assumes "wf_envs S \<sigma> j \<delta> P P' V db" "safe_formula \<phi>" "Safety.future_bounded \<phi>"
+    "{0..<m} \<subseteq> fv \<phi>" "m = Formula.nfv \<phi>"
+  shows "frz_fin m (frz_val \<sigma> V \<phi> L)"
+proof (intro allI)
+  fix k
+  show "finite {v. length v = m \<and> frz_val \<sigma> V \<phi> L v k}"
+  proof (cases "L k")
+    case (Some i)
+    then show ?thesis
+      using wf_envs_finite_sat[OF assms(1-3) assms(4)[unfolded assms(5)], of i] assms(5)
+      by (simp add: frz_val_def)
+  qed (simp add: frz_val_def)
+qed
+
+lemma frz_fin_sat:
+  assumes "wf_envs S \<sigma> j \<delta> P P' V db" "safe_formula \<phi>" "Safety.future_bounded \<phi>"
+    "{0..<m} \<subseteq> fv \<phi>" "m = Formula.nfv \<phi>"
+  shows "frz_fin m (\<lambda>v k. Formula.sat \<sigma> V v i \<phi>)"
+  using wf_envs_finite_sat[OF assms(1-3) assms(4)[unfolded assms(5)], of i] assms(5) by simp
+
+lemma frz_fin_ext:
+  assumes "frz_fin m (frz_val \<sigma> V \<phi> N)" "frz_fin m M"
+  shows "frz_fin m (frz_ext \<sigma> V \<phi> N w M)"
+proof (intro allI)
+  fix k
+  show "finite {v. length v = m \<and> frz_ext \<sigma> V \<phi> N w M v k}"
+    using assms by (cases "k < w") (simp_all add: frz_ext_def)
 qed
 
 lemma (in maux) frz_step_post:
@@ -2281,6 +2331,7 @@ lemma (in maux) wf_envs_update_frz:
   and w: "w \<le> j" "w \<le> w'" "w' \<le> j + \<delta>"
   and Ys: "list_all2 (\<lambda>k Y. Y = {v. length v = m \<and> X v k}) [w..<w'] Ys"
   and fYs: "\<forall>Y \<in> set Ys. finite Y"
+  and finX: "\<forall>k. finite {v. length v = m \<and> X v k}"
   shows "wf_envs (S((p, m) \<mapsto> tabulate E 0 (Formula.nfv \<phi>))) \<sigma> j \<delta> (P((p, m) \<mapsto> w)) (P'((p, m) \<mapsto> w'))
     (V((p, m) \<mapsto> X)) (Mapping.update (p, m) Ys db)"
   unfolding wf_envs_def
@@ -2325,6 +2376,23 @@ next
   qed
   with wty_V show ?case unfolding wty_envs_def
     by (auto simp: wty_event_def wty_tuple_def list_all2_conv_all_nth m_eq domIff)
+next
+  case 10
+  with assms show ?case unfolding wf_envs_def by auto
+next
+  case (11 q)
+  show ?case
+  proof (cases "q = (p, m)")
+    case True
+    then show ?thesis
+      using finX by simp
+  next
+    case False
+    with 11 have "q \<in> dom V"
+      by simp
+    with False wf_envs_fin(2)[OF wf_envs] show ?thesis
+      by simp
+  qed
 next
   case (9 q Y)
   show ?case
@@ -2411,8 +2479,8 @@ lemma mformula_induct[case_names MRel MPred MLet MFrz MLetPast
    (\<And>mt i. P (MTP mt i)) \<Longrightarrow>
    (\<And>mt. P (MTS mt)) \<Longrightarrow>
    (\<And>args \<phi> \<psi> buf nts t aux. P \<phi> \<Longrightarrow> P \<psi> \<Longrightarrow> P (MRelease args \<phi> \<psi> buf nts t aux)) \<Longrightarrow>
-   (\<And>p m csg cs \<gamma> \<phi> \<psi> i gbuf ybuf. P \<gamma> \<Longrightarrow> (\<And>\<phi>'. size \<phi>' = size \<phi> \<Longrightarrow> P \<phi>') \<Longrightarrow> P \<psi> \<Longrightarrow>
-     P (MLetRec p m csg cs \<gamma> \<phi> \<psi> i gbuf ybuf)) \<Longrightarrow>
+   (\<And>p m cs \<phi> \<psi> i ybuf. (\<And>\<phi>'. size \<phi>' = size \<phi> \<Longrightarrow> P \<phi>') \<Longrightarrow> P \<psi> \<Longrightarrow>
+     P (MLetRec p m cs \<phi> \<psi> i ybuf)) \<Longrightarrow>
    P mf"
 proof (induct "size mf" arbitrary: mf rule: less_induct)
   case less
@@ -2494,7 +2562,7 @@ proof (induct "size mf" arbitrary: mf rule: less_induct)
     case (MRelease args \<phi> \<psi> buf nts t aux)
     show ?thesis unfolding MRelease by (rule less.prems(24)) (rule IH, simp add: MRelease)+
   next
-    case (MLetRec p m csg cs \<gamma> \<phi> \<psi> i gbuf ybuf)
+    case (MLetRec p m cs \<phi> \<psi> i ybuf)
     show ?thesis unfolding MLetRec by (rule less.prems(25)) (rule IH, simp add: MLetRec)+
   qed
 qed
@@ -2639,6 +2707,7 @@ next
       n R \<phi>2 \<phi>2'" and
     safe1: "safe_formula \<phi>1'" and
     safe2: "safe_formula \<phi>2'" and
+    fb1: "Safety.future_bounded \<phi>1'" and
     cs: "cs = Formula.fv_list \<phi>1'"
     by (cases rule: wf_mformula.cases) 
       (auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)
@@ -2654,7 +2723,7 @@ next
   have res1': "list_all2 (\<lambda>i. sat_table \<sigma> V m UNIV [0..<m] i \<phi>1')
        [progress \<sigma> P \<phi>1' j..<progress \<sigma> P' \<phi>1' (j + \<delta>)] (map (reorder [0..<m] cs) xs)"
     unfolding list.rel_map cs by (rule list.rel_mono_strong[OF res1]) (rule sat_table_reorder_upt[OF _ fv(2,1)])
-  from MLet(2)[OF 2 wf_envs_update[OF MLet.prems(2) fv res1' safe1 wty1] wty2] wf1 e1 fv safe1 safe2 cs
+  from MLet(2)[OF 2 wf_envs_update[OF MLet.prems(2) fv res1' safe1 fb1 wty1] wty2] wf1 e1 fv safe1 safe2 fb1 cs
   show ?case unfolding Let
     by (auto simp: fun_upd_def intro!: wf_mformula.Let)
 next
@@ -2671,11 +2740,11 @@ next
     wf_state: "wf_frz_state \<sigma> j P V p m \<phi>1 \<psi>1 jphi0 \<alpha>s" and
     jfrz0_eq: "jfrz0 = progress \<sigma> P (Formula.Frz p \<phi>1 \<psi>1) j" and
     jpsi0_eq: "jpsi0_val = progress \<sigma> (P(?pn \<mapsto> 0)) \<psi>1 j" and
-    wf_\<rho>: "\<And>M. frz_sup \<sigma> V \<phi>1 M \<Longrightarrow> wf_mformula \<sigma> j (P(?pn \<mapsto> w))
+    wf_\<rho>: "\<And>M. frz_sup \<sigma> V \<phi>1 M \<Longrightarrow> frz_fin m M \<Longrightarrow> wf_mformula \<sigma> j (P(?pn \<mapsto> w))
       (V(?pn \<mapsto> frz_ext \<sigma> V \<phi>1 N w M)) n R \<rho> \<psi>1" and
     win: "wf_frz_win \<sigma> j P V n R p m \<phi>1 \<psi>1 jfrz0 w pR tq rb d" and
     fv: "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> fv \<phi>1" and
-    safe1: "safe_formula \<phi>1" and safe2: "safe_formula \<psi>1" and
+    safe1: "safe_formula \<phi>1" and safe2: "safe_formula \<psi>1" and fb1: "Safety.future_bounded \<phi>1" and
     po: "po \<longrightarrow> safe_letpast (p, m) \<psi>1 \<le> NonFutuRec" and
     live: "\<And>g. lv = Some g \<Longrightarrow> \<not> po \<and> (\<exists>wL NL. (\<forall>k<wL. enat (\<tau> \<sigma> k) + past_reach \<psi>1 < enat (\<tau> \<sigma> jfrz0)) \<and>
       jfrz0 = progress \<sigma> (P(?pn \<mapsto> j)) \<psi>1 j + g \<and>
@@ -2696,6 +2765,14 @@ next
     by (cases rule: wf_mformula.cases)
       ((auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E); blast)
   note sep_ok = sep_ok0[rule_format] and stock_inv = stock_inv0[rule_format] and sep_inv = sep_inv0[rule_format]
+  have fin_val: "frz_fin m (frz_val \<sigma> V \<phi>1 L)" for L
+    by (rule frz_fin_val[OF MFrz.prems(2) safe1 fb1 fv(2,1)])
+  have fin_sat: "frz_fin m (\<lambda>v k. Formula.sat \<sigma> V v i \<phi>1)" for i
+    by (rule frz_fin_sat[OF MFrz.prems(2) safe1 fb1 fv(2,1)])
+  have fin_False: "frz_fin m (\<lambda>_ _. False)"
+    by simp
+  have fin_tab: "frz_fin m (\<lambda>v k. v \<in> L)" if "frz_tab \<sigma> V m \<phi>1 L" for L
+    using that by (auto simp: frz_tab_def elim!: finite_subset[rotated])
   from win have w_le: "w \<le> j" and d_eq: "d = past_reach \<psi>1"
     and pR_eq: "pR = progress \<sigma> (P(?pn \<mapsto> w)) \<psi>1 j"
     and win_old: "\<forall>k<w. enat (\<tau> \<sigma> k) + d < enat (\<tau> \<sigma> jfrz0)"
@@ -2783,7 +2860,7 @@ next
   have IH\<psi>: "wf_mformula \<sigma> (j + \<delta>) (P'(?pn \<mapsto> 0)) (V(?pn \<mapsto> \<lambda>v j. \<langle>\<sigma>, V, v, i\<rangle> \<Turnstile> \<phi>1)) n R \<psi>_new \<psi>1 \<and>
     list_all2 (\<lambda>k. sat_table \<sigma> (V(?pn \<mapsto> \<lambda>v j. \<langle>\<sigma>, V, v, i\<rangle> \<Turnstile> \<phi>1)) n R (Formula.fv_list \<psi>1) k \<psi>1)
       [jpsi0..<jpsi0'] zs0" for i
-    using MFrz(2)[OF refl wf_\<psi> wf_envs_update3[OF MFrz.prems(2) fv safe1 wty1] wty2] e\<psi>0
+    using MFrz(2)[OF refl wf_\<psi> wf_envs_update3[OF MFrz.prems(2) fv safe1 fb1 wty1] wty2] e\<psi>0
     by (simp add: jpsi0_def jpsi0'_def fun_upd_def)
   have len_zs0: "length zs0 = jpsi0' - jpsi0"
     using IH\<psi>[of 0] by (auto dest: list_all2_lengthD)
@@ -2844,19 +2921,20 @@ next
   have IH\<rho>: "wf_mformula \<sigma> (j + \<delta>) (P'(?pn \<mapsto> w)) (V(?pn \<mapsto> frz_ext \<sigma> V \<phi>1 N w M)) n R \<rho>1 \<psi>1 \<and>
     list_all2 (\<lambda>k. sat_table \<sigma> (V(?pn \<mapsto> frz_ext \<sigma> V \<phi>1 N w M)) n R
       (Formula.fv_list \<psi>1) k \<psi>1) [pR..<pR1] rs"
-    if supM: "frz_sup \<sigma> V \<phi>1 M" for M
+    if supM: "frz_sup \<sigma> V \<phi>1 M" and finM: "frz_fin m M" for M
   proof -
     have envs: "wf_envs (S(?pn \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1))) \<sigma> j \<delta> (P(?pn \<mapsto> w)) (P'(?pn \<mapsto> w))
       (V(?pn \<mapsto> frz_ext \<sigma> V \<phi>1 N w M)) ?db0"
-      by (rule wf_envs_update_frz[OF MFrz.prems(2) fv safe1 wty1]) (use w_le supM in \<open>auto dest: frz_ext_sat\<close>)
+      by (rule wf_envs_update_frz[OF MFrz.prems(2) fv safe1 wty1])
+        (use w_le supM frz_fin_ext[OF fin_val finM] in \<open>auto dest: frz_ext_sat\<close>)
     show ?thesis
-      using MFrz(3)[OF refl wf_\<rho>[OF supM] envs wty2] e\<rho>1 by (simp add: pR_eq pR1_def fun_upd_def)
+      using MFrz(3)[OF refl wf_\<rho>[OF supM finM] envs wty2] e\<rho>1 by (simp add: pR_eq pR1_def fun_upd_def)
   qed
   have rs_good: "list_all2 (\<lambda>k X. jfrz0 \<le> k \<longrightarrow> good k X) [pR..<pR1] rs"
   proof -
     have "list_all2 (\<lambda>k. sat_table \<sigma> (V(?pn \<mapsto> frz_cv \<sigma> V \<phi>1 N w i)) n R (Formula.fv_list \<psi>1) k \<psi>1)
       [pR..<pR1] rs" for i
-      using IH\<rho>[OF frz_sup_sat[of \<sigma> V \<phi>1 i]] by (simp add: frz_ext_cv)
+      using IH\<rho>[OF frz_sup_sat[of \<sigma> V \<phi>1 i] fin_sat] by (simp add: frz_ext_cv)
     then have "list_all2 (\<lambda>k. sat_table \<sigma> (V(?pn \<mapsto> frz_cv \<sigma> V \<phi>1 N w k)) n R (Formula.fv_list \<psi>1) k \<psi>1)
       [pR..<pR1] rs"
       by (rule list_all2_diag)
@@ -2879,7 +2957,7 @@ next
   have rb0_le: "rb0 \<le> jfrz0" "rb0 \<le> pR1"
     using pR_le by (auto simp: rb0_eq)
   have len_rs: "length rs = pR1 - pR"
-    using IH\<rho>[OF frz_sup_False] by (auto dest: list_all2_lengthD)
+    using IH\<rho>[OF frz_sup_False fin_False] by (auto dest: list_all2_lengthD)
   have pR_rs: "pR + length rs = pR1"
     using len_rs pR_le by simp
   have pmJ: "pred_mapping (\<lambda>x. x \<le> j + \<delta>) (P'(?pn \<mapsto> j + \<delta>))"
@@ -2914,11 +2992,12 @@ next
       and e: "meval (j + \<delta>) n [] (Mapping.update ?pn Xs ?dbe) \<rho>' = (us, \<rho>'')"
       and fXs: "\<forall>Y \<in> set Xs. finite Y"
       and supQ: "\<And>v k. Q v k \<Longrightarrow> \<exists>i. \<langle>\<sigma>, V, v, i\<rangle> \<Turnstile> \<phi>1"
+      and finQ: "frz_fin m Q"
     for \<rho>' w' c Q Xs us \<rho>''
   proof -
     have envs: "wf_envs (S(?pn \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1))) \<sigma> (j + \<delta>) 0 (P'(?pn \<mapsto> w'))
       (P'(?pn \<mapsto> w' + c)) (V(?pn \<mapsto> Q)) (Mapping.update ?pn Xs ?dbe)"
-      by (rule wf_envs_update_frz[OF wf_envs_empty[OF MFrz.prems(2)] fv safe1 wty1 _ _ _ _ Ys fXs])
+      by (rule wf_envs_update_frz[OF wf_envs_empty[OF MFrz.prems(2)] fv safe1 wty1 _ _ _ _ Ys fXs finQ])
         (use c supQ in auto)
     show ?thesis
       using MFrz(3)[OF sz wf' envs wty2] e by (simp add: fun_upd_def)
@@ -2930,7 +3009,7 @@ next
       tq' = (if d = \<infinity> then [] else map (\<tau> \<sigma>) [w'..<j + \<delta>]) \<and>
       length rb' \<le> pR' \<and> pR' - length rb' \<le> i \<and>
       list_all2 (\<lambda>k X. i \<le> k \<longrightarrow> good k X) [pR' - length rb'..<pR'] rb' \<and>
-      (\<exists>N'. \<forall>M. frz_sup \<sigma> V \<phi>1 M \<longrightarrow> wf_mformula \<sigma> (j + \<delta>) (P'(?pn \<mapsto> w'))
+      (\<exists>N'. \<forall>M. frz_sup \<sigma> V \<phi>1 M \<longrightarrow> frz_fin m M \<longrightarrow> wf_mformula \<sigma> (j + \<delta>) (P'(?pn \<mapsto> w'))
         (V(?pn \<mapsto> frz_ext \<sigma> V \<phi>1 N' w' M)) n R \<rho>' \<psi>1))" for i s
   define EXA where "EXA i s \<longleftrightarrow> INV i s \<and> (case s of (\<rho>', w', pR', tq', rb') \<Rightarrow> pR' - length rb' = min i pR')"
     for i s
@@ -2958,7 +3037,7 @@ next
       and tq': "tq' = (if d = \<infinity> then [] else map (\<tau> \<sigma>) [w'..<j + \<delta>])"
       and rb'_len: "length rb' \<le> pR'" and rb'_i: "pR' - length rb' \<le> i"
       and rb'_rows: "list_all2 (\<lambda>k X. i \<le> k \<longrightarrow> good k X) [pR' - length rb'..<pR'] rb'"
-      and wf\<rho>: "\<And>M. frz_sup \<sigma> V \<phi>1 M \<Longrightarrow> wf_mformula \<sigma> (j + \<delta>) (P'(?pn \<mapsto> w'))
+      and wf\<rho>: "\<And>M. frz_sup \<sigma> V \<phi>1 M \<Longrightarrow> frz_fin m M \<Longrightarrow> wf_mformula \<sigma> (j + \<delta>) (P'(?pn \<mapsto> w'))
         (V(?pn \<mapsto> frz_ext \<sigma> V \<phi>1 N' w' M)) n R \<rho>' \<psi>1"
       unfolding INV_def s by auto
     have win': "\<forall>k<w'. enat (\<tau> \<sigma> k) + d < enat (\<tau> \<sigma> i')"
@@ -3034,11 +3113,17 @@ next
         (V(?pn \<mapsto> frz_ext \<sigma> V \<phi>1 N'' (w' + a) M)) n R \<rho>2 \<psi>1 \<and>
       list_all2 (\<lambda>k. sat_table \<sigma> (V(?pn \<mapsto> frz_ext \<sigma> V \<phi>1 N'' (w' + a) M)) n R
         (Formula.fv_list \<psi>1) k \<psi>1)
-        [pR'..<pR2] rs2" if supM: "frz_sup \<sigma> V \<phi>1 M" for M
+        [pR'..<pR2] rs2" if supM: "frz_sup \<sigma> V \<phi>1 M" and finM: "frz_fin m M" for M
     proof -
       define M' where "M' = (\<lambda>v k. if k < w' + a then frz_val \<sigma> V \<phi>1 (\<lambda>_. flv) v k else M v k)"
       have supM': "frz_sup \<sigma> V \<phi>1 M'"
         using supM by (auto simp: M'_def frz_sup_def dest: frz_val_sat)
+      have finM': "frz_fin m M'"
+      proof (intro allI)
+        fix k
+        show "finite {v. length v = m \<and> M' v k}"
+          using fin_val[of "\<lambda>_. flv"] finM by (cases "k < w' + a") (simp_all add: M'_def)
+      qed
       have eq: "frz_ext \<sigma> V \<phi>1 N' w' M' = frz_ext \<sigma> V \<phi>1 N'' (w' + a) M"
         by (auto simp: N''_def M'_def frz_ext_def frz_val_def fun_eq_iff)
       have Ys: "list_all2 (\<lambda>k Y. Y = {v. length v = m \<and>
@@ -3047,7 +3132,7 @@ next
       have fXs: "\<forall>Y \<in> set (replicate a fl). finite Y"
         using fin_fl by simp
       show ?thesis
-        using replay[OF sz wf\<rho>[OF supM', unfolded eq] wa_le Ys e2 fXs] supM
+        using replay[OF sz wf\<rho>[OF supM' finM', unfolded eq] wa_le Ys e2 fXs _ frz_fin_ext[OF fin_val finM]] supM
         unfolding pR'_eq pR2_def by (auto dest: frz_ext_sat)
     qed
     have size2: "size \<rho>2 = size \<rho>'"
@@ -3056,7 +3141,7 @@ next
         drop (min i' (pR' + length rs2) - (pR' - length rb')) (rb' @ rs2))"
       using e2 size2 unfolding s by (simp add: frz_adv_st_def a_def Let_def)
     have len_rs2: "length rs2 = pR2 - pR'"
-      using IH2[OF frz_sup_False] by (auto dest: list_all2_lengthD)
+      using IH2[OF frz_sup_False fin_False] by (auto dest: list_all2_lengthD)
     have pR'_pR2: "pR' \<le> pR2"
       unfolding pR'_eq pR2_def by (rule mono_pn) (use wa_le in simp_all)
     have pR2_eq: "pR' + length rs2 = pR2"
@@ -3065,7 +3150,7 @@ next
     proof -
       have "list_all2 (\<lambda>k. sat_table \<sigma> (V(?pn \<mapsto> frz_cv \<sigma> V \<phi>1 N'' (w' + a) i'')) n R (Formula.fv_list \<psi>1) k \<psi>1)
         [pR'..<pR2] rs2" for i''
-        using IH2[OF frz_sup_sat[of \<sigma> V \<phi>1 i'']] by (simp add: frz_ext_cv)
+        using IH2[OF frz_sup_sat[of \<sigma> V \<phi>1 i''] fin_sat] by (simp add: frz_ext_cv)
       then have "list_all2 (\<lambda>k. sat_table \<sigma> (V(?pn \<mapsto> frz_cv \<sigma> V \<phi>1 N'' (w' + a) k)) n R (Formula.fv_list \<psi>1) k \<psi>1)
         [pR'..<pR2] rs2"
         by (rule list_all2_diag)
@@ -3105,7 +3190,7 @@ next
       show "list_all2 (\<lambda>k X. i' \<le> k \<longrightarrow> good k X) [min i' pR2..<pR2]
         (drop (min i' pR2 - (pR' - length rb')) (rb' @ rs2))"
         by (rule drop_rows)
-      show "frz_sup \<sigma> V \<phi>1 M \<longrightarrow> wf_mformula \<sigma> (j + \<delta>) (P'(?pn \<mapsto> w' + a))
+      show "frz_sup \<sigma> V \<phi>1 M \<longrightarrow> frz_fin m M \<longrightarrow> wf_mformula \<sigma> (j + \<delta>) (P'(?pn \<mapsto> w' + a))
         (V(?pn \<mapsto> frz_ext \<sigma> V \<phi>1 N'' (w' + a) M)) n R \<rho>2 \<psi>1" for M
         using IH2[of M] by blast
     qed (use wa_le a_facts in \<open>simp_all add: pR2_def\<close>)
@@ -3124,7 +3209,7 @@ next
       and win: "\<forall>k<w'. enat (\<tau> \<sigma> k) + d < enat (\<tau> \<sigma> i)"
       and rb'_len: "length rb' \<le> pR'" and rb'_i: "pR' - length rb' \<le> i"
       and rb'_rows: "list_all2 (\<lambda>k X. i \<le> k \<longrightarrow> good k X) [pR' - length rb'..<pR'] rb'"
-      and wf\<rho>: "\<And>M. frz_sup \<sigma> V \<phi>1 M \<Longrightarrow> wf_mformula \<sigma> (j + \<delta>) (P'(?pn \<mapsto> w'))
+      and wf\<rho>: "\<And>M. frz_sup \<sigma> V \<phi>1 M \<Longrightarrow> frz_fin m M \<Longrightarrow> wf_mformula \<sigma> (j + \<delta>) (P'(?pn \<mapsto> w'))
         (V(?pn \<mapsto> frz_ext \<sigma> V \<phi>1 N' w' M)) n R \<rho>' \<psi>1"
       unfolding INV_def by auto
     have w'_i: "w' \<le> i"
@@ -3141,8 +3226,8 @@ next
     have R: "wf_mformula \<sigma> (j + \<delta>) (P'(?pn \<mapsto> w' + c)) (V(?pn \<mapsto> frz_cv \<sigma> V \<phi>1 N' w' i)) n R st \<psi>1 \<and>
       list_all2 (\<lambda>k. sat_table \<sigma> (V(?pn \<mapsto> frz_cv \<sigma> V \<phi>1 N' w' i)) n R (Formula.fv_list \<psi>1) k \<psi>1)
         [pR'..<jpsic] us"
-      using replay[OF sz wf\<rho>[OF frz_sup_sat[of \<sigma> V \<phi>1 i], unfolded frz_ext_cv] c_le Ys e[folded c_def]
-        fXs[folded c_def]]
+      using replay[OF sz wf\<rho>[OF frz_sup_sat[of \<sigma> V \<phi>1 i] fin_sat, unfolded frz_ext_cv] c_le Ys e[folded c_def]
+        fXs[folded c_def] _ fin_val]
       unfolding pR'_eq jpsic_def by (auto dest: frz_val_sat)
     have pR'_jpsic: "pR' \<le> jpsic"
       unfolding pR'_eq jpsic_def by (rule mono_pn) (use c_le in simp_all)
@@ -3322,7 +3407,7 @@ next
         by (rule frz_win_mono[OF win_old]) (simp add: jfrzM_def)
       show "list_all2 (\<lambda>k X. jfrzM \<le> k \<longrightarrow> good k X) [min jfrzM pR1..<pR1] rb1"
         by (rule rows)
-      show "\<forall>M. frz_sup \<sigma> V \<phi>1 M \<longrightarrow> wf_mformula \<sigma> (j + \<delta>) (P'(?pn \<mapsto> w))
+      show "\<forall>M. frz_sup \<sigma> V \<phi>1 M \<longrightarrow> frz_fin m M \<longrightarrow> wf_mformula \<sigma> (j + \<delta>) (P'(?pn \<mapsto> w))
         (V(?pn \<mapsto> frz_ext \<sigma> V \<phi>1 N w M)) n R \<rho>1 \<psi>1"
         using IH\<rho> by blast
     qed (use size_\<rho>1 w_le tqs len_rb1 in \<open>simp_all add: pR1_def\<close>)
@@ -3359,7 +3444,8 @@ next
         [j..<j + \<delta>] (replicate (length ?ts) (hd \<alpha>s1))"
         using qtable_frz_alpha[OF hd_q fv(2)] wL_le jfrz0_j
         by (auto simp: list_all2_conv_all_nth frz_cv_ge)
-    qed (auto dest: frz_val_sat simp: qtableD(5)[OF hd_q])
+    qed (use fin_val[of "\<lambda>k. if k < wL then NL k else Some jfrz0"] in
+        \<open>auto dest: frz_val_sat simp: qtableD(5)[OF hd_q]\<close>)
     show ?thesis
       using MFrz(4)[OF wfL envs wty2] ev npo winL gap cond
       by (auto simp: jpsij_def jpsij'_def fun_upd_def)
@@ -3502,7 +3588,7 @@ next
       and win: "\<forall>k<w'. enat (\<tau> \<sigma> k) + d < enat (\<tau> \<sigma> i)"
       and rb'_min: "pR' - length rb' = min i pR'"
       and rb'_rows: "list_all2 (\<lambda>k X. i \<le> k \<longrightarrow> good k X) [pR' - length rb'..<pR'] rb'"
-      and wf\<rho>: "\<And>M. frz_sup \<sigma> V \<phi>1 M \<Longrightarrow> wf_mformula \<sigma> (j + \<delta>) (P'(?pn \<mapsto> w'))
+      and wf\<rho>: "\<And>M. frz_sup \<sigma> V \<phi>1 M \<Longrightarrow> frz_fin m M \<Longrightarrow> wf_mformula \<sigma> (j + \<delta>) (P'(?pn \<mapsto> w'))
         (V(?pn \<mapsto> frz_ext \<sigma> V \<phi>1 N' w' M)) n R \<rho>' \<psi>1"
       unfolding EXA_def INV_def s prod.case by blast
     let ?c = "j + \<delta> - w'"
@@ -3520,17 +3606,18 @@ next
     have RS: "wf_mformula \<sigma> (j + \<delta>) (P'(?pn \<mapsto> w' + ?c)) (V(?pn \<mapsto> QS N' w' L)) n R \<sigma>S1 \<psi>1 \<and>
         list_all2 (\<lambda>k. sat_table \<sigma> (V(?pn \<mapsto> QS N' w' L)) n R (Formula.fv_list \<psi>1) k \<psi>1)
           [progress \<sigma> (P'(?pn \<mapsto> w')) \<psi>1 (j + \<delta>)..<progress \<sigma> (P'(?pn \<mapsto> w' + ?c)) \<psi>1 (j + \<delta>)] uS"
-    proof (rule replay[OF sz wf\<rho>[OF frz_tab_sup[OF tabL], folded QS_def] _ _ eS])
+    proof (rule replay[OF sz wf\<rho>[OF frz_tab_sup[OF tabL] fin_tab[OF tabL], folded QS_def] _ _ eS])
       show "list_all2 (\<lambda>k Y. Y = {v. length v = m \<and> QS N' w' L v k}) [w'..<w' + ?c] (replicate ?c L)"
         using tab_eq[OF tabL] by (auto simp: list_all2_conv_all_nth QS_ge)
-    qed (use w'_le fL frz_tab_sup[OF tabL] in \<open>auto simp: QS_def dest: frz_ext_sat\<close>)
+    qed (use w'_le fL frz_tab_sup[OF tabL] frz_fin_ext[OF fin_val fin_tab[OF tabL]] in
+        \<open>auto simp: QS_def dest: frz_ext_sat\<close>)
     have RE: "wf_mformula \<sigma> (j + \<delta>) (P'(?pn \<mapsto> w' + ?c)) (V(?pn \<mapsto> QE N' w')) n R \<sigma>E1 \<psi>1 \<and>
         list_all2 (\<lambda>k. sat_table \<sigma> (V(?pn \<mapsto> QE N' w')) n R (Formula.fv_list \<psi>1) k \<psi>1)
           [progress \<sigma> (P'(?pn \<mapsto> w')) \<psi>1 (j + \<delta>)..<progress \<sigma> (P'(?pn \<mapsto> w' + ?c)) \<psi>1 (j + \<delta>)] uE"
-    proof (rule replay[OF sz wf\<rho>[OF frz_sup_False, folded QE_def] _ _ eE])
+    proof (rule replay[OF sz wf\<rho>[OF frz_sup_False fin_False, folded QE_def] _ _ eE])
       show "list_all2 (\<lambda>k Y. Y = {v. length v = m \<and> QE N' w' v k}) [w'..<w' + ?c] (replicate ?c {})"
         by (auto simp: list_all2_conv_all_nth QE_ge)
-    qed (use w'_le frz_sup_False in \<open>auto simp: QE_def dest: frz_ext_sat\<close>)
+    qed (use w'_le frz_sup_False frz_fin_ext[OF fin_val fin_False] in \<open>auto simp: QE_def dest: frz_ext_sat\<close>)
     have pR'_le: "pR' \<le> jpsij'"
       unfolding pR'_eq jpsij'_def by (rule mono_pn) (use w'_le in simp_all)
     have rowsS: "list_all2 (\<lambda>k. sat_table \<sigma> (V(?pn \<mapsto> QS N' w' L)) n R (Formula.fv_list \<psi>1) k \<psi>1) [pR'..<jpsij'] uS"
@@ -3691,13 +3778,14 @@ next
     proof (rule wf_envs_update_frz[OF MFrz.prems(2) fv safe1 wty1])
       show "list_all2 (\<lambda>k Y. Y = {v. length v = m \<and> QS NS wS L v k}) [j..<j + \<delta>] (replicate (length ?ts) L)"
         using tab_eq[OF tabL] wS_le by (auto simp: list_all2_conv_all_nth QS_ge)
-    qed (use fL frz_tab_sup[OF tabL] in \<open>auto simp: QS_def dest: frz_ext_sat\<close>)
+    qed (use fL frz_tab_sup[OF tabL] frz_fin_ext[OF fin_val fin_tab[OF tabL]] in
+        \<open>auto simp: QS_def dest: frz_ext_sat\<close>)
     have envsE: "wf_envs (S(?pn \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1))) \<sigma> j \<delta> (P(?pn \<mapsto> j)) (P'(?pn \<mapsto> j + \<delta>))
       (V(?pn \<mapsto> QE NE wE)) (Mapping.update ?pn (replicate (length ?ts) {}) db)"
     proof (rule wf_envs_update_frz[OF MFrz.prems(2) fv safe1 wty1])
       show "list_all2 (\<lambda>k Y. Y = {v. length v = m \<and> QE NE wE v k}) [j..<j + \<delta>] (replicate (length ?ts) {})"
         using wE_le by (auto simp: list_all2_conv_all_nth QE_ge)
-    qed (use frz_sup_False in \<open>auto simp: QE_def dest: frz_ext_sat\<close>)
+    qed (use frz_sup_False frz_fin_ext[OF fin_val fin_False] in \<open>auto simp: QE_def dest: frz_ext_sat\<close>)
     have RS: "wf_mformula \<sigma> (j + \<delta>) (P'(?pn \<mapsto> j + \<delta>)) (V(?pn \<mapsto> QS NS wS L)) n R \<rho>S1 \<psi>1 \<and>
         list_all2 (\<lambda>k. sat_table \<sigma> (V(?pn \<mapsto> QS NS wS L)) n R (Formula.fv_list \<psi>1) k \<psi>1) [jpsij..<jpsij'] uS"
       using MFrz(5)[OF wfS envsS wty2] eS by (simp add: jpsij_def jpsij'_def fun_upd_def)
@@ -4000,10 +4088,10 @@ next
     and tq2: "tq2 = (if d = \<infinity> then [] else map (\<tau> \<sigma>) [w2..<j + \<delta>])"
     and rb2_min: "pR2 - length rb2 = min jfrz1 pR2"
     and rb2_rows: "list_all2 (\<lambda>k X. jfrz1 \<le> k \<longrightarrow> good k X) [pR2 - length rb2..<pR2] rb2"
-    and ex_N2: "\<exists>N'. \<forall>M. frz_sup \<sigma> V \<phi>1 M \<longrightarrow> wf_mformula \<sigma> (j + \<delta>) (P'(?pn \<mapsto> w2))
+    and ex_N2: "\<exists>N'. \<forall>M. frz_sup \<sigma> V \<phi>1 M \<longrightarrow> frz_fin m M \<longrightarrow> wf_mformula \<sigma> (j + \<delta>) (P'(?pn \<mapsto> w2))
       (V(?pn \<mapsto> frz_ext \<sigma> V \<phi>1 N' w2 M)) n R \<rho>2 \<psi>1"
     unfolding EXA_def INV_def prod.case by blast+
-  from ex_N2 obtain N2 where wf\<rho>2: "\<And>M. frz_sup \<sigma> V \<phi>1 M \<Longrightarrow> wf_mformula \<sigma> (j + \<delta>) (P'(?pn \<mapsto> w2))
+  from ex_N2 obtain N2 where wf\<rho>2: "\<And>M. frz_sup \<sigma> V \<phi>1 M \<Longrightarrow> frz_fin m M \<Longrightarrow> wf_mformula \<sigma> (j + \<delta>) (P'(?pn \<mapsto> w2))
       (V(?pn \<mapsto> frz_ext \<sigma> V \<phi>1 N2 w2 M)) n R \<rho>2 \<psi>1"
     by blast
   have rb2_good: "list_all2 good [min jfrz1 pR2..<pR2] rb2"
@@ -4076,7 +4164,7 @@ next
         by (simp add: jfrz1_eq jfrz'_def)
       show "jpsi0_val + length zs0 = progress \<sigma> (P'(?pn \<mapsto> 0)) \<psi>1 (j + \<delta>)"
         using len_zs0 jpsi0_le by (simp add: jpsi0_eq jpsi0_def jpsi0'_def)
-      show "\<forall>M. frz_sup \<sigma> V \<phi>1 M \<longrightarrow> wf_mformula \<sigma> (j + \<delta>) (P'(?pn \<mapsto> w2))
+      show "\<forall>M. frz_sup \<sigma> V \<phi>1 M \<longrightarrow> frz_fin m M \<longrightarrow> wf_mformula \<sigma> (j + \<delta>) (P'(?pn \<mapsto> w2))
         (V(?pn \<mapsto> frz_ext \<sigma> V \<phi>1 N2 w2 M)) n R \<rho>2 \<psi>1"
         using wf\<rho>2 by blast
       show "sx2 \<noteq> FSOff \<longrightarrow> key_sep (p, m) \<psi>1 \<and> Formula.contains_pred (p, m) \<psi>1"
@@ -4102,7 +4190,7 @@ next
           [min jfrz1 pR2..<pR2] rb2"
           using rb2_good unfolding good_def .
       qed (use w2_le d_eq pR2_eq win2 tq2 in simp_all)
-    qed (use fv safe1 safe2 po cs cS_eq in simp_all)
+    qed (use fv safe1 safe2 po cs cS_eq fb1 in simp_all)
   next
     show "list_all2 (\<lambda>i. sat_table \<sigma> V n R (Formula.fv_list (Formula.Frz p \<phi>1 \<psi>1)) i (Formula.Frz p \<phi>1 \<psi>1))
       [progress \<sigma> P (Formula.Frz p \<phi>1 \<psi>1) j..<progress \<sigma> P' (Formula.Frz p \<phi>1 \<psi>1) (j + \<delta>)] (zs0_out @ ys)"
@@ -4130,6 +4218,7 @@ next
       and safe: "safe_letpast ?pn \<phi>1' \<le> PastRec"
       and safe1: "safe_formula \<phi>1'"
       and safe2: "safe_formula \<phi>2'"
+      and fb1: "Safety.future_bounded \<phi>1'"
       and cs: "cs = Formula.fv_list \<phi>1'"
     by (cases rule: wf_mformula.cases)
       (auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)
@@ -4173,7 +4262,7 @@ next
   have wf_envs: "wf_envs S \<sigma> (j + \<delta> - length (map (\<tau> \<sigma>) [j..<j + \<delta>])) (length (map (\<tau> \<sigma>) [j..<j + \<delta>])) P P' V db" 
     using MLetPast.prems(2) by force
   have post: "letpast_meval_post n V \<sigma> P' \<phi>1' m (j+\<delta>) i' ys' buf' p \<phi>f1 (letpast_progress \<sigma> P ?pn \<phi>1' j)"
-  proof (rule letpast_meval_invar_post[OF safe pred_alt pred_alt_2 rel_map fv wf_form wf_envs _ _ wty1 safe1 cs
+  proof (rule letpast_meval_invar_post[OF safe pred_alt pred_alt_2 rel_map fv wf_form wf_envs _ _ wty1 safe1 cs fb1
         invar e_letpast], goal_cases)
     case (1 xs db \<phi>_m us P P' V S E)
     \<comment> \<open>the induction hypothesis, for the new time points or for none\<close>
@@ -4206,7 +4295,7 @@ next
         (\<lambda>v. letpast_sat (\<lambda>X v i. Formula.sat \<sigma> (V(?pn \<mapsto> X)) v i \<phi>1') (val m [0..<m] v) i))
       [letpast_progress \<sigma> P ?pn \<phi>1' j..<letpast_progress \<sigma> P' ?pn \<phi>1' (j+\<delta>)] ys'"
     using post by (auto simp add: letpast_meval_post_def)
-  from MLetPast(2)[OF 2 wf_envs_update_sup[OF MLetPast.prems(2) fv list_letpast_full safe1 wty1] wty2] e1 fv safe e_letpast \<phi>f buf' e2 wf_letpast safe1 safe2 cs
+  from MLetPast(2)[OF 2 wf_envs_update_sup[OF MLetPast.prems(2) fv list_letpast_full safe1 fb1 wty1] wty2] e1 fv safe e_letpast \<phi>f buf' e2 wf_letpast safe1 safe2 fb1 cs
   show ?case unfolding LetPast
     by (auto simp: fun_upd_def Let_def intro!: wf_mformula.LetPast simp del: fun_upd_apply)
 next
@@ -6188,30 +6277,28 @@ next
 next
   subsubsection \<open>Recursive definitions\<close>
 
-  case (MLetRec p m csg cs \<gamma> \<phi> \<psi> i gbuf ybuf)
+  case (MLetRec p m cs \<phi> \<psi> i ybuf)
   let ?pn = "(p, m)"
-  from MLetRec.prems(1) obtain \<gamma>' \<phi>1' \<psi>' where LetRec: "\<phi>' = Formula.LetRec p \<gamma>' \<phi>1' \<psi>'"
-    and wf\<gamma>: "wf_mformula \<sigma> j (P(?pn \<mapsto> j)) (V(?pn \<mapsto> \<lambda>_ _. False)) m UNIV \<gamma> \<gamma>'"
-    and wf\<phi>0: "\<forall>X. letrec_guarded \<sigma> V m \<gamma>' X \<longrightarrow> wf_mformula \<sigma> j (P(?pn \<mapsto> i))
-      (V(?pn \<mapsto> letrec_ext (letrec_sat m (letrec_F \<sigma> V ?pn \<gamma>' \<phi>1')) i X)) m UNIV \<phi> \<phi>1'"
-    and wf\<psi>0: "wf_mformula \<sigma> j (P(?pn \<mapsto> i)) (V(?pn \<mapsto> letrec_sat m (letrec_F \<sigma> V ?pn \<gamma>' \<phi>1'))) n R \<psi> \<psi>'"
-    and i_def: "i = letrec_progress \<sigma> P ?pn \<gamma>' \<phi>1' j"
-    and gbuf: "list_all2 (\<lambda>k. dtab m (\<lambda>v. Formula.sat \<sigma> V v k \<gamma>')) [i..<progress \<sigma> P \<gamma>' j] gbuf"
-    and ybuf0: "list_all2 (\<lambda>k Y. \<forall>X. letrec_guarded \<sigma> V m \<gamma>' X \<longrightarrow>
-        dtab m (\<lambda>v. Formula.sat \<sigma> (V(?pn \<mapsto> letrec_ext (letrec_sat m (letrec_F \<sigma> V ?pn \<gamma>' \<phi>1')) i X)) v k \<phi>1') Y)
+  from MLetRec.prems(1) obtain \<phi>1' \<psi>' where LetRec: "\<phi>' = Formula.LetRec p \<phi>1' \<psi>'"
+    and wf\<phi>0: "\<forall>X. letrec_below (letrec_sat m (letrec_F \<sigma> V ?pn \<phi>1')) X \<longrightarrow> wf_mformula \<sigma> j (P(?pn \<mapsto> i))
+      (V(?pn \<mapsto> letrec_ext (letrec_sat m (letrec_F \<sigma> V ?pn \<phi>1')) i X)) m UNIV \<phi> \<phi>1'"
+    and wf\<psi>0: "wf_mformula \<sigma> j (P(?pn \<mapsto> i)) (V(?pn \<mapsto> letrec_sat m (letrec_F \<sigma> V ?pn \<phi>1'))) n R \<psi> \<psi>'"
+    and i_def: "i = letrec_progress \<sigma> P ?pn \<phi>1' j"
+    and ybuf0: "list_all2 (\<lambda>k Y. \<forall>X. letrec_below (letrec_sat m (letrec_F \<sigma> V ?pn \<phi>1')) X \<longrightarrow>
+        dtab m (\<lambda>v. Formula.sat \<sigma> (V(?pn \<mapsto> letrec_ext (letrec_sat m (letrec_F \<sigma> V ?pn \<phi>1')) i X)) v k \<phi>1') Y)
       [i..<progress \<sigma> (P(?pn \<mapsto> i)) \<phi>1' j] ybuf"
-    and guard: "safe_letpast ?pn \<gamma>' = Unused" and pos: "safe_letrec ?pn \<phi>1' \<le> RPos"
+    and pos: "safe_letrec ?pn \<phi>1' \<le> RPos"
     and nf: "safe_letpast ?pn \<phi>1' \<le> NonFutuRec"
-    and fv: "{0..<m} \<subseteq> fv \<gamma>'" "fv \<phi>1' = fv \<gamma>'" "m = Formula.nfv \<gamma>'"
-    and safe: "safe_formula \<gamma>'" "safe_formula \<phi>1'" "safe_formula \<psi>'"
-    and cs: "csg = Formula.fv_list \<gamma>'" "cs = Formula.fv_list \<phi>1'"
+    and bd: "letrec_bounded ?pn \<phi>1'" and fb: "Safety.future_bounded \<phi>1'"
+    and fv: "{0..<m} \<subseteq> fv \<phi>1'" "m = Formula.nfv \<phi>1'"
+    and safe: "safe_formula \<phi>1'" "safe_formula \<psi>'"
+    and cs: "cs = Formula.fv_list \<phi>1'"
     by (cases rule: wf_mformula.cases)
       (auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)
-  define L where "L = letrec_sat m (letrec_F \<sigma> V ?pn \<gamma>' \<phi>1')"
+  define L where "L = letrec_sat m (letrec_F \<sigma> V ?pn \<phi>1')"
   note wf\<phi> = wf\<phi>0[folded L_def] and wf\<psi> = wf\<psi>0[folded L_def] and ybuf = ybuf0[folded L_def]
-  from MLetRec.prems(3) LetRec fv(3) obtain E' where
-    wty\<gamma>: "S(?pn \<mapsto> tabulate E' 0 m), E' \<turnstile> \<gamma>'"
-    and wty\<phi>: "S(?pn \<mapsto> tabulate E' 0 m), E' \<turnstile> \<phi>1'"
+  from MLetRec.prems(3) LetRec fv(2) obtain E' where
+    wty\<phi>: "S(?pn \<mapsto> tabulate E' 0 m), E' \<turnstile> \<phi>1'"
     and wty\<psi>: "S(?pn \<mapsto> tabulate E' 0 m), E \<turnstile> \<psi>'"
     by (cases pred: wty_formula) auto
   let ?S = "S(?pn \<mapsto> tabulate E' 0 m)"
@@ -6224,57 +6311,21 @@ next
     using envs by simp_all
   have wtyV: "wty_envs S \<sigma> V"
     using envs unfolding wf_envs_def by simp
-  have nfv\<phi>: "m = Formula.nfv \<phi>1'"
-    using fv(2,3) by (simp add: Formula.nfv_def)
-  have fv\<phi>: "{0..<m} \<subseteq> fv \<phi>1'"
-    using fv(1,2) by simp
-  have sat_g: "Formula.sat \<sigma> (V(?pn \<mapsto> X)) v k \<gamma>' = Formula.sat \<sigma> V v k \<gamma>'" for X v k
-    using safe_letpast_Unused[OF guard] by simp
-  have pg: "progress \<sigma> (Q(?pn \<mapsto> x)) \<gamma>' jj = progress \<sigma> Q \<gamma>' jj" for Q x jj
-    using safe_letpast_Unused[OF guard] by simp
-  note Lg = letrec_sat_guarded[OF guard, of \<sigma> V \<phi>1', folded L_def]
+  have Lfin: "finite {v. L v k}" for k
+    unfolding L_def by (rule wf_envs_letrec_finite[OF envs safe(1) fb bd])
+  have L_len: "L v k \<Longrightarrow> length v = m" for v k
+    unfolding L_def by (rule letrec_sat_length)
+  have finQ: "\<forall>k. finite {v. length v = m \<and> Q v k}" if "letrec_below L Q" for Q
+  proof
+    fix k
+    show "finite {v. length v = m \<and> Q v k}"
+      by (rule finite_subset[OF _ Lfin[of k]]) (use that in \<open>auto simp: letrec_below_def\<close>)
+  qed
   have to_dtab: "dtab m (\<lambda>v. Formula.sat \<sigma> V0 v k \<chi>) (reorder [0..<m] (Formula.fv_list \<chi>) X)"
     if "sat_table \<sigma> V0 m UNIV (Formula.fv_list \<chi>) k \<chi> X" "{0..<m} \<subseteq> fv \<chi>" "m = Formula.nfv \<chi>"
     for V0 k \<chi> X
     using sat_table_reorder_upt[OF that] by (simp add: dtab_qtable)
   let ?eval = "\<lambda>ts db \<phi>. apfst (map (reorder [0..<m] cs)) (meval ?j' m ts db \<phi>)"
-
-  \<comment> \<open>the guard\<close>
-  obtain gs \<gamma>n where e\<gamma>: "meval ?j' m ?ts (Mapping.update ?pn (replicate \<delta> {}) db) \<gamma> = (gs, \<gamma>n)"
-    by fastforce
-  have envs\<gamma>: "wf_envs ?S \<sigma> j \<delta> (P(?pn \<mapsto> j)) (P'(?pn \<mapsto> ?j')) (V(?pn \<mapsto> \<lambda>_ _. False))
-      (Mapping.update ?pn (replicate \<delta> {}) db)"
-    by (rule wf_envs_update_gen[OF envs])
-      (auto simp: list_all2_conv_all_nth intro!: sat_inst.wty_envs_upd[OF wtyV])
-  note ih\<gamma> = MLetRec.IH(1)[OF wf\<gamma> envs\<gamma> wty\<gamma>, unfolded e\<gamma> prod.case pg]
-  have wf\<gamma>n: "wf_mformula \<sigma> ?j' (P'(?pn \<mapsto> ?j')) (V(?pn \<mapsto> \<lambda>_ _. False)) m UNIV \<gamma>n \<gamma>'"
-    and gs: "list_all2 (\<lambda>k. sat_table \<sigma> (V(?pn \<mapsto> \<lambda>_ _. False)) m UNIV (Formula.fv_list \<gamma>') k \<gamma>')
-      [progress \<sigma> P \<gamma>' j..<progress \<sigma> P' \<gamma>' ?j'] gs"
-    by (rule ih\<gamma>[THEN conjunct1], rule ih\<gamma>[THEN conjunct2])
-  have gs': "list_all2 (\<lambda>k. dtab m (\<lambda>v. Formula.sat \<sigma> V v k \<gamma>')) [progress \<sigma> P \<gamma>' j..<progress \<sigma> P' \<gamma>' ?j']
-      (map (reorder [0..<m] csg) gs)"
-  proof (unfold list.rel_map cs(1), rule list.rel_mono_strong[OF gs])
-    fix k X
-    assume "sat_table \<sigma> (V(?pn \<mapsto> \<lambda>_ _. False)) m UNIV (Formula.fv_list \<gamma>') k \<gamma>' X"
-    from to_dtab[OF this fv(1,3)]
-    show "dtab m (\<lambda>v. Formula.sat \<sigma> V v k \<gamma>') (reorder [0..<m] (Formula.fv_list \<gamma>') X)"
-      by (simp add: sat_g)
-  qed
-  have i_le_j: "i \<le> j"
-    using i_def by (simp add: letrec_progress_le)
-  have i_le_g: "i \<le> progress \<sigma> P \<gamma>' j"
-  proof (rule ccontr)
-    assume "\<not> i \<le> progress \<sigma> P \<gamma>' j"
-    then have "progress \<sigma> P \<gamma>' j < letrec_progress \<sigma> P ?pn \<gamma>' \<phi>1' j"
-      by (simp add: i_def)
-    from less_letrec_progressD(2)[OF this] show False
-      by (simp add: pg)
-  qed
-  have g_mono: "progress \<sigma> P \<gamma>' j \<le> progress \<sigma> P' \<gamma>' ?j'"
-    by (rule progress_mono_gen[OF _ Pj P'j PP']) simp
-  have GS0: "list_all2 (\<lambda>k. dtab m (\<lambda>v. Formula.sat \<sigma> V v k \<gamma>')) [i..<progress \<sigma> P' \<gamma>' ?j']
-      (gbuf @ map (reorder [0..<m] csg) gs)"
-    by (rule list_all2_upt_append[OF gbuf gs' i_le_g g_mono])
 
   \<comment> \<open>an evaluation of the body\<close>
   have ev_gen: "size \<phi>m1 = size \<phi> \<and> wf_mformula \<sigma> (jj + \<delta>\<delta>) (Pb(?pn \<mapsto> b)) (V(?pn \<mapsto> Q)) m UNIV \<phi>m1 \<phi>1' \<and>
@@ -6283,7 +6334,7 @@ next
     if sz: "size \<phi>m = size \<phi>" and wf: "wf_mformula \<sigma> jj (Pa(?pn \<mapsto> a)) (V(?pn \<mapsto> Q)) m UNIV \<phi>m \<phi>1'"
       and en: "wf_envs S \<sigma> jj \<delta>\<delta> Pa Pb V dbb" and le: "a \<le> b" "a \<le> jj" "b \<le> jj + \<delta>\<delta>"
       and tb: "list_all2 (\<lambda>k X. X = {v. length v = m \<and> Q v k}) [a..<b] tbls" "\<forall>X\<in>set tbls. finite X"
-      and Qg: "letrec_guarded \<sigma> V m \<gamma>' Q"
+      and Qb: "letrec_below L Q"
       and ev: "apfst (map (reorder [0..<m] cs))
         (meval (jj + \<delta>\<delta>) m (map (\<tau> \<sigma>) [jj..<jj + \<delta>\<delta>]) (Mapping.update ?pn tbls dbb) \<phi>m) = (zs, \<phi>m1)"
     for \<phi>m \<phi>m1 jj \<delta>\<delta> Pa Pb a b Q dbb tbls zs
@@ -6291,13 +6342,11 @@ next
     obtain zs0 where raw: "meval (jj + \<delta>\<delta>) m (map (\<tau> \<sigma>) [jj..<jj + \<delta>\<delta>]) (Mapping.update ?pn tbls dbb) \<phi>m = (zs0, \<phi>m1)"
       and zs: "zs = map (reorder [0..<m] cs) zs0"
       using ev by (cases "meval (jj + \<delta>\<delta>) m (map (\<tau> \<sigma>) [jj..<jj + \<delta>\<delta>]) (Mapping.update ?pn tbls dbb) \<phi>m") auto
-    have "wty_envs S \<sigma> V"
-      using en unfolding wf_envs_def by simp
-    then have wtyQ: "wty_envs ?S \<sigma> (V(?pn \<mapsto> Q))"
-      using wty\<gamma> safe(1) fv(1) guard Qg by (rule letrec_guarded_wty_envs)
+    have wtyQ: "wty_envs ?S \<sigma> (V(?pn \<mapsto> Q))"
+      using wtyV wty\<phi> safe(1) fv(1) Qb[unfolded L_def] by (rule letrec_below_wty_envs)
     have en': "wf_envs ?S \<sigma> jj \<delta>\<delta> (Pa(?pn \<mapsto> a)) (Pb(?pn \<mapsto> b)) (V(?pn \<mapsto> Q)) (Mapping.update ?pn tbls dbb)"
-      by (rule wf_envs_update_gen[OF en le tb wtyQ])
-    note ih\<phi> = MLetRec.IH(2)[OF sz wf en' wty\<phi>, unfolded raw prod.case]
+      by (rule wf_envs_update_gen[OF en le tb finQ[OF Qb] wtyQ])
+    note ih\<phi> = MLetRec.IH(1)[OF sz wf en' wty\<phi>, unfolded raw prod.case]
     have 1: "wf_mformula \<sigma> (jj + \<delta>\<delta>) (Pb(?pn \<mapsto> b)) (V(?pn \<mapsto> Q)) m UNIV \<phi>m1 \<phi>1'"
       and 2: "list_all2 (\<lambda>k. sat_table \<sigma> (V(?pn \<mapsto> Q)) m UNIV (Formula.fv_list \<phi>1') k \<phi>1')
         [progress \<sigma> (Pa(?pn \<mapsto> a)) \<phi>1' jj..<progress \<sigma> (Pb(?pn \<mapsto> b)) \<phi>1' (jj + \<delta>\<delta>)] zs0"
@@ -6307,108 +6356,109 @@ next
       by simp
     have "list_all2 (\<lambda>k. dtab m (\<lambda>v. Formula.sat \<sigma> (V(?pn \<mapsto> Q)) v k \<phi>1'))
         [progress \<sigma> (Pa(?pn \<mapsto> a)) \<phi>1' jj..<progress \<sigma> (Pb(?pn \<mapsto> b)) \<phi>1' (jj + \<delta>\<delta>)] zs"
-      unfolding zs list.rel_map cs(2)
-      by (rule list.rel_mono_strong[OF 2]) (rule to_dtab[OF _ fv\<phi> nfv\<phi>])
+      unfolding zs list.rel_map cs
+      by (rule list.rel_mono_strong[OF 2]) (rule to_dtab[OF _ fv])
     with 1 3 show ?thesis
       by simp
   qed
 
   \<comment> \<open>the new time points, without tables of the predicate\<close>
-  obtain xs i' gbuf' ybuf' \<phi>n where lr: "letrec_meval1 ?eval ?pn i (gbuf @ map (reorder [0..<m] csg) gs) ybuf ?ts db \<phi> =
-      (xs, i', gbuf', ybuf', \<phi>n)"
-    by (metis prod_cases5)
+  have i_le_j: "i \<le> j"
+    using i_def by (simp add: letrec_progress_le)
+  obtain xs i' ybuf' \<phi>n where lr: "letrec_meval1 ?eval ?j' ?pn i ybuf ?ts db \<phi> = (xs, i', ybuf', \<phi>n)"
+    by (metis prod_cases4)
   obtain ys0 \<phi>0 where e0: "?eval ?ts (Mapping.update ?pn [] db) \<phi> = (ys0, \<phi>0)"
     by fastforce
   have st0: "size \<phi>0 = size \<phi> \<and> wf_mformula \<sigma> ?j' (P'(?pn \<mapsto> i)) (V(?pn \<mapsto> letrec_ext L i X)) m UNIV \<phi>0 \<phi>1' \<and>
       list_all2 (\<lambda>k. dtab m (\<lambda>v. Formula.sat \<sigma> (V(?pn \<mapsto> letrec_ext L i X)) v k \<phi>1'))
         [progress \<sigma> (P(?pn \<mapsto> i)) \<phi>1' j..<progress \<sigma> (P'(?pn \<mapsto> i)) \<phi>1' ?j'] ys0"
-    if X: "letrec_guarded \<sigma> V m \<gamma>' X" for X
-    by (rule ev_gen[OF refl wf\<phi>[rule_format, OF X] envs order_refl i_le_j _ _ _ _ e0])
-      (use i_le_j X Lg in \<open>auto simp: letrec_guarded_def letrec_ext_def\<close>)
-  from st0[OF Lg] have sz0: "size \<phi>0 = size \<phi>"
+    if X: "letrec_below L X" for X
+    by (rule ev_gen[OF refl wf\<phi>[rule_format, OF X] envs order_refl i_le_j _ _ _ letrec_below_ext[OF X] e0])
+      (use i_le_j in auto)
+  from st0[OF letrec_below_refl] have sz0: "size \<phi>0 = size \<phi>"
     by simp
-  have W0: "lr_wf \<sigma> ?j' (P'(?pn \<mapsto> i)) V ?pn m \<gamma>' \<phi>1' (letrec_ext L i) \<phi>0"
+  have W0: "lr_wf \<sigma> ?j' (P'(?pn \<mapsto> i)) V ?pn m L \<phi>1' (letrec_ext L i) \<phi>0"
     using st0 by (simp add: lr_wf_def)
   have a_old: "i \<le> progress \<sigma> (P(?pn \<mapsto> i)) \<phi>1' j"
   proof (cases i)
     case (Suc k)
-    then have "k < letrec_progress \<sigma> P ?pn \<gamma>' \<phi>1' j"
+    then have "k < letrec_progress \<sigma> P ?pn \<phi>1' j"
       using i_def by simp
-    from less_letrec_progressD(3)[OF this] Suc show ?thesis
+    from less_letrec_progressD(2)[OF this] Suc show ?thesis
       by simp
   qed simp
   have a_mono: "progress \<sigma> (P(?pn \<mapsto> i)) \<phi>1' j \<le> progress \<sigma> (P'(?pn \<mapsto> i)) \<phi>1' ?j'"
     using Pj P'j PP' i_le_j by (intro progress_mono_gen) (auto intro!: rel_mapping_map_upd)
-  have YS0: "lr_tabs \<sigma> V ?pn m \<gamma>' \<phi>1' (letrec_ext L i) [i..<progress \<sigma> (P'(?pn \<mapsto> i)) \<phi>1' ?j'] (ybuf @ ys0)"
+  have YS0: "lr_tabs \<sigma> V ?pn m L \<phi>1' (letrec_ext L i) [i..<progress \<sigma> (P'(?pn \<mapsto> i)) \<phi>1' ?j'] (ybuf @ ys0)"
     unfolding lr_tabs_def
     by (rule list_all2_upt_append[OF ybuf _ a_old a_mono], rule list_all2_all[where ?X0.0 = L])
-      (use st0 Lg in simp_all)
-  have lt0: "\<forall>k<i. k < ?j' \<and> k < progress \<sigma> P' \<gamma>' ?j' \<and> k < progress \<sigma> (P'(?pn \<mapsto> Suc k)) \<phi>1' ?j'"
+      (use st0 letrec_below_refl in simp_all)
+  have lt0: "\<forall>k<i. k < ?j' \<and> k < progress \<sigma> (P'(?pn \<mapsto> Suc k)) \<phi>1' ?j'"
   proof (intro allI impI)
     fix k
     assume "k < i"
-    then have "k < letrec_progress \<sigma> P ?pn \<gamma>' \<phi>1' j"
+    then have "k < letrec_progress \<sigma> P ?pn \<phi>1' j"
       by (simp add: i_def)
     note d = less_letrec_progressD[OF this]
     have "progress \<sigma> (P(?pn \<mapsto> Suc k)) \<phi>1' j \<le> progress \<sigma> (P'(?pn \<mapsto> Suc k)) \<phi>1' ?j'"
       using Pj P'j PP' d(1) by (intro progress_mono_gen) (auto intro!: rel_mapping_map_upd)
-    with d g_mono show "k < ?j' \<and> k < progress \<sigma> P' \<gamma>' ?j' \<and> k < progress \<sigma> (P'(?pn \<mapsto> Suc k)) \<phi>1' ?j'"
-      by (simp add: pg)
+    with d show "k < ?j' \<and> k < progress \<sigma> (P'(?pn \<mapsto> Suc k)) \<phi>1' ?j'"
+      by simp
   qed
-  from lr e0 sz0 have lr0: "letrec_meval0 ?eval ?pn i (gbuf @ map (reorder [0..<m] csg) gs) (ybuf @ ys0) [] ?db0 \<phi>0 =
-      (xs, i', gbuf', ybuf', \<phi>n)"
+  from lr e0 sz0 have lr0: "letrec_meval0 ?eval ?j' ?pn i (ybuf @ ys0) [] ?db0 \<phi>0 = (xs, i', ybuf', \<phi>n)"
     by (simp add: letrec_meval1_def)
   have envs0: "wf_envs S \<sigma> ?j' 0 P' P' V ?db0"
     by (rule wf_envs_empty[OF envs])
 
   \<comment> \<open>the loop\<close>
-  have post: "lr_wf \<sigma> ?j' (P'(?pn \<mapsto> i')) V ?pn m \<gamma>' \<phi>1' (letrec_ext L i') \<phi>n \<and> size \<phi>n = size \<phi> \<and>
-      list_all2 (\<lambda>k. dtab m (\<lambda>v. Formula.sat \<sigma> V v k \<gamma>')) [i'..<progress \<sigma> P' \<gamma>' ?j'] gbuf' \<and>
-      lr_tabs \<sigma> V ?pn m \<gamma>' \<phi>1' (letrec_ext L i') [i'..<progress \<sigma> (P'(?pn \<mapsto> i')) \<phi>1' ?j'] ybuf' \<and>
+  have post: "lr_wf \<sigma> ?j' (P'(?pn \<mapsto> i')) V ?pn m L \<phi>1' (letrec_ext L i') \<phi>n \<and> size \<phi>n = size \<phi> \<and>
+      lr_tabs \<sigma> V ?pn m L \<phi>1' (letrec_ext L i') [i'..<progress \<sigma> (P'(?pn \<mapsto> i')) \<phi>1' ?j'] ybuf' \<and>
       list_all2 (\<lambda>k. dtab m (\<lambda>v. L v k)) [i..<i'] xs \<and> i \<le> i' \<and>
-      i' = letrec_progress \<sigma> P' ?pn \<gamma>' \<phi>1' ?j'"
-  proof (rule letrec_meval0_correct[OF guard pos nf P'j L_def _ W0 sz0 GS0 YS0 lt0 _ order_refl lr0], goal_cases)
+      i' = letrec_progress \<sigma> P' ?pn \<phi>1' ?j'"
+  proof (rule letrec_meval0_correct[OF pos nf P'j L_def Lfin _ W0 sz0 YS0 lt0 _ order_refl lr0], goal_cases)
     case (1 k \<phi>m T zs \<phi>m1)
     let ?Q = "\<lambda>X. letrec_ext L k (\<lambda>u k'. if k' = k then u \<in> T else X u k')"
-    have Qg: "letrec_guarded \<sigma> V m \<gamma>' (\<lambda>u k'. if k' = k then u \<in> T else X u k')"
-      if "letrec_guarded \<sigma> V m \<gamma>' X" for X
-      using that 1(5) by (auto simp: letrec_guarded_def)
+    have TL: "T \<subseteq> {v. L v k}"
+      using 1(4) by auto
+    have Qb: "letrec_below L (\<lambda>u k'. if k' = k then u \<in> T else X u k')"
+      if "letrec_below L X" for X
+      by (rule letrec_below_upd[OF that 1(4)])
     have st: "size \<phi>m1 = size \<phi> \<and> wf_mformula \<sigma> (?j' + 0) (P'(?pn \<mapsto> Suc k)) (V(?pn \<mapsto> ?Q X)) m UNIV \<phi>m1 \<phi>1' \<and>
         list_all2 (\<lambda>k'. dtab m (\<lambda>v. Formula.sat \<sigma> (V(?pn \<mapsto> ?Q X)) v k' \<phi>1'))
           [progress \<sigma> (P'(?pn \<mapsto> k)) \<phi>1' ?j'..<progress \<sigma> (P'(?pn \<mapsto> Suc k)) \<phi>1' (?j' + 0)] zs"
-      if X: "letrec_guarded \<sigma> V m \<gamma>' X" for X
+      if X: "letrec_below L X" for X
     proof (rule ev_gen[OF 1(2) _ envs0])
       show "wf_mformula \<sigma> ?j' (P'(?pn \<mapsto> k)) (V(?pn \<mapsto> ?Q X)) m UNIV \<phi>m \<phi>1'"
-        using 1(1) Qg[OF X] by (simp add: lr_wf_def)
+        using 1(1) Qb[OF X] by (simp add: lr_wf_def)
       show "list_all2 (\<lambda>k' X'. X' = {v. length v = m \<and> ?Q X v k'}) [k..<Suc k] [T]"
-        using 1(5) by (auto simp: letrec_ext_def)
-      show "letrec_guarded \<sigma> V m \<gamma>' (?Q X)"
-        using Qg[OF X] Lg by (auto simp: letrec_guarded_def letrec_ext_def)
+        using TL by (auto simp: letrec_ext_def dest: L_len)
+      show "\<forall>X\<in>set [T]. finite X"
+        using finite_subset[OF TL Lfin] by simp
+      show "letrec_below L (?Q X)"
+        by (rule letrec_below_ext[OF Qb[OF X]])
       show "apfst (map (reorder [0..<m] cs))
           (meval (?j' + 0) m (map (\<tau> \<sigma>) [?j'..<?j' + 0]) (Mapping.update ?pn [T] ?db0) \<phi>m) = (zs, \<phi>m1)"
-        using 1(6) by simp
-    qed (use 1(3,4) in simp_all)
-    from st[OF Lg] have "size \<phi>m1 = size \<phi>"
+        using 1(5) by simp
+    qed (use 1(3) in simp_all)
+    from st[OF letrec_below_refl] have "size \<phi>m1 = size \<phi>"
       by simp
-    moreover have "lr_wf \<sigma> ?j' (P'(?pn \<mapsto> Suc k)) V ?pn m \<gamma>' \<phi>1' ?Q \<phi>m1"
+    moreover have "lr_wf \<sigma> ?j' (P'(?pn \<mapsto> Suc k)) V ?pn m L \<phi>1' ?Q \<phi>m1"
       using st by (simp add: lr_wf_def)
-    moreover have "lr_tabs \<sigma> V ?pn m \<gamma>' \<phi>1' ?Q
+    moreover have "lr_tabs \<sigma> V ?pn m L \<phi>1' ?Q
         [progress \<sigma> (P'(?pn \<mapsto> k)) \<phi>1' ?j'..<progress \<sigma> (P'(?pn \<mapsto> Suc k)) \<phi>1' ?j'] zs"
-      unfolding lr_tabs_def by (rule list_all2_all[where ?X0.0 = L]) (use st Lg in simp_all)
+      unfolding lr_tabs_def by (rule list_all2_all[where ?X0.0 = L]) (use st letrec_below_refl in simp_all)
     ultimately show ?case
       by simp
   qed simp
   note c2 = conjunct2
-  have Wn: "lr_wf \<sigma> ?j' (P'(?pn \<mapsto> i')) V ?pn m \<gamma>' \<phi>1' (letrec_ext L i') \<phi>n"
-    and GSn: "list_all2 (\<lambda>k. dtab m (\<lambda>v. Formula.sat \<sigma> V v k \<gamma>')) [i'..<progress \<sigma> P' \<gamma>' ?j'] gbuf'"
-    and YSn: "lr_tabs \<sigma> V ?pn m \<gamma>' \<phi>1' (letrec_ext L i') [i'..<progress \<sigma> (P'(?pn \<mapsto> i')) \<phi>1' ?j'] ybuf'"
+  have Wn: "lr_wf \<sigma> ?j' (P'(?pn \<mapsto> i')) V ?pn m L \<phi>1' (letrec_ext L i') \<phi>n"
+    and YSn: "lr_tabs \<sigma> V ?pn m L \<phi>1' (letrec_ext L i') [i'..<progress \<sigma> (P'(?pn \<mapsto> i')) \<phi>1' ?j'] ybuf'"
     and XS: "list_all2 (\<lambda>k. dtab m (\<lambda>v. L v k)) [i..<i'] xs" and ii': "i \<le> i'"
-    and i'_def: "i' = letrec_progress \<sigma> P' ?pn \<gamma>' \<phi>1' ?j'"
+    and i'_def: "i' = letrec_progress \<sigma> P' ?pn \<phi>1' ?j'"
     by (rule post[THEN conjunct1], rule post[THEN c2, THEN c2, THEN conjunct1],
         rule post[THEN c2, THEN c2, THEN c2, THEN conjunct1],
         rule post[THEN c2, THEN c2, THEN c2, THEN c2, THEN conjunct1],
-        rule post[THEN c2, THEN c2, THEN c2, THEN c2, THEN c2, THEN conjunct1],
-        rule post[THEN c2, THEN c2, THEN c2, THEN c2, THEN c2, THEN c2])
+        rule post[THEN c2, THEN c2, THEN c2, THEN c2, THEN c2])
 
   \<comment> \<open>the rest\<close>
   obtain zs \<psi>n where e\<psi>: "meval ?j' n ?ts (Mapping.update ?pn xs db) \<psi> = (zs, \<psi>n)"
@@ -6416,28 +6466,28 @@ next
   have fin_xs: "\<forall>X\<in>set xs. finite X"
     using XS by (auto simp: list_all2_conv_all_nth in_set_conv_nth dtab_def)
   have envs\<psi>: "wf_envs ?S \<sigma> j \<delta> (P(?pn \<mapsto> i)) (P'(?pn \<mapsto> i')) (V(?pn \<mapsto> L)) (Mapping.update ?pn xs db)"
-  proof (rule wf_envs_update_gen[OF envs ii' i_le_j _ _ fin_xs])
+  proof (rule wf_envs_update_gen[OF envs ii' i_le_j _ _ fin_xs finQ[OF letrec_below_refl]])
     show "i' \<le> ?j'"
       by (simp add: i'_def letrec_progress_le)
     show "list_all2 (\<lambda>k X. X = {v. length v = m \<and> L v k}) [i..<i'] xs"
       using XS by (rule list.rel_mono_strong) (simp add: dtab_def)
     show "wty_envs ?S \<sigma> (V(?pn \<mapsto> L))"
-      using wtyV wty\<gamma> safe(1) fv(1) guard Lg by (rule letrec_guarded_wty_envs)
+      using wtyV wty\<phi> safe(1) fv(1) letrec_below_refl[of L, unfolded L_def] unfolding L_def
+      by (rule letrec_below_wty_envs)
   qed
-  note ih\<psi> = MLetRec.IH(3)[OF wf\<psi> envs\<psi> wty\<psi>, unfolded e\<psi> prod.case]
+  note ih\<psi> = MLetRec.IH(2)[OF wf\<psi> envs\<psi> wty\<psi>, unfolded e\<psi> prod.case]
   have wf\<psi>n: "wf_mformula \<sigma> ?j' (P'(?pn \<mapsto> i')) (V(?pn \<mapsto> L)) n R \<psi>n \<psi>'"
     and zs: "list_all2 (\<lambda>k. sat_table \<sigma> (V(?pn \<mapsto> L)) n R (Formula.fv_list \<psi>') k \<psi>')
       [progress \<sigma> (P(?pn \<mapsto> i)) \<psi>' j..<progress \<sigma> (P'(?pn \<mapsto> i')) \<psi>' ?j'] zs"
     by (rule ih\<psi>[THEN conjunct1], rule ih\<psi>[THEN conjunct2])
-  have res: "meval ?j' n ?ts db (MLetRec p m csg cs \<gamma> \<phi> \<psi> i gbuf ybuf) =
-      (zs, MLetRec p m csg cs \<gamma>n \<phi>n \<psi>n i' gbuf' ybuf')"
-    by (simp add: e\<gamma> lr e\<psi>)
-  have wfn: "wf_mformula \<sigma> ?j' P' V n R (MLetRec p m csg cs \<gamma>n \<phi>n \<psi>n i' gbuf' ybuf') (Formula.LetRec p \<gamma>' \<phi>1' \<psi>')"
-    by (rule wf_mformula.LetRec[OF wf\<gamma>n Wn[unfolded lr_wf_def L_def] wf\<psi>n[unfolded L_def] i'_def GSn
-          YSn[unfolded lr_tabs_def L_def] guard pos nf fv safe cs])
+  have res: "meval ?j' n ?ts db (MLetRec p m cs \<phi> \<psi> i ybuf) = (zs, MLetRec p m cs \<phi>n \<psi>n i' ybuf')"
+    by (simp add: lr e\<psi>)
+  have wfn: "wf_mformula \<sigma> ?j' P' V n R (MLetRec p m cs \<phi>n \<psi>n i' ybuf') (Formula.LetRec p \<phi>1' \<psi>')"
+    by (rule wf_mformula.LetRec[OF Wn[unfolded lr_wf_def] wf\<psi>n L_def i'_def YSn[unfolded lr_tabs_def]
+          pos nf bd fb fv safe cs])
   show ?case
     unfolding LetRec using res wfn zs
-    by (simp add: Let_def i_def i'_def L_def fv(3) del: fun_upd_apply)
+    by (simp add: Let_def i_def i'_def L_def fv(2) del: fun_upd_apply)
 qed
 
 unbundle MFODL_no_notation
@@ -6449,12 +6499,14 @@ lemma (in maux) wf_mstate_mstep:
     and "finite (fst tdb)"
   shows "wf_mstate S E \<phi> (psnoc \<pi> tdb) R (snd (mstep (apfst mk_db tdb) st))"
 proof -
-  from assms(1) have "mstate_i st \<le> plen \<pi>"
-    using ex_prefix_of_wty
-    unfolding wf_mstate_def
-    by (metis progress_le)
-  with assms show ?thesis
-    unfolding wf_mstate_def mstep_def
+  from assms(1) obtain \<sigma>0 where "prefix_of \<pi> \<sigma>0" "wty_trace S \<sigma>0" "\<forall>k. finite (\<Gamma> \<sigma>0 k)"
+    using ex_prefix_of_wty_finite unfolding wf_mstate_def by blast
+  with assms(1) have "mstate_i st \<le> plen \<pi>"
+    unfolding wf_mstate_def by (metis progress_le)
+  moreover have "pfinite (psnoc \<pi> tdb)"
+    using assms(1,3,4) by (auto simp: wf_mstate_def intro: pfinite_psnoc)
+  ultimately show ?thesis
+    using assms unfolding wf_mstate_def mstep_def
     by (force simp: progress_mono le_imp_diff_is_add pts_psnoc length_pts_eq_plen add.commute
         split: prod.splits intro!:wty_psnoc  
         elim!: prefix_of_psnocE dest: meval_correct[OF _ wf_envs_mk_db] list_all2_lengthD)
@@ -6466,9 +6518,9 @@ lemma flatten_verdicts_append[simp]:
   "flatten_verdicts (Vs @ Us) = flatten_verdicts Vs \<union> flatten_verdicts Us"
   unfolding flatten_verdicts_def by simp
 
-lemma (in maux) mstep_output_iff:
+lemma (in maux) mstep_output_iff_fin:
   assumes "wf_mstate S E \<phi> \<pi> R st" "last_ts \<pi> \<le> snd tdb" "prefix_of (psnoc \<pi> tdb) \<sigma>" "wty_trace S \<sigma>"
-    "mem_restr R (Formula.fv_list \<phi>) v" "finite (fst tdb)"
+    "mem_restr R (Formula.fv_list \<phi>) v" "finite (fst tdb)" "\<forall>k. finite (\<Gamma> \<sigma> k)"
   shows "(i, t, v) \<in> flatten_verdicts (fst (mstep (apfst mk_db tdb) st)) \<longleftrightarrow>
     progress \<sigma> Map.empty \<phi> (plen \<pi>) \<le> i \<and> i < progress \<sigma> Map.empty \<phi> (Suc (plen \<pi>)) \<and> t = \<tau> \<sigma> i \<and>
     wf_tuple (Formula.fv_list \<phi>) v \<and>
@@ -6479,14 +6531,14 @@ proof -
   let ?p' = "progress \<sigma> Map.empty \<phi> (Suc (plen \<pi>))"
   from prefix_of_psnocE[OF assms(3,2)] have "prefix_of \<pi> \<sigma>"
     and tdb_eqs: "\<Gamma> \<sigma> (plen \<pi>) = fst tdb" "\<tau> \<sigma> (plen \<pi>) = snd tdb" by auto
-  from assms(1, 4) \<open>prefix_of \<pi> \<sigma>\<close> have
+  from assms(1, 4, 7) \<open>prefix_of \<pi> \<sigma>\<close> have
     state_eqs:
     "mstate_n st = Formula.nfv \<phi>" "mstate_j st = plen \<pi>"
     "mstate_i st = ?p" "mstate_t st = drop ?p (pts \<pi>)"
     and wf_m: "wf_mformula \<sigma> (plen \<pi>) Map.empty Map.empty (Formula.nfv \<phi>) R (mstate_m st) \<phi>" and
     wty: "S, E \<turnstile> \<phi>"
     unfolding wf_mstate_def by auto
-  from meval_correct[OF wf_m wf_envs_mk_db[OF assms(4)] wty] assms(6)
+  from meval_correct[OF wf_m wf_envs_mk_db[OF assms(4,7)] wty] assms(6)
   obtain Vs st' where
     meval_eq: "meval (Suc (plen \<pi>)) (Formula.nfv \<phi>) [snd tdb] (mk_db (fst tdb)) (mstate_m st) = (Vs, st')"
     and wf_m': "wf_mformula \<sigma> (Suc (plen \<pi>)) Map.empty Map.empty (Formula.nfv \<phi>) R st' \<phi>"
@@ -6532,6 +6584,41 @@ proof -
   qed
 qed
 
+lemma (in maux) mstep_output_iff:
+  assumes "wf_mstate S E \<phi> \<pi> R st" "last_ts \<pi> \<le> snd tdb" "prefix_of (psnoc \<pi> tdb) \<sigma>" "wty_trace S \<sigma>"
+    "mem_restr R (Formula.fv_list \<phi>) v" "finite (fst tdb)"
+  shows "(i, t, v) \<in> flatten_verdicts (fst (mstep (apfst mk_db tdb) st)) \<longleftrightarrow>
+    progress \<sigma> Map.empty \<phi> (plen \<pi>) \<le> i \<and> i < progress \<sigma> Map.empty \<phi> (Suc (plen \<pi>)) \<and> t = \<tau> \<sigma> i \<and>
+    wf_tuple (Formula.fv_list \<phi>) v \<and>
+    Formula.sat \<sigma> Map.empty (val (Formula.nfv \<phi>) (Formula.fv_list \<phi>) v) i \<phi>"
+proof -
+  have "wty_prefix S (psnoc \<pi> tdb)"
+    by (rule prefix_of_wty_trace[OF assms(4,3)])
+  moreover have "pfinite (psnoc \<pi> tdb)"
+    using assms(1,2,6) by (auto simp: wf_mstate_def intro: pfinite_psnoc)
+  ultimately obtain \<sigma>0 where p0: "prefix_of (psnoc \<pi> tdb) \<sigma>0" and wty0: "wty_trace S \<sigma>0"
+    and fin0: "\<forall>k. finite (\<Gamma> \<sigma>0 k)"
+    using ex_prefix_of_wty_finite by blast
+  from prefix_of_psnocE[OF assms(3,2)] have p: "prefix_of \<pi> \<sigma>"
+    by auto
+  from prefix_of_psnocE[OF p0 assms(2)] have p0': "prefix_of \<pi> \<sigma>0"
+    by auto
+  have pr: "progress \<sigma> Map.empty \<phi> (plen \<pi>) = progress \<sigma>0 Map.empty \<phi> (plen \<pi>)"
+    by (rule progress_prefix_conv[OF p p0'])
+  have pr': "progress \<sigma> Map.empty \<phi> (Suc (plen \<pi>)) = progress \<sigma>0 Map.empty \<phi> (Suc (plen \<pi>))"
+    using progress_prefix_conv[OF assms(3) p0] assms(2) by simp
+  have tau: "\<tau> \<sigma> i = \<tau> \<sigma>0 i" if "i < Suc (plen \<pi>)" for i
+    using \<tau>_prefix_conv[OF assms(3) p0, of i] that assms(2) by simp
+  have sat: "Formula.sat \<sigma> Map.empty w i \<phi> = Formula.sat \<sigma>0 Map.empty w i \<phi>"
+    if "i < progress \<sigma> Map.empty \<phi> (Suc (plen \<pi>))" for w i
+    using sat_prefix_conv[OF assms(3) p0, of i] that assms(2) by simp
+  have i_le: "i < Suc (plen \<pi>)" if "i < progress \<sigma> Map.empty \<phi> (Suc (plen \<pi>))"
+    using that by (metis order.strict_trans2 progress_le)
+  show ?thesis
+    unfolding mstep_output_iff_fin[OF assms(1,2) p0 wty0 assms(5,6) fin0] pr[symmetric] pr'[symmetric]
+    using tau[OF i_le] sat by (auto 0 3)
+qed
+
 lemma (in maux) mstep_output_wf:
   assumes "wf_mstate S E \<phi> \<pi> R st" "wty_db S (fst tdb)" "last_ts \<pi> \<le> snd tdb"
     "(i, t, v) \<in> flatten_verdicts (fst (mstep (apfst mk_db tdb) st))" "finite (fst tdb)"
@@ -6539,16 +6626,19 @@ lemma (in maux) mstep_output_wf:
 proof -
   have "wty_prefix S (psnoc \<pi> tdb)"
     using assms(1-3) by (auto simp: wf_mstate_def intro!: wty_psnoc)
-  then obtain \<sigma> where p2: "prefix_of (psnoc \<pi> tdb) \<sigma>" and wty_\<sigma>: "wty_trace S \<sigma>"
-    using ex_prefix_of_wty by blast
+  moreover have "pfinite (psnoc \<pi> tdb)"
+    using assms(1,3,5) by (auto simp: wf_mstate_def intro: pfinite_psnoc)
+  ultimately obtain \<sigma> where p2: "prefix_of (psnoc \<pi> tdb) \<sigma>" and wty_\<sigma>: "wty_trace S \<sigma>"
+    and fin_\<sigma>: "\<forall>k. finite (\<Gamma> \<sigma> k)"
+    using ex_prefix_of_wty_finite by blast
   from prefix_of_psnocE[OF p2 assms(3)] have "prefix_of \<pi> \<sigma>"
     and tdb_eqs: "\<Gamma> \<sigma> (plen \<pi>) = fst tdb" "\<tau> \<sigma> (plen \<pi>) = snd tdb" by auto
-  from assms(1) wty_\<sigma> \<open>prefix_of \<pi> \<sigma>\<close> have
+  from assms(1) wty_\<sigma> fin_\<sigma> \<open>prefix_of \<pi> \<sigma>\<close> have
     state_eqs: "mstate_n st = Formula.nfv \<phi>" "mstate_j st = plen \<pi>"
     and wf_m: "wf_mformula \<sigma> (plen \<pi>) Map.empty Map.empty (Formula.nfv \<phi>) R (mstate_m st) \<phi>" and
     wty: "S, E \<turnstile> \<phi>"
     unfolding wf_mstate_def by auto
-  from meval_correct[OF wf_m wf_envs_mk_db[OF wty_\<sigma>] wty] assms(5)
+  from meval_correct[OF wf_m wf_envs_mk_db[OF wty_\<sigma> fin_\<sigma>] wty] assms(5)
   obtain Vs st' where
     meval_eq: "meval (Suc (plen \<pi>)) (Formula.nfv \<phi>) [snd tdb] (mk_db (fst tdb)) (mstate_m st) = (Vs, st')"
     and "list_all2 (\<lambda>i. sat_table \<sigma> Map.empty (Formula.nfv \<phi>) R (Formula.fv_list \<phi>) i \<phi>)

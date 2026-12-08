@@ -79,7 +79,7 @@ interpretation verimon_\<psi>: verimon \<psi> "map_sig (convert_tysym o check_su
   by (intro verimon.intro verimon_spec_\<psi>) unfold_locales
 
 lemma verimon_wf_mstate_minit: "wf_mstate (map_sig (convert_tysym o check_subst) sig) (convert_tysym o check_subst o TAny) \<psi> pnil R (minit \<psi>)"
-  using prepare_\<psi>[symmetric] safe_\<psi> unfolding prepare_verimon_def
+  using prepare_\<psi>[symmetric] safe_\<psi> future_bounded_\<psi> unfolding prepare_verimon_def
   using check_sound_proven[OF check_check_subst wf, unfolded wty_result_fX_def, THEN conjunct2, THEN spec, of "convert_tysym o check_subst"]
   by (auto split: sum.splits if_splits simp: Let_def type_check_def check_check_subst
     intro!: wf_mstate_minit wty_rrewrite wty_dual_since wty_normalize dest!: spec[of _ "convert_tysym"])

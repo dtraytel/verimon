@@ -1194,6 +1194,11 @@ lemma safe_\<psi>: "safe_formula \<psi>"
   by (auto split: sum.splits if_splits simp: Let_def mmonitorable_def
     simp flip: monitorable_formula_code)
 
+lemma future_bounded_\<psi>: "Safety.future_bounded \<psi>"
+  using prepare_\<psi> unfolding prepare_verimon_def
+  by (auto split: sum.splits if_splits simp: Let_def mmonitorable_def
+    simp flip: monitorable_formula_code)
+
 lemma wf_f_check_subst[simp]: "wf_f (TCst \<circ> (convert_tysym o check_subst))"
   using wf_f_comp[OF wf_f_TCst_convert_tysym check_sound_proven[OF check_check_subst wf, unfolded wty_result_fX_def, THEN conjunct1]]
   by (auto simp: comp_assoc)
