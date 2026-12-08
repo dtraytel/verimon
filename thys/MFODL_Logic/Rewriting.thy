@@ -50,6 +50,7 @@ datatype (discs_sels) 'a formula =
   | Release "'a formula" \<I> "'a formula"
   | MatchF \<I> "'a formula Regex.regex"
   | MatchP \<I> "'a formula Regex.regex"
+  | LetRec Formula.name "'a formula" "'a formula"
   | TP Formula.trm
   | TS Formula.trm
 
@@ -111,6 +112,7 @@ primrec project :: "'a formula \<Rightarrow> 'a Formula.formula"
   | "project (Let p \<phi> \<psi>) = Formula.Let p (project \<phi>) (project \<psi>)"
   | "project (Frz p \<phi> \<psi>) = Formula.Frz p (project \<phi>) (project \<psi>)"
   | "project (LetPast p \<phi> \<psi>) = Formula.LetPast p (project \<phi>) (project \<psi>)"
+  | "project (LetRec p \<phi> \<psi>) = Formula.LetRec p (project \<phi>) (project \<psi>)"
   | "project (t1 =\<^sub>R t2) = (t1 =\<^sub>F t2)"
   | "project (t1 \<le>\<^sub>R t2) = (t1 \<le>\<^sub>F t2)"
   | "project (t1 <\<^sub>R t2) = (t1 <\<^sub>F t2)"
@@ -152,6 +154,7 @@ primrec embed :: "'a Formula.formula \<Rightarrow> 'a formula"
   | "embed (Formula.Let p \<phi> \<psi>) = Let p (embed \<phi>) (embed \<psi>)"
   | "embed (Formula.Frz p \<phi> \<psi>) = Frz p (embed \<phi>) (embed \<psi>)"
   | "embed (Formula.LetPast p \<phi> \<psi>) = LetPast p (embed \<phi>) (embed \<psi>)"
+  | "embed (Formula.LetRec p \<phi> \<psi>) = LetRec p (embed \<phi>) (embed \<psi>)"
   | "embed (t1 =\<^sub>F t2) = (t1 =\<^sub>R t2)"
   | "embed (t1 \<le>\<^sub>F t2) = (t1 \<le>\<^sub>R t2)"
   | "embed (t1 <\<^sub>F t2) = (t1 <\<^sub>R t2)"
@@ -186,6 +189,7 @@ fun fvi :: "nat \<Rightarrow> 't formula \<Rightarrow> nat set"
   | "fvi b (Let p \<phi> \<psi>) = fvi b \<psi>"
   | "fvi b (Frz p \<phi> \<psi>) = fvi b \<psi>"
   | "fvi b (LetPast p \<phi> \<psi>) = fvi b \<psi>"
+  | "fvi b (LetRec p \<phi> \<psi>) = fvi b \<psi>"
   | "fvi b (Eq t1 t2) = Formula.fvi_trm b t1 \<union> Formula.fvi_trm b t2"
   | "fvi b (Less t1 t2) = Formula.fvi_trm b t1 \<union> Formula.fvi_trm b t2"
   | "fvi b (LessEq t1 t2) = Formula.fvi_trm b t1 \<union> Formula.fvi_trm b t2"
@@ -238,6 +242,7 @@ lemma nfv_simps[simp]:
   "nfv (Let p \<phi> \<psi>) = nfv \<psi>"
   "nfv (Frz p \<phi> \<psi>) = nfv \<psi>"
   "nfv (LetPast p \<phi> \<psi>) = nfv \<psi>"
+  "nfv (LetRec p \<phi> \<psi>) = nfv \<psi>"
   "nfv (Neg \<phi>) = nfv \<phi>"
   "nfv (Or \<phi> \<psi>) = max (nfv \<phi>) (nfv \<psi>)"
   "nfv (And \<phi> \<psi>) = max (nfv \<phi>) (nfv \<psi>)"
@@ -293,6 +298,9 @@ fun sat :: "Formula.trace \<Rightarrow> (Formula.name \<times> nat \<rightharpoo
   | "sat \<sigma> V v i (LetPast p \<phi> \<psi>) =
       (let pn = (p, nfv \<phi>) in
       sat \<sigma> (V(pn \<mapsto> letpast_sat (\<lambda>X u k. sat \<sigma> (V(pn \<mapsto> X)) u k \<phi>))) v i \<psi>)"
+  | "sat \<sigma> V v i (LetRec p \<phi> \<psi>) =
+      (let pn = (p, nfv \<phi>) in
+      sat \<sigma> (V(pn \<mapsto> letrec_sat (nfv \<phi>) (\<lambda>X u k. sat \<sigma> (V(pn \<mapsto> X)) u k \<phi>))) v i \<psi>)"
   | "sat \<sigma> V v i (Eq t1 t2) = (Formula.eval_trm v t1 = Formula.eval_trm v t2)"
   | "sat \<sigma> V v i (Less t1 t2) = (Formula.eval_trm v t1 < Formula.eval_trm v t2)"
   | "sat \<sigma> V v i (LessEq t1 t2) = (Formula.eval_trm v t1 \<le> Formula.eval_trm v t2)"
@@ -369,6 +377,7 @@ primrec rr :: "nat \<Rightarrow> 'a formula \<Rightarrow> nat set"
   | "rr b (Let p \<phi> \<psi>) = rr b \<psi>"
   | "rr b (Frz p \<phi> \<psi>) = rr b \<psi>"
   | "rr b (LetPast p \<phi> \<psi>) = rr b \<psi>"
+  | "rr b (LetRec p \<phi> \<psi>) = rr b \<psi>"
   | "rr  b(Eq t1 t2) = (case (t1,t2) of
                                (Formula.Var x,Formula.Const _) \<Rightarrow> {x-b}
                               |(Formula.Const _,Formula.Var x) \<Rightarrow> {x-b}
@@ -438,6 +447,7 @@ primrec shiftI :: "nat \<Rightarrow> 'a Formula.formula \<Rightarrow> 'a Formula
   | "shiftI k (Formula.Let nm a b) = Formula.Let nm a (shiftI k b)"
   | "shiftI k (Formula.Frz nm a b) = Formula.Frz nm a (shiftI k b)"
   | "shiftI k (Formula.LetPast nm a b) = Formula.LetPast nm a (shiftI k b)"
+  | "shiftI k (Formula.LetRec nm a b) = Formula.LetRec nm a (shiftI k b)"
   | "shiftI k (Formula.Eq t1 t2) = Formula.Eq (shiftTI k t1) (shiftTI k t2)"
   | "shiftI k (Formula.Less t1 t2) =  Formula.Less (shiftTI k t1) (shiftTI k t2)"
   | "shiftI k (Formula.LessEq t1 t2) = Formula.LessEq (shiftTI k t1) (shiftTI k t2)"
@@ -483,6 +493,7 @@ primrec shiftI_r :: "nat \<Rightarrow> 'a formula \<Rightarrow> 'a formula"
   | "shiftI_r k (Let nm a b) = Let nm a (shiftI_r k b)"
   | "shiftI_r k (Frz nm a b) = Frz nm a (shiftI_r k b)"
   | "shiftI_r k (LetPast nm a b) = LetPast nm a (shiftI_r k b)"
+  | "shiftI_r k (LetRec nm a b) = LetRec nm a (shiftI_r k b)"
   | "shiftI_r k (Eq t1 t2) = Eq (shiftTI k t1) (shiftTI k t2)"
   | "shiftI_r k (Less t1 t2) =  Less (shiftTI k t1) (shiftTI k t2)"
   | "shiftI_r k (LessEq t1 t2) = LessEq (shiftTI k t1) (shiftTI k t2)"
@@ -706,6 +717,7 @@ fun my_size :: "'a formula \<Rightarrow> nat" where
 | "my_size (Let p \<phi> \<psi>) = 1"
 | "my_size (Frz p \<phi> \<psi>) = 1"
 | "my_size (LetPast p \<phi> \<psi>) = 1"
+| "my_size (LetRec p \<phi> \<psi>) = 1"
 | "my_size  (Eq t1 t2) = 1"
 | "my_size (Less t1 t2) = 1"
 | "my_size (LessEq t1 t2) = 1"
@@ -791,6 +803,7 @@ fun preds :: "'t Formula.formula \<Rightarrow> (Formula.name \<times> nat) set" 
 | "preds (Formula.Let p \<phi> \<psi>) = preds \<phi> \<union> (preds \<psi> - {(p, Formula.nfv \<phi>)})"
 | "preds (Formula.Frz p \<phi> \<psi>) = preds \<phi> \<union> (preds \<psi> - {(p, Formula.nfv \<phi>)})"
 | "preds (Formula.LetPast p \<phi> \<psi>) = (preds \<phi> \<union> preds \<psi>) - {(p, Formula.nfv \<phi>)}"
+| "preds (Formula.LetRec p \<phi> \<psi>) = (preds \<phi> \<union> preds \<psi>) - {(p, Formula.nfv \<phi>)}"
 | "preds (Formula.Eq t1 t2) = {}"
 | "preds (Formula.Less t1 t2) = {}"
 | "preds (Formula.LessEq t1 t2) = {}"
@@ -830,6 +843,7 @@ fun pred_names :: "'t Formula.formula \<Rightarrow> Formula.name list" where
 | "pred_names (Formula.Let p \<phi> \<psi>) = pred_names \<phi> @ pred_names \<psi>"
 | "pred_names (Formula.Frz p \<phi> \<psi>) = pred_names \<phi> @ pred_names \<psi>"
 | "pred_names (Formula.LetPast p \<phi> \<psi>) = pred_names \<phi> @ pred_names \<psi>"
+| "pred_names (Formula.LetRec p \<phi> \<psi>) = pred_names \<phi> @ pred_names \<psi>"
 | "pred_names (Formula.Eq t1 t2) = []"
 | "pred_names (Formula.Less t1 t2) = []"
 | "pred_names (Formula.LessEq t1 t2) = []"
@@ -1544,6 +1558,7 @@ fun simplify_terms where
 | "simplify_terms (Formula.MatchF I r) = Formula.MatchF I (regex.map_regex simplify_terms r)"
 | "simplify_terms (Formula.TP t) = Formula.TP (st t)"
 | "simplify_terms (Formula.TS t) = Formula.TS (st t)"
+| "simplify_terms (Formula.LetRec p \<phi> \<psi>) = Formula.LetRec p (simplify_terms \<phi>) (simplify_terms \<psi>)"
 
 lemma st_fvi:
   "Formula.fvi_trm b (st a) = Formula.fvi_trm b a"
@@ -1572,6 +1587,9 @@ next
 next
   case (4 p \<phi> \<psi>)
   then show ?case unfolding simplify_terms.simps Formula.sat.simps 4 simplify_terms_nfv by auto
+next
+  case (24 p \<phi> \<psi>)
+  then show ?case unfolding simplify_terms.simps Formula.sat.simps 24 simplify_terms_nfv by auto
 qed (auto simp:eval_st match_map_regex_cong simplify_terms_fvi split:nat.splits)
 
 
@@ -1599,6 +1617,7 @@ fun push_negation where
 | "push_negation (Formula.Until \<phi> I \<psi>) = Formula.Until (push_negation \<phi>) I (push_negation \<psi>)"
 | "push_negation (Formula.MatchP I r) = Formula.MatchP I (regex.map_regex push_negation r)"
 | "push_negation (Formula.MatchF I r) = Formula.MatchF I (regex.map_regex push_negation r)"
+| "push_negation (Formula.LetRec p \<phi> \<psi>) = Formula.LetRec p (push_negation \<phi>) (push_negation \<psi>)"
 | "push_negation \<phi> = \<phi>"
 
 lemma push_negation_fvi:
@@ -1620,6 +1639,9 @@ next
 next
   case (6 p \<phi> \<psi>)
   then show ?case unfolding push_negation.simps Formula.sat.simps 6 push_negation_nfv by auto
+next
+  case (19 p \<phi> \<psi>)
+  then show ?case unfolding push_negation.simps Formula.sat.simps 19 push_negation_nfv by auto
 qed (auto simp: match_map_regex_cong push_negation_fvi split:nat.splits)
 
 fun elim_double_negation where
@@ -1639,6 +1661,7 @@ fun elim_double_negation where
 | "elim_double_negation (Formula.Until \<phi> I \<psi>) = Formula.Until (elim_double_negation \<phi>) I (elim_double_negation \<psi>)"
 | "elim_double_negation (Formula.MatchP I r) = Formula.MatchP I (regex.map_regex elim_double_negation r)"
 | "elim_double_negation (Formula.MatchF I r) = Formula.MatchF I (regex.map_regex elim_double_negation r)"
+| "elim_double_negation (Formula.LetRec p \<phi> \<psi>) = Formula.LetRec p (elim_double_negation \<phi>) (elim_double_negation \<psi>)"
 | "elim_double_negation \<phi> = \<phi>"
 
 lemma elim_double_negation_fvi:
@@ -1660,6 +1683,9 @@ next
 next
   case (4 p \<phi> \<psi>)
   then show ?case unfolding elim_double_negation.simps Formula.sat.simps 4 elim_double_negation_nfv by auto
+next
+  case (17 p \<phi> \<psi>)
+  then show ?case unfolding elim_double_negation.simps Formula.sat.simps 17 elim_double_negation_nfv by auto
 qed (auto simp: match_map_regex_cong elim_double_negation_fvi split:nat.splits)
 
 subsection \<open>Conjunctions nested to the left\<close>
@@ -1710,6 +1736,7 @@ fun assoc_and where
 | "assoc_and (Formula.Until \<phi> I \<psi>) = Formula.Until (assoc_and \<phi>) I (assoc_and \<psi>)"
 | "assoc_and (Formula.MatchP I r) = Formula.MatchP I (regex.map_regex assoc_and r)"
 | "assoc_and (Formula.MatchF I r) = Formula.MatchF I (regex.map_regex assoc_and r)"
+| "assoc_and (Formula.LetRec p \<phi> \<psi>) = Formula.LetRec p (assoc_and \<phi>) (assoc_and \<psi>)"
 | "assoc_and \<phi> = \<phi>"
 
 lemma assoc_and_fvi:
@@ -1731,6 +1758,9 @@ next
 next
   case (4 p \<phi> \<psi>)
   then show ?case unfolding assoc_and.simps Formula.sat.simps 4 assoc_and_nfv by auto
+next
+  case (16 p \<phi> \<psi>)
+  then show ?case unfolding assoc_and.simps Formula.sat.simps 16 assoc_and_nfv by auto
 qed (auto simp: match_map_regex_cong assoc_and_fvi split:nat.splits)
 
 subsection \<open>Normalization\<close>

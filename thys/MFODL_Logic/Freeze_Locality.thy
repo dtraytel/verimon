@@ -1,6 +1,6 @@
 (*<*)
 theory Freeze_Locality
-  imports Formula
+  imports Recursive_Predicates
 begin
 (*>*)
 
@@ -30,6 +30,7 @@ function (sequential) past_reach :: "'t Formula.formula \<Rightarrow> enat" wher
 | "past_reach (Formula.Let p \<phi> \<psi>) = past_reach \<phi> + past_reach \<psi>"
 | "past_reach (Formula.Frz p \<phi> \<psi>) = max (past_reach \<phi>) (past_reach \<psi>)"
 | "past_reach (Formula.LetPast p \<phi> \<psi>) = \<infinity>"
+| "past_reach (Formula.LetRec p \<phi> \<psi>) = \<infinity>"
 | "past_reach (Formula.Eq t1 t2) = 0"
 | "past_reach (Formula.Less t1 t2) = 0"
 | "past_reach (Formula.LessEq t1 t2) = 0"
@@ -184,6 +185,12 @@ next
   then show ?case
     by simp
 next
+  case (LetRec p \<phi> \<psi>)
+  then have "V = V'"
+    by (intro agree_from_infinity) simp
+  then show ?case
+    by simp
+next
   case (Ands l)
   have "Formula.sat \<sigma> V v i \<phi> = Formula.sat \<sigma> V' v i \<phi>" if "\<phi> \<in> set l" for \<phi>
   proof (rule Ands.IH[OF that _ Ands.prems(2)])
@@ -306,6 +313,8 @@ fun key_sep :: "Formula.name \<times> nat \<Rightarrow> 't Formula.formula \<Rig
      (\<not> Formula.contains_pred pn \<phi> \<and> ((e, Formula.nfv \<phi>) = pn \<or> key_sep pn \<psi>))"
 | "key_sep pn (Formula.LetPast e \<phi> \<psi>) =
      ((e, Formula.nfv \<phi>) = pn \<or> (\<not> Formula.contains_pred pn \<phi> \<and> key_sep pn \<psi>))"
+| "key_sep pn (Formula.LetRec e \<phi> \<psi>) =
+     ((e, Formula.nfv \<phi>) = pn \<or> (\<not> Formula.contains_pred pn \<phi> \<and> key_sep pn \<psi>))"
 | "key_sep pn (Formula.Neg \<phi>) = key_sep pn \<phi>"
 | "key_sep pn (Formula.Or \<phi> \<psi>) = (key_sep pn \<phi> \<and> key_sep pn \<psi>)"
 | "key_sep pn (Formula.And \<phi> \<psi>) = (key_sep pn \<phi> \<and> key_sep pn \<psi>)"
@@ -426,6 +435,29 @@ next
     show ?thesis
       unfolding Formula.sat.simps Let_def F' F_def[symmetric]
       by (rule LetPast.IH(2)[OF \<psi>, where X=X and X'=X']) (use LetPast.prems(2-5) False in auto)
+  qed
+next
+  case (LetRec e \<phi> \<psi>)
+  let ?en = "(e, Formula.nfv \<phi>)"
+  show ?case
+  proof (cases "?en = (p, m)")
+    case True
+    have "V(?en \<mapsto> Z) = V'(?en \<mapsto> Z)" for Z
+      using LetRec.prems(4) True by (auto simp: fun_eq_iff)
+    then show ?thesis
+      by (simp add: Let_def)
+  next
+    case False
+    then have \<psi>: "key_sep (p, m) \<psi>" and n\<phi>: "\<not> Formula.contains_pred (p, m) \<phi>"
+      using LetRec.prems(1) by auto
+    have \<phi>: "Formula.sat \<sigma> (V(?en \<mapsto> Z)) w j \<phi> = Formula.sat \<sigma> (V'(?en \<mapsto> Z)) w j \<phi>" for Z w j
+      using n\<phi> LetRec.prems(4) by (intro sat_not_contains_agree[of "(p, m)"]) auto
+    define F where "F = letrec_sat (Formula.nfv \<phi>) (\<lambda>Z u k. Formula.sat \<sigma> (V(?en \<mapsto> Z)) u k \<phi>)"
+    have F': "letrec_sat (Formula.nfv \<phi>) (\<lambda>Z u k. Formula.sat \<sigma> (V'(?en \<mapsto> Z)) u k \<phi>) = F"
+      unfolding F_def \<phi> ..
+    show ?thesis
+      unfolding Formula.sat.simps Let_def F' F_def[symmetric]
+      by (rule LetRec.IH(2)[OF \<psi>, where X=X and X'=X']) (use LetRec.prems(2-5) False in auto)
   qed
 next
   case (Exists t \<phi>)
@@ -623,6 +655,10 @@ next
     by (auto split: if_splits)
 next
   case (LetPast e \<phi> \<psi>)
+  then show ?case
+    by (auto simp: Let_def split: if_splits)
+next
+  case (LetRec e \<phi> \<psi>)
   then show ?case
     by (auto simp: Let_def split: if_splits)
 next

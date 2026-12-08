@@ -28,6 +28,7 @@ fun dual_since :: "'t Formula.formula \<Rightarrow> 't Formula.formula" where
 | "dual_since (Formula.Let p \<phi> \<psi>) = Formula.Let p (dual_since \<phi>) (dual_since \<psi>)"
 | "dual_since (Formula.Frz p \<phi> \<psi>) = Formula.Frz p (dual_since \<phi>) (dual_since \<psi>)"
 | "dual_since (Formula.LetPast p \<phi> \<psi>) = Formula.LetPast p (dual_since \<phi>) (dual_since \<psi>)"
+| "dual_since (Formula.LetRec p \<phi> \<psi>) = Formula.LetRec p (dual_since \<phi>) (dual_since \<psi>)"
 | "dual_since (Formula.Neg \<phi>) = Formula.Neg (dual_since \<phi>)"
 | "dual_since (Formula.Or \<phi> \<psi>) = Formula.Or (dual_since \<phi>) (dual_since \<psi>)"
 | "dual_since (Formula.And \<phi> \<psi>) = Formula.And (dual_since \<phi>) (dual_since \<psi>)"
@@ -64,6 +65,9 @@ next
 next
   case (5 p \<phi> \<psi>)
   then show ?case unfolding dual_since.simps Formula.sat.simps 5 dual_since_nfv by auto
+next
+  case (6 p \<phi> \<psi>)
+  then show ?case unfolding dual_since.simps Formula.sat.simps 6 dual_since_nfv by auto
 qed (auto simp: match_map_regex_cong dual_since_fvi split: nat.splits)
 
 lemma wty_neg_dual: "S, E \<turnstile> \<phi> \<Longrightarrow> S, E \<turnstile> neg_dual \<phi>"
@@ -176,6 +180,7 @@ inductive_cases wty_formula_LessEqE[elim!]: "S, E \<turnstile> Formula.LessEq t1
 inductive_cases wty_formula_LetE[elim!]: "S, E \<turnstile> Formula.Let p \<phi>1 \<phi>2"
 inductive_cases wty_formula_FrzE[elim!]: "S, E \<turnstile> Formula.Frz p \<phi>1 \<phi>2"
 inductive_cases wty_formula_LetPastE[elim!]: "S, E \<turnstile> Formula.LetPast p \<phi>1 \<phi>2"
+inductive_cases wty_formula_LetRecE[elim!]: "S, E \<turnstile> Formula.LetRec p \<phi>1 \<phi>2"
 inductive_cases wty_formula_NegE[elim!]: "S, E \<turnstile> Formula.Neg \<phi>"
 inductive_cases wty_formula_OrE[elim!]: "S, E \<turnstile> Formula.Or \<phi>1 \<phi>2"
 inductive_cases wty_formula_AndE[elim!]: "S, E \<turnstile> Formula.And \<phi>1 \<phi>2"
