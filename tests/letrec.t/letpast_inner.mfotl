@@ -1,0 +1,1 @@
+LETPAST s(x, y) = e(x, y) OR (LETREC r(a, b) = (PREV s(a, b)) OR (EXISTS c. r(a, c) AND e(c, b)) IN r(x, y)) IN s(x, y)
