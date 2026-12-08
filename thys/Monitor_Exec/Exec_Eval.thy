@@ -19,6 +19,8 @@ subsection \<open>Executable formulas\<close>
 text \<open>
   An executable formula mirrors the kernel's @{typ "('msaux, 'muaux, 'mtaux) mformula"} node by
   node, with the data of the ascending representation; @{term EFail} marks an uncovered node.
+  A node @{text EKernel} holds a kernel formula that the kernel itself evaluates; only its tables
+  change representation.
 \<close>
 
 datatype ('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula =
@@ -54,6 +56,7 @@ datatype ('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula =
   | EMatchF nat \<I> mregex "mregex list" "nat option list list" "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula list"
       uebufn "ts mbuf_t" ts "event_data ml\<delta>aux"
   | EPlain 'p
+  | EKernel nat cols cols "(mmasaux, muaux_dq, event_data mmtaux) mformula"
 
 text \<open>The buffers are type parameters so that they do not count towards a formula's size, which
   @{text "LET PAST"} compares across a step.\<close>
@@ -223,6 +226,8 @@ function (sequential) eeval :: "nat \<Rightarrow> ts list \<Rightarrow> database
           (zs, aux'') = eraux_eval (args_ivl dags) nt aux'
       in (zs, ERelease dags msk \<phi>' \<psi>' buf' nts' nt aux''))"
 | "eeval j ts db (EPlain x) = ([], EPlain x)"
+| "eeval j ts db (EKernel n ks cs \<phi>) =
+     (let (xs, \<phi>') = meval j n ts db \<phi> in (map (etabc ks cs) xs, EKernel n ks cs \<phi>'))"
   by pat_completeness (simp_all only: prod.inject geformula.inject geformula.distinct simp_thms)
 
 subsubsection \<open>Termination\<close>
@@ -618,6 +623,7 @@ inductive esim :: "nat \<Rightarrow> cols \<Rightarrow> cols \<Rightarrow> ts \<
 | EsLetPast: "eframe ks cs \<Longrightarrow>
     esim m kks [0..<m] tw \<phi>d \<phi> \<Longrightarrow> esim n ks cs tw \<psi>d \<psi> \<Longrightarrow>
     esim n ks cs tw (ELetPast p m \<phi>d \<psi>d i buf) (mformula.MLetPast p m kks \<phi> \<psi> i buf)"
+| EsKernel: "eframe ks cs \<Longrightarrow> esim n ks cs tw (EKernel n ks cs \<phi>) \<phi>"
 | EsTrigger: "eframe kR cR \<Longrightarrow>
     esim n kL cL tw \<phi>d \<phi> \<Longrightarrow> esim n kR cR tw \<psi>d \<psi> \<Longrightarrow>
     set kL \<subseteq> set kR \<Longrightarrow> args_L args = kL \<Longrightarrow> args_R args = kR \<Longrightarrow>
