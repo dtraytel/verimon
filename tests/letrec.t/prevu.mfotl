@@ -1,0 +1,1 @@
+LETREC r(x, y) = e(x, y) OR (PREV r(x, y)) OR (EXISTS z. r(x, z) AND e(z, y)) IN r(x, y)
