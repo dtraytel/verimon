@@ -134,7 +134,8 @@ and comparisons of terms with arithmetic, the Boolean connectives, `EXISTS` and 
 past and future temporal operators with intervals (`PREV`, `NEXT`, `ONCE`, `EVENTUALLY`,
 `PAST_ALWAYS`, `ALWAYS`, `SINCE`, `UNTIL`, `TRIGGER`, `RELEASE`; future intervals must be
 bounded), the regular expressions of `MATCHF` and `MATCHP`, aggregations (`CNT`, `SUM`, `AVG`,
-`MIN`, `MAX`, `MED`), and `LET` and `LETPAST` definitions. A formula is monitorable if VeriMon
+`MIN`, `MAX`, `MED`), and `LET`, `LETPAST` and `LETREC` definitions (the last is VeriMon's own,
+see "Recursive definitions" below). A formula is monitorable if VeriMon
 can compute its finite set of satisfying valuations at each time point; otherwise it rewrites
 the formula, and reports that it is not monitorable if no rewrite helps.
 `thys/MFODL_Parser/README.md` and `thys/VeriMon_CLI/README.md` list where VeriMon's reading of
@@ -222,6 +223,34 @@ the code sessions from `MFOTL_Monitor_Devel` to `Monitor_Exec`, and on top of th
 `VeriMon_CLI_Proof`, which checks the command-line theories of `VeriMon_CLI` again. The small
 sessions `MFODL_Syntax`, `Log_Parser`, `MFODL_Frontend`, `Monitor_Data_Structures` and
 `Generic_Join_Devel` also build on their own and are checked again where the chain imports them.
+
+
+Recursive definitions
+---------------------
+
+`LETREC p(x̄) = φ GUARD γ IN ψ`, in the formalization `LetRec p γ φ ψ` (theory `Formula`),
+defines the predicate `p` for use in `ψ` by recursion through the current time point: at each time point, taken in order, `p` is the least relation
+with `p(x̄) ⟷ γ ∧ φ`, where the body `φ` may refer to `p` itself. `LetPast` is the case in
+which the body refers to `p` at earlier time points only. An example is the transitive closure
+of the edges `e` reported at a time point, `tc(x, y) = e(x, y) ∨ (∃z. tc(x, z) ∧ e(z, y))`
+with the guard `(∃z. e(x, z)) ∧ (∃z. e(z, y))` (theorem `letrec_sat_tc`). The construct and
+its analysis follow J. Schneider's development for MonPoly (branch `letrec2`), whose theory of
+lexicographic least fixpoints is `Lexicographic_Fixpoint`; the guard, the monitoring algorithm
+and the proofs below are new.
+
+| Where | What |
+|---|---|
+| `MFODL_Logic/Formula` | `letrec_sat`: the least fixpoint at a time point, given the predicate at the earlier ones; defined for every body |
+| `MFODL_Logic/Recursive_Predicates` | The modes in which a formula refers to a predicate (`safe_letrec`: unused, past, positive, negative, non-future, any) and their meaning (`safe_letrec_rel`); for a body that is positive at the current time point, `letrec_sat` is the lexicographic least fixpoint (`letrec_sat_llfp`), satisfies its definition (`letrec_sat_unfold`) and is the least such predicate (`letrec_sat_least`); `sat_LetRec_LetPast` |
+| `MFODL_Logic/Safety`, `Monitorable`, `Multiway`, `Safe_Finite`, `Typing` | A `LetRec` is safe if the guard does not refer to `p`, the body refers to `p` positively at the current time point and not in the future, guard and body have the parameters of `p` as their free variables, and guard, body and rest are safe. The executable check, the finiteness of the satisfying valuations, the multiway conversion, the typing rule, type inference (sound and complete) and type soundness cover it |
+| `Monitor_Algorithm/Monitor` | `MLetRec`: the tables of `p` at a time point are computed from the empty table by evaluating the body on the tuples found so far, within the guard's table, until nothing is added (`letrec_iter`, `letrec_meval0`); each round starts from the state the body had before |
+| `Monitor_Algorithm_Proof/Progress` | The tables of `p` are known up to the first time point at which the guard's or the body's is not, given `p` up to that time point (`letrec_progress`); bounds, monotonicity, eventual progress and independence of the trace's unread part |
+| `Monitor_Algorithm_Proof/Monitor_Correctness` | The invariant of `MLetRec` (rule `LetRec` of `wf_mformula`), the loop (`letrec_meval0_correct`) and the case of `meval_correct` |
+| `Monitor_Exec/Exec_Eval` | The executable monitor runs a `LetRec` by the algorithm itself (node `EKernel`), converting only its tables |
+
+The guard bounds the relation at each time point by a table the monitor has, which is why the
+iteration ends; it is evaluated like any formula. A predicate bound by an enclosing `LetPast`
+or `LetRec` may occur in the rest `ψ` of a nested `LetRec`, but not in its guard or body.
 
 
 Performance
