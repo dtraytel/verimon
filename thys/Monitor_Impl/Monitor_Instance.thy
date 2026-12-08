@@ -478,6 +478,10 @@ lemma safe_letpast_code[code]:
   "safe_letpast p (Formula.LetPast e \<phi> \<psi>) =
       (if p = (e, Formula.nfv \<phi>) then Unused else
         (safe_letpast (e, Formula.nfv \<phi>) \<psi> * safe_letpast p \<phi>) \<squnion> safe_letpast p \<psi>)"
+  "safe_letpast p (Formula.LetRec e \<gamma> \<phi> \<psi>) =
+      (if p = (e, Formula.nfv \<gamma>) then Unused else
+        (safe_letpast (e, Formula.nfv \<gamma>) \<psi> * (AnyRec * (safe_letpast p \<gamma> \<squnion> safe_letpast p \<phi>))) \<squnion>
+        safe_letpast p \<psi>)"
   "safe_letpast p (Formula.Neg \<phi>) = safe_letpast p \<phi>"
   "safe_letpast p (Formula.Or \<phi> \<psi>) = (safe_letpast p \<phi> \<squnion> safe_letpast p \<psi>)"
   "safe_letpast p (Formula.And \<phi> \<psi>) = (safe_letpast p \<phi> \<squnion> safe_letpast p \<psi>)"
@@ -505,6 +509,31 @@ lemma Sup_rec_safety_atms[code_unfold]:
   "\<Squnion> (Regex.atms r :: rec_safety set) = fold (\<squnion>) (csorted_list_of_set (Regex.atms r)) Unused"
   by (simp add: Sup_rec_safety_def csorted_list_of_set_def ccompare_rec_safety_def ID_def
       linorder.set_sorted_list_of_set[OF comparator.linorder] comparator_rec_safety
+      flip: comp_fun_idem_on.fold_set_fold[OF comp_fun_idem_sup[unfolded comp_fun_idem_def']])
+
+text \<open>The modes of recursive definitions (\<^const>\<open>safe_letrec\<close>), likewise.\<close>
+
+derive (eq) ceq rec_mode
+derive ccompare rec_mode
+derive (dlist) set_impl rec_mode
+
+declare [[code drop: safe_letrec]]
+lemma safe_letrec_code[code]:
+  "safe_letrec p (Formula.Ands l) = \<Squnion> set (map (safe_letrec p) l)"
+  "safe_letrec p (Formula.MatchP I r) = RNonFutu * \<Squnion> Regex.atms (Regex.map_regex (safe_letrec p) r)"
+  "safe_letrec p (Formula.MatchF I r) = RAny * \<Squnion> Regex.atms (Regex.map_regex (safe_letrec p) r)"
+  by (simp_all add: regex.set_map)
+
+lemmas safe_letrec_code'[code] = safe_letrec.simps(1-11,13-20,23,24)
+
+lemma Sup_rec_mode_set[code_unfold]:
+  "\<Squnion> (set l :: rec_mode set) = fold (\<squnion>) l RUnused"
+  by (simp add: Sup_rec_mode_def comp_fun_idem_on.fold_set_fold[OF comp_fun_idem_sup[unfolded comp_fun_idem_def']])
+
+lemma Sup_rec_mode_atms[code_unfold]:
+  "\<Squnion> (Regex.atms r :: rec_mode set) = fold (\<squnion>) (csorted_list_of_set (Regex.atms r)) RUnused"
+  by (simp add: Sup_rec_mode_def csorted_list_of_set_def ccompare_rec_mode_def ID_def
+      linorder.set_sorted_list_of_set[OF comparator.linorder] comparator_rec_mode
       flip: comp_fun_idem_on.fold_set_fold[OF comp_fun_idem_sup[unfolded comp_fun_idem_def']])
 
 subsection \<open>Folds over finite sets\<close>

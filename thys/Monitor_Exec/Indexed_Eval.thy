@@ -78,6 +78,7 @@ fun eabs :: "ieformula \<Rightarrow> eformula" where
 | "eabs (EMatchP m11 I11 mr11 mrs11 pls11 Ld11 nbuf11 nts11 aux11) = EMatchP m11 I11 mr11 mrs11 pls11 (map eabs Ld11) nbuf11 nts11 aux11"
 | "eabs (EMatchF m12 I12 mr12 mrs12 pls12 Ld12 nbuf12 nts12 t12 aux12) = EMatchF m12 I12 mr12 mrs12 pls12 (map eabs Ld12) nbuf12 nts12 t12 aux12"
 | "eabs (EPlain x) = x"
+| "eabs (EKernel n15 ks15 cs15 \<chi>15) = EKernel n15 ks15 cs15 \<chi>15"
 
 subsection \<open>Index requests\<close>
 
@@ -196,6 +197,7 @@ function (sequential) eemb :: "ipolicy \<Rightarrow> bool list list \<Rightarrow
 | "eemb ix rq (EMatchP m11 I11 mr11 mrs11 pls11 Ld11 nbuf11 nts11 aux11) = EMatchP m11 I11 mr11 mrs11 pls11 (map (eemb ix []) Ld11) nbuf11 nts11 aux11"
 | "eemb ix rq (EMatchF m12 I12 mr12 mrs12 pls12 Ld12 nbuf12 nts12 t12 aux12) = EMatchF m12 I12 mr12 mrs12 pls12 (map (eemb ix []) Ld12) nbuf12 nts12 t12 aux12"
 | "eemb ix rq (EPlain u) = EPlain (EPlain u)"
+| "eemb ix rq (EKernel n15 ks15 cs15 \<chi>15) = EPlain (EKernel n15 ks15 cs15 \<chi>15)"
   by pat_completeness auto
 termination
   by (relation "measure (\<lambda>(_, _, \<phi>). size \<phi>)")
@@ -313,6 +315,8 @@ function (sequential) ieval :: "bool list list \<Rightarrow> nat \<Rightarrow> t
           (zs, aux'') = eraux_eval (args_ivl dags) nt aux'
       in (map itab zs, ERelease dags msk \<phi>' \<psi>' buf' nts' nt aux''))"
 | "ieval rq j ts db (EPlain x) = map_prod (map itab) EPlain (eeval j ts (dabs db) x)"
+| "ieval rq j ts db (EKernel n ks cs \<chi>) =
+     map_prod (map itab) (eemb IxNone []) (eeval j ts (dabs db) (EKernel n ks cs \<chi>))"
   by pat_completeness (simp_all only: prod.inject geformula.inject geformula.distinct simp_thms)
 termination
   by (relation "measure (\<lambda>(_, _, _, _, \<phi>). size \<phi>)")
