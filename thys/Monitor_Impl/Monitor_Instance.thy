@@ -480,7 +480,7 @@ lemma safe_letpast_code[code]:
         (safe_letpast (e, Formula.nfv \<phi>) \<psi> * safe_letpast p \<phi>) \<squnion> safe_letpast p \<psi>)"
   "safe_letpast p (Formula.LetRec e \<phi> \<psi>) =
       (if p = (e, Formula.nfv \<phi>) then Unused else
-        (safe_letpast (e, Formula.nfv \<phi>) \<psi> * (AnyRec * safe_letpast p \<phi>)) \<squnion> safe_letpast p \<psi>)"
+        (safe_letpast (e, Formula.nfv \<phi>) \<psi> * safe_letpast p \<phi>) \<squnion> safe_letpast p \<psi>)"
   "safe_letpast p (Formula.Neg \<phi>) = safe_letpast p \<phi>"
   "safe_letpast p (Formula.Or \<phi> \<psi>) = (safe_letpast p \<phi> \<squnion> safe_letpast p \<psi>)"
   "safe_letpast p (Formula.And \<phi> \<psi>) = (safe_letpast p \<phi> \<squnion> safe_letpast p \<psi>)"

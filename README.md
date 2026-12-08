@@ -286,10 +286,18 @@ fixpoint need not be finite (`p(x) = a(x) OR (EXISTS y. p(y) AND x = y + 1)` fai
 computed from `p`'s values, also when the computation is hidden in a `LET`). The analysis is not
 complete: a body whose fixpoint is finite for a reason the analysis does not see, for example a
 bound on the computed values, is rejected (`tests/letrec.t`). Recursion at the current time point
-through `FRZ`, and any recursion through a nested `LETREC`, are rejected already by the checks of
-how the body refers to `p` (`FRZ` makes the current relation the frozen predicate's value at every
-time point, and `safe_letpast` counts a nested `LETREC`'s body as referring to `p` at any time
-point); a frozen definition that refers to `p` at earlier time points is accepted.
+through `FRZ` is rejected already by the check of how the body refers to `p`: `FRZ` makes the
+current relation the frozen predicate's value at every time point. A frozen definition that refers
+to `p` at earlier time points is accepted.
+
+A nested `LETREC` may refer to the predicates defined around it, also recursively: the predicate
+it defines refers to them at a time point as its body does at that and the earlier time points
+(the clause of `safe_letpast` for `LetRec` is the one for `LetPast`), so recursion through it is
+positive and does not reach the future if the body's reference is. The `LetRec` cases of the
+lemmas about `safe_letpast` follow those for `LetPast`: the semantics depends on the predicate only
+at the time points the mode allows (`V_subst_letpast_gen` in `Safety`, by `V_subst_letrec_sat`),
+and so does the progress (`safe_letpast_progress_upd'` in `Progress`): updating the outer
+predicate's progress lowers the nested predicate's progress (`letrec_progress`) at most to it.
 
 The finiteness needs finite databases, so the correctness of the monitoring algorithm is now
 stated for traces with finite databases: the invariants `wf_envs` and `wf_mstate` carry it, and
