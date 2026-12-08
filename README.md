@@ -261,21 +261,28 @@ monitoring algorithm, the proofs below and the syntax are new.
 | `Monitor_Exec/Exec_Eval` | The executable monitor runs a `LetRec` by the algorithm itself (node `EKernel`), converting only its tables |
 
 The analysis classifies, for each parameter `x` of `p`, where the values of `x` in the body's
-satisfying valuations come from (`bst pn φ x`): from a finite set that does not depend on the
+satisfying valuations come from (`bst G φ x`): from a finite set that does not depend on the
 current relation of `p` (`GGen`), from that set or the components of the tuples of `p` found so
-far (`GCopy`), or from nowhere known (`GNone`). A subformula that does not refer to `p` at the
-current time point, or that refers to it only at earlier time points, is a source of values
-(it is safe, so its satisfying valuations are finite); `p` itself copies values; disjunction
-takes the worse of its sides and conjunction the better; an equation `x = t` in a conjunction
-passes on the classification of `t`'s variables; existential quantifiers, `SINCE`, `TRIGGER` and
-`RELEASE` with an interval containing 0, and nested definitions not involving `p` are followed;
-arithmetic on copied values, negation, and aggregations, `UNTIL` and regular expressions that
-refer to `p` at the current time point give `GNone`. The body passes if no parameter is
-`GNone`. Then every tuple of the fixpoint is built from a finite set of values, so the fixpoint
-is finite (`letrec_bounded_finite`). Without the analysis, the least fixpoint need not be finite (`p(x) = a(x) OR (EXISTS y. p(y) AND x = y + 1)`
-fails it: `x` is computed from `p`'s values). The analysis is not complete: it does not follow,
-for example, a `LET` that renames `p` inside the body, so some definitions with a finite fixpoint
-are rejected (`tests/letrec.t`).
+far (`GCopy`), or from nowhere known (`GNone`). It keeps an environment `G` of the predicates that
+depend on the current relation of `p`: `p` itself, whose parameters copy values, and the
+predicates that `LET`, `LETPAST`, `FRZ` and nested `LETREC` define from it, with the
+classification of their parameters computed from their definitions (a nested `LETREC`'s body is
+analysed with its own parameters copying values; if one of them is then `GNone`, so are all that are not `GGen`). An entry also
+records whether the predicate may depend on the current relation of `p` at earlier time points
+(a frozen predicate does); such a predicate must not be used at all. A subformula that refers to
+the predicates of the environment only at earlier time points is a source of values (it is safe,
+so its satisfying valuations are finite); a predicate of the environment passes on the
+classification of its parameters; disjunction takes the worse of its sides and conjunction the
+better; an equation `x = t` in a conjunction passes on the classification of `t`'s variables;
+existential quantifiers, `SINCE`, `TRIGGER` and `RELEASE` with an interval containing 0 are
+followed; arithmetic on copied values, negation, and aggregations, `UNTIL` and regular expressions
+that refer to the environment at the current time point give `GNone`. The body passes if no
+parameter of `p` is `GNone`. Then every tuple of the fixpoint is built from a finite set of
+values, so the fixpoint is finite (`letrec_bounded_finite`). Without the analysis, the least
+fixpoint need not be finite (`p(x) = a(x) OR (EXISTS y. p(y) AND x = y + 1)` fails it: `x` is
+computed from `p`'s values, also when the computation is hidden in a `LET`). The analysis is not
+complete: a body whose fixpoint is finite for a reason the analysis does not see, for example a
+bound on the computed values, is rejected (`tests/letrec.t`).
 
 The finiteness needs finite databases, so the correctness of the monitoring algorithm is now
 stated for traces with finite databases: the invariants `wf_envs` and `wf_mstate` carry it, and

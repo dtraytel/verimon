@@ -1,0 +1,1 @@
+LETREC r(x, y) = e(x, y) OR (LETREC q(a, b) = (EXISTS c. r(a, c) AND e(c, b)) OR (EXISTS c. q(a, c) AND e(c, b)) IN q(x, y)) IN r(x, y)

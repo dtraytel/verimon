@@ -795,11 +795,20 @@ text \<open>A recursive definition @{term "Formula.LetRec p \<phi> \<psi>"} defi
   finite set that does not depend on the current table of @{term p}, @{const GCopy} if they lie in
   such a set or among the components of the current table's tuples, and @{const GNone} otherwise.
   If every parameter of @{term p} is @{const GGen} or @{const GCopy}, the fixpoint lies within a
-  finite set of tuples (theory @{text Safe_Finite}).  A subformula that refers to @{term p} only at
-  earlier time points (@{const safe_letrec} at most @{const RPast}) is a leaf: its variables are
+  finite set of tuples (theory @{text Safe_Finite}).
+
+  The analysis keeps an environment of the predicates that depend on the current table: @{term p}
+  itself and the predicates that @{const Formula.Let}, @{const Formula.Frz},
+  @{const Formula.LetPast} and nested @{const Formula.LetRec} define from it.  Each entry gives the
+  status of each parameter and says whether the predicate may depend on the current table also at
+  earlier time points (a frozen predicate does, and so does one whose definition refers to such a
+  predicate or to a predicate of the environment at a later time point).  A definition that refers
+  to no predicate of the environment removes the defined predicate from it.  A subformula that
+  refers to the predicates of the environment only at earlier time points, and not at all to those
+  that may depend on the current table at earlier time points, is a leaf: its variables are
   @{const GGen}.  Conjunctions and negations are analysed by their parts only, so that the
-  analysis of a conjunction does not depend on how it is nested.  The analysis follows J. Schneider's unfinished one for MonPoly (branch
-  @{text letrec2}).\<close>
+  analysis of a conjunction does not depend on how it is nested.  The analysis follows J.
+  Schneider's unfinished one for MonPoly (branch @{text letrec2}).\<close>
 
 fun gnum :: "gstat \<Rightarrow> nat" where
   "gnum GGen = 0"
@@ -820,48 +829,148 @@ definition eq_stat :: "(nat \<Rightarrow> gstat) \<Rightarrow> Formula.trm \<Rig
   "eq_stat A t1 t2 x = gmin (if t1 = Formula.Var x then tstat A t2 else GNone)
      (if t2 = Formula.Var x then tstat A t1 else GNone)"
 
-definition bleaf :: "Formula.name \<times> nat \<Rightarrow> 't Formula.formula \<Rightarrow> nat \<Rightarrow> gstat \<Rightarrow> gstat" where
-  "bleaf pn \<chi> x r = (if safe_letrec pn \<chi> \<le> RPast \<and> x \<in> fv \<chi> then GGen else r)"
+text \<open>An environment maps a predicate to a flag, set if the predicate may depend on the current
+  table at earlier time points, and to the statuses of its parameters.\<close>
 
-fun bst :: "Formula.name \<times> nat \<Rightarrow> 't Formula.formula \<Rightarrow> nat \<Rightarrow> gstat" where
-  "bst pn (Formula.Pred e ts) x = bleaf pn (Formula.Pred e ts :: 't Formula.formula) x
-     (if (e, length ts) = pn \<and> Formula.Var x \<in> set ts then GCopy else GNone)"
-| "bst pn (Formula.Or \<phi> \<psi>) x = bleaf pn (Formula.Or \<phi> \<psi>) x (gmax (bst pn \<phi> x) (bst pn \<psi> x))"
-| "bst pn (Formula.And \<phi> \<psi>) x = gmin (bst pn \<phi> x)
-     (case \<psi> of Formula.Eq t1 t2 \<Rightarrow> eq_stat (\<lambda>y. bst pn \<phi> y) t1 t2 x
+type_synonym genv = "((Formula.name \<times> nat) \<times> bool \<times> gstat list) list"
+
+definition gget :: "gstat list \<Rightarrow> nat \<Rightarrow> gstat" where
+  "gget gs c = (if c < length gs then gs ! c else GNone)"
+
+definition pstat :: "gstat list \<Rightarrow> Formula.trm list \<Rightarrow> nat \<Rightarrow> gstat" where
+  "pstat gs ts x = foldr gmin (map (\<lambda>c. if ts ! c = Formula.Var x then gget gs c else GNone)
+     [0..<length ts]) GNone"
+
+definition lmode :: "rec_mode \<Rightarrow> bool \<Rightarrow> rec_mode" where
+  "lmode m d = (if d then RUnused else m)"
+
+text \<open>@{term "genv_ok m G \<chi>"}: the formula refers to the predicates of the environment at most in
+  mode @{term m}, and not at all to those that may depend on the current table at earlier time
+  points.\<close>
+
+definition genv_ok :: "rec_mode \<Rightarrow> genv \<Rightarrow> 't Formula.formula \<Rightarrow> bool" where
+  "genv_ok m G \<chi> \<longleftrightarrow> (\<forall>q d gs. map_of G q = Some (d, gs) \<longrightarrow> safe_letrec q \<chi> \<le> lmode m d)"
+
+lemma genv_ok_code[code]: "genv_ok m G \<chi> \<longleftrightarrow> list_all (\<lambda>(q, _). case map_of G q of
+    Some (d, _) \<Rightarrow> safe_letrec q \<chi> \<le> lmode m d | None \<Rightarrow> True) G"
+proof
+  assume H: "genv_ok m G \<chi>"
+  show "list_all (\<lambda>(q, _). case map_of G q of Some (d, _) \<Rightarrow> safe_letrec q \<chi> \<le> lmode m d | None \<Rightarrow> True) G"
+    unfolding list_all_iff
+  proof (intro ballI, clarify)
+    fix q d gs
+    show "case map_of G q of Some (d, _) \<Rightarrow> safe_letrec q \<chi> \<le> lmode m d | None \<Rightarrow> True"
+    proof (cases "map_of G q")
+      case (Some e)
+      moreover obtain d' gs' where "e = (d', gs')"
+        by (cases e)
+      ultimately show ?thesis
+        using H[unfolded genv_ok_def, rule_format, of q d' gs'] by simp
+    qed simp
+  qed
+next
+  assume H: "list_all (\<lambda>(q, _). case map_of G q of Some (d, _) \<Rightarrow> safe_letrec q \<chi> \<le> lmode m d | None \<Rightarrow> True) G"
+  show "genv_ok m G \<chi>"
+    unfolding genv_ok_def
+  proof (intro allI impI)
+    fix q d gs
+    assume q: "map_of G q = Some (d, gs)"
+    then have "(q, d, gs) \<in> set G"
+      by (rule map_of_SomeD)
+    with H have "case map_of G q of Some (d, _) \<Rightarrow> safe_letrec q \<chi> \<le> lmode m d | None \<Rightarrow> True"
+      by (auto simp: list_all_iff)
+    with q show "safe_letrec q \<chi> \<le> lmode m d"
+      by simp
+  qed
+qed
+
+definition genv_del :: "Formula.name \<times> nat \<Rightarrow> genv \<Rightarrow> genv" where
+  "genv_del q G = filter (\<lambda>(r, _). r \<noteq> q) G"
+
+definition genv_ext :: "Formula.name \<times> nat \<Rightarrow> bool \<Rightarrow> bool \<Rightarrow> gstat list \<Rightarrow> genv \<Rightarrow> genv" where
+  "genv_ext q u d gs G = (if u then genv_del q G else (q, d, gs) # genv_del q G)"
+
+text \<open>The parameters of a nested recursive definition: one whose values lie in a finite set in the
+  body keeps its status, and the others are bounded by the values of the parameters if all are
+  bounded.\<close>
+
+definition rec_stats :: "gstat list \<Rightarrow> gstat list" where
+  "rec_stats gs = map (\<lambda>g. if g = GGen then GGen else if list_all (\<lambda>g. g \<noteq> GNone) gs then GCopy else GNone) gs"
+
+definition bleaf :: "genv \<Rightarrow> 't Formula.formula \<Rightarrow> nat \<Rightarrow> gstat \<Rightarrow> gstat" where
+  "bleaf G \<chi> x r = (if genv_ok RPast G \<chi> \<and> x \<in> fv \<chi> then GGen else r)"
+
+fun bst :: "genv \<Rightarrow> 't Formula.formula \<Rightarrow> nat \<Rightarrow> gstat" where
+  "bst G (Formula.Pred e ts) x = bleaf G (Formula.Pred e ts :: 't Formula.formula) x
+     (case map_of G (e, length ts) of None \<Rightarrow> GNone | Some (d, gs) \<Rightarrow> pstat gs ts x)"
+| "bst G (Formula.Or \<phi> \<psi>) x = bleaf G (Formula.Or \<phi> \<psi>) x (gmax (bst G \<phi> x) (bst G \<psi> x))"
+| "bst G (Formula.And \<phi> \<psi>) x = gmin (bst G \<phi> x)
+     (case \<psi> of Formula.Eq t1 t2 \<Rightarrow> eq_stat (\<lambda>y. bst G \<phi> y) t1 t2 x
       | Formula.Less t1 t2 \<Rightarrow> GNone
       | Formula.LessEq t1 t2 \<Rightarrow> GNone
       | Formula.Neg \<psi>' \<Rightarrow> GNone
-      | Formula.Trigger \<phi>' I \<psi>' \<Rightarrow> (if mem I 0 then bst pn \<psi>' x else GNone)
-      | Formula.Release \<phi>' I \<psi>' \<Rightarrow> (if mem I 0 then bst pn \<psi> x else GNone)
-      | _ \<Rightarrow> bst pn \<psi> x)"
-| "bst pn (Formula.Ands l) x = foldr gmin (map (\<lambda>\<phi>. bst pn \<phi> x) l) GNone"
-| "bst pn (Formula.Neg \<phi>) x = GNone"
-| "bst pn (Formula.Exists t \<phi>) x = bleaf pn (Formula.Exists t \<phi>) x (bst pn \<phi> (Suc x))"
-| "bst pn (Formula.Since \<phi> I \<psi>) x = bleaf pn (Formula.Since \<phi> I \<psi>) x
-     (if safe_letrec pn \<psi> \<le> RNonFutu then
-        (if memL I 0 then bst pn \<psi> x else if x \<in> fv \<psi> then GGen else GNone)
+      | Formula.Trigger \<phi>' I \<psi>' \<Rightarrow> (if mem I 0 then bst G \<psi>' x else GNone)
+      | Formula.Release \<phi>' I \<psi>' \<Rightarrow> (if mem I 0 then bst G \<psi> x else GNone)
+      | _ \<Rightarrow> bst G \<psi> x)"
+| "bst G (Formula.Ands l) x = foldr gmin (map (\<lambda>\<phi>. bst G \<phi> x) l) GNone"
+| "bst G (Formula.Neg \<phi>) x = GNone"
+| "bst G (Formula.Exists t \<phi>) x = bleaf G (Formula.Exists t \<phi>) x (bst G \<phi> (Suc x))"
+| "bst G (Formula.Since \<phi> I \<psi>) x = bleaf G (Formula.Since \<phi> I \<psi>) x
+     (if genv_ok RNonFutu G \<psi> then
+        (if memL I 0 then bst G \<psi> x else if x \<in> fv \<psi> then GGen else GNone)
       else GNone)"
-| "bst pn (Formula.Trigger \<phi> I \<psi>) x = bleaf pn (Formula.Trigger \<phi> I \<psi>) x
-     (if mem I 0 then bst pn \<psi> x else GNone)"
-| "bst pn (Formula.Release \<phi> I \<psi>) x =
-     (if mem I 0 then bleaf pn (Formula.Release \<phi> I \<psi>) x (bst pn \<psi> x) else GNone)"
-| "bst pn (Formula.Let q \<alpha> \<beta>) x = bleaf pn (Formula.Let q \<alpha> \<beta>) x
-     (if (q, Formula.nfv \<alpha>) \<noteq> pn \<and> \<not> Formula.contains_pred pn \<alpha> then bst pn \<beta> x else GNone)"
-| "bst pn (Formula.Frz q \<alpha> \<beta>) x = bleaf pn (Formula.Frz q \<alpha> \<beta>) x
-     (if (q, Formula.nfv \<alpha>) \<noteq> pn \<and> \<not> Formula.contains_pred pn \<alpha> then bst pn \<beta> x else GNone)"
-| "bst pn (Formula.LetPast q \<alpha> \<beta>) x = bleaf pn (Formula.LetPast q \<alpha> \<beta>) x
-     (if (q, Formula.nfv \<alpha>) \<noteq> pn \<and> \<not> Formula.contains_pred pn \<alpha> then bst pn \<beta> x else GNone)"
-| "bst pn (Formula.LetRec q \<alpha> \<beta>) x = bleaf pn (Formula.LetRec q \<alpha> \<beta>) x
-     (if (q, Formula.nfv \<alpha>) \<noteq> pn \<and> \<not> Formula.contains_pred pn \<alpha> then bst pn \<beta> x else GNone)"
-| "bst pn \<phi> x = bleaf pn \<phi> x GNone"
+| "bst G (Formula.Trigger \<phi> I \<psi>) x = bleaf G (Formula.Trigger \<phi> I \<psi>) x
+     (if mem I 0 then bst G \<psi> x else GNone)"
+| "bst G (Formula.Release \<phi> I \<psi>) x =
+     (if mem I 0 then bleaf G (Formula.Release \<phi> I \<psi>) x (bst G \<psi> x) else GNone)"
+| "bst G (Formula.Let q \<alpha> \<beta>) x = bleaf G (Formula.Let q \<alpha> \<beta>) x
+     (bst (genv_ext (q, Formula.nfv \<alpha>) (genv_ok RUnused G \<alpha>) (\<not> genv_ok RNonFutu G \<alpha>)
+       (map (\<lambda>c. bst G \<alpha> c) [0..<Formula.nfv \<alpha>]) G) \<beta> x)"
+| "bst G (Formula.Frz q \<alpha> \<beta>) x = bleaf G (Formula.Frz q \<alpha> \<beta>) x
+     (bst (genv_ext (q, Formula.nfv \<alpha>) (genv_ok RPast G \<alpha>) True
+       (map (\<lambda>c. bst G \<alpha> c) [0..<Formula.nfv \<alpha>]) G) \<beta> x)"
+| "bst G (Formula.LetPast q \<alpha> \<beta>) x = bleaf G (Formula.LetPast q \<alpha> \<beta>) x
+     (bst (genv_ext (q, Formula.nfv \<alpha>) (genv_ok RUnused (genv_del (q, Formula.nfv \<alpha>) G) \<alpha>)
+       (\<not> genv_ok RNonFutu (genv_del (q, Formula.nfv \<alpha>) G) \<alpha>)
+       (map (\<lambda>c. bst (((q, Formula.nfv \<alpha>), \<not> genv_ok RNonFutu (genv_del (q, Formula.nfv \<alpha>) G) \<alpha>,
+          replicate (Formula.nfv \<alpha>) GNone) # genv_del (q, Formula.nfv \<alpha>) G) \<alpha> c) [0..<Formula.nfv \<alpha>]) G) \<beta> x)"
+| "bst G (Formula.LetRec q \<alpha> \<beta>) x = bleaf G (Formula.LetRec q \<alpha> \<beta>) x
+     (bst (genv_ext (q, Formula.nfv \<alpha>) (genv_ok RUnused (genv_del (q, Formula.nfv \<alpha>) G) \<alpha>)
+       (\<not> genv_ok RNonFutu (genv_del (q, Formula.nfv \<alpha>) G) \<alpha>)
+       (rec_stats (map (\<lambda>c. bst (((q, Formula.nfv \<alpha>), \<not> genv_ok RNonFutu (genv_del (q, Formula.nfv \<alpha>) G) \<alpha>,
+          replicate (Formula.nfv \<alpha>) GCopy) # genv_del (q, Formula.nfv \<alpha>) G) \<alpha> c) [0..<Formula.nfv \<alpha>])) G) \<beta> x)"
+| "bst G \<phi> x = bleaf G \<phi> x GNone"
 
 definition letrec_bounded :: "Formula.name \<times> nat \<Rightarrow> 't Formula.formula \<Rightarrow> bool" where
-  "letrec_bounded pn \<phi> \<longleftrightarrow> (\<forall>c < snd pn. bst pn \<phi> c \<noteq> GNone)"
+  "letrec_bounded pn \<phi> \<longleftrightarrow> (\<forall>c < snd pn. bst [(pn, False, replicate (snd pn) GCopy)] \<phi> c \<noteq> GNone)"
 
 lemma letrec_bounded_code[code]:
-  "letrec_bounded pn \<phi> \<longleftrightarrow> list_all (\<lambda>c. bst pn \<phi> c \<noteq> GNone) [0..<snd pn]"
+  "letrec_bounded pn \<phi> \<longleftrightarrow> list_all (\<lambda>c. bst [(pn, False, replicate (snd pn) GCopy)] \<phi> c \<noteq> GNone) [0..<snd pn]"
   by (auto simp: letrec_bounded_def list_all_iff)
+
+lemma foldr_gmin_mem: "foldr gmin xs GNone \<noteq> GNone \<Longrightarrow> \<exists>a\<in>set xs. foldr gmin xs GNone = a"
+  by (induct xs) (auto simp: gmin_def)
+
+lemma pstat_GNoneD:
+  assumes "pstat gs ts x \<noteq> GNone"
+  shows "\<exists>c<length ts. ts ! c = Formula.Var x \<and> pstat gs ts x = gget gs c"
+proof -
+  let ?l = "map (\<lambda>c. if ts ! c = Formula.Var x then gget gs c else GNone) [0..<length ts]"
+  obtain a where a: "a \<in> set ?l" "pstat gs ts x = a"
+    using foldr_gmin_mem[of ?l] assms unfolding pstat_def by blast
+  with assms show ?thesis
+    by (auto split: if_splits)
+qed
+
+lemma map_of_genv_del: "map_of (genv_del q G) = (map_of G)(q := None)"
+  by (induction G) (auto simp: genv_del_def fun_eq_iff)
+
+lemma map_of_genv_ext: "map_of (genv_ext q u d gs G) r =
+    (if r = q then (if u then None else Some (d, gs)) else map_of G r)"
+  by (simp add: genv_ext_def map_of_genv_del)
+
+lemma genv_okD: "genv_ok m G \<chi> \<Longrightarrow> map_of G q = Some (d, gs) \<Longrightarrow> safe_letrec q \<chi> \<le> lmode m d"
+  unfolding genv_ok_def by blast
 
 subsubsection \<open>Safety predicate\<close>
 

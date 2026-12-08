@@ -1,0 +1,1 @@
+LETREC p(x) = (EXISTS y. e(x, y)) OR (LET q(a) = EXISTS b. p(b) AND a = b + 1 IN q(x)) IN p(x)
