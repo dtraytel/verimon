@@ -6223,7 +6223,7 @@ next
     and PP': "rel_mapping (\<le>) P P'"
     using envs by simp_all
   have wtyV: "wty_envs S \<sigma> V"
-    using envs by (simp add: wf_envs_def)
+    using envs unfolding wf_envs_def by simp
   have nfv\<phi>: "m = Formula.nfv \<phi>1'"
     using fv(2,3) by (simp add: Formula.nfv_def)
   have fv\<phi>: "{0..<m} \<subseteq> fv \<phi>1'"
@@ -6246,11 +6246,11 @@ next
       (Mapping.update ?pn (replicate \<delta> {}) db)"
     by (rule wf_envs_update_gen[OF envs])
       (auto simp: list_all2_conv_all_nth intro!: sat_inst.wty_envs_upd[OF wtyV])
-  from MLetRec.IH(1)[OF wf\<gamma> envs\<gamma> wty\<gamma>] e\<gamma>
+  note ih\<gamma> = MLetRec.IH(1)[OF wf\<gamma> envs\<gamma> wty\<gamma>, unfolded e\<gamma> prod.case pg]
   have wf\<gamma>n: "wf_mformula \<sigma> ?j' (P'(?pn \<mapsto> ?j')) (V(?pn \<mapsto> \<lambda>_ _. False)) m UNIV \<gamma>n \<gamma>'"
     and gs: "list_all2 (\<lambda>k. sat_table \<sigma> (V(?pn \<mapsto> \<lambda>_ _. False)) m UNIV (Formula.fv_list \<gamma>') k \<gamma>')
       [progress \<sigma> P \<gamma>' j..<progress \<sigma> P' \<gamma>' ?j'] gs"
-    by (simp_all add: pg)
+    by (rule ih\<gamma>[THEN conjunct1], rule ih\<gamma>[THEN conjunct2])
   have gs': "list_all2 (\<lambda>k. dtab m (\<lambda>v. Formula.sat \<sigma> V v k \<gamma>')) [progress \<sigma> P \<gamma>' j..<progress \<sigma> P' \<gamma>' ?j']
       (map (reorder [0..<m] csg) gs)"
   proof (unfold list.rel_map cs(1), rule list.rel_mono_strong[OF gs])
@@ -6292,16 +6292,16 @@ next
       and zs: "zs = map (reorder [0..<m] cs) zs0"
       using ev by (cases "meval (jj + \<delta>\<delta>) m (map (\<tau> \<sigma>) [jj..<jj + \<delta>\<delta>]) (Mapping.update ?pn tbls dbb) \<phi>m") auto
     have "wty_envs S \<sigma> V"
-      using en by (simp add: wf_envs_def)
+      using en unfolding wf_envs_def by simp
     then have wtyQ: "wty_envs ?S \<sigma> (V(?pn \<mapsto> Q))"
       using wty\<gamma> safe(1) fv(1) guard Qg by (rule letrec_guarded_wty_envs)
     have en': "wf_envs ?S \<sigma> jj \<delta>\<delta> (Pa(?pn \<mapsto> a)) (Pb(?pn \<mapsto> b)) (V(?pn \<mapsto> Q)) (Mapping.update ?pn tbls dbb)"
       by (rule wf_envs_update_gen[OF en le tb wtyQ])
-    from MLetRec.IH(2)[OF sz wf en' wty\<phi>] raw
+    note ih\<phi> = MLetRec.IH(2)[OF sz wf en' wty\<phi>, unfolded raw prod.case]
     have 1: "wf_mformula \<sigma> (jj + \<delta>\<delta>) (Pb(?pn \<mapsto> b)) (V(?pn \<mapsto> Q)) m UNIV \<phi>m1 \<phi>1'"
       and 2: "list_all2 (\<lambda>k. sat_table \<sigma> (V(?pn \<mapsto> Q)) m UNIV (Formula.fv_list \<phi>1') k \<phi>1')
         [progress \<sigma> (Pa(?pn \<mapsto> a)) \<phi>1' jj..<progress \<sigma> (Pb(?pn \<mapsto> b)) \<phi>1' (jj + \<delta>\<delta>)] zs0"
-      by simp_all
+      by (rule ih\<phi>[THEN conjunct1], rule ih\<phi>[THEN conjunct2])
     have 3: "size \<phi>m1 = size \<phi>"
       using size_snd_meval[of "jj + \<delta>\<delta>" m "map (\<tau> \<sigma>) [jj..<jj + \<delta>\<delta>]" "Mapping.update ?pn tbls dbb" \<phi>m] raw sz
       by simp
@@ -6398,12 +6398,17 @@ next
     ultimately show ?case
       by simp
   qed simp
-  then have Wn: "lr_wf \<sigma> ?j' (P'(?pn \<mapsto> i')) V ?pn m \<gamma>' \<phi>1' (letrec_ext L i') \<phi>n"
+  note c2 = conjunct2
+  have Wn: "lr_wf \<sigma> ?j' (P'(?pn \<mapsto> i')) V ?pn m \<gamma>' \<phi>1' (letrec_ext L i') \<phi>n"
     and GSn: "list_all2 (\<lambda>k. dtab m (\<lambda>v. Formula.sat \<sigma> V v k \<gamma>')) [i'..<progress \<sigma> P' \<gamma>' ?j'] gbuf'"
     and YSn: "lr_tabs \<sigma> V ?pn m \<gamma>' \<phi>1' (letrec_ext L i') [i'..<progress \<sigma> (P'(?pn \<mapsto> i')) \<phi>1' ?j'] ybuf'"
     and XS: "list_all2 (\<lambda>k. dtab m (\<lambda>v. L v k)) [i..<i'] xs" and ii': "i \<le> i'"
     and i'_def: "i' = letrec_progress \<sigma> P' ?pn \<gamma>' \<phi>1' ?j'"
-    by simp_all
+    by (rule post[THEN conjunct1], rule post[THEN c2, THEN c2, THEN conjunct1],
+        rule post[THEN c2, THEN c2, THEN c2, THEN conjunct1],
+        rule post[THEN c2, THEN c2, THEN c2, THEN c2, THEN conjunct1],
+        rule post[THEN c2, THEN c2, THEN c2, THEN c2, THEN c2, THEN conjunct1],
+        rule post[THEN c2, THEN c2, THEN c2, THEN c2, THEN c2, THEN c2])
 
   \<comment> \<open>the rest\<close>
   obtain zs \<psi>n where e\<psi>: "meval ?j' n ?ts (Mapping.update ?pn xs db) \<psi> = (zs, \<psi>n)"
@@ -6419,11 +6424,11 @@ next
     show "wty_envs ?S \<sigma> (V(?pn \<mapsto> L))"
       using wtyV wty\<gamma> safe(1) fv(1) guard Lg by (rule letrec_guarded_wty_envs)
   qed
-  from MLetRec.IH(3)[OF wf\<psi> envs\<psi> wty\<psi>] e\<psi>
+  note ih\<psi> = MLetRec.IH(3)[OF wf\<psi> envs\<psi> wty\<psi>, unfolded e\<psi> prod.case]
   have wf\<psi>n: "wf_mformula \<sigma> ?j' (P'(?pn \<mapsto> i')) (V(?pn \<mapsto> L)) n R \<psi>n \<psi>'"
     and zs: "list_all2 (\<lambda>k. sat_table \<sigma> (V(?pn \<mapsto> L)) n R (Formula.fv_list \<psi>') k \<psi>')
       [progress \<sigma> (P(?pn \<mapsto> i)) \<psi>' j..<progress \<sigma> (P'(?pn \<mapsto> i')) \<psi>' ?j'] zs"
-    by simp_all
+    by (rule ih\<psi>[THEN conjunct1], rule ih\<psi>[THEN conjunct2])
   have res: "meval ?j' n ?ts db (MLetRec p m csg cs \<gamma> \<phi> \<psi> i gbuf ybuf) =
       (zs, MLetRec p m csg cs \<gamma>n \<phi>n \<psi>n i' gbuf' ybuf')"
     by (simp add: e\<gamma> lr e\<psi>)
