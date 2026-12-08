@@ -236,53 +236,49 @@ reported at a time point (`tests/letrec.t` has this and other formulas):
 
     LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND e(z, y)) IN tc(x, y)
 
-In the formalization, a recursive definition has a guard, `LetRec p γ φ ψ` (theory `Formula`):
-`p` is the least relation with `p(x̄) ⟷ γ ∧ φ`. The guard bounds the relation at each time
-point by a table that the monitor computes, which is why the iteration ends. VeriMon infers the
-guard from the body (theory `Generators`, below), and proves that the inferred guard does not
-change the relation. The guard can also be given, `LETREC p(x̄) = φ GUARD γ IN ψ`; a given
-guard is part of the meaning, so a guard that is too small truncates the relation (for the
-transitive closure, `GUARD e(x, _) AND e(_, y)` is the guard that VeriMon infers).
+In the formalization, a recursive definition is `LetRec p φ ψ` (theory `Formula`). The monitor
+computes the least fixpoint as it is defined: at each time point it starts from the empty
+relation and adds the tuples that satisfy the body, `X := X ∪ φ(X)`, until nothing is added.
+Nothing bounds the iteration at run time. That it ends is a matter of the proof only: a static
+analysis of the body (`letrec_bounded`, part of the safety condition) shows that the relation is
+finite at every time point, and since each round adds a tuple of that finite relation, the
+iteration stops. `LETREC p(x̄) = φ GUARD γ IN ψ` is still accepted, as shorthand for the body
+`γ AND φ`.
 
 The construct and its analysis follow J. Schneider's development for MonPoly (branch
 `letrec2`), whose theory of lexicographic least fixpoints is `Lexicographic_Fixpoint`; the
-guard, the monitoring algorithm, the proofs below and the syntax are new.
+monitoring algorithm, the proofs below and the syntax are new.
 
 | Where | What |
 |---|---|
 | `MFODL_Logic/Formula` | `letrec_sat`: the least fixpoint at a time point, given the predicate at the earlier ones; defined for every body |
 | `MFODL_Logic/Recursive_Predicates` | The modes in which a formula refers to a predicate (`safe_letrec`: unused, past, positive, negative, non-future, any) and their meaning (`safe_letrec_rel`); for a body that is positive at the current time point, `letrec_sat` is the lexicographic least fixpoint (`letrec_sat_llfp`), satisfies its definition (`letrec_sat_unfold`) and is the least such predicate (`letrec_sat_least`); `sat_LetRec_LetPast` |
-| `MFODL_Logic/Safety`, `Monitorable`, `Multiway`, `Safe_Finite`, `Typing` | A `LetRec` is safe if the guard does not refer to `p`, the body refers to `p` positively at the current time point and not in the future, guard and body have the parameters of `p` as their free variables, and guard, body and rest are safe. The executable check, the finiteness of the satisfying valuations, the multiway conversion, the typing rule, type inference (sound and complete) and type soundness cover it |
-| `Monitor_Algorithm/Monitor` | `MLetRec`: the tables of `p` at a time point are computed from the empty table by evaluating the body on the tuples found so far, within the guard's table, until nothing is added (`letrec_iter`, `letrec_meval0`); each round starts from the state the body had before |
-| `Monitor_Algorithm_Proof/Progress` | The tables of `p` are known up to the first time point at which the guard's or the body's is not, given `p` up to that time point (`letrec_progress`); bounds, monotonicity, eventual progress and independence of the trace's unread part |
-| `Monitor_Algorithm_Proof/Monitor_Correctness` | The invariant of `MLetRec` (rule `LetRec` of `wf_mformula`), the loop (`letrec_meval0_correct`) and the case of `meval_correct` |
+| `MFODL_Logic/Safety` | The boundedness analysis (`bst`, `letrec_bounded`, below). A `LetRec` is safe if the body refers to `p` positively at the current time point and not in the future, has the parameters of `p` as its free variables, passes the analysis, and body and rest are safe |
+| `MFODL_Logic/Safe_Finite` | Soundness of the analysis (`bst_sound`): on a trace with finite databases and finite relations for the other predicates, the fixpoint is finite at every time point (`letrec_bounded_finite`), so safe formulas keep finite sets of satisfying valuations (`safe_formula_finite`) |
+| `MFODL_Logic/Monitorable`, `Multiway`, `Typing` | The executable check, the multiway conversion, the typing rule, type inference (sound and complete) and type soundness |
+| `Monitor_Algorithm/Monitor` | `MLetRec`: the tables of `p` at a time point are computed from the empty table by evaluating the body on the tuples found so far, until nothing is added (`letrec_iter`, `letrec_meval0`); each round starts from the state the body had before |
+| `Monitor_Algorithm_Proof/Progress` | The tables of `p` are known up to the first time point at which the body's is not, given `p` up to that time point (`letrec_progress`); bounds, monotonicity, eventual progress and independence of the trace's unread part |
+| `Monitor_Algorithm_Proof/Monitor_Correctness` | The invariant of `MLetRec` (rule `LetRec` of `wf_mformula`): the body's state is valid for every relation below the fixpoint (`letrec_below`). The loop (`letrec_meval0_correct`) terminates because the tuples found so far lie in the finite fixpoint; the case of `meval_correct` |
 | `Monitor_Exec/Exec_Eval` | The executable monitor runs a `LetRec` by the algorithm itself (node `EKernel`), converting only its tables |
-| `MFODL_Logic/Generators` | The guard inferred from the body (`infer_guard`), its soundness (`gen_sound`) and its redundancy: the definition with the inferred guard is the least fixpoint of the body alone (`inferred_guard_redundant`, `sat_LetRec_inferred`). The inferred guard is safe (`infer_guard_safe`), so a definition without a guard is safe if the guard can be inferred and the body meets the conditions on a body (`safe_LetRec_inferred`, `future_bounded_LetRec_inferred`) |
 
-Without a guard, the least fixpoint need not be finite (`p(x) = a(x) OR (EXISTS y. p(y) AND
-x = y + 1)`). The inference looks, for each parameter of `p`, for the subformulas of the body
-that generate its values: a value of a parameter either comes from a subformula that does not
-refer to `p` (whose projection to the variable is a generator), is the same parameter of `p` at
-the current time point (which adds no value), or comes from `p` at an earlier time point (the
-projection of `p`'s earlier tuples is a generator, so the guard is itself defined by recursion
-on the past, a `LETPAST`). The analysis covers conjunctions, disjunctions, existential
-quantifiers, `PREV` and `SINCE` (hence `ONCE`); a value that comes from arithmetic on `p`'s
-values, or through `NOT`, an aggregation, a nested definition, `UNTIL` or a regular expression,
-has no generator, and VeriMon then asks for a `GUARD`. A variable equated with another
-(`x = y`) is not followed either. The inferred guard is safe whenever it exists, so for a
-definition without a guard, the safety condition is: the guard can be inferred, and the body
-refers to `p` positively at the current time point and not in the future, has the parameters of
-`p` as its free variables, and is safe.
+The analysis classifies, for each parameter `x` of `p`, where the values of `x` in the body's
+satisfying valuations come from (`bst pn φ x`): from a finite set that does not depend on the
+current relation of `p` (`GGen`), from that set or the components of the tuples of `p` found so
+far (`GCopy`), or from nowhere known (`GNone`). A subformula that does not refer to `p` at the
+current time point, or that refers to it only at earlier time points, is a source of values
+(it is safe, so its satisfying valuations are finite); `p` itself copies values; disjunction
+takes the worse of its sides and conjunction the better; an equation `x = t` in a conjunction
+passes on the classification of `t`'s variables; existential quantifiers, `SINCE`, `TRIGGER` and
+`RELEASE` with an interval containing 0, and nested definitions not involving `p` are followed;
+arithmetic on copied values, negation, and aggregations, `UNTIL` and regular expressions that
+refer to `p` at the current time point give `GNone`. The body passes if no parameter is `GNone`. Then every tuple of the fixpoint is built
+from a finite set of values, so the fixpoint is finite (`letrec_bounded_finite`). Without the
+analysis, the least fixpoint need not be finite (`p(x) = a(x) OR (EXISTS y. p(y) AND x = y + 1)`
+fails it: `x` is computed from `p`'s values).
 
-The inference completes J. Schneider's analysis for MonPoly (branch `letrec2`), which classifies
-each variable of the body as bound externally, in the past, directly by the predicate, or not
-at all, and was to show that the variable's values lie in a finite set; its proofs stopped at
-conjunction. Here the classification yields formulas that describe that set, the guard, which
-the monitor evaluates; the monitoring algorithm and its proofs did not change. That the set is
-finite follows from the safety of the guard (`safe_formula_finite`).
-
-A predicate bound by an enclosing `LetPast` or `LetRec` may occur in the rest `ψ` of a nested
-`LetRec`, but not in its guard or body.
+The finiteness needs finite databases, so the correctness of the monitoring algorithm is now
+stated for traces with finite databases: the invariants (`wf_envs`, `wf_mformula`, `wf_mstate`)
+carry it, and the monitor's interface (`mstep`) receives finite databases anyway.
 
 The iteration is naive: every round evaluates the body on all tuples found so far, and it runs
 on the specification-level algorithm, not on the optimized evaluator that runs the other

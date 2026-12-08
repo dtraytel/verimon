@@ -492,7 +492,7 @@ proof -
     and fv: "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> fv \<phi>1"
     and wf2: "kwf_mformula \<sigma> j0 (P((p, m) \<mapsto> progress \<sigma> P \<phi>1 j0))
       (V((p, m) \<mapsto> \<lambda>w j. Formula.sat \<sigma> V w j \<phi>1)) n R \<psi> \<psi>1"
-    and safe1: "safe_formula \<phi>1" and kks: "kks = Formula.fv_list \<phi>1"
+    and safe1: "safe_formula \<phi>1" and fb1: "Safety.future_bounded \<phi>1" and kks: "kks = Formula.fv_list \<phi>1"
     by (cases rule: kmaux_wf_mformula_cases) auto
   from wty obtain E' where wty1: "S, E' \<turnstile> \<phi>1"
     and wty2: "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E \<turnstile> \<psi>1"
@@ -512,7 +512,7 @@ proof -
       [progress \<sigma> P \<phi>1 j0..<progress \<sigma> P' \<phi>1 (j0 + (j - j0))] (map (reorder [0..<m] kks) as)"
     unfolding list.rel_map kks by (rule list.rel_mono_strong[OF res]) (rule sat_table_reorder_upt[OF _ fv(2,1)])
   show "kgood n ks j ts (Mapping.update (p, m) (map (reorder [0..<m] kks) as) db) \<psi>"
-    by (rule kgoodI[OF g wf2 wf_envs_update[OF envs fv res' safe1 wty1] wty2]) (simp add: ks \<chi>)
+    by (rule kgoodI[OF g wf2 wf_envs_update[OF envs fv res' safe1 fb1 wty1] wty2]) (simp add: ks \<chi>)
 qed
 
 
@@ -1062,18 +1062,24 @@ definition frz_tabs :: "event_data table set \<Rightarrow> (event_data list set,
 text \<open>The replay base is well formed for every valuation of the frozen predicate from its window's
   start on.\<close>
 
+lemma kfrz_fin_tab: "frz_tab \<sigma> V m \<phi> L \<Longrightarrow> frz_fin m (\<lambda>v k. v \<in> L)"
+  by (auto simp: frz_tab_def elim!: finite_subset[rotated])
+
+lemma kfrz_fin_False: "frz_fin m (\<lambda>_ _. False)"
+  by simp
+
 definition frz_kinv :: "nat \<Rightarrow> nat list \<Rightarrow> nat \<Rightarrow> Formula.name \<times> nat \<Rightarrow> enat \<Rightarrow> database \<Rightarrow>
     event_data table set \<Rightarrow> event_data table set \<Rightarrow>
     (mmasaux, muaux_dq, event_data mmtaux) mformula \<times> nat \<times> nat \<times> ts list \<times>
     event_data table list \<Rightarrow> bool" where
   "frz_kinv n ks J pm d dbe A B s \<longleftrightarrow> (\<exists>S E E' \<sigma> P' V R \<phi>1 \<psi>1. snd pm = Formula.nfv \<phi>1 \<and>
      wf_envs S \<sigma> J 0 P' P' V dbe \<and> S, E' \<turnstile> \<phi>1 \<and> S(pm \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E \<turnstile> \<psi>1 \<and>
-     {0..<snd pm} \<subseteq> Formula.fv \<phi>1 \<and> safe_formula \<phi>1 \<and> ks = Formula.fv_list \<psi>1 \<and>
+     {0..<snd pm} \<subseteq> Formula.fv \<phi>1 \<and> safe_formula \<phi>1 \<and> Safety.future_bounded \<phi>1 \<and> ks = Formula.fv_list \<psi>1 \<and>
      (\<forall>X \<in> A. finite X \<and> (\<exists>io. X = {v. length v = snd pm \<and>
        (case io of None \<Rightarrow> False | Some i \<Rightarrow> Formula.sat \<sigma> V v i \<phi>1)})) \<and>
      (\<forall>X \<in> B. frz_tab \<sigma> V (snd pm) \<phi>1 X) \<and>
      (case s of (\<rho>', w', pR', tq', rb') \<Rightarrow> w' \<le> J \<and> (d \<noteq> \<infinity> \<longrightarrow> length tq' = J - w') \<and>
-       (\<exists>N'. \<forall>M. frz_sup \<sigma> V \<phi>1 M \<longrightarrow> kwf_mformula \<sigma> J (P'(pm \<mapsto> w'))
+       (\<exists>N'. \<forall>M. frz_sup \<sigma> V \<phi>1 M \<longrightarrow> frz_fin (snd pm) M \<longrightarrow> kwf_mformula \<sigma> J (P'(pm \<mapsto> w'))
          (V(pm \<mapsto> frz_ext \<sigma> V \<phi>1 N' w' M)) n R \<rho>' \<psi>1)))"
 
 lemma frz_kinvE:
@@ -1081,25 +1087,25 @@ lemma frz_kinvE:
   obtains S E E' \<sigma> P' V R \<phi>1 \<psi>1 N' where "m = Formula.nfv \<phi>1"
     "wf_envs S \<sigma> J 0 P' P' V dbe" "S, E' \<turnstile> \<phi>1"
     "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E \<turnstile> \<psi>1"
-    "{0..<m} \<subseteq> Formula.fv \<phi>1" "safe_formula \<phi>1" "ks = Formula.fv_list \<psi>1"
+    "{0..<m} \<subseteq> Formula.fv \<phi>1" "safe_formula \<phi>1" "Safety.future_bounded \<phi>1" "ks = Formula.fv_list \<psi>1"
     "\<forall>X \<in> A. finite X \<and> (\<exists>io. X = {v. length v = m \<and>
        (case io of None \<Rightarrow> False | Some i \<Rightarrow> Formula.sat \<sigma> V v i \<phi>1)})"
     "\<forall>X \<in> B. frz_tab \<sigma> V m \<phi>1 X"
     "w' \<le> J" "d \<noteq> \<infinity> \<longrightarrow> length tq' = J - w'"
-    "\<And>M. frz_sup \<sigma> V \<phi>1 M \<Longrightarrow> kwf_mformula \<sigma> J (P'((p, m) \<mapsto> w'))
+    "\<And>M. frz_sup \<sigma> V \<phi>1 M \<Longrightarrow> frz_fin m M \<Longrightarrow> kwf_mformula \<sigma> J (P'((p, m) \<mapsto> w'))
          (V((p, m) \<mapsto> frz_ext \<sigma> V \<phi>1 N' w' M)) n R \<rho>' \<psi>1"
   using assms unfolding frz_kinv_def prod.case snd_conv
-  by (elim exE conjE) (rule that, assumption+, erule allE, erule mp, assumption)
+  by (elim exE conjE) (rule that; (assumption | blast))
 
 lemma frz_kinvI:
   assumes "m = Formula.nfv \<phi>1" "wf_envs S \<sigma> J 0 P' P' V dbe" "S, E' \<turnstile> \<phi>1"
     "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E \<turnstile> \<psi>1"
-    "{0..<m} \<subseteq> Formula.fv \<phi>1" "safe_formula \<phi>1" "ks = Formula.fv_list \<psi>1"
+    "{0..<m} \<subseteq> Formula.fv \<phi>1" "safe_formula \<phi>1" "Safety.future_bounded \<phi>1" "ks = Formula.fv_list \<psi>1"
     "\<forall>X \<in> A. finite X \<and> (\<exists>io. X = {v. length v = m \<and>
        (case io of None \<Rightarrow> False | Some i \<Rightarrow> Formula.sat \<sigma> V v i \<phi>1)})"
     "\<forall>X \<in> B. frz_tab \<sigma> V m \<phi>1 X"
     "w' \<le> J" "d \<noteq> \<infinity> \<longrightarrow> length tq' = J - w'"
-    "\<And>M. frz_sup \<sigma> V \<phi>1 M \<Longrightarrow> kwf_mformula \<sigma> J (P'((p, m) \<mapsto> w'))
+    "\<And>M. frz_sup \<sigma> V \<phi>1 M \<Longrightarrow> frz_fin m M \<Longrightarrow> kwf_mformula \<sigma> J (P'((p, m) \<mapsto> w'))
          (V((p, m) \<mapsto> frz_ext \<sigma> V \<phi>1 N' w' M)) n R \<rho>' \<psi>1"
   shows "frz_kinv n ks J (p, m) d dbe A B (\<rho>', w', pR', tq', rb')"
   unfolding frz_kinv_def prod.case snd_conv
@@ -1123,11 +1129,11 @@ proof -
   from inv obtain S E E' \<sigma> P' V R \<phi>1 \<psi>1 N' where m: "m = Formula.nfv \<phi>1"
     and envs: "wf_envs S \<sigma> J 0 P' P' V dbe" and wty1: "S, E' \<turnstile> \<phi>1"
     and wty2: "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E \<turnstile> \<psi>1"
-    and fv: "{0..<m} \<subseteq> Formula.fv \<phi>1" and safe1: "safe_formula \<phi>1" and ks: "ks = Formula.fv_list \<psi>1"
+    and fv: "{0..<m} \<subseteq> Formula.fv \<phi>1" and safe1: "safe_formula \<phi>1" and fb1: "Safety.future_bounded \<phi>1" and ks: "ks = Formula.fv_list \<psi>1"
     and A: "\<forall>X \<in> A. finite X \<and> (\<exists>io. X = {v. length v = m \<and>
        (case io of None \<Rightarrow> False | Some i \<Rightarrow> Formula.sat \<sigma> V v i \<phi>1)})"
     and w': "w' \<le> J"
-    and wf: "\<And>M. frz_sup \<sigma> V \<phi>1 M \<Longrightarrow> kwf_mformula \<sigma> J (P'((p, m) \<mapsto> w'))
+    and wf: "\<And>M. frz_sup \<sigma> V \<phi>1 M \<Longrightarrow> frz_fin m M \<Longrightarrow> kwf_mformula \<sigma> J (P'((p, m) \<mapsto> w'))
          (V((p, m) \<mapsto> frz_ext \<sigma> V \<phi>1 N' w' M)) n R \<rho>' \<psi>1"
     unfolding pm by (elim frz_kinvE) blast
   from A X obtain io where fX: "finite X"
@@ -1139,10 +1145,10 @@ proof -
   have envs': "wf_envs (S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1))) \<sigma> J 0 (P'((p, m) \<mapsto> w'))
     (P'((p, m) \<mapsto> w' + c)) (V((p, m) \<mapsto> frz_val \<sigma> V \<phi>1 ?L)) (Mapping.update (p, m) (replicate c X) dbe)"
     by (rule kmaux_wf_envs_update_frz[OF envs m fv safe1 wty1 _ _ _ _ Ys])
-      (use w' c fX in \<open>auto dest: frz_val_sat\<close>)
+      (use w' c fX frz_fin_val[OF envs safe1 fb1 fv m] in \<open>auto dest: frz_val_sat\<close>)
   show ?thesis
     unfolding pm
-    by (rule kgoodI[OF order_refl _ wf[OF frz_sup_val[of \<sigma> V \<phi>1 "\<lambda>_. io"], unfolded frz_ext_val] _ wty2 ks])
+    by (rule kgoodI[OF order_refl _ wf[OF frz_sup_val[of \<sigma> V \<phi>1 "\<lambda>_. io"] frz_fin_val[OF envs safe1 fb1 fv m], unfolded frz_ext_val] _ wty2 ks])
       (use envs' in simp_all)
 qed
 
@@ -1156,10 +1162,10 @@ proof -
   from inv obtain S E E' \<sigma> P' V R \<phi>1 \<psi>1 N' where m: "m = Formula.nfv \<phi>1"
     and envs: "wf_envs S \<sigma> J 0 P' P' V dbe" and wty1: "S, E' \<turnstile> \<phi>1"
     and wty2: "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E \<turnstile> \<psi>1"
-    and fv: "{0..<m} \<subseteq> Formula.fv \<phi>1" and safe1: "safe_formula \<phi>1" and ks: "ks = Formula.fv_list \<psi>1"
+    and fv: "{0..<m} \<subseteq> Formula.fv \<phi>1" and safe1: "safe_formula \<phi>1" and fb1: "Safety.future_bounded \<phi>1" and ks: "ks = Formula.fv_list \<psi>1"
     and B: "\<forall>X \<in> B. frz_tab \<sigma> V m \<phi>1 X"
     and w': "w' \<le> J"
-    and wf: "\<And>M. frz_sup \<sigma> V \<phi>1 M \<Longrightarrow> kwf_mformula \<sigma> J (P'((p, m) \<mapsto> w'))
+    and wf: "\<And>M. frz_sup \<sigma> V \<phi>1 M \<Longrightarrow> frz_fin m M \<Longrightarrow> kwf_mformula \<sigma> J (P'((p, m) \<mapsto> w'))
          (V((p, m) \<mapsto> frz_ext \<sigma> V \<phi>1 N' w' M)) n R \<rho>' \<psi>1"
     unfolding pm by (elim frz_kinvE) blast
   have tX: "frz_tab \<sigma> V m \<phi>1 X"
@@ -1170,10 +1176,11 @@ proof -
   have envs': "wf_envs (S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1))) \<sigma> J 0 (P'((p, m) \<mapsto> w'))
     (P'((p, m) \<mapsto> w' + c)) (V((p, m) \<mapsto> ?Q)) (Mapping.update (p, m) (replicate c X) dbe)"
     by (rule kmaux_wf_envs_update_frz[OF envs m fv safe1 wty1 _ _ _ _ Ys])
-      (use w' c tX frz_tab_sup[OF tX] in \<open>auto simp: frz_tab_def dest: frz_ext_sat\<close>)
+      (use w' c tX frz_tab_sup[OF tX] frz_fin_ext[OF frz_fin_val[OF envs safe1 fb1 fv m] kfrz_fin_tab[OF tX]]
+        in \<open>auto simp: frz_tab_def dest: frz_ext_sat\<close>)
   show ?thesis
     unfolding pm
-    by (rule kgoodI[OF order_refl _ wf[OF frz_tab_sup[OF tX]] _ wty2 ks]) (use envs' in simp_all)
+    by (rule kgoodI[OF order_refl _ wf[OF frz_tab_sup[OF tX] kfrz_fin_tab[OF tX]] _ wty2 ks]) (use envs' in simp_all)
 qed
 
 lemma frz_kinv_adv:
@@ -1187,12 +1194,12 @@ proof -
   from inv obtain S E E' \<sigma> P' V R \<phi>1 \<psi>1 N' where m: "m = Formula.nfv \<phi>1"
     and envs: "wf_envs S \<sigma> J 0 P' P' V dbe" and wty1: "S, E' \<turnstile> \<phi>1"
     and wty2: "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E \<turnstile> \<psi>1"
-    and fv: "{0..<m} \<subseteq> Formula.fv \<phi>1" and safe1: "safe_formula \<phi>1" and ks: "ks = Formula.fv_list \<psi>1"
+    and fv: "{0..<m} \<subseteq> Formula.fv \<phi>1" and safe1: "safe_formula \<phi>1" and fb1: "Safety.future_bounded \<phi>1" and ks: "ks = Formula.fv_list \<psi>1"
     and A: "\<forall>X \<in> A. finite X \<and> (\<exists>io. X = {v. length v = m \<and>
        (case io of None \<Rightarrow> False | Some i \<Rightarrow> Formula.sat \<sigma> V v i \<phi>1)})"
     and B: "\<forall>X \<in> B. frz_tab \<sigma> V m \<phi>1 X"
     and w': "w' \<le> J" and tq': "d \<noteq> \<infinity> \<longrightarrow> length tq' = J - w'"
-    and wf: "\<And>M. frz_sup \<sigma> V \<phi>1 M \<Longrightarrow> kwf_mformula \<sigma> J (P'((p, m) \<mapsto> w'))
+    and wf: "\<And>M. frz_sup \<sigma> V \<phi>1 M \<Longrightarrow> frz_fin m M \<Longrightarrow> kwf_mformula \<sigma> J (P'((p, m) \<mapsto> w'))
          (V((p, m) \<mapsto> frz_ext \<sigma> V \<phi>1 N' w' M)) n R \<rho>' \<psi>1"
     unfolding pm s by (elim frz_kinvE) blast
   from A fl obtain io where ffl: "finite fl"
@@ -1205,12 +1212,19 @@ proof -
     by fastforce
   define N'' where "N'' = (\<lambda>k. if k < w' then N' k else io)"
   have wf2: "kwf_mformula \<sigma> J (P'((p, m) \<mapsto> w' + a))
-      (V((p, m) \<mapsto> frz_ext \<sigma> V \<phi>1 N'' (w' + a) M)) n R \<rho>2 \<psi>1" if supM: "frz_sup \<sigma> V \<phi>1 M" for M
+      (V((p, m) \<mapsto> frz_ext \<sigma> V \<phi>1 N'' (w' + a) M)) n R \<rho>2 \<psi>1" if supM: "frz_sup \<sigma> V \<phi>1 M" and finM: "frz_fin m M" for M
   proof -
     let ?Q = "frz_ext \<sigma> V \<phi>1 N'' (w' + a) M"
     define M' where "M' = (\<lambda>v k. if k < w' + a then frz_val \<sigma> V \<phi>1 (\<lambda>_. io) v k else M v k)"
     have supM': "frz_sup \<sigma> V \<phi>1 M'"
       using supM by (auto simp: M'_def frz_sup_def dest: frz_val_sat)
+    have finM': "frz_fin m M'"
+    proof (intro allI)
+      fix k
+      show "finite {v. length v = m \<and> M' v k}"
+        using frz_fin_val[OF envs safe1 fb1 fv m, of "\<lambda>_. io"] finM
+        by (cases "k < w' + a") (simp_all add: M'_def)
+    qed
     have eq: "frz_ext \<sigma> V \<phi>1 N' w' M' = ?Q"
       by (auto simp: N''_def M'_def frz_ext_def frz_val_def fun_eq_iff)
     have Ys: "list_all2 (\<lambda>k Y. Y = {v. length v = m \<and> ?Q v k}) [w'..<w' + a] (replicate a fl)"
@@ -1218,12 +1232,13 @@ proof -
     have envs': "wf_envs (S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1))) \<sigma> J 0 (P'((p, m) \<mapsto> w'))
       (P'((p, m) \<mapsto> w' + a)) (V((p, m) \<mapsto> ?Q)) (Mapping.update (p, m) (replicate a fl) dbe)"
       by (rule kmaux_wf_envs_update_frz[OF envs m fv safe1 wty1 _ _ _ _ Ys])
-        (use w' a ffl supM in \<open>auto dest: frz_ext_sat\<close>)
+        (use w' a ffl supM frz_fin_ext[OF frz_fin_val[OF envs safe1 fb1 fv m] finM]
+          in \<open>auto dest: frz_ext_sat\<close>)
     have "case meval (J + 0) n (map (\<tau> \<sigma>) [J..<J + 0]) (Mapping.update (p, m) (replicate a fl) dbe) \<rho>' of
         (xs, \<phi>\<^sub>n) \<Rightarrow> kwf_mformula \<sigma> (J + 0) (P'((p, m) \<mapsto> w' + a)) (V((p, m) \<mapsto> ?Q)) n R \<phi>\<^sub>n \<psi>1 \<and>
         list_all2 (\<lambda>i. sat_table \<sigma> (V((p, m) \<mapsto> ?Q)) n R (Formula.fv_list \<psi>1) i \<psi>1)
           [progress \<sigma> (P'((p, m) \<mapsto> w')) \<psi>1 J..<progress \<sigma> (P'((p, m) \<mapsto> w' + a)) \<psi>1 (J + 0)] xs"
-      by (rule kmaux_meval_correct[OF wf[OF supM', unfolded eq] envs' wty2])
+      by (rule kmaux_meval_correct[OF wf[OF supM' finM', unfolded eq] envs' wty2])
     then show ?thesis
       using e by simp
   qed
@@ -1235,7 +1250,7 @@ proof -
       using e True unfolding s pm a_def by (simp add: frz_adv_st_def Let_def)
     show ?thesis
       unfolding st unfolding pm
-      by (rule frz_kinvI[OF m envs wty1 wty2 fv safe1 ks A B _ _ wf2]) (use w' a tq' in auto)
+      by (rule frz_kinvI[OF m envs wty1 wty2 fv safe1 fb1 ks A B _ _ wf2]) (use w' a tq' in auto)
   next
     case False
     then have "frz_adv_st size (meval J n) pm dbe fl d J i s = s"
@@ -1253,14 +1268,14 @@ lemma kgood_MFrzE:
   obtains S E E' \<sigma> j0 P P' V R \<phi>1 \<psi>1 N where "j0 \<le> j" "ts = map (\<tau> \<sigma>) [j0..<j]"
     "wf_envs S \<sigma> j0 (j - j0) P P' V db"
     "S, E' \<turnstile> \<phi>1" "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E \<turnstile> \<psi>1"
-    "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1" "safe_formula \<phi>1"
+    "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1" "safe_formula \<phi>1" "Safety.future_bounded \<phi>1"
     "ks = Formula.fv_list \<psi>1" "kks = Formula.fv_list \<phi>1"
     "kwf_mformula \<sigma> j0 P V m UNIV \<phi> \<phi>1"
     "\<And>i. kwf_mformula \<sigma> j0 (P((p, m) \<mapsto> 0)) (V((p, m) \<mapsto> \<lambda>w j. Formula.sat \<sigma> V w i \<phi>1)) n R \<psi> \<psi>1"
     "maux.wf_frz_state \<sigma> j0 P V p m \<phi>1 \<psi>1 jphi \<alpha>s"
     "jfrz = progress \<sigma> P (Formula.Frz p \<phi>1 \<psi>1) j0"
     "jpsi0 = progress \<sigma> (P((p, m) \<mapsto> 0)) \<psi>1 j0"
-    "\<And>M. frz_sup \<sigma> V \<phi>1 M \<Longrightarrow> kwf_mformula \<sigma> j0 (P((p, m) \<mapsto> w))
+    "\<And>M. frz_sup \<sigma> V \<phi>1 M \<Longrightarrow> frz_fin m M \<Longrightarrow> kwf_mformula \<sigma> j0 (P((p, m) \<mapsto> w))
       (V((p, m) \<mapsto> frz_ext \<sigma> V \<phi>1 N w M)) n R \<rho> \<psi>1"
     "maux.wf_frz_win \<sigma> j0 P V n R p m \<phi>1 \<psi>1 jfrz w pR tq rb d"
     "\<And>g. lv = Some g \<Longrightarrow> \<exists>wL NL. (\<forall>k<wL. enat (\<tau> \<sigma> k) + past_reach \<psi>1 < enat (\<tau> \<sigma> jfrz)) \<and>
@@ -1287,11 +1302,11 @@ proof -
     and st: "maux.wf_frz_state \<sigma> j0 P V p m \<phi>1 \<psi>1 jphi \<alpha>s"
     and jfrz: "jfrz = progress \<sigma> P (Formula.Frz p \<phi>1 \<psi>1) j0"
     and jpsi0: "jpsi0 = progress \<sigma> (P((p, m) \<mapsto> 0)) \<psi>1 j0"
-    and wf\<rho>0: "\<forall>M. frz_sup \<sigma> V \<phi>1 M \<longrightarrow> kwf_mformula \<sigma> j0 (P((p, m) \<mapsto> w))
+    and wf\<rho>0: "\<forall>M. frz_sup \<sigma> V \<phi>1 M \<longrightarrow> frz_fin m M \<longrightarrow> kwf_mformula \<sigma> j0 (P((p, m) \<mapsto> w))
       (V((p, m) \<mapsto> frz_ext \<sigma> V \<phi>1 N w M)) n R \<rho> \<psi>1"
     and win: "maux.wf_frz_win \<sigma> j0 P V n R p m \<phi>1 \<psi>1 jfrz w pR tq rb d"
     and fv0: "{0..<m} \<subseteq> Formula.fv \<phi>1" and fv1: "m = Formula.nfv \<phi>1"
-    and safe1: "safe_formula \<phi>1" and safe2: "safe_formula \<psi>1"
+    and safe1: "safe_formula \<phi>1" and fb1: "Safety.future_bounded \<phi>1" and safe2: "safe_formula \<psi>1"
     and po: "po \<longrightarrow> safe_letpast (p, m) \<psi>1 \<le> NonFutuRec"
     and live0: "\<forall>g. lv = Some g \<longrightarrow> \<not> po \<and> (\<exists>wL NL. (\<forall>k<wL. enat (\<tau> \<sigma> k) + past_reach \<psi>1 < enat (\<tau> \<sigma> jfrz)) \<and>
       jfrz = progress \<sigma> (P((p, m) \<mapsto> j0)) \<psi>1 j0 + g \<and>
@@ -1327,7 +1342,7 @@ proof -
     and wty2: "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E \<turnstile> \<psi>1"
     unfolding \<chi> fv by (cases pred: wty_formula) simp_all
   show ?thesis
-    by (rule that[OF g envs wty1 wty2 fv safe1 _ kks wf\<phi> wf\<psi> st jfrz jpsi0 wf\<rho> win live cS sep_ok stock sep])
+    by (rule that[OF g envs wty1 wty2 fv safe1 fb1 _ kks wf\<phi> wf\<psi> st jfrz jpsi0 wf\<rho> win live cS sep_ok stock sep])
       (simp add: ks \<chi>)
 qed
 
@@ -1343,11 +1358,11 @@ proof (erule kgood_MFrzE)
   fix S E E' \<sigma> j0 P P' V R \<phi>1 \<psi>1
   assume g: "j0 \<le> j" "ts = map (\<tau> \<sigma>) [j0..<j]" and envs: "wf_envs S \<sigma> j0 (j - j0) P P' V db"
     and wty1: "S, E' \<turnstile> \<phi>1" and wty2: "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E \<turnstile> \<psi>1"
-    and fv: "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1" and safe1: "safe_formula \<phi>1"
+    and fv: "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1" and safe1: "safe_formula \<phi>1" and fb1: "Safety.future_bounded \<phi>1"
     and ks: "ks = Formula.fv_list \<psi>1"
     and wf\<psi>: "\<And>i. kwf_mformula \<sigma> j0 (P((p, m) \<mapsto> 0)) (V((p, m) \<mapsto> \<lambda>w j. Formula.sat \<sigma> V w i \<phi>1)) n R \<psi> \<psi>1"
   show "kgood n ks j ts (Mapping.update (p, m) [] db) \<psi>"
-    by (rule kgoodI[OF g wf\<psi>[of 0] kmaux_wf_envs_update3[OF envs fv safe1 wty1] wty2 ks])
+    by (rule kgoodI[OF g wf\<psi>[of 0] kmaux_wf_envs_update3[OF envs fv safe1 fb1 wty1] wty2 ks])
 qed
 
 lemma kgood_MFrz_rho:
@@ -1357,18 +1372,19 @@ proof (erule kgood_MFrzE)
   fix S E E' \<sigma> j0 P P' V R \<phi>1 \<psi>1 N
   assume g: "j0 \<le> j" "ts = map (\<tau> \<sigma>) [j0..<j]" and envs: "wf_envs S \<sigma> j0 (j - j0) P P' V db"
     and wty1: "S, E' \<turnstile> \<phi>1" and wty2: "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E \<turnstile> \<psi>1"
-    and fv: "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1" and safe1: "safe_formula \<phi>1"
+    and fv: "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1" and safe1: "safe_formula \<phi>1" and fb1: "Safety.future_bounded \<phi>1"
     and ks: "ks = Formula.fv_list \<psi>1"
-    and wf\<rho>: "\<And>M. frz_sup \<sigma> V \<phi>1 M \<Longrightarrow> kwf_mformula \<sigma> j0 (P((p, m) \<mapsto> w))
+    and wf\<rho>: "\<And>M. frz_sup \<sigma> V \<phi>1 M \<Longrightarrow> frz_fin m M \<Longrightarrow> kwf_mformula \<sigma> j0 (P((p, m) \<mapsto> w))
       (V((p, m) \<mapsto> frz_ext \<sigma> V \<phi>1 N w M)) n R \<rho> \<psi>1"
     and win: "maux.wf_frz_win \<sigma> j0 P V n R p m \<phi>1 \<psi>1 jfrz w pR tq rb d"
   have w: "w \<le> j0"
     using win by (simp add: kmaux_wf_frz_win_def)
   have envs': "wf_envs (S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1))) \<sigma> j0 (j - j0) (P((p, m) \<mapsto> w))
     (P'((p, m) \<mapsto> w)) (V((p, m) \<mapsto> frz_val \<sigma> V \<phi>1 (\<lambda>k. if k < w then N k else None))) (Mapping.update (p, m) [] db)"
-    by (rule kmaux_wf_envs_update_frz[OF envs fv safe1 wty1]) (use w in \<open>auto dest: frz_val_sat\<close>)
+    by (rule kmaux_wf_envs_update_frz[OF envs fv safe1 wty1])
+      (use w frz_fin_val[OF envs safe1 fb1 fv(2,1)] in \<open>auto dest: frz_val_sat\<close>)
   show "kgood n ks j ts (Mapping.update (p, m) [] db) \<rho>"
-    by (rule kgoodI[OF g wf\<rho>[OF frz_sup_False, unfolded frz_ext_False] envs' wty2 ks])
+    by (rule kgoodI[OF g wf\<rho>[OF frz_sup_False kfrz_fin_False, unfolded frz_ext_False] envs' wty2 ks])
 qed
 
 lemma frz_queue_tables:
@@ -1422,11 +1438,11 @@ proof (rule kgood_MFrzE)
   fix S E E' \<sigma> j0 P P' V R \<phi>1 \<psi>1 N
   assume g: "j0 \<le> j" "ts = map (\<tau> \<sigma>) [j0..<j]" and envs: "wf_envs S \<sigma> j0 (j - j0) P P' V db"
     and wty1: "S, E' \<turnstile> \<phi>1" and wty2: "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E \<turnstile> \<psi>1"
-    and fv: "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1" and safe1: "safe_formula \<phi>1"
+    and fv: "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1" and safe1: "safe_formula \<phi>1" and fb1: "Safety.future_bounded \<phi>1"
     and ks: "ks = Formula.fv_list \<psi>1" and kks: "kks = Formula.fv_list \<phi>1"
     and wf\<phi>: "kwf_mformula \<sigma> j0 P V m UNIV \<phi> \<phi>1"
     and st: "maux.wf_frz_state \<sigma> j0 P V p m \<phi>1 \<psi>1 jphi \<alpha>s"
-    and wf\<rho>: "\<And>M. frz_sup \<sigma> V \<phi>1 M \<Longrightarrow> kwf_mformula \<sigma> j0 (P((p, m) \<mapsto> w))
+    and wf\<rho>: "\<And>M. frz_sup \<sigma> V \<phi>1 M \<Longrightarrow> frz_fin m M \<Longrightarrow> kwf_mformula \<sigma> j0 (P((p, m) \<mapsto> w))
       (V((p, m) \<mapsto> frz_ext \<sigma> V \<phi>1 N w M)) n R \<rho> \<psi>1"
     and win: "maux.wf_frz_win \<sigma> j0 P V n R p m \<phi>1 \<psi>1 jfrz w pR tq rb d"
     and stock: "\<And>rg bo cy Lm nm en ep rs. sx = FSStock rg bo cy Lm nm en ep rs \<Longrightarrow>
@@ -1468,17 +1484,18 @@ proof (rule kgood_MFrzE)
   have base: "wf_envs S \<sigma> j 0 P' P' V (Mapping.map_values (\<lambda>_ _. []) db)"
     using wf_envs_empty[OF envs] g(1) by simp
   have wf\<rho>2: "kwf_mformula \<sigma> j (P'((p, m) \<mapsto> w))
-      (V((p, m) \<mapsto> frz_ext \<sigma> V \<phi>1 N w M)) n R \<rho>2 \<psi>1" if supM: "frz_sup \<sigma> V \<phi>1 M" for M
+      (V((p, m) \<mapsto> frz_ext \<sigma> V \<phi>1 N w M)) n R \<rho>2 \<psi>1" if supM: "frz_sup \<sigma> V \<phi>1 M" and finM: "frz_fin m M" for M
   proof -
     let ?Q = "frz_ext \<sigma> V \<phi>1 N w M"
     have envs': "wf_envs (S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1))) \<sigma> j0 (j - j0) (P((p, m) \<mapsto> w))
       (P'((p, m) \<mapsto> w)) (V((p, m) \<mapsto> ?Q)) (Mapping.update (p, m) [] db)"
-      by (rule kmaux_wf_envs_update_frz[OF envs fv safe1 wty1]) (use w supM in \<open>auto dest: frz_ext_sat\<close>)
+      by (rule kmaux_wf_envs_update_frz[OF envs fv safe1 wty1])
+        (use w supM frz_fin_ext[OF frz_fin_val[OF envs safe1 fb1 fv(2,1)] finM] in \<open>auto dest: frz_ext_sat\<close>)
     have "case meval (j0 + (j - j0)) n (map (\<tau> \<sigma>) [j0..<j0 + (j - j0)]) (Mapping.update (p, m) [] db) \<rho> of
         (xs, \<phi>\<^sub>n) \<Rightarrow> kwf_mformula \<sigma> (j0 + (j - j0)) (P'((p, m) \<mapsto> w)) (V((p, m) \<mapsto> ?Q)) n R \<phi>\<^sub>n \<psi>1 \<and>
         list_all2 (\<lambda>i. sat_table \<sigma> (V((p, m) \<mapsto> ?Q)) n R (Formula.fv_list \<psi>1) i \<psi>1)
           [progress \<sigma> (P((p, m) \<mapsto> w)) \<psi>1 j0..<progress \<sigma> (P'((p, m) \<mapsto> w)) \<psi>1 (j0 + (j - j0))] xs"
-      by (rule kmaux_meval_correct[OF wf\<rho>[OF supM] envs' wty2])
+      by (rule kmaux_meval_correct[OF wf\<rho>[OF supM finM] envs' wty2])
     then show ?thesis
       using e4 g by simp
   qed
@@ -1510,7 +1527,7 @@ proof (rule kgood_MFrzE)
   have tqs: "d \<noteq> \<infinity> \<longrightarrow> length (tq @ ts) = j - w"
     using tq g w by simp
   show ?thesis
-    by (rule frz_kinvI[OF fv(1) base wty1 wty2 fv(2) safe1 ks A B _ _ wf\<rho>2]) (use w g(1) tqs in auto)
+    by (rule frz_kinvI[OF fv(1) base wty1 wty2 fv(2) safe1 fb1 ks A B _ _ wf\<rho>2]) (use w g(1) tqs in auto)
 qed
 
 lemma kgood_MFrz_live:
@@ -1524,7 +1541,7 @@ proof (rule kgood_MFrzE)
   fix S E E' \<sigma> j0 P P' V R \<phi>1 \<psi>1
   assume g: "j0 \<le> j" "ts = map (\<tau> \<sigma>) [j0..<j]" and envs: "wf_envs S \<sigma> j0 (j - j0) P P' V db"
     and wty1: "S, E' \<turnstile> \<phi>1" and wty2: "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E \<turnstile> \<psi>1"
-    and fv: "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1" and safe1: "safe_formula \<phi>1"
+    and fv: "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1" and safe1: "safe_formula \<phi>1" and fb1: "Safety.future_bounded \<phi>1"
     and ks: "ks = Formula.fv_list \<psi>1" and kks: "kks = Formula.fv_list \<phi>1"
     and wf\<phi>: "kwf_mformula \<sigma> j0 P V m UNIV \<phi> \<phi>1"
     and st: "maux.wf_frz_state \<sigma> j0 P V p m \<phi>1 \<psi>1 jphi \<alpha>s"
@@ -1572,7 +1589,7 @@ proof (rule kgood_MFrzE)
       [j0..<j0 + (j - j0)] (replicate (length ts) (hd ?a1))"
       using kmaux_qtable_frz_alpha[OF hd fv(2)] wL jfrz_j0 g
       by (auto simp: list_all2_conv_all_nth frz_cv_ge)
-  qed (use qtableD(5)[OF hd] in \<open>auto dest: frz_val_sat\<close>)
+  qed (use qtableD(5)[OF hd] frz_fin_val[OF envs safe1 fb1 fv(2,1)] in \<open>auto dest: frz_val_sat\<close>)
   show "kgood n ks j ts (Mapping.update (p, m) (replicate (length ts) (hd ?a1)) db) \<rho>L"
     by (rule kgoodI[OF g wfL _ wty2 ks]) (use envs' g(1) in simp)
 qed
@@ -1588,7 +1605,7 @@ proof (rule kgood_MFrzE)
   fix S E E' \<sigma> j0 P P' V R \<phi>1 \<psi>1
   assume g: "j0 \<le> j" "ts = map (\<tau> \<sigma>) [j0..<j]" and envs: "wf_envs S \<sigma> j0 (j - j0) P P' V db"
     and wty1: "S, E' \<turnstile> \<phi>1" and wty2: "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E \<turnstile> \<psi>1"
-    and fv: "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1" and safe1: "safe_formula \<phi>1"
+    and fv: "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1" and safe1: "safe_formula \<phi>1" and fb1: "Safety.future_bounded \<phi>1"
     and ks: "ks = Formula.fv_list \<psi>1"
     and jfrz: "jfrz = progress \<sigma> P (Formula.Frz p \<phi>1 \<psi>1) j0"
     and sep: "\<And>L nL pX buf rg bo tk Lr. sx = FSSep L nL pX buf rg bo tk Lr \<Longrightarrow>
@@ -1618,7 +1635,8 @@ proof (rule kgood_MFrzE)
     show "list_all2 (\<lambda>k Y. Y = {v. length v = m \<and> frz_ext \<sigma> V \<phi>1 NS wS (\<lambda>v k. v \<in> L) v k})
       [j0..<j0 + (j - j0)] (replicate (length ts) L)"
       using tL wS lts by (auto simp: list_all2_conv_all_nth frz_ext_ge frz_tab_def)
-  qed (use tL frz_tab_sup[OF tL] in \<open>auto simp: frz_tab_def dest: frz_ext_sat\<close>)
+  qed (use tL frz_tab_sup[OF tL] frz_fin_ext[OF frz_fin_val[OF envs safe1 fb1 fv(2,1)] kfrz_fin_tab[OF tL]]
+    in \<open>auto simp: frz_tab_def dest: frz_ext_sat\<close>)
   have envsE: "wf_envs (S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1))) \<sigma> j0 (j - j0) (P((p, m) \<mapsto> j0))
     (P'((p, m) \<mapsto> j0 + (j - j0))) (V((p, m) \<mapsto> frz_ext \<sigma> V \<phi>1 NE wE (\<lambda>_ _. False)))
     (Mapping.update (p, m) (replicate (length ts) {}) db)"
@@ -1626,7 +1644,8 @@ proof (rule kgood_MFrzE)
     show "list_all2 (\<lambda>k Y. Y = {v. length v = m \<and> frz_ext \<sigma> V \<phi>1 NE wE (\<lambda>_ _. False) v k})
       [j0..<j0 + (j - j0)] (replicate (length ts) {})"
       using wE lts by (auto simp: list_all2_conv_all_nth frz_ext_ge)
-  qed (use frz_sup_False in \<open>auto dest: frz_ext_sat\<close>)
+  qed (use frz_sup_False frz_fin_ext[OF frz_fin_val[OF envs safe1 fb1 fv(2,1)] kfrz_fin_False]
+    in \<open>auto dest: frz_ext_sat\<close>)
   show ?thesis
   proof
     show "kgood n ks j ts (Mapping.update (p, m) (replicate (length ts) L) db) \<rho>S"
@@ -1648,7 +1667,7 @@ definition lpgood :: "nat \<Rightarrow> nat list \<Rightarrow> nat \<Rightarrow>
      ts = map (\<tau> \<sigma>) [j - length ts..<j] \<and>
      kletpast_meval_invar n V \<sigma> P \<phi>1 m j i ys xs (fst pm) ts db \<phi> k \<and>
      wf_envs S \<sigma> (j - length ts) (length ts) P P' V db \<and>
-     safe_letpast pm \<phi>1 \<le> PastRec \<and> m = Formula.nfv \<phi>1 \<and> {0..<m} \<subseteq> Formula.fv \<phi>1 \<and> safe_formula \<phi>1 \<and>
+     safe_letpast pm \<phi>1 \<le> PastRec \<and> m = Formula.nfv \<phi>1 \<and> {0..<m} \<subseteq> Formula.fv \<phi>1 \<and> safe_formula \<phi>1 \<and> Safety.future_bounded \<phi>1 \<and>
      kks = Formula.fv_list \<phi>1 \<and> S(pm \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E' \<turnstile> \<phi>1)"
 
 lemma lpgoodE:
@@ -1657,7 +1676,7 @@ lemma lpgoodE:
     "kletpast_meval_invar n V \<sigma> P \<phi>1 m j i ys xs p ts db \<phi> k"
     "wf_envs S \<sigma> (j - length ts) (length ts) P P' V db"
     "safe_letpast (p, m) \<phi>1 \<le> PastRec" "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1"
-    "safe_formula \<phi>1" "kks = Formula.fv_list \<phi>1" "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E' \<turnstile> \<phi>1"
+    "safe_formula \<phi>1" "Safety.future_bounded \<phi>1" "kks = Formula.fv_list \<phi>1" "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E' \<turnstile> \<phi>1"
   using assms unfolding lpgood_def by fastforce
 
 lemma lpgood_correct:
@@ -1680,7 +1699,7 @@ proof -
     and invar: "kletpast_meval_invar n V \<sigma> P \<phi>1 m j i ys xs p ts db \<phi> k"
     and envs: "wf_envs S \<sigma> (j - length ts) (length ts) P P' V db"
     and safe: "safe_letpast (p, m) \<phi>1 \<le> PastRec" and fv: "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1"
-    and safe1: "safe_formula \<phi>1" and kks: "kks = Formula.fv_list \<phi>1"
+    and safe1: "safe_formula \<phi>1" and fb1: "Safety.future_bounded \<phi>1" and kks: "kks = Formula.fv_list \<phi>1"
     and wty: "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E' \<turnstile> \<phi>1"
     using assms by (rule lpgoodE)
   let ?P = "P((p, m) \<mapsto> i)"
@@ -1703,7 +1722,7 @@ proof -
   then have xs: "list_all2 ?Q [i..<i + length xs] xs"
     using xs_a by (cases "i \<le> progress \<sigma> ?P \<phi>1 (j - length ts)") simp_all
   have envs': "wf_envs ?S \<sigma> (j - length ts) (length ts) ?P ?P' ?V (Mapping.update (p, m) xs db)"
-    by (rule wf_envs_update2[OF envs fv rel _ _ _ xs safe1 wty]) (use i_j in simp_all)
+    by (rule wf_envs_update2[OF envs fv rel _ _ _ xs safe1 fb1 wty]) (use i_j in simp_all)
   have kg: "kgood m kks j ts (Mapping.update (p, m) xs db) \<phi>"
     by (rule kgoodI[OF _ _ wf _ wty kks]) (use len ts envs' in simp_all)
   have sat_letpast: "Formula.sat \<sigma> ?V w k \<phi>1 =
@@ -1734,7 +1753,7 @@ proof -
       list_all2 ?Q [progress \<sigma> ?P \<phi>1 (j - length ts)..<progress \<sigma> ?P' \<phi>1 j] xs'"
     unfolding ev sat_letpast by simp
   show ?thesis
-    by (rule that[OF kg invar envs len ts safe fv safe1 kks wty res])
+    by (rule that[OF kg invar envs len ts safe fv safe1 fb1 kks wty res])
 qed
 
 lemma lpgood_call: "lpgood m kks j i ys xs (p, m) ts db \<phi> \<Longrightarrow> kgood m kks j ts (Mapping.update (p, m) xs db) \<phi>"
@@ -1750,7 +1769,7 @@ proof -
     invar: "kletpast_meval_invar n V \<sigma> P \<phi>1 m j i ys xs p ts db \<phi> k"
     and envs: "wf_envs S \<sigma> (j - length ts) (length ts) P P' V db" and len: "length ts \<le> j"
     and safe: "safe_letpast (p, m) \<phi>1 \<le> PastRec" and fv: "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1"
-    and safe1: "safe_formula \<phi>1" and kks: "kks = Formula.fv_list \<phi>1"
+    and safe1: "safe_formula \<phi>1" and fb1: "Safety.future_bounded \<phi>1" and kks: "kks = Formula.fv_list \<phi>1"
     and wty: "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E' \<turnstile> \<phi>1"
     and res: "case apfst (map (reorder [0..<m] kks)) (meval j m ts (Mapping.update (p, m) xs db) \<phi>) of (xs', \<phi>\<^sub>n) \<Rightarrow>
       kwf_mformula \<sigma> j (P'((p, m) \<mapsto> i + length xs))
@@ -1770,7 +1789,7 @@ proof -
   show ?thesis
     unfolding lpgood_def
     by (intro exI[of _ S] exI[of _ E'] exI[of _ \<sigma>] exI[of _ P'] exI[of _ P'] exI[of _ V] exI[of _ \<phi>1]
-        exI[of _ n] exI[of _ k]) (use invar' envs' safe fv safe1 kks wty in simp)
+        exI[of _ n] exI[of _ k]) (use invar' envs' safe fv safe1 fb1 kks wty in simp)
 qed
 
 lemma kgood_MLetPastE:
@@ -1781,7 +1800,7 @@ lemma kgood_MLetPastE:
     "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E' \<turnstile> \<phi>1"
     "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E \<turnstile> \<psi>1"
     "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1" "safe_letpast (p, m) \<phi>1 \<le> PastRec"
-    "safe_formula \<phi>1" "ks = Formula.fv_list \<psi>1" "kks = Formula.fv_list \<phi>1"
+    "safe_formula \<phi>1" "Safety.future_bounded \<phi>1" "ks = Formula.fv_list \<psi>1" "kks = Formula.fv_list \<phi>1"
     "kwf_mformula \<sigma> j0 (P((p, m) \<mapsto> letpast_progress \<sigma> P (p, m) \<phi>1 j0))
       (V((p, m) \<mapsto> letpast_sat (\<lambda>X v i. Formula.sat \<sigma> (V((p, m) \<mapsto> X)) v i \<phi>1))) n R \<psi> \<psi>1"
 proof -
@@ -1793,14 +1812,14 @@ proof -
     and fv: "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1"
     and wf2: "kwf_mformula \<sigma> j0 (P((p, m) \<mapsto> letpast_progress \<sigma> P (p, m) \<phi>1 j0))
       (V((p, m) \<mapsto> letpast_sat (\<lambda>X v i. Formula.sat \<sigma> (V((p, m) \<mapsto> X)) v i \<phi>1))) n R \<psi> \<psi>1"
-    and safe: "safe_letpast (p, m) \<phi>1 \<le> PastRec" and safe1: "safe_formula \<phi>1"
+    and safe: "safe_letpast (p, m) \<phi>1 \<le> PastRec" and safe1: "safe_formula \<phi>1" and fb1: "Safety.future_bounded \<phi>1"
     and kks: "kks = Formula.fv_list \<phi>1"
     by (cases rule: kmaux_wf_mformula_cases) auto
   from wty obtain E' where wty1: "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E' \<turnstile> \<phi>1"
     and wty2: "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E \<turnstile> \<psi>1"
     unfolding \<chi> fv by (cases pred: wty_formula) simp_all
   show ?thesis
-    by (rule that[OF g envs wf[unfolded \<chi>] wty1 wty2 fv safe safe1 _ kks wf2]) (simp add: ks \<chi>)
+    by (rule that[OF g envs wf[unfolded \<chi>] wty1 wty2 fv safe safe1 fb1 _ kks wf2]) (simp add: ks \<chi>)
 qed
 
 lemma kgood_MLetPast_init:
@@ -1813,7 +1832,7 @@ proof (rule kgood_MLetPastE)
     and wf: "kwf_mformula \<sigma> j0 P V n R (MLetPast p m kks \<phi> \<psi> i buf) (Formula.LetPast p \<phi>1 \<psi>1)"
     and wty1: "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E' \<turnstile> \<phi>1"
     and fv: "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1" and safe: "safe_letpast (p, m) \<phi>1 \<le> PastRec"
-    and safe1: "safe_formula \<phi>1" and kks: "kks = Formula.fv_list \<phi>1"
+    and safe1: "safe_formula \<phi>1" and fb1: "Safety.future_bounded \<phi>1" and kks: "kks = Formula.fv_list \<phi>1"
   have len: "length ts = j - j0" and j0: "j - length ts = j0"
     using g by simp_all
   have pm: "pred_mapping (\<lambda>x. x \<le> j - length ts) P"
@@ -1825,7 +1844,7 @@ proof (rule kgood_MLetPastE)
     unfolding lpgood_def
     by (intro exI[of _ S] exI[of _ E'] exI[of _ \<sigma>] exI[of _ P] exI[of _ P'] exI[of _ V] exI[of _ \<phi>1]
         exI[of _ n] exI[of _ "letpast_progress \<sigma> P (p, m) \<phi>1 (j - length ts)"])
-      (use g len j0 invar envs safe fv safe1 kks wty1 in simp)
+      (use g len j0 invar envs safe fv safe1 fb1 kks wty1 in simp)
 qed
 
 lemma kgood_MLetPast_body:
@@ -1840,7 +1859,7 @@ proof (rule kgood_MLetPastE)
     and wty1: "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E' \<turnstile> \<phi>1"
     and wty2: "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E \<turnstile> \<psi>1"
     and fv: "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1" and safe: "safe_letpast (p, m) \<phi>1 \<le> PastRec"
-    and safe1: "safe_formula \<phi>1" and ks: "ks = Formula.fv_list \<psi>1" and kks: "kks = Formula.fv_list \<phi>1"
+    and safe1: "safe_formula \<phi>1" and fb1: "Safety.future_bounded \<phi>1" and ks: "ks = Formula.fv_list \<psi>1" and kks: "kks = Formula.fv_list \<phi>1"
     and wf2: "kwf_mformula \<sigma> j0 (P((p, m) \<mapsto> letpast_progress \<sigma> P (p, m) \<phi>1 j0))
       (V((p, m) \<mapsto> letpast_sat (\<lambda>X v i. Formula.sat \<sigma> (V((p, m) \<mapsto> X)) v i \<phi>1))) n R \<psi> \<psi>1"
   have len: "length ts = j - j0" and j0: "j - length ts = j0"
@@ -1858,7 +1877,7 @@ proof (rule kgood_MLetPastE)
     using envs j0 len by simp
   have post: "kletpast_meval_post n V \<sigma> P' \<phi>1 m j i2 as buf2 p \<phi>2
       (letpast_progress \<sigma> P (p, m) \<phi>1 (j - length ts))"
-  proof (rule kmaux_letpast_meval_invar_post[OF safe pm pm' rel fv wf1 envs0 _ _ wty1 safe1 kks
+  proof (rule kmaux_letpast_meval_invar_post[OF safe pm pm' rel fv wf1 envs0 _ _ wty1 safe1 kks fb1
         invar e[symmetric]], goal_cases)
     case (1 xs db \<phi>_m us P P' V S E)
     from 1(5) len g have eq1: "j - length us + length us = j"
@@ -1872,7 +1891,7 @@ proof (rule kgood_MLetPastE)
       [letpast_progress \<sigma> P (p, m) \<phi>1 j0..<letpast_progress \<sigma> P' (p, m) \<phi>1 (j0 + (j - j0))] as"
     using j0 g(1) by (simp add: kmaux_letpast_meval_post_def)
   show "kgood n ks j ts (Mapping.update (p, m) as db) \<psi>"
-    by (rule kgoodI[OF g wf2 wf_envs_update_sup[OF envs fv full safe1 wty1] wty2 ks])
+    by (rule kgoodI[OF g wf2 wf_envs_update_sup[OF envs fv full safe1 fb1 wty1] wty2 ks])
 qed
 
 
@@ -1884,16 +1903,18 @@ lemma kgood_mstep:
   shows "kgood (mstate_n st) (Formula.fv_list \<phi>) (mstate_j st + 1) [snd tdb] (mk_db (fst tdb)) (mstate_m st)"
 proof -
   from wf have wtyp: "wty_prefix S \<pi>" and wty\<phi>: "S, E \<turnstile> \<phi>" and j: "mstate_j st = plen \<pi>"
+    and fp: "pfinite \<pi>"
     unfolding kmaux_wf_mstate_def by auto
   obtain \<sigma> where p: "prefix_of (psnoc \<pi> tdb) \<sigma>" and wtys: "wty_trace S \<sigma>"
-    using ex_prefix_of_wty[OF wty_psnoc[OF wtyp wty le]] by blast
+    and fins: "\<forall>k. finite (\<Gamma> \<sigma> k)"
+    using ex_prefix_of_wty_finite[OF wty_psnoc[OF wtyp wty le] pfinite_psnoc[OF fp fin le]] by blast
   from prefix_of_psnocE[OF p le] have p\<pi>: "prefix_of \<pi> \<sigma>"
     and G: "\<Gamma> \<sigma> (plen \<pi>) = fst tdb" and T: "\<tau> \<sigma> (plen \<pi>) = snd tdb"
     by auto
-  from wf p\<pi> wtys have wfm: "kwf_mformula \<sigma> (plen \<pi>) Map.empty Map.empty (mstate_n st) R (mstate_m st) \<phi>"
+  from wf p\<pi> wtys fins have wfm: "kwf_mformula \<sigma> (plen \<pi>) Map.empty Map.empty (mstate_n st) R (mstate_m st) \<phi>"
     unfolding kmaux_wf_mstate_def by auto
   have envs: "wf_envs S \<sigma> (plen \<pi>) 1 Map.empty Map.empty Map.empty (mk_db (fst tdb))"
-    using wf_envs_mk_db[OF wtys, of "plen \<pi>"] fin G by simp
+    using wf_envs_mk_db[OF wtys fins, of "plen \<pi>"] G by simp
   show ?thesis
     by (rule kgoodI[OF _ _ wfm _ wty\<phi> refl]) (use envs T j in simp_all)
 qed

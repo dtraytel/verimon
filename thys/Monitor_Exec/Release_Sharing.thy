@@ -30,7 +30,7 @@ fun occurs :: "Formula.name \<times> nat \<Rightarrow> 't Formula.formula \<Righ
 | "occurs pn (Formula.Release \<phi> I \<psi>) = (occurs pn \<phi> \<or> occurs pn \<psi>)"
 | "occurs pn (Formula.MatchP I r) = (\<exists>\<phi>\<in>Regex.atms r. occurs pn \<phi>)"
 | "occurs pn (Formula.MatchF I r) = (\<exists>\<phi>\<in>Regex.atms r. occurs pn \<phi>)"
-| "occurs pn (Formula.LetRec e \<gamma> \<phi> \<psi>) = (occurs pn \<gamma> \<or> occurs pn \<phi> \<or> occurs pn \<psi>)"
+| "occurs pn (Formula.LetRec e \<phi> \<psi>) = (occurs pn \<phi> \<or> occurs pn \<psi>)"
 | "occurs pn _ = False"
 
 definition shr :: Formula.name where

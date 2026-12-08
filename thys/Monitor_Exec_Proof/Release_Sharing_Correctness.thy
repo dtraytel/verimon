@@ -126,31 +126,24 @@ next
     qed
   qed
 next
-  case (LetRec S p \<gamma> E' \<phi> E \<psi>)
-  let ?q = "(p, Formula.nfv \<gamma>)" and ?y = "tabulate E' 0 (Formula.nfv \<gamma>)"
+  case (LetRec S p \<phi> E' E \<psi>)
+  let ?q = "(p, Formula.nfv \<phi>)" and ?y = "tabulate E' 0 (Formula.nfv \<phi>)"
   show ?case
-    unfolding LetRec(8)
+    unfolding LetRec(6)
   proof (rule wty_formula.LetRec)
-    show "S(pn \<mapsto> x, ?q \<mapsto> ?y), E' \<turnstile> \<gamma>"
-    proof (rule wty_fresh_upd)
-      show "S(?q \<mapsto> ?y), E' \<turnstile> \<gamma>"
-        by (rule LetRec(1))
-      show "S(?q \<mapsto> ?y, pn \<mapsto> x), E' \<turnstile> \<gamma>"
-        by (rule LetRec(2)[where S'="S(?q \<mapsto> ?y, pn \<mapsto> x)", OF _ refl]) (use LetRec(7) in simp)
-    qed
     show "S(pn \<mapsto> x, ?q \<mapsto> ?y), E' \<turnstile> \<phi>"
     proof (rule wty_fresh_upd)
       show "S(?q \<mapsto> ?y), E' \<turnstile> \<phi>"
-        by (rule LetRec(3))
+        by (rule LetRec(1))
       show "S(?q \<mapsto> ?y, pn \<mapsto> x), E' \<turnstile> \<phi>"
-        by (rule LetRec(4)[where S'="S(?q \<mapsto> ?y, pn \<mapsto> x)", OF _ refl]) (use LetRec(7) in simp)
+        by (rule LetRec(2)[where S'="S(?q \<mapsto> ?y, pn \<mapsto> x)", OF _ refl]) (use LetRec(5) in simp)
     qed
     show "S(pn \<mapsto> x, ?q \<mapsto> ?y), E \<turnstile> \<psi>"
     proof (rule wty_fresh_upd)
       show "S(?q \<mapsto> ?y), E \<turnstile> \<psi>"
-        by (rule LetRec(5))
+        by (rule LetRec(3))
       show "S(?q \<mapsto> ?y, pn \<mapsto> x), E \<turnstile> \<psi>"
-        by (rule LetRec(6)[where S'="S(?q \<mapsto> ?y, pn \<mapsto> x)", OF _ refl]) (use LetRec(7) in simp)
+        by (rule LetRec(4)[where S'="S(?q \<mapsto> ?y, pn \<mapsto> x)", OF _ refl]) (use LetRec(5) in simp)
     qed
   qed
 next
