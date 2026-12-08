@@ -803,7 +803,8 @@ text \<open>A recursive definition @{term "Formula.LetRec p \<phi> \<psi>"} defi
   status of each parameter and says whether the predicate may depend on the current table also at
   earlier time points (a frozen predicate does, and so does one whose definition refers to such a
   predicate or to a predicate of the environment at a later time point).  A definition that refers
-  to no predicate of the environment removes the defined predicate from it.  A subformula that
+  to no predicate of the environment (for @{const Formula.Frz}: only at earlier time points, and
+  not at all to flagged ones) removes the defined predicate from it.  A subformula that
   refers to the predicates of the environment only at earlier time points, and not at all to those
   that may depend on the current table at earlier time points, is a leaf: its variables are
   @{const GGen}.  Conjunctions and negations are analysed by their parts only, so that the
