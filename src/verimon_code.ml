@@ -58398,74 +58398,6 @@ let rec memR x = fst (snd (rep_I x));;
 let rec int_remove_lower_bound
   xa = Abs_I ((fun _ -> true), (memR xa, bounded xa));;
 
-let rec fill
-  g y psi =
-    (if equal_nata g zero_nata then psi
-      else (if nat_member (minus_nata g one_nata) (fvi zero_nata psi)
-             then fill (minus_nata g one_nata) y psi
-             else And (fill (minus_nata g one_nata) y psi,
-                        Eq (Var (minus_nata g one_nata), Var y))));;
-
-let rec exs x0 phi = match x0, phi with [], phi -> phi
-              | t :: ts, phi -> Exists (t, exs ts phi);;
-
-let rec gproj
-  ts y tgt psi =
-    (let m = nfv psi in
-      exs (rev (mapa (fun g ->
-                       (if nat_member g (fvi zero_nata psi) then nth ts g
-                         else nth ts y))
-                 (upt zero_nata m)))
-        (And (fill m y psi, Eq (Var (plus_nata tgt m), Var y))));;
-
-let rec top_fun _B x = top _B;;
-
-let rec pred_regex p x1 = match p, x1 with p, Skip a -> top_fun top_bool a
-                     | p, Test a -> p a
-                     | p, Plusa (a, aa) -> pred_regex p a && pred_regex p aa
-                     | p, Times (a, aa) -> pred_regex p a && pred_regex p aa
-                     | p, Star a -> pred_regex p a;;
-
-let rec contains_pred
-  p x1 = match p, x1 with p, Eq (t1, t2) -> false
-    | p, Less (t1, t2) -> false
-    | p, LessEq (t1, t2) -> false
-    | p, Pred (e, ts) ->
-        equal_proda equal_string8 equal_nat p (e, size_lista ts)
-    | p, Let (e, phi, psi) ->
-        contains_pred p phi && contains_pred (e, nfv phi) psi ||
-          not (equal_proda equal_string8 equal_nat p (e, nfv phi)) &&
-            contains_pred p psi
-    | p, Frz (e, phi, psi) ->
-        contains_pred p phi && contains_pred (e, nfv phi) psi ||
-          not (equal_proda equal_string8 equal_nat p (e, nfv phi)) &&
-            contains_pred p psi
-    | p, LetPast (e, phi, psi) ->
-        not (equal_proda equal_string8 equal_nat p (e, nfv phi)) &&
-          (contains_pred p phi && contains_pred (e, nfv phi) psi ||
-            contains_pred p psi)
-    | p, Neg phi -> contains_pred p phi
-    | p, Or (phi, psi) -> contains_pred p phi || contains_pred p psi
-    | p, And (phi, psi) -> contains_pred p phi || contains_pred p psi
-    | p, Ands l -> list_ex (contains_pred p) l
-    | p, Exists (t, phi) -> contains_pred p phi
-    | p, Agg (y, omega, tys, f, phi) -> contains_pred p phi
-    | p, Prev (i, phi) -> contains_pred p phi
-    | p, Next (i, phi) -> contains_pred p phi
-    | p, Since (phi, i, psi) -> contains_pred p phi || contains_pred p psi
-    | p, Until (phi, i, psi) -> contains_pred p phi || contains_pred p psi
-    | p, Trigger (phi, i, psi) -> contains_pred p phi || contains_pred p psi
-    | p, Release (phi, i, psi) -> contains_pred p phi || contains_pred p psi
-    | p, MatchP (i, r) -> not (pred_regex (comp not (contains_pred p)) r)
-    | p, MatchF (i, r) -> not (pred_regex (comp not (contains_pred p)) r)
-    | p, TP t -> false
-    | p, TS t -> false
-    | p, LetRec (e, gamma, phi, psi) ->
-        not (equal_proda equal_string8 equal_nat p (e, nfv gamma)) &&
-          ((contains_pred p gamma || contains_pred p phi) &&
-             contains_pred (e, nfv gamma) psi ||
-            contains_pred p psi);;
-
 let rec sup_rec_mode x0 uu = match x0, uu with RAny, uu -> RAny
                        | RUnused, RAny -> RAny
                        | RPast, RAny -> RAny
@@ -59333,12 +59265,75 @@ let rec safe_formula
                   (safe_formula gamma &&
                     (safe_formula phi && safe_formula psi))))));;
 
+let rec fill
+  g y psi =
+    (if equal_nata g zero_nata then psi
+      else (if nat_member (minus_nata g one_nata) (fvi zero_nata psi)
+             then fill (minus_nata g one_nata) y psi
+             else And (fill (minus_nata g one_nata) y psi,
+                        Eq (Var (minus_nata g one_nata), Var y))));;
+
+let rec exs x0 phi = match x0, phi with [], phi -> phi
+              | t :: ts, phi -> Exists (t, exs ts phi);;
+
+let rec gproj
+  ts y tgt psi =
+    (let m = nfv psi in
+      exs (rev (mapa (fun g ->
+                       (if nat_member g (fvi zero_nata psi) then nth ts g
+                         else nth ts y))
+                 (upt zero_nata m)))
+        (And (fill m y psi, Eq (Var (plus_nata tgt m), Var y))));;
+
+let rec top_fun _B x = top _B;;
+
+let rec pred_regex p x1 = match p, x1 with p, Skip a -> top_fun top_bool a
+                     | p, Test a -> p a
+                     | p, Plusa (a, aa) -> pred_regex p a && pred_regex p aa
+                     | p, Times (a, aa) -> pred_regex p a && pred_regex p aa
+                     | p, Star a -> pred_regex p a;;
+
+let rec future_bounded
+  = function Pred (uu, uv) -> true
+    | Let (p, phi, psi) -> future_bounded phi && future_bounded psi
+    | Frz (p, phi, psi) -> future_bounded phi && future_bounded psi
+    | LetPast (p, phi, psi) ->
+        less_eq_rec_safety (safe_letpast (p, nfv phi) phi) PastRec &&
+          (future_bounded phi && future_bounded psi)
+    | LetRec (p, gamma, phi, psi) ->
+        less_eq_rec_safety (safe_letpast (p, nfv gamma) gamma) NonFutuRec &&
+          (less_eq_rec_safety (safe_letpast (p, nfv gamma) phi) NonFutuRec &&
+            (future_bounded gamma &&
+              (future_bounded phi && future_bounded psi)))
+    | Eq (uw, ux) -> true
+    | Less (uy, uz) -> true
+    | LessEq (va, vb) -> true
+    | Neg phi -> future_bounded phi
+    | Or (phi, psi) -> future_bounded phi && future_bounded psi
+    | And (phi, psi) -> future_bounded phi && future_bounded psi
+    | Ands l -> list_all future_bounded l
+    | Exists (t, phi) -> future_bounded phi
+    | Agg (y, omega, tys, f, phi) -> future_bounded phi
+    | Prev (i, phi) -> future_bounded phi
+    | Next (i, phi) -> future_bounded phi
+    | Since (phi, i, psi) -> future_bounded phi && future_bounded psi
+    | Until (phi, i, psi) ->
+        future_bounded phi && (future_bounded psi && bounded i)
+    | Trigger (phi, i, psi) -> future_bounded phi && future_bounded psi
+    | Release (phi, i, psi) ->
+        future_bounded phi && (future_bounded psi && bounded i)
+    | MatchP (i, r) -> pred_regex future_bounded r
+    | MatchF (i, r) -> pred_regex future_bounded r && bounded i
+    | TP vc -> true
+    | TS vd -> true;;
+
 let rec gleaf
   p ts tgt x psi r =
-    (if not (contains_pred p psi) &&
+    (if equal_rec_safety (safe_letpast p psi) Unused &&
           (safe_formula psi &&
-            (nat_member x (fvi zero_nata psi) &&
-              less_eq_nat (nfv psi) (size_lista ts)))
+            (future_bounded psi &&
+              (nat_member x (fvi zero_nata psi) &&
+                less_eq_nat (nfv psi) (size_lista ts))))
       then Some [gproj ts x tgt psi] else r);;
 
 let rec gen
@@ -59353,7 +59348,8 @@ let rec gen
                      then Some [] else None)
                  | GPast ->
                    (if membera equal_trm ts (Var x) &&
-                         less_eq_nat (nfv (Pred (e, ts))) (size_lista tsa)
+                         (safe_formula (Pred (e, ts)) &&
+                           less_eq_nat (nfv (Pred (e, ts))) (size_lista tsa))
                      then Some [gproj tsa x tgt (Pred (e, ts))] else None))
           else None)
     | p, m, ts, tgt, x, And (phi, psi) ->
@@ -60516,6 +60512,46 @@ let rec pred_mode_of
 
 let rec init_aggargs
   cs n g0 y omega tys f = Aggargs_ext (cs, n, g0, y, omega, tys, f, ());;
+
+let rec contains_pred
+  p x1 = match p, x1 with p, Eq (t1, t2) -> false
+    | p, Less (t1, t2) -> false
+    | p, LessEq (t1, t2) -> false
+    | p, Pred (e, ts) ->
+        equal_proda equal_string8 equal_nat p (e, size_lista ts)
+    | p, Let (e, phi, psi) ->
+        contains_pred p phi && contains_pred (e, nfv phi) psi ||
+          not (equal_proda equal_string8 equal_nat p (e, nfv phi)) &&
+            contains_pred p psi
+    | p, Frz (e, phi, psi) ->
+        contains_pred p phi && contains_pred (e, nfv phi) psi ||
+          not (equal_proda equal_string8 equal_nat p (e, nfv phi)) &&
+            contains_pred p psi
+    | p, LetPast (e, phi, psi) ->
+        not (equal_proda equal_string8 equal_nat p (e, nfv phi)) &&
+          (contains_pred p phi && contains_pred (e, nfv phi) psi ||
+            contains_pred p psi)
+    | p, Neg phi -> contains_pred p phi
+    | p, Or (phi, psi) -> contains_pred p phi || contains_pred p psi
+    | p, And (phi, psi) -> contains_pred p phi || contains_pred p psi
+    | p, Ands l -> list_ex (contains_pred p) l
+    | p, Exists (t, phi) -> contains_pred p phi
+    | p, Agg (y, omega, tys, f, phi) -> contains_pred p phi
+    | p, Prev (i, phi) -> contains_pred p phi
+    | p, Next (i, phi) -> contains_pred p phi
+    | p, Since (phi, i, psi) -> contains_pred p phi || contains_pred p psi
+    | p, Until (phi, i, psi) -> contains_pred p phi || contains_pred p psi
+    | p, Trigger (phi, i, psi) -> contains_pred p phi || contains_pred p psi
+    | p, Release (phi, i, psi) -> contains_pred p phi || contains_pred p psi
+    | p, MatchP (i, r) -> not (pred_regex (comp not (contains_pred p)) r)
+    | p, MatchF (i, r) -> not (pred_regex (comp not (contains_pred p)) r)
+    | p, TP t -> false
+    | p, TS t -> false
+    | p, LetRec (e, gamma, phi, psi) ->
+        not (equal_proda equal_string8 equal_nat p (e, nfv gamma)) &&
+          ((contains_pred p gamma || contains_pred p phi) &&
+             contains_pred (e, nfv gamma) psi ||
+            contains_pred p psi);;
 
 let rec key_sep
   pn x1 = match pn, x1 with
