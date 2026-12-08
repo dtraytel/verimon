@@ -239,6 +239,8 @@ reported at a time point (`tests/letrec.t` has this and other formulas):
 In the formalization, a recursive definition is `LetRec p φ ψ` (theory `Formula`). The monitor
 computes the least fixpoint as it is defined: at each time point it starts from the empty
 relation and adds the tuples that satisfy the body, `X := X ∪ φ(X)`, until nothing is added.
+If the body is linear in `p` (below), each round evaluates it only on the tuples the previous
+round added, `Δ := φ(Δ) − X; X := X ∪ Δ`, and once more on the fixpoint for the body's state.
 Nothing bounds the iteration at run time. That it ends is a matter of the proof only: a static
 analysis of the body (`letrec_bounded`, part of the safety condition) shows that the relation is
 finite at every time point, and since each round adds a tuple of that finite relation, the
@@ -254,10 +256,11 @@ monitoring algorithm, the proofs below and the syntax are new.
 | `MFODL_Logic/Recursive_Predicates` | The modes in which a formula refers to a predicate (`safe_letrec`: unused, past, positive, negative, non-future, any) and their meaning (`safe_letrec_rel`); for a body that is positive at the current time point, `letrec_sat` is the lexicographic least fixpoint (`letrec_sat_llfp`), satisfies its definition (`letrec_sat_unfold`) and is the least such predicate (`letrec_sat_least`); `sat_LetRec_LetPast` |
 | `MFODL_Logic/Safety` | The boundedness analysis (`bst`, `letrec_bounded`, below). A `LetRec` is safe if the body refers to `p` positively at the current time point and not in the future, has the parameters of `p` as its free variables, passes the analysis, and body and rest are safe |
 | `MFODL_Logic/Safe_Finite` | Soundness of the analysis (`bst_sound`): on a trace with finite databases and finite relations for the other predicates, the fixpoint is finite at every time point (`letrec_bounded_finite`), so safe formulas keep finite sets of satisfying valuations (`safe_formula_finite`) |
+| `MFODL_Logic/Letrec_Linear` | The linearity check (`letrec_linear`, below) and its soundness: the body of a linear definition distributes over unions of the predicate's table at the current time point (`letrec_linear_union`) |
 | `MFODL_Logic/Monitorable`, `Multiway`, `Typing` | The executable check, the multiway conversion, the typing rule, type inference (sound and complete) and type soundness |
-| `Monitor_Algorithm/Monitor` | `MLetRec`: the tables of `p` at a time point are computed from the empty table by evaluating the body on the tuples found so far, until nothing is added (`letrec_iter`, `letrec_meval0`); each round starts from the state the body had before |
+| `Monitor_Algorithm/Monitor` | `MLetRec`: the tables of `p` at a time point are computed from the empty table by evaluating the body on the tuples found so far, until nothing is added (`letrec_iter`, `letrec_meval0`); each round starts from the state the body had before. For a linear body, each round evaluates it on the tuples added by the previous one only (`letrec_iter_lin`, `letrec_fix`) |
 | `Monitor_Algorithm_Proof/Progress` | The tables of `p` are known up to the first time point at which the body's is not, given `p` up to that time point (`letrec_progress`); bounds, monotonicity, eventual progress and independence of the trace's unread part |
-| `Monitor_Algorithm_Proof/Monitor_Correctness` | The invariant of `MLetRec` (rule `LetRec` of `wf_mformula`): the body's state is valid for every relation below the fixpoint (`letrec_below`). The loop (`letrec_meval0_correct`) terminates because the tuples found so far lie in the finite fixpoint; the case of `meval_correct` |
+| `Monitor_Algorithm_Proof/Monitor_Correctness` | The invariant of `MLetRec` (rule `LetRec` of `wf_mformula`): the body's state is valid for every relation below the fixpoint (`letrec_below`). The loop (`letrec_meval0_correct`) terminates because the tuples found so far lie in the finite fixpoint; for a linear body, the tables found from the added tuples only cover what the whole table gives; the case of `meval_correct` |
 | `Monitor_Exec/Exec_Eval` | The executable monitor runs a `LetRec` by the algorithm itself (node `EKernel`), converting only its tables |
 
 The analysis classifies, for each parameter `x` of `p`, where the values of `x` in the body's
