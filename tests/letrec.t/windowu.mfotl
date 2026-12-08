@@ -1,0 +1,1 @@
+LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND e(z, y)) IN ONCE[1,2] tc(1, y)
