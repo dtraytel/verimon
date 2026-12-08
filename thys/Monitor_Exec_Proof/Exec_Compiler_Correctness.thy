@@ -61,11 +61,11 @@ lemma minit_safe_state:
 
 lemma esim_dof_minit0_rel:
   assumes s: "safe_formula \<phi>" and b: "\<forall>x \<in> Formula.fv \<phi>. x < n"
-    and m: "minit0 n \<phi> = mformula.MRel rel"
+    and m: "minit0 n \<phi> = mformula.MRel rel" and f: "Safety.future_bounded \<phi>"
   shows "eofc n tw \<phi>"
 proof -
   have "kwf_mformula \<sigma> 0 Map.empty Map.empty n UNIV (mformula.MRel rel) \<phi>" for \<sigma>
-    using kmaux_wf_minit0[OF s b, of Map.empty \<sigma> Map.empty UNIV] unfolding m by simp
+    using kmaux_wf_minit0[OF s b _ f, of Map.empty \<sigma> Map.empty UNIV] unfolding m by simp
   then obtain t1 t2 where \<phi>: "\<phi> = Formula.Eq t1 t2" and rel: "rel = eq_rel t1 t2"
     and simple: "is_simple_eq t1 t2" and fv1: "\<forall>x\<in>Formula.fv_trm t1. x < n" and fv2: "\<forall>x\<in>Formula.fv_trm t2. x < n"
     by (cases rule: kmaux_wf_mformula_cases) auto
@@ -500,7 +500,7 @@ next
     by (auto intro!: EsFrz[where rb = "[]" and sx = "frz_sep_init (p, Formula.nfv \<phi>) \<psi>"
       and ks = "Formula.fv_list \<psi>" and cs = "ecols (Formula.fv_list \<psi>)", unfolded list.map(1) sx])
 next
-  case (LetRec p \<gamma> \<phi> \<psi>)
+  case (LetRec p \<phi> \<psi>)
   show ?case
     by (simp add: EsKernel eframe_fv_list)
 next

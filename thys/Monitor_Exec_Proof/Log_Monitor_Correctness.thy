@@ -509,21 +509,21 @@ proof (induction \<phi> arbitrary: v e)
       by simp
   qed
 next
-  case (LetRec p \<gamma> \<phi> \<psi>)
-  from LetRec.prems have ne: "(fst e, length (snd e)) \<noteq> (p, Formula.nfv \<gamma>)"
+  case (LetRec p \<phi> \<psi>)
+  from LetRec.prems have ne: "(fst e, length (snd e)) \<noteq> (p, Formula.nfv \<phi>)"
     by auto
-  from LetRec.prems obtain e' where r: "(\<lambda>e' e. (Safety.matches (snd e') \<gamma> e \<or> Safety.matches (snd e') \<phi> e) \<and>
-      fst e' = p \<and> length (snd e') = Formula.nfv \<gamma>)\<^sup>*\<^sup>* e' e" and m: "Safety.matches v \<psi> e'"
+  from LetRec.prems obtain e' where r: "(\<lambda>e' e. Safety.matches (snd e') \<phi> e \<and> fst e' = p \<and>
+      length (snd e') = Formula.nfv \<phi>)\<^sup>*\<^sup>* e' e" and m: "Safety.matches v \<psi> e'"
     by auto
   from r show ?case
   proof (cases rule: rtranclp.cases)
     case rtrancl_refl
-    with LetRec.IH(3)[OF m] ne show ?thesis
+    with LetRec.IH(2)[OF m] ne show ?thesis
       by simp
   next
     case (rtrancl_into_rtrancl b)
-    with LetRec.IH(1)[of "snd b" e] LetRec.IH(2)[of "snd b" e] ne show ?thesis
-      by auto
+    with LetRec.IH(1)[of "snd b" e] ne show ?thesis
+      by simp
   qed
 qed (fastforce simp: fv_regex_alt)+
 

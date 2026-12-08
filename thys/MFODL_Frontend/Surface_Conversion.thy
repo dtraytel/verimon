@@ -1,6 +1,6 @@
 (*<*)
 theory Surface_Conversion
-  imports "MFODL_Logic.Typing" "MFODL_Logic.Generators" "MFODL_Syntax.String_Escape" "MFODL_Syntax.Byte_String" "MFODL_Syntax.Surface_Postprocessing"
+  imports "MFODL_Logic.Typing" "MFODL_Syntax.String_Escape" "MFODL_Syntax.Byte_String" "MFODL_Syntax.Surface_Postprocessing"
 begin
 (*>*)
 
@@ -348,19 +348,14 @@ and conv_r :: "(bytes \<Rightarrow> double option) \<Rightarrow> string list \<R
      b \<leftarrow> conv_f pf fvl bvl ((fst p, length (snd p)) # lets) g;
      cret (Formula.LetPast (str8_of_string (fst p)) a b) }"
 | "conv_f pf fvl bvl lets (FLetRec p h f g) = do {
-     c \<leftarrow> conv_f pf (def_vars p) [] lets h;
+     c \<leftarrow> conv_f pf (def_vars p) [] ((fst p, length (snd p)) # lets) h;
      a \<leftarrow> conv_f pf (def_vars p) [] ((fst p, length (snd p)) # lets) f;
      b \<leftarrow> conv_f pf fvl bvl ((fst p, length (snd p)) # lets) g;
-     cret (Formula.LetRec (str8_of_string (fst p)) c a b) }"
+     cret (Formula.LetRec (str8_of_string (fst p)) (Formula.And c a) b) }"
 | "conv_f pf fvl bvl lets (FLetRecU p f g) = do {
      a \<leftarrow> conv_f pf (def_vars p) [] ((fst p, length (snd p)) # lets) f;
-     tys \<leftarrow> fresh_tys (length (snd p));
-     c \<leftarrow> clift (case infer_guard tys (str8_of_string (fst p), length (snd p)) a of
-         None \<Rightarrow> Inl (''Cannot infer a guard for the recursive definition of '' @ fst p @
-           '': add GUARD'')
-       | Some c \<Rightarrow> Inr c);
      b \<leftarrow> conv_f pf fvl bvl ((fst p, length (snd p)) # lets) g;
-     cret (Formula.LetRec (str8_of_string (fst p)) c a b) }"
+     cret (Formula.LetRec (str8_of_string (fst p)) a b) }"
 | "conv_f pf fvl bvl lets (FFrz p f g) = do {
      a \<leftarrow> conv_f pf (def_vars p) [] lets f;
      b \<leftarrow> conv_f pf fvl bvl ((fst p, length (snd p)) # lets) g;
@@ -448,7 +443,7 @@ fun fold_ground :: "'t Formula.formula \<Rightarrow> 't Formula.formula" where
 | "fold_ground (Formula.Let p f g) = Formula.Let p (fold_ground f) (fold_ground g)"
 | "fold_ground (Formula.Frz p f g) = Formula.Frz p (fold_ground f) (fold_ground g)"
 | "fold_ground (Formula.LetPast p f g) = Formula.LetPast p (fold_ground f) (fold_ground g)"
-| "fold_ground (Formula.LetRec p h f g) = Formula.LetRec p (fold_ground h) (fold_ground f) (fold_ground g)"
+| "fold_ground (Formula.LetRec p f g) = Formula.LetRec p (fold_ground f) (fold_ground g)"
 | "fold_ground (Formula.Eq t u) = Formula.Eq (fold_trm t) (fold_trm u)"
 | "fold_ground (Formula.Less t u) = Formula.Less (fold_trm t) (fold_trm u)"
 | "fold_ground (Formula.LessEq t u) = Formula.LessEq (fold_trm t) (fold_trm u)"

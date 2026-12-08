@@ -616,8 +616,7 @@ fun free_preds :: "'t Formula.formula \<Rightarrow> (Formula.name \<times> nat) 
 | "free_preds (Formula.MatchP I r) = regex_list free_preds r"
 | "free_preds (Formula.TP t) = []"
 | "free_preds (Formula.TS t) = []"
-| "free_preds (Formula.LetRec p \<gamma> \<phi> \<psi>) =
-    filter (\<lambda>x. x \<noteq> (p, Formula.nfv \<gamma>)) (free_preds \<gamma> @ free_preds \<phi> @ free_preds \<psi>)"
+| "free_preds (Formula.LetRec p \<phi> \<psi>) = filter (\<lambda>x. x \<noteq> (p, Formula.nfv \<phi>)) (free_preds \<phi> @ free_preds \<psi>)"
 
 lemma set_free_preds[simp]: "set (free_preds \<phi>) = Rewriting.preds \<phi>"
   by (induction \<phi> rule: free_preds.induct) (auto simp: fv_regex_alt)
