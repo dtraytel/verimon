@@ -52,7 +52,7 @@ on the parse trees, after Afroozeh et al. (2013), not a choice between the actio
 and the parser is built from the grammar restricted to the trees that pass it:
 
 - `precedence` lines for the levels of the formula operators (with the unary temporal operators
-  and quantifiers, the binary temporal operators, and `LET`/`LETPAST`/`FRZ`/aggregations as
+  and quantifiers, the binary temporal operators, and `LET`/`LETPAST`/`LETREC`/`FRZ`/aggregations as
   three levels), of the term operators and of the regular expression operators (star,
   concatenation, alternation). A prefix form is allowed on the right of a tighter operator and
   extends as far as it can, as in MonPoly;
@@ -92,6 +92,11 @@ formula once parentheses are added:
 3. After the `;` of an aggregation, an empty group-by list is accepted only if
    the aggregated formula is parenthesised and ends the aggregation:
    `m <- MAX s; (φ)`. MonPoly also accepts, e.g., `m <- MAX s; NOT φ`.
+
+`LETREC p(x) = φ GUARD γ IN ψ` (a recursive definition, see the main README) is not in
+MonPoly's grammar. `LETREC` and `GUARD` are keywords, so they are not predicate names here; this
+production and the two keywords were added after the comparisons and the counts in this file
+were made.
 
 Differences that do not come from the grammar:
 

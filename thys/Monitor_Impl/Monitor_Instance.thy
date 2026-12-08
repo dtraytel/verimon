@@ -536,6 +536,73 @@ lemma Sup_rec_mode_atms[code_unfold]:
       linorder.set_sorted_list_of_set[OF comparator.linorder] comparator_rec_mode
       flip: comp_fun_idem_on.fold_set_fold[OF comp_fun_idem_sup[unfolded comp_fun_idem_def']])
 
+subsection \<open>Indexed joins of tables\<close>
+
+text \<open>The general join of two tables, which @{const bin_join} and the multiway join fall back to,
+  is specified as a comprehension over pairs of tuples.  On a tree, the second table is clustered by
+  the common columns instead, and each tuple of the first table meets only its cluster.  The
+  recursive definitions (\<^const>\<open>MLetRec\<close>) are evaluated by the kernel, where this matters.\<close>
+
+lemma join_True_index:
+  "join cs A True ds B = (let ks = filter (\<lambda>c. c \<in> set ds) cs; m = cluster (Some \<circ> restrict ks ds) B in
+     Set.bind A (\<lambda>a. case Mapping.lookup m (restrict ks cs a) of None \<Rightarrow> {}
+       | Some Bs \<Rightarrow> Set.bind Bs (\<lambda>b. set_option (join1 cs ds (a, b)))))"
+proof -
+  let ?ks = "filter (\<lambda>c. c \<in> set ds) cs"
+  have key: "restrict ?ks cs a = restrict ?ks ds b" if "join1 cs ds (a, b) = Some z" for a b z
+    using that by (auto simp: join1.simps restrict_def split: if_splits)
+  have "(\<Union>b\<in>B. set_option (join1 cs ds (a, b))) =
+      (case Mapping.lookup (cluster (Some \<circ> restrict ?ks ds) B) (restrict ?ks cs a) of None \<Rightarrow> {}
+       | Some Bs \<Rightarrow> \<Union>b\<in>Bs. set_option (join1 cs ds (a, b)))" for a
+  proof (cases "Some (restrict ?ks cs a) \<in> (Some \<circ> restrict ?ks ds) ` B")
+    case True
+    then have "Mapping.lookup (cluster (Some \<circ> restrict ?ks ds) B) (restrict ?ks cs a) =
+        Some {y \<in> B. (Some \<circ> restrict ?ks ds) y = Some (restrict ?ks cs a)}"
+      by (simp only: lookup_cluster if_True)
+    moreover have "(\<Union>b\<in>B. set_option (join1 cs ds (a, b))) =
+        (\<Union>b\<in>{y \<in> B. (Some \<circ> restrict ?ks ds) y = Some (restrict ?ks cs a)}. set_option (join1 cs ds (a, b)))"
+      using key[of a] by fastforce
+    ultimately show ?thesis
+      by simp
+  next
+    case False
+    then have "Mapping.lookup (cluster (Some \<circ> restrict ?ks ds) B) (restrict ?ks cs a) = None"
+      by (simp only: lookup_cluster if_False)
+    moreover have "(\<Union>b\<in>B. set_option (join1 cs ds (a, b))) = {}"
+      using key[of a] False by fastforce
+    ultimately show ?thesis
+      by simp
+  qed
+  then show ?thesis
+    unfolding join_True_code Let_def bind_UNION by simp
+qed
+
+lemma join_False_index:
+  "join cs A False ds B = (let ks = filter (\<lambda>c. c \<in> set ds) cs; m = cluster (Some \<circ> restrict ks ds) B in
+     Set.filter (\<lambda>a. case Mapping.lookup m (restrict ks cs a) of None \<Rightarrow> True
+       | Some Bs \<Rightarrow> \<forall>b \<in> Bs. join1 cs ds (a, b) = None) A)"
+proof -
+  let ?ks = "filter (\<lambda>c. c \<in> set ds) cs"
+  have key: "restrict ?ks cs a = restrict ?ks ds b" if "join1 cs ds (a, b) = Some z" for a b z
+    using that by (auto simp: join1.simps restrict_def split: if_splits)
+  show ?thesis
+    unfolding join_False_code Let_def
+    by (auto simp: lookup_cluster image_iff dest!: key split: option.splits if_splits)
+qed
+
+text \<open>The comprehensions remain the equations for the other representations of sets.\<close>
+
+lemma join_code[code]:
+  "join cs A True ds (RBT_set t) = (let ks = filter (\<lambda>c. c \<in> set ds) cs; m = cluster (Some \<circ> restrict ks ds) (RBT_set t) in
+     Set.bind A (\<lambda>a. case Mapping.lookup m (restrict ks cs a) of None \<Rightarrow> {}
+       | Some Bs \<Rightarrow> Set.bind Bs (\<lambda>b. set_option (join1 cs ds (a, b)))))"
+  "join cs A False ds (RBT_set t) = (let ks = filter (\<lambda>c. c \<in> set ds) cs; m = cluster (Some \<circ> restrict ks ds) (RBT_set t) in
+     Set.filter (\<lambda>a. case Mapping.lookup m (restrict ks cs a) of None \<Rightarrow> True
+       | Some Bs \<Rightarrow> \<forall>b \<in> Bs. join1 cs ds (a, b) = None) A)"
+  "join cs A True ds B = (\<Union>a \<in> A. \<Union>b \<in> B. set_option (join1 cs ds (a, b)))"
+  "join cs A False ds B = {a \<in> A. \<forall>b \<in> B. join1 cs ds (a, b) = None}"
+  by (rule join_True_index join_False_index join_True_code join_False_code)+
+
 subsection \<open>Folds over finite sets\<close>
 
 lift_definition delete_cnt_cfc::"aggargs \<Rightarrow> (event_data tuple, (bool \<times> nat agg_map)) comp_fun_commute" is
