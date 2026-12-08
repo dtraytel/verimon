@@ -1,0 +1,3 @@
+LETREC r(x, y) = (ONCE e(x, y)) OR (EXISTS z. r(x, z) AND r(z, y))
+  GUARD (ONCE e(x, _)) AND (ONCE e(_, y))
+IN r(x, y)
