@@ -174,27 +174,27 @@ declare progress_le_gen[simp]
 
 lemma progress_map_formula[simp]: "progress \<sigma> P (Formula.formula.map_formula f \<phi>) j = progress \<sigma> P \<phi> j"
   by (induct \<phi> arbitrary: P j rule: formula_release_safe_bounded_induct)
-    (auto simp: letpast_progress_def frz_progress_def progress_regex_def regex.set_map image_image)
+    (auto simp: letpast_progress_def letrec_progress_def frz_progress_def progress_regex_def regex.set_map image_image)
 lemma progress_neg_dual[simp]: "progress \<sigma> P (neg_dual \<phi>) j = progress \<sigma> P \<phi> j"
   by (cases \<phi>) (auto simp: neg_dual_def)
 
 lemma progress_dual_since: "progress \<sigma> P (dual_since \<phi>) j = progress \<sigma> P \<phi> j"
   by (induction \<phi> arbitrary: P j rule: dual_since.induct)
-    (auto simp: dual_since_nfv letpast_progress_def frz_progress_def progress_regex_def regex.set_map image_image)
+    (auto simp: dual_since_nfv letpast_progress_def letrec_progress_def frz_progress_def progress_regex_def regex.set_map image_image)
 
 lemma progress_simplify_terms[simp]: "progress \<sigma> P (simplify_terms \<phi>) j = progress \<sigma> P \<phi> j"
   using [[linarith_split_limit = 17]]
   by (induction \<phi> arbitrary: P j rule: simplify_terms.induct)
-    (auto simp: simplify_terms_nfv letpast_progress_def frz_progress_def progress_regex_def regex.set_map image_image
+    (auto simp: simplify_terms_nfv letpast_progress_def letrec_progress_def frz_progress_def progress_regex_def regex.set_map image_image
      release_safe_bounded_def Formula.eventually_def always_safe_bounded_def)
 
 lemma progress_push_negation[simp]: "progress \<sigma> P (push_negation \<phi>) j = progress \<sigma> P \<phi> j"
   by (induction \<phi> arbitrary: P j rule: push_negation.induct)
-    (auto simp: push_negation_nfv letpast_progress_def frz_progress_def progress_regex_def regex.set_map image_image)
+    (auto simp: push_negation_nfv letpast_progress_def letrec_progress_def frz_progress_def progress_regex_def regex.set_map image_image)
 
 lemma progress_elim_double_negation[simp]: "progress \<sigma> P (elim_double_negation \<phi>) j = progress \<sigma> P \<phi> j"
   by (induction \<phi> arbitrary: P j rule: elim_double_negation.induct)
-    (auto simp: elim_double_negation_nfv letpast_progress_def frz_progress_def progress_regex_def regex.set_map image_image)
+    (auto simp: elim_double_negation_nfv letpast_progress_def letrec_progress_def frz_progress_def progress_regex_def regex.set_map image_image)
 
 lemma progress_and_app[simp]:
   "progress \<sigma> P (and_app \<phi> \<psi>) j = min (progress \<sigma> P \<phi> j) (progress \<sigma> P \<psi> j)"
@@ -202,7 +202,7 @@ lemma progress_and_app[simp]:
 
 lemma progress_assoc_and[simp]: "progress \<sigma> P (assoc_and \<phi>) j = progress \<sigma> P \<phi> j"
   by (induction \<phi> arbitrary: P j rule: assoc_and.induct)
-    (auto simp: assoc_and_nfv letpast_progress_def frz_progress_def progress_regex_def regex.set_map image_image)
+    (auto simp: assoc_and_nfv letpast_progress_def letrec_progress_def frz_progress_def progress_regex_def regex.set_map image_image)
 
 lemma progress_normalize: "progress \<sigma> P (normalize \<phi>) j = progress \<sigma> P \<phi> j"
   unfolding normalize_def by auto
