@@ -57489,7 +57489,7 @@ let rec safe_letpast
         (if equal_proda equal_string8 equal_nat p (e, nfv phi) then Unused
           else sup_rec_safety
                  (times_rec_safety (safe_letpast (e, nfv phi) psi)
-                   (times_rec_safety AnyRec (safe_letpast p phi)))
+                   (safe_letpast p phi))
                  (safe_letpast p psi))
     | p, Neg phi -> safe_letpast p phi
     | p, Or (phi, psi) ->
