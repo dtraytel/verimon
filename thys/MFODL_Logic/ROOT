@@ -15,7 +15,6 @@ session MFODL_Logic = MFOTL_Monitor_Devel +
     Release_Rewriting
     Freeze_Locality
     Safety
-    Generators
     Typing
     Rewriting
     Table_Join

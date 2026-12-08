@@ -436,6 +436,868 @@ next
     by (rule finite_subset) (simp add: unit_ptable_def)
 qed
 
+subsection \<open>Boundedness of recursive definitions\<close>
+
+text \<open>The analysis @{const bst} is sound: if a variable of a safe, future-bounded subformula of a
+  recursive definition's body has status @{const GGen} or @{const GCopy}, its values lie in a finite
+  set that does not depend on the current table @{term S} of the defined predicate, or among the
+  components of @{term S}'s tuples.  The proof uses the finiteness of smaller safe formulas, which
+  the theorem below provides by induction on their size.\<close>
+
+abbreviation fin_env :: "(Formula.name \<times> nat \<rightharpoonup> Formula.env \<Rightarrow> nat \<Rightarrow> bool) \<Rightarrow> bool" where
+  "fin_env V \<equiv> \<forall>pn\<in>dom V. \<forall>i. finite {v. length v = snd pn \<and> the (V pn) v i}"
+
+definition fin_below :: "Formula.trace \<Rightarrow> nat \<Rightarrow> bool" where
+  "fin_below \<sigma> N \<longleftrightarrow> (\<forall>(\<chi> :: ty Formula.formula) i n V. size' \<chi> < N \<longrightarrow> safe_formula \<chi> \<longrightarrow>
+     Safety.future_bounded \<chi> \<longrightarrow> Formula.nfv \<chi> \<le> n \<longrightarrow> fin_env V \<longrightarrow>
+     finite {v. pwf_tuple n (fv \<chi>) v \<and> Formula.sat \<sigma> V (map the v) i \<chi>})"
+
+lemma fin_belowD: "fin_below \<sigma> N \<Longrightarrow> size' \<chi> < N \<Longrightarrow> safe_formula \<chi> \<Longrightarrow> Safety.future_bounded \<chi> \<Longrightarrow>
+    Formula.nfv \<chi> \<le> n \<Longrightarrow> fin_env V \<Longrightarrow> finite {v. pwf_tuple n (fv \<chi>) v \<and> Formula.sat \<sigma> V (map the v) i \<chi>}"
+  unfolding fin_below_def by blast
+
+lemma finite_proj:
+  assumes "finite {v. pwf_tuple m (fv \<chi>) v \<and> Formula.sat \<sigma> W (map the v) j \<chi>}" "Formula.nfv \<chi> \<le> m" "x \<in> fv \<chi>"
+  shows "finite {v ! x | v. Formula.sat \<sigma> W v j \<chi>}"
+proof (rule finite_subset[OF _ finite_imageI[OF assms(1), of "\<lambda>u. the (u ! x)"]])
+  have lt: "k < m" if "k \<in> fv \<chi>" for k
+    using that fvi_less_nfv[of \<chi>] assms(2) by fastforce
+  show "{v ! x | v. Formula.sat \<sigma> W v j \<chi>} \<subseteq> (\<lambda>u. the (u ! x)) ` {v. pwf_tuple m (fv \<chi>) v \<and> Formula.sat \<sigma> W (map the v) j \<chi>}"
+  proof
+    fix a
+    assume "a \<in> {v ! x | v. Formula.sat \<sigma> W v j \<chi>}"
+    then obtain v where a: "a = v ! x" and sat: "Formula.sat \<sigma> W v j \<chi>"
+      by blast
+    define u where "u = map (\<lambda>k. if k \<in> fv \<chi> then Some (v ! k) else None) [0..<m]"
+    have "pwf_tuple m (fv \<chi>) u"
+      by (auto simp: pwf_tuple_def u_def)
+    moreover have "Formula.sat \<sigma> W (map the u) j \<chi>"
+      using sat by (subst sat_fv_cong[where v' = v]) (auto simp: u_def lt)
+    moreover have "the (u ! x) = a"
+      using assms(3) lt[OF assms(3)] by (simp add: u_def a)
+    ultimately show "a \<in> (\<lambda>u. the (u ! x)) ` {v. pwf_tuple m (fv \<chi>) v \<and> Formula.sat \<sigma> W (map the v) j \<chi>}"
+      by blast
+  qed
+qed
+
+lemma fin_values: "fin_below \<sigma> N \<Longrightarrow> size' \<chi> < N \<Longrightarrow> safe_formula \<chi> \<Longrightarrow> Safety.future_bounded \<chi> \<Longrightarrow>
+    fin_env V \<Longrightarrow> x \<in> fv \<chi> \<Longrightarrow> finite {v ! x | v. Formula.sat \<sigma> V v j \<chi>}"
+  by (rule finite_proj[OF fin_belowD[of \<sigma> N \<chi> "Formula.nfv \<chi>"]]) simp_all
+
+lemma finite_full_tuples:
+  assumes "{0..<Formula.nfv \<chi>} \<subseteq> fv \<chi>"
+    and "finite {v. pwf_tuple (Formula.nfv \<chi>) (fv \<chi>) v \<and> Formula.sat \<sigma> V (map the v) j \<chi>}"
+  shows "finite {v. length v = Formula.nfv \<chi> \<and> Formula.sat \<sigma> V v j \<chi>}"
+proof -
+  have "{v. length v = Formula.nfv \<chi> \<and> Formula.sat \<sigma> V v j \<chi>}
+    = map the ` {v. pwf_tuple (Formula.nfv \<chi>) (fv \<chi>) v \<and> Formula.sat \<sigma> V (map the v) j \<chi>}"
+    using assms(1) by (auto simp: pwf_tuple_def intro!: image_eqI[where x="map Some _"])
+  then show ?thesis
+    using assms(2) by simp
+qed
+
+lemma finite_eval_trm:
+  assumes "finite D"
+  shows "finite {Formula.eval_trm v t | v. \<forall>y\<in>Formula.fv_trm t. v ! y \<in> D}"
+proof -
+  define m where "m = Suc (Max (insert 0 (Formula.fv_trm t)))"
+  have lt: "y < m" if "y \<in> Formula.fv_trm t" for y
+    using that by (simp add: m_def less_Suc_eq_le)
+  obtain c :: event_data where True
+    by blast
+  let ?W = "{w. length w = m \<and> set w \<subseteq> insert c D}"
+  have "finite ?W"
+    using finite_lists_length_eq[of "insert c D" m] assms by (simp add: conj_commute)
+  moreover have "{Formula.eval_trm v t | v. \<forall>y\<in>Formula.fv_trm t. v ! y \<in> D} \<subseteq> (\<lambda>w. Formula.eval_trm w t) ` ?W"
+  proof
+    fix a
+    assume "a \<in> {Formula.eval_trm v t | v. \<forall>y\<in>Formula.fv_trm t. v ! y \<in> D}"
+    then obtain v where a: "a = Formula.eval_trm v t" and v: "\<forall>y\<in>Formula.fv_trm t. v ! y \<in> D"
+      by blast
+    define w where "w = map (\<lambda>k. if k \<in> Formula.fv_trm t then v ! k else c) [0..<m]"
+    have "w \<in> ?W"
+      using v by (auto simp: w_def)
+    moreover have "Formula.eval_trm w t = a"
+      unfolding a by (rule eval_trm_fv_cong) (auto simp: w_def lt)
+    ultimately show "a \<in> (\<lambda>w. Formula.eval_trm w t) ` ?W"
+      by blast
+  qed
+  ultimately show ?thesis
+    by (rule finite_surj)
+qed
+
+lemma gmin_cases: "gmin a b = a \<or> gmin a b = b"
+  by (simp add: gmin_def)
+
+lemma gmax_GNone_iff: "gmax a b \<noteq> GNone \<longleftrightarrow> a \<noteq> GNone \<and> b \<noteq> GNone"
+  by (cases a; cases b) (simp_all add: gmax_def)
+
+lemma gmax_GCopy: "a \<noteq> GNone \<Longrightarrow> b \<noteq> GNone \<Longrightarrow> a = GCopy \<or> b = GCopy \<Longrightarrow> gmax a b = GCopy"
+  by (cases a; cases b) (simp_all add: gmax_def)
+
+lemma foldr_gmin_mem: "foldr gmin xs GNone \<noteq> GNone \<Longrightarrow> \<exists>a\<in>set xs. foldr gmin xs GNone = a"
+  by (induct xs) (auto simp: gmin_def)
+
+lemma bst_fv: "bst pn \<chi> x \<noteq> GNone \<Longrightarrow> x \<in> fv \<chi>"
+proof (induction "size \<chi>" arbitrary: \<chi> x rule: less_induct)
+  case less
+  note IH = less.hyps
+  show ?case
+  proof (cases \<chi>)
+    case (Pred e ts)
+    with less.prems show ?thesis
+      by (force simp: bleaf_def split: if_splits)
+  next
+    case (Or \<phi> \<psi>)
+    with less.prems IH[of \<phi> x] show ?thesis
+      by (auto simp: bleaf_def gmax_GNone_iff split: if_splits)
+  next
+    case (And \<phi> \<psi>)
+    show ?thesis
+    proof (cases "bst pn \<phi> x = GNone")
+      case False
+      with IH[of \<phi> x] show ?thesis
+        by (simp add: And)
+    next
+      case True
+      with less.prems have r: "(case \<psi> of Formula.Eq t1 t2 \<Rightarrow> eq_stat (\<lambda>y. bst pn \<phi> y) t1 t2 x
+        | Formula.Less t1 t2 \<Rightarrow> GNone
+        | Formula.LessEq t1 t2 \<Rightarrow> GNone
+        | Formula.Neg \<psi>' \<Rightarrow> GNone
+        | Formula.Trigger \<phi>' I \<psi>' \<Rightarrow> (if mem I 0 then bst pn \<psi>' x else GNone)
+        | Formula.Release \<phi>' I \<psi>' \<Rightarrow> (if mem I 0 then bst pn \<psi> x else GNone)
+        | _ \<Rightarrow> bst pn \<psi> x) \<noteq> GNone"
+        by (auto simp: And gmin_def split: if_splits)
+      have "x \<in> fv \<psi>"
+      proof (cases \<psi>)
+        case (Eq t1 t2)
+        with r show ?thesis
+          by (auto simp: eq_stat_def gmin_def split: if_splits)
+      next
+        case (Trigger \<phi>' I \<psi>')
+        with r IH[of \<psi>' x] show ?thesis
+          by (auto simp: And split: if_splits)
+      qed (use r IH[of \<psi> x] in \<open>auto simp: And split: if_splits\<close>)
+      then show ?thesis
+        by (simp add: And)
+    qed
+  next
+    case (Ands l)
+    with less.prems obtain \<chi>' where "\<chi>' \<in> set l" "bst pn \<chi>' x \<noteq> GNone"
+      using foldr_gmin_mem[of "map (\<lambda>\<phi>. bst pn \<phi> x) l"] by auto
+    moreover have "size \<chi>' < size \<chi>"
+      using \<open>\<chi>' \<in> set l\<close> by (simp add: Ands less_Suc_eq_le size_list_estimation')
+    ultimately show ?thesis
+      using IH[of \<chi>' x] by (auto simp: Ands)
+  next
+    case (Exists t \<phi>)
+    with less.prems IH[of \<phi> "Suc x"] show ?thesis
+      by (auto simp: bleaf_def fvi_Suc split: if_splits)
+  next
+    case (Since \<phi> I \<psi>)
+    with less.prems IH[of \<psi> x] show ?thesis
+      by (auto simp: bleaf_def split: if_splits)
+  next
+    case (Trigger \<phi> I \<psi>)
+    with less.prems IH[of \<psi> x] show ?thesis
+      by (auto simp: bleaf_def split: if_splits)
+  next
+    case (Release \<phi> I \<psi>)
+    with less.prems IH[of \<psi> x] show ?thesis
+      by (auto simp: bleaf_def split: if_splits)
+  next
+    case (Let q \<alpha> \<beta>)
+    with less.prems IH[of \<beta> x] show ?thesis
+      by (auto simp: bleaf_def split: if_splits)
+  next
+    case (Frz q \<alpha> \<beta>)
+    with less.prems IH[of \<beta> x] show ?thesis
+      by (auto simp: bleaf_def split: if_splits)
+  next
+    case (LetPast q \<alpha> \<beta>)
+    with less.prems IH[of \<beta> x] show ?thesis
+      by (auto simp: bleaf_def split: if_splits)
+  next
+    case (LetRec q \<alpha> \<beta>)
+    with less.prems IH[of \<beta> x] show ?thesis
+      by (auto simp: bleaf_def split: if_splits)
+  qed (use less.prems in \<open>auto simp: bleaf_def split: if_splits\<close>)
+qed
+
+definition XS :: "nat \<Rightarrow> (Formula.env \<Rightarrow> nat \<Rightarrow> bool) \<Rightarrow> Formula.env set \<Rightarrow> Formula.env \<Rightarrow> nat \<Rightarrow> bool" where
+  "XS i L S u k = (if k < i then L u k else u \<in> S)"
+
+context
+  fixes \<sigma> :: Formula.trace and N n i :: nat and p :: Formula.name and L :: "Formula.env \<Rightarrow> nat \<Rightarrow> bool"
+  assumes FIN: "fin_below \<sigma> N" and L: "\<forall>k<i. finite {u. length u = n \<and> L u k}"
+begin
+
+lemma fin_env_XS0: "fin_env V \<Longrightarrow> fin_env (V((p, n) \<mapsto> XS i L {}))"
+  using L by (auto simp: XS_def)
+
+lemma leaf_bound:
+  assumes "size' \<chi> < N" "safe_formula \<chi>" "Safety.future_bounded \<chi>" "fin_env V"
+    and lf: "safe_letrec (p, n) \<chi> \<le> RPast" and x: "x \<in> fv \<chi>"
+  shows "\<exists>C. finite C \<and> (\<forall>S v. Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<chi> \<longrightarrow> v ! x \<in> C)"
+proof -
+  let ?V0 = "V((p, n) \<mapsto> XS i L {})"
+  have eq: "Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<chi> = Formula.sat \<sigma> ?V0 v i \<chi>" for S v
+    by (rule rec_rel_symD[OF safe_letrec_rel[of "(p, n)" \<chi> \<sigma> V] lf]) (simp_all add: rec_sym_def XS_def)
+  have "finite {v ! x | v. Formula.sat \<sigma> ?V0 v i \<chi>}"
+    by (rule fin_values[OF FIN assms(1-3) fin_env_XS0[OF assms(4)] x])
+  then show ?thesis
+    using eq by blast
+qed
+
+lemma past_bound:
+  assumes "size' \<psi> < N" "safe_formula \<psi>" "Safety.future_bounded \<psi>" "fin_env V"
+    and lf: "safe_letrec (p, n) \<psi> \<le> RNonFutu" and x: "x \<in> fv \<psi>"
+  shows "\<exists>C. finite C \<and> (\<forall>S v j. j < i \<longrightarrow> Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v j \<psi> \<longrightarrow> v ! x \<in> C)"
+proof -
+  let ?V0 = "V((p, n) \<mapsto> XS i L {})"
+  have eq: "Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v j \<psi> = Formula.sat \<sigma> ?V0 v j \<psi>" if "j < i" for S v j
+    by (rule rec_rel_symD[OF safe_letrec_rel[of "(p, n)" \<psi> \<sigma> V] lf]) (use that in \<open>simp_all add: rec_sym_def XS_def\<close>)
+  have fin: "finite (\<Union>j<i. {v ! x | v. Formula.sat \<sigma> ?V0 v j \<psi>})"
+    using fin_values[OF FIN assms(1-3) fin_env_XS0[OF assms(4)] x] by blast
+  show ?thesis
+  proof (intro exI[of _ "\<Union>j<i. {v ! x | v. Formula.sat \<sigma> ?V0 v j \<psi>}"] conjI allI impI)
+    fix S v j
+    assume j: "j < i" and "Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v j \<psi>"
+    then have "Formula.sat \<sigma> ?V0 v j \<psi>"
+      using eq[OF j] by blast
+    with j show "v ! x \<in> (\<Union>j<i. {v ! x | v. Formula.sat \<sigma> ?V0 v j \<psi>})"
+      by blast
+  qed (fact fin)
+qed
+
+lemma sat_Trigger_0: "mem I 0 \<Longrightarrow> Formula.sat \<sigma> W v i (Formula.Trigger \<phi> I \<psi>) \<Longrightarrow> Formula.sat \<sigma> W v i \<psi>"
+  by auto
+
+lemma sat_Release_0: "mem I 0 \<Longrightarrow> Formula.sat \<sigma> W v i (Formula.Release \<phi> I \<psi>) \<Longrightarrow> Formula.sat \<sigma> W v i \<psi>"
+  by auto
+
+lemma remove_neg_id: "\<forall>\<phi>'. \<chi> \<noteq> Formula.Neg \<phi>' \<Longrightarrow> remove_neg \<chi> = \<chi>"
+  by (cases \<chi>) simp_all
+
+lemma transfer_bound:
+  assumes "\<And>S v. Formula.sat \<sigma> (W S) v i \<chi> \<Longrightarrow> Formula.sat \<sigma> (W S) v i \<chi>'" "b = b'" "finite C"
+    "\<forall>S v. Formula.sat \<sigma> (W S) v i \<chi>' \<longrightarrow> v ! x \<in> C \<union> (if b' = GCopy then \<Union>(set ` S) else {})"
+  shows "\<exists>C. finite C \<and> (\<forall>S v. Formula.sat \<sigma> (W S) v i \<chi> \<longrightarrow> v ! x \<in> C \<union> (if b = GCopy then \<Union>(set ` S) else {}))"
+  using assms by blast
+
+lemma sat_upd_twist_nc:
+  assumes "q \<noteq> (p, n)" "\<not> Formula.contains_pred (p, n) \<alpha>"
+  shows "Formula.sat \<sigma> (V((p, n) \<mapsto> X, q \<mapsto> F)) v j \<beta> = Formula.sat \<sigma> (V(q \<mapsto> F, (p, n) \<mapsto> X)) v j \<beta>"
+  using assms(1) by (simp add: fun_upd_twist)
+
+lemma nfv_Pred_upt: "Formula.nfv (Formula.Pred q (map Formula.Var [0..<m]) :: ty Formula.formula) = m"
+proof -
+  have "fv (Formula.Pred q (map Formula.Var [0..<m]) :: ty Formula.formula) = {0..<m}"
+    by auto
+  moreover have "Max (Suc ` {0..<m}) = m" if "m > 0"
+    using that by (intro Max_eqI) auto
+  ultimately show ?thesis
+    by (cases m) (simp_all add: Formula.nfv_def)
+qed
+
+lemma bst_sound:
+  "size' \<chi> < N \<Longrightarrow> safe_formula \<chi> \<Longrightarrow> Safety.future_bounded \<chi> \<Longrightarrow> fin_env V \<Longrightarrow> bst (p, n) \<chi> x \<noteq> GNone \<Longrightarrow>
+    \<exists>C. finite C \<and> (\<forall>S v. Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<chi> \<longrightarrow>
+      v ! x \<in> C \<union> (if bst (p, n) \<chi> x = GCopy then \<Union>(set ` S) else {}))"
+proof (induction "size' \<chi>" arbitrary: \<chi> V x rule: less_induct)
+  case less
+  note prems = less.prems
+  have IH: "\<exists>C. finite C \<and> (\<forall>S v. Formula.sat \<sigma> (W((p, n) \<mapsto> XS i L S)) v i \<chi>' \<longrightarrow>
+      v ! y \<in> C \<union> (if bst (p, n) \<chi>' y = GCopy then \<Union>(set ` S) else {}))"
+    if "size' \<chi>' < size' \<chi>" "safe_formula \<chi>'" "Safety.future_bounded \<chi>'" "fin_env W" "bst (p, n) \<chi>' y \<noteq> GNone"
+    for \<chi>' W y
+    using less.hyps[OF that(1) _ that(2-5)] that(1) prems(1) by simp
+  have leaf: ?case if "safe_letrec (p, n) \<chi> \<le> RPast" "x \<in> fv \<chi>"
+    using leaf_bound[OF prems(1-4) that] by blast
+  have gen: ?case if "bst (p, n) \<chi> x = bleaf (p, n) \<chi> x GNone"
+    using prems(5) leaf that by (auto simp: bleaf_def split: if_splits)
+  have via_bleaf: ?case if st: "bst (p, n) \<chi> x = bleaf (p, n) \<chi> x r"
+    and rest: "r \<noteq> GNone \<Longrightarrow> bst (p, n) \<chi> x = r \<Longrightarrow> ?case" for r
+  proof (cases "safe_letrec (p, n) \<chi> \<le> RPast \<and> x \<in> fv \<chi>")
+    case True
+    then show ?thesis
+      using leaf by blast
+  next
+    case False
+    with st prems(5) show ?thesis
+      by (intro rest) (simp_all add: bleaf_def)
+  qed
+  show ?case
+  proof (cases \<chi>)
+    case (Pred e ts)
+    show ?thesis
+    proof (rule via_bleaf)
+      show "bst (p, n) \<chi> x = bleaf (p, n) \<chi> x (if (e, length ts) = (p, n) \<and> Formula.Var x \<in> set ts then GCopy else GNone)"
+        by (simp add: Pred)
+    next
+      assume ne: "(if (e, length ts) = (p, n) \<and> Formula.Var x \<in> set ts then GCopy else GNone) \<noteq> GNone"
+        and st: "bst (p, n) \<chi> x = (if (e, length ts) = (p, n) \<and> Formula.Var x \<in> set ts then GCopy else GNone)"
+      from ne have pn: "(e, length ts) = (p, n)" and x: "Formula.Var x \<in> set ts"
+        by (simp_all split: if_splits)
+      have *: "\<forall>S v. Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<chi> \<longrightarrow> v ! x \<in> \<Union>(set ` S)"
+      proof (intro allI impI)
+        fix S v
+        assume "Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<chi>"
+        with pn have "map (Formula.eval_trm v) ts \<in> S"
+          by (simp add: Pred XS_def)
+        moreover have "v ! x \<in> set (map (Formula.eval_trm v) ts)"
+          using x by force
+        ultimately show "v ! x \<in> \<Union>(set ` S)"
+          by blast
+      qed
+      show ?thesis
+        by (intro exI[of _ "{}"] conjI finite.emptyI) (use * pn x in \<open>simp only: st if_True Un_empty_left simp_thms\<close>)
+    qed
+  next
+    case (Or \<phi> \<psi>)
+    have sz: "size' \<phi> < size' \<chi>" "size' \<psi> < size' \<chi>"
+      by (simp_all add: Or)
+    have safe: "safe_formula \<phi>" "safe_formula \<psi>" and fb: "Safety.future_bounded \<phi>" "Safety.future_bounded \<psi>"
+      using prems(2,3) by (simp_all add: Or)
+    show ?thesis
+    proof (rule via_bleaf)
+      show "bst (p, n) \<chi> x = bleaf (p, n) \<chi> x (gmax (bst (p, n) \<phi> x) (bst (p, n) \<psi> x))"
+        by (simp add: Or)
+    next
+      assume ne': "gmax (bst (p, n) \<phi> x) (bst (p, n) \<psi> x) \<noteq> GNone"
+        and st: "bst (p, n) \<chi> x = gmax (bst (p, n) \<phi> x) (bst (p, n) \<psi> x)"
+      from ne' have ne: "bst (p, n) \<phi> x \<noteq> GNone" "bst (p, n) \<psi> x \<noteq> GNone"
+        by (simp_all add: gmax_GNone_iff)
+      obtain C1 where C1: "finite C1" "\<forall>S v. Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<phi> \<longrightarrow>
+          v ! x \<in> C1 \<union> (if bst (p, n) \<phi> x = GCopy then \<Union>(set ` S) else {})"
+        using IH[OF sz(1) safe(1) fb(1) prems(4) ne(1)] by blast
+      obtain C2 where C2: "finite C2" "\<forall>S v. Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<psi> \<longrightarrow>
+          v ! x \<in> C2 \<union> (if bst (p, n) \<psi> x = GCopy then \<Union>(set ` S) else {})"
+        using IH[OF sz(2) safe(2) fb(2) prems(4) ne(2)] by blast
+      show ?thesis
+      proof (intro exI[of _ "C1 \<union> C2"] conjI allI impI)
+        fix S v
+        assume "Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<chi>"
+        then have "Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<phi> \<or> Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<psi>"
+          by (simp add: Or)
+        then show "v ! x \<in> C1 \<union> C2 \<union> (if bst (p, n) \<chi> x = GCopy then \<Union>(set ` S) else {})"
+          using C1(2)[rule_format, of S v] C2(2)[rule_format, of S v] gmax_GCopy[OF ne] unfolding st
+          by (auto split: if_splits)
+      qed (use C1 C2 in simp)
+    qed
+  next
+    case (And \<phi> \<psi>)
+    let ?A = "\<lambda>y. bst (p, n) \<phi> y"
+    let ?R = "(case \<psi> of Formula.Eq t1 t2 \<Rightarrow> eq_stat ?A t1 t2 x
+        | Formula.Less t1 t2 \<Rightarrow> GNone
+        | Formula.LessEq t1 t2 \<Rightarrow> GNone
+        | Formula.Neg \<psi>' \<Rightarrow> GNone
+        | Formula.Trigger \<phi>' I \<psi>' \<Rightarrow> (if mem I 0 then bst (p, n) \<psi>' x else GNone)
+        | Formula.Release \<phi>' I \<psi>' \<Rightarrow> (if mem I 0 then bst (p, n) \<psi> x else GNone)
+        | _ \<Rightarrow> bst (p, n) \<psi> x)"
+    have st: "bst (p, n) \<chi> x = gmin (bst (p, n) \<phi> x) ?R"
+      by (simp add: And)
+    have sz: "size' \<phi> < size' \<chi>" "size' \<psi> < size' \<chi>"
+      by (auto simp: And split: formula.splits)
+    have safe\<phi>: "safe_formula \<phi>" and fb: "Safety.future_bounded \<phi>" "Safety.future_bounded \<psi>"
+      using prems(2,3) by (simp_all add: And)
+    have sat_And: "Formula.sat \<sigma> W v i \<chi> \<longleftrightarrow> Formula.sat \<sigma> W v i \<phi> \<and> Formula.sat \<sigma> W v i \<psi>" for W v
+      by (simp add: And)
+    have IH\<phi>: "\<exists>C. finite C \<and> (\<forall>S v. Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<phi> \<longrightarrow>
+        v ! y \<in> C \<union> (if bst (p, n) \<phi> y = GCopy then \<Union>(set ` S) else {}))" if "bst (p, n) \<phi> y \<noteq> GNone" for y
+      by (rule IH[OF sz(1) safe\<phi> fb(1) prems(4) that])
+    show ?thesis
+    proof (cases "gmin (bst (p, n) \<phi> x) ?R = bst (p, n) \<phi> x")
+      case True
+      with prems(5) st obtain C where "finite C" "\<forall>S v. Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<phi> \<longrightarrow>
+        v ! x \<in> C \<union> (if bst (p, n) \<phi> x = GCopy then \<Union>(set ` S) else {})"
+        using IH\<phi>[of x] by auto
+      then show ?thesis
+        using True st by (intro exI[of _ C]) (auto simp: sat_And)
+    next
+      case False
+      with gmin_cases[of "bst (p, n) \<phi> x" ?R] have stR: "bst (p, n) \<chi> x = ?R"
+        by (simp add: st)
+      with prems(5) have neR: "?R \<noteq> GNone"
+        by simp
+      have tterm: "\<exists>C. finite C \<and> (\<forall>S v. Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<chi> \<longrightarrow>
+          v ! x \<in> C \<union> (if tstat ?A u = GCopy then \<Union>(set ` S) else {}))"
+        if eq: "\<And>W v. Formula.sat \<sigma> W v i \<chi> \<Longrightarrow> v ! x = Formula.eval_trm v u"
+          and ne: "tstat ?A u \<noteq> GNone" for u
+      proof (cases "\<exists>y. u = Formula.Var y")
+        case True
+        then obtain y where u: "u = Formula.Var y"
+          by blast
+        with ne have "bst (p, n) \<phi> y \<noteq> GNone"
+          by (simp add: tstat_def)
+        then obtain C where "finite C" "\<forall>S v. Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<phi> \<longrightarrow>
+          v ! y \<in> C \<union> (if bst (p, n) \<phi> y = GCopy then \<Union>(set ` S) else {})"
+          using IH\<phi> by blast
+        then show ?thesis
+          using eq by (intro exI[of _ C]) (auto simp: u tstat_def sat_And)
+      next
+        case False
+        then have tst: "tstat ?A u = (if \<forall>y\<in>Formula.fv_trm u. ?A y = GGen then GGen else GNone)"
+          by (cases u) (simp_all add: tstat_def)
+        with ne have gen: "\<forall>y\<in>Formula.fv_trm u. bst (p, n) \<phi> y = GGen"
+          by (simp split: if_splits)
+        have "\<forall>y\<in>Formula.fv_trm u. \<exists>C. finite C \<and> (\<forall>S v. Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<phi> \<longrightarrow> v ! y \<in> C)"
+        proof
+          fix y
+          assume "y \<in> Formula.fv_trm u"
+          with gen have g: "bst (p, n) \<phi> y = GGen"
+            by blast
+          then obtain C where "finite C" "\<forall>S v. Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<phi> \<longrightarrow>
+            v ! y \<in> C \<union> (if bst (p, n) \<phi> y = GCopy then \<Union>(set ` S) else {})"
+            using IH\<phi>[of y] by auto
+          with g show "\<exists>C. finite C \<and> (\<forall>S v. Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<phi> \<longrightarrow> v ! y \<in> C)"
+            by auto
+        qed
+        then obtain f where f: "\<forall>y\<in>Formula.fv_trm u. finite (f y) \<and>
+          (\<forall>S v. Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<phi> \<longrightarrow> v ! y \<in> f y)"
+          by metis
+        let ?D = "\<Union>(f ` Formula.fv_trm u)"
+        have "finite ?D"
+          using f by auto
+        then have fin: "finite {Formula.eval_trm v u | v. \<forall>y\<in>Formula.fv_trm u. v ! y \<in> ?D}"
+          by (rule finite_eval_trm)
+        show ?thesis
+          using f eq by (intro exI[of _ "{Formula.eval_trm v u | v. \<forall>y\<in>Formula.fv_trm u. v ! y \<in> ?D}"] conjI fin)
+            (fastforce simp: tst gen sat_And)
+      qed
+      consider (eq) t1 t2 where "\<psi> = Formula.Eq t1 t2"
+        | (trig) \<phi>' I \<psi>' where "\<psi> = Formula.Trigger \<phi>' I \<psi>'"
+        | (rel) \<phi>' I \<psi>' where "\<psi> = Formula.Release \<phi>' I \<psi>'"
+        | (none) "?R = GNone"
+        | (dflt) "?R = bst (p, n) \<psi> x" "safe_formula \<psi>"
+        using prems(2) by (cases \<psi>) (auto simp: And safe_assignment_def is_constraint_iff)
+      then show ?thesis
+      proof cases
+        case (eq t1 t2)
+        have R: "?R = gmin (if t1 = Formula.Var x then tstat ?A t2 else GNone) (if t2 = Formula.Var x then tstat ?A t1 else GNone)"
+          by (simp add: eq eq_stat_def)
+        consider "t1 = Formula.Var x" "?R = tstat ?A t2" | "t2 = Formula.Var x" "?R = tstat ?A t1"
+          using neR gmin_cases[of "if t1 = Formula.Var x then tstat ?A t2 else GNone" "if t2 = Formula.Var x then tstat ?A t1 else GNone"]
+          unfolding R by (auto split: if_splits)
+        then show ?thesis
+        proof cases
+          case 1
+          from tterm[of t2] 1 neR stR show ?thesis
+            by (auto simp: sat_And eq)
+        next
+          case 2
+          from tterm[of t1] 2 neR stR show ?thesis
+            by (auto simp: sat_And eq)
+        qed
+      next
+        case (trig \<phi>' I \<psi>')
+        with neR have m: "mem I 0" and ne: "bst (p, n) \<psi>' x \<noteq> GNone"
+          by (auto split: if_splits)
+        have "safe_formula \<psi>'"
+          using prems(2) m by (auto simp: And trig safe_dual_def safe_assignment_def is_constraint_iff)
+        moreover have "size' \<psi>' < size' \<chi>" "Safety.future_bounded \<psi>'"
+          using sz(2) fb(2) by (simp_all add: trig)
+        ultimately obtain C where C: "finite C" "\<forall>S v. Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<psi>' \<longrightarrow>
+          v ! x \<in> C \<union> (if bst (p, n) \<psi>' x = GCopy then \<Union>(set ` S) else {})"
+          using IH[of \<psi>' V x] prems(4) ne by blast
+        show ?thesis
+        proof (rule transfer_bound[OF _ _ C])
+          show "Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<chi> \<Longrightarrow> Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<psi>'" for S v
+            unfolding sat_And trig by (blast dest: sat_Trigger_0[OF m])
+        qed (use stR m in \<open>simp add: trig\<close>)
+      next
+        case (rel \<phi>' I \<psi>')
+        with neR have m: "mem I 0" and ne: "bst (p, n) \<psi> x \<noteq> GNone"
+          by (auto split: if_splits)
+        have "safe_formula \<psi>"
+          using prems(2) m by (auto simp: And rel safe_assignment_def is_constraint_iff)
+        then obtain C where "finite C" "\<forall>S v. Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<psi> \<longrightarrow>
+          v ! x \<in> C \<union> (if bst (p, n) \<psi> x = GCopy then \<Union>(set ` S) else {})"
+          using IH[OF sz(2) _ fb(2) prems(4) ne] by blast
+        then show ?thesis
+          using stR m by (intro exI[of _ C]) (auto simp: sat_And rel)
+      next
+        case none
+        with neR show ?thesis
+          by simp
+      next
+        case dflt
+        with neR have ne: "bst (p, n) \<psi> x \<noteq> GNone"
+          by simp
+        obtain C where "finite C" "\<forall>S v. Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<psi> \<longrightarrow>
+          v ! x \<in> C \<union> (if bst (p, n) \<psi> x = GCopy then \<Union>(set ` S) else {})"
+          using IH[OF sz(2) dflt(2) fb(2) prems(4) ne] by blast
+        then show ?thesis
+          using stR dflt(1) by (intro exI[of _ C]) (auto simp: sat_And)
+      qed
+    qed
+  next
+    case (Ands l)
+    have st: "bst (p, n) \<chi> x = foldr gmin (map (\<lambda>\<phi>. bst (p, n) \<phi> x) l) GNone"
+      by (simp add: Ands)
+    with prems(5) obtain \<chi>' where \<chi>': "\<chi>' \<in> set l" "bst (p, n) \<chi> x = bst (p, n) \<chi>' x"
+      using foldr_gmin_mem[of "map (\<lambda>\<phi>. bst (p, n) \<phi> x) l"] by auto
+    with prems(5) have ne: "bst (p, n) \<chi>' x \<noteq> GNone"
+      by simp
+    have notneg: "\<forall>\<phi>'. \<chi>' \<noteq> Formula.Neg \<phi>'"
+      using ne by auto
+    have "safe_formula \<chi>'"
+    proof (rule ccontr)
+      assume "\<not> safe_formula \<chi>'"
+      with \<chi>'(1) prems(2) have "safe_formula (remove_neg \<chi>')"
+        by (auto simp: Ands list_all_iff split: prod.splits)
+      with \<open>\<not> safe_formula \<chi>'\<close> notneg show False
+        by (simp add: remove_neg_id)
+    qed
+    moreover have "Safety.future_bounded \<chi>'"
+      using prems(3) \<chi>'(1) by (simp add: Ands list_all_iff)
+    moreover have "size' \<chi>' < size' \<chi>"
+      using \<chi>'(1) sum_list_mem_leq[of \<chi>' l size'] by (simp add: Ands)
+    ultimately obtain C where "finite C" "\<forall>S v. Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<chi>' \<longrightarrow>
+      v ! x \<in> C \<union> (if bst (p, n) \<chi>' x = GCopy then \<Union>(set ` S) else {})"
+      using IH[OF _ _ _ prems(4) ne] by blast
+    then show ?thesis
+      using \<chi>' by (intro exI[of _ C]) (auto simp: Ands)
+  next
+    case (Exists t \<phi>)
+    show ?thesis
+    proof (rule via_bleaf)
+      show "bst (p, n) \<chi> x = bleaf (p, n) \<chi> x (bst (p, n) \<phi> (Suc x))"
+        by (simp add: Exists)
+    next
+      assume ne: "bst (p, n) \<phi> (Suc x) \<noteq> GNone" and st: "bst (p, n) \<chi> x = bst (p, n) \<phi> (Suc x)"
+      have "size' \<phi> < size' \<chi>" "safe_formula \<phi>" "Safety.future_bounded \<phi>"
+        using prems(2,3) by (simp_all add: Exists)
+      then obtain C where "finite C" "\<forall>S v. Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<phi> \<longrightarrow>
+        v ! Suc x \<in> C \<union> (if bst (p, n) \<phi> (Suc x) = GCopy then \<Union>(set ` S) else {})"
+        using IH[OF _ _ _ prems(4) ne] by blast
+      then show ?thesis
+        using st by (intro exI[of _ C]) (fastforce simp: Exists)
+    qed
+  next
+    case (Since \<phi> I \<psi>)
+    have sz: "size' \<psi> < size' \<chi>" "size' \<psi> < N" and safe: "safe_formula \<psi>" and fb: "Safety.future_bounded \<psi>"
+      using prems(1-3) by (simp_all add: Since)
+    show ?thesis
+    proof (rule via_bleaf)
+      show "bst (p, n) \<chi> x = bleaf (p, n) \<chi> x (if safe_letrec (p, n) \<psi> \<le> RNonFutu then
+          (if memL I 0 then bst (p, n) \<psi> x else if x \<in> fv \<psi> then GGen else GNone) else GNone)"
+        by (simp add: Since)
+    next
+      assume ne: "(if safe_letrec (p, n) \<psi> \<le> RNonFutu then
+          (if memL I 0 then bst (p, n) \<psi> x else if x \<in> fv \<psi> then GGen else GNone) else GNone) \<noteq> GNone"
+        and st: "bst (p, n) \<chi> x = (if safe_letrec (p, n) \<psi> \<le> RNonFutu then
+          (if memL I 0 then bst (p, n) \<psi> x else if x \<in> fv \<psi> then GGen else GNone) else GNone)"
+      from ne have lf: "safe_letrec (p, n) \<psi> \<le> RNonFutu" and x: "x \<in> fv \<psi>"
+        by (auto split: if_splits dest: bst_fv)
+      obtain C0 where C0: "finite C0" "\<forall>S v j. j < i \<longrightarrow> Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v j \<psi> \<longrightarrow> v ! x \<in> C0"
+        using past_bound[OF sz(2) safe fb prems(4) lf x] by blast
+      show ?thesis
+      proof (cases "memL I 0")
+        case True
+        with ne lf have ne\<psi>: "bst (p, n) \<psi> x \<noteq> GNone"
+          by simp
+        obtain C1 where C1: "finite C1" "\<forall>S v. Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<psi> \<longrightarrow>
+          v ! x \<in> C1 \<union> (if bst (p, n) \<psi> x = GCopy then \<Union>(set ` S) else {})"
+          using IH[OF sz(1) safe fb prems(4) ne\<psi>] by blast
+        show ?thesis
+        proof (intro exI[of _ "C0 \<union> C1"] conjI allI impI)
+          fix S v
+          assume "Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<chi>"
+          then obtain j where j: "j \<le> i" "Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v j \<psi>"
+            by (auto simp: Since)
+          then show "v ! x \<in> C0 \<union> C1 \<union> (if bst (p, n) \<chi> x = GCopy then \<Union>(set ` S) else {})"
+            using C0 C1 st True lf by (cases "j < i") auto
+        qed (use C0 C1 in simp)
+      next
+        case False
+        show ?thesis
+        proof (intro exI[of _ C0] conjI allI impI)
+          fix S v
+          assume "Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<chi>"
+          then obtain j where j: "j \<le> i" "mem I (\<tau> \<sigma> i - \<tau> \<sigma> j)" "Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v j \<psi>"
+            by (auto simp: Since)
+          with False have "j < i"
+            by (cases "j = i") auto
+          with j C0 show "v ! x \<in> C0 \<union> (if bst (p, n) \<chi> x = GCopy then \<Union>(set ` S) else {})"
+            by blast
+        qed (use C0 in simp)
+      qed
+    qed
+  next
+    case (Trigger \<phi> I \<psi>)
+    show ?thesis
+    proof (rule via_bleaf)
+      show "bst (p, n) \<chi> x = bleaf (p, n) \<chi> x (if mem I 0 then bst (p, n) \<psi> x else GNone)"
+        by (simp add: Trigger)
+    next
+      assume ne: "(if mem I 0 then bst (p, n) \<psi> x else GNone) \<noteq> GNone"
+        and st: "bst (p, n) \<chi> x = (if mem I 0 then bst (p, n) \<psi> x else GNone)"
+      from ne have m: "mem I 0" and ne\<psi>: "bst (p, n) \<psi> x \<noteq> GNone"
+        by (simp_all split: if_splits)
+      have "size' \<psi> < size' \<chi>" "safe_formula \<psi>" "Safety.future_bounded \<psi>"
+        using prems(2,3) m by (simp_all add: Trigger safe_dual_def)
+      then obtain C where C: "finite C" "\<forall>S v. Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<psi> \<longrightarrow>
+        v ! x \<in> C \<union> (if bst (p, n) \<psi> x = GCopy then \<Union>(set ` S) else {})"
+        using IH[OF _ _ _ prems(4) ne\<psi>] by blast
+      show ?thesis
+      proof (rule transfer_bound[OF _ _ C])
+        show "Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<chi> \<Longrightarrow> Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<psi>" for S v
+          unfolding Trigger by (rule sat_Trigger_0[OF m])
+      qed (use st m in simp)
+    qed
+  next
+    case (Release \<phi> I \<psi>)
+    have m: "mem I 0"
+      using prems(5) by (simp add: Release split: if_splits)
+    show ?thesis
+    proof (rule via_bleaf)
+      show "bst (p, n) \<chi> x = bleaf (p, n) \<chi> x (bst (p, n) \<psi> x)"
+        using m by (simp add: Release)
+    next
+      assume ne\<psi>: "bst (p, n) \<psi> x \<noteq> GNone" and st: "bst (p, n) \<chi> x = bst (p, n) \<psi> x"
+      have "size' \<psi> < size' \<chi>" "safe_formula \<psi>" "Safety.future_bounded \<psi>"
+        using prems(2,3) by (simp_all add: Release)
+      then obtain C where C: "finite C" "\<forall>S v. Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<psi> \<longrightarrow>
+        v ! x \<in> C \<union> (if bst (p, n) \<psi> x = GCopy then \<Union>(set ` S) else {})"
+        using IH[OF _ _ _ prems(4) ne\<psi>] by blast
+      show ?thesis
+      proof (rule transfer_bound[OF _ _ C])
+        show "Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<chi> \<Longrightarrow> Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<psi>" for S v
+          unfolding Release by (rule sat_Release_0[OF m])
+      qed (use st in simp)
+    qed
+  next
+    case (Let q \<alpha> \<beta>)
+    let ?q = "(q, Formula.nfv \<alpha>)"
+    let ?F = "\<lambda>w j. Formula.sat \<sigma> V w j \<alpha>"
+    show ?thesis
+    proof (rule via_bleaf)
+      show "bst (p, n) \<chi> x = bleaf (p, n) \<chi> x
+          (if ?q \<noteq> (p, n) \<and> \<not> Formula.contains_pred (p, n) \<alpha> then bst (p, n) \<beta> x else GNone)"
+        by (simp add: Let)
+    next
+      assume ne: "(if ?q \<noteq> (p, n) \<and> \<not> Formula.contains_pred (p, n) \<alpha> then bst (p, n) \<beta> x else GNone) \<noteq> GNone"
+        and st: "bst (p, n) \<chi> x = (if ?q \<noteq> (p, n) \<and> \<not> Formula.contains_pred (p, n) \<alpha> then bst (p, n) \<beta> x else GNone)"
+      from ne have q: "?q \<noteq> (p, n)" and nc: "\<not> Formula.contains_pred (p, n) \<alpha>" and ne\<beta>: "bst (p, n) \<beta> x \<noteq> GNone"
+        by (simp_all split: if_splits)
+      have s\<alpha>: "size' \<alpha> < N" "safe_formula \<alpha>" "Safety.future_bounded \<alpha>" "{0..<Formula.nfv \<alpha>} \<subseteq> fv \<alpha>"
+        using prems(1-3) by (simp_all add: Let)
+      have fin: "fin_env (V(?q \<mapsto> ?F))"
+        using finite_full_tuples[OF s\<alpha>(4) fin_belowD[OF FIN s\<alpha>(1-3) order_refl prems(4)]] prems(4) by auto
+      have s\<beta>: "size' \<beta> < size' \<chi>" "safe_formula \<beta>" "Safety.future_bounded \<beta>"
+        using prems(2,3) by (simp_all add: Let)
+      obtain C where C: "finite C" "\<forall>S v. Formula.sat \<sigma> ((V(?q \<mapsto> ?F))((p, n) \<mapsto> XS i L S)) v i \<beta> \<longrightarrow>
+        v ! x \<in> C \<union> (if bst (p, n) \<beta> x = GCopy then \<Union>(set ` S) else {})"
+        using IH[OF s\<beta> fin ne\<beta>] by blast
+      have "Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<chi> = Formula.sat \<sigma> ((V(?q \<mapsto> ?F))((p, n) \<mapsto> XS i L S)) v i \<beta>" for S v
+        using q nc by (simp add: Let fun_upd_twist[OF q])
+      then show ?thesis
+        using C st q nc by (intro exI[of _ C]) auto
+    qed
+  next
+    case (Frz q \<alpha> \<beta>)
+    let ?q = "(q, Formula.nfv \<alpha>)"
+    let ?F = "\<lambda>w j. Formula.sat \<sigma> V w i \<alpha>"
+    show ?thesis
+    proof (rule via_bleaf)
+      show "bst (p, n) \<chi> x = bleaf (p, n) \<chi> x
+          (if ?q \<noteq> (p, n) \<and> \<not> Formula.contains_pred (p, n) \<alpha> then bst (p, n) \<beta> x else GNone)"
+        by (simp add: Frz)
+    next
+      assume ne: "(if ?q \<noteq> (p, n) \<and> \<not> Formula.contains_pred (p, n) \<alpha> then bst (p, n) \<beta> x else GNone) \<noteq> GNone"
+        and st: "bst (p, n) \<chi> x = (if ?q \<noteq> (p, n) \<and> \<not> Formula.contains_pred (p, n) \<alpha> then bst (p, n) \<beta> x else GNone)"
+      from ne have q: "?q \<noteq> (p, n)" and nc: "\<not> Formula.contains_pred (p, n) \<alpha>" and ne\<beta>: "bst (p, n) \<beta> x \<noteq> GNone"
+        by (simp_all split: if_splits)
+      have s\<alpha>: "size' \<alpha> < N" "safe_formula \<alpha>" "Safety.future_bounded \<alpha>" "{0..<Formula.nfv \<alpha>} \<subseteq> fv \<alpha>"
+        using prems(1-3) by (simp_all add: Frz)
+      have fin: "fin_env (V(?q \<mapsto> ?F))"
+        using finite_full_tuples[OF s\<alpha>(4) fin_belowD[OF FIN s\<alpha>(1-3) order_refl prems(4)]] prems(4) by auto
+      have s\<beta>: "size' \<beta> < size' \<chi>" "safe_formula \<beta>" "Safety.future_bounded \<beta>"
+        using prems(2,3) by (simp_all add: Frz)
+      obtain C where C: "finite C" "\<forall>S v. Formula.sat \<sigma> ((V(?q \<mapsto> ?F))((p, n) \<mapsto> XS i L S)) v i \<beta> \<longrightarrow>
+        v ! x \<in> C \<union> (if bst (p, n) \<beta> x = GCopy then \<Union>(set ` S) else {})"
+        using IH[OF s\<beta> fin ne\<beta>] by blast
+      have "Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<chi> = Formula.sat \<sigma> ((V(?q \<mapsto> ?F))((p, n) \<mapsto> XS i L S)) v i \<beta>" for S v
+        using q nc by (simp add: Frz fun_upd_twist[OF q])
+      then show ?thesis
+        using C st q nc by (intro exI[of _ C]) auto
+    qed
+  next
+    case (LetPast q \<alpha> \<beta>)
+    let ?q = "(q, Formula.nfv \<alpha>)"
+    let ?F = "letpast_sat (\<lambda>X u k. Formula.sat \<sigma> (V(?q \<mapsto> X)) u k \<alpha>)"
+    show ?thesis
+    proof (rule via_bleaf)
+      show "bst (p, n) \<chi> x = bleaf (p, n) \<chi> x
+          (if ?q \<noteq> (p, n) \<and> \<not> Formula.contains_pred (p, n) \<alpha> then bst (p, n) \<beta> x else GNone)"
+        by (simp add: LetPast)
+    next
+      assume ne: "(if ?q \<noteq> (p, n) \<and> \<not> Formula.contains_pred (p, n) \<alpha> then bst (p, n) \<beta> x else GNone) \<noteq> GNone"
+        and st: "bst (p, n) \<chi> x = (if ?q \<noteq> (p, n) \<and> \<not> Formula.contains_pred (p, n) \<alpha> then bst (p, n) \<beta> x else GNone)"
+      from ne have q: "?q \<noteq> (p, n)" and nc: "\<not> Formula.contains_pred (p, n) \<alpha>" and ne\<beta>: "bst (p, n) \<beta> x \<noteq> GNone"
+        by (simp_all split: if_splits)
+      have s\<alpha>: "size' \<alpha> < N" "safe_formula \<alpha>" "Safety.future_bounded \<alpha>" "{0..<Formula.nfv \<alpha>} \<subseteq> fv \<alpha>"
+        using prems(1-3) by (simp_all add: LetPast)
+      have "finite {v. length v = Formula.nfv \<alpha> \<and> ?F v j}" for j
+        using fin_belowD[OF FIN s\<alpha>(1-3) order_refl] by (intro finite_letpast[OF s\<alpha>(4) prems(4)]) blast
+      then have fin: "fin_env (V(?q \<mapsto> ?F))"
+        using prems(4) by auto
+      have s\<beta>: "size' \<beta> < size' \<chi>" "safe_formula \<beta>" "Safety.future_bounded \<beta>"
+        using prems(2,3) by (simp_all add: LetPast)
+      obtain C where C: "finite C" "\<forall>S v. Formula.sat \<sigma> ((V(?q \<mapsto> ?F))((p, n) \<mapsto> XS i L S)) v i \<beta> \<longrightarrow>
+        v ! x \<in> C \<union> (if bst (p, n) \<beta> x = GCopy then \<Union>(set ` S) else {})"
+        using IH[OF s\<beta> fin ne\<beta>] by blast
+      have F: "letpast_sat (\<lambda>X u k. Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S, ?q \<mapsto> X)) u k \<alpha>) = ?F" for S
+        using nc by (simp add: fun_upd_twist[OF not_sym[OF q]] del: fun_upd_apply)
+      have "Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<chi> = Formula.sat \<sigma> ((V(?q \<mapsto> ?F))((p, n) \<mapsto> XS i L S)) v i \<beta>" for S v
+        using q by (simp add: LetPast Let_def F fun_upd_twist[OF q] del: fun_upd_apply)
+      then show ?thesis
+        using C st q nc by (intro exI[of _ C]) auto
+    qed
+  next
+    case (LetRec q \<alpha> \<beta>)
+    let ?m = "Formula.nfv \<alpha>"
+    let ?q = "(q, ?m)"
+    let ?F = "letrec_sat ?m (\<lambda>X u k. Formula.sat \<sigma> (V(?q \<mapsto> X)) u k \<alpha>)"
+    show ?thesis
+    proof (rule via_bleaf)
+      show "bst (p, n) \<chi> x = bleaf (p, n) \<chi> x
+          (if ?q \<noteq> (p, n) \<and> \<not> Formula.contains_pred (p, n) \<alpha> then bst (p, n) \<beta> x else GNone)"
+        by (simp add: LetRec)
+    next
+      assume ne: "(if ?q \<noteq> (p, n) \<and> \<not> Formula.contains_pred (p, n) \<alpha> then bst (p, n) \<beta> x else GNone) \<noteq> GNone"
+        and st: "bst (p, n) \<chi> x = (if ?q \<noteq> (p, n) \<and> \<not> Formula.contains_pred (p, n) \<alpha> then bst (p, n) \<beta> x else GNone)"
+      from ne have q: "?q \<noteq> (p, n)" and nc: "\<not> Formula.contains_pred (p, n) \<alpha>" and ne\<beta>: "bst (p, n) \<beta> x \<noteq> GNone"
+        by (simp_all split: if_splits)
+      let ?\<chi> = "Formula.LetRec q \<alpha> (Formula.Pred q (map Formula.Var [0..<?m]))"
+      have fv\<chi>: "fv ?\<chi> = {0..<?m}" and nfv\<chi>: "Formula.nfv ?\<chi> = ?m"
+        using nfv_Pred_upt[of q ?m] by auto
+      have s\<chi>: "size' ?\<chi> < N" "safe_formula ?\<chi>" "Safety.future_bounded ?\<chi>"
+        using prems(1-3) by (auto simp: LetRec)
+      have sat\<chi>: "Formula.sat \<sigma> V w j ?\<chi> = ?F w j" if "length w = ?m" for w j
+      proof -
+        have "map (Formula.eval_trm w) (map Formula.Var [0..<?m]) = w"
+          using that by (simp add: list_eq_iff_nth_eq)
+        then show ?thesis
+          by (simp add: Let_def)
+      qed
+      have "finite {v. pwf_tuple ?m (fv ?\<chi>) v \<and> Formula.sat \<sigma> V (map the v) j ?\<chi>}" for j
+        by (rule fin_belowD[OF FIN s\<chi> eq_imp_le[OF nfv\<chi>] prems(4)])
+      then have "finite (map the ` {v. pwf_tuple ?m (fv ?\<chi>) v \<and> Formula.sat \<sigma> V (map the v) j ?\<chi>})" for j
+        by simp
+      moreover have "{v. length v = ?m \<and> ?F v j} \<subseteq> map the ` {v. pwf_tuple ?m (fv ?\<chi>) v \<and> Formula.sat \<sigma> V (map the v) j ?\<chi>}" for j
+        using sat\<chi> by (auto simp: fv\<chi> pwf_tuple_def intro!: image_eqI[where x="map Some _"])
+      ultimately have "finite {v. length v = ?m \<and> ?F v j}" for j
+        by (rule finite_subset[rotated])
+      then have fin: "fin_env (V(?q \<mapsto> ?F))"
+        using prems(4) by auto
+      have s\<beta>: "size' \<beta> < size' \<chi>" "safe_formula \<beta>" "Safety.future_bounded \<beta>"
+        using prems(2,3) by (simp_all add: LetRec)
+      obtain C where C: "finite C" "\<forall>S v. Formula.sat \<sigma> ((V(?q \<mapsto> ?F))((p, n) \<mapsto> XS i L S)) v i \<beta> \<longrightarrow>
+        v ! x \<in> C \<union> (if bst (p, n) \<beta> x = GCopy then \<Union>(set ` S) else {})"
+        using IH[OF s\<beta> fin ne\<beta>] by blast
+      have F: "letrec_sat ?m (\<lambda>X u k. Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S, ?q \<mapsto> X)) u k \<alpha>) = ?F" for S
+        using nc by (simp add: fun_upd_twist[OF not_sym[OF q]] del: fun_upd_apply)
+      have "Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<chi> = Formula.sat \<sigma> ((V(?q \<mapsto> ?F))((p, n) \<mapsto> XS i L S)) v i \<beta>" for S v
+        using q by (simp add: LetRec Let_def F fun_upd_twist[OF q] del: fun_upd_apply)
+      then show ?thesis
+        using C st q nc by (intro exI[of _ C]) auto
+    qed
+  next
+    case (Neg \<phi>)
+    with prems(5) show ?thesis
+      by simp
+  qed (rule gen, simp)+
+qed
+
+text \<open>A recursive definition whose body passes the analysis defines finite relations.\<close>
+
+end
+
+lemma letrec_bounded_finite:
+  fixes \<phi> :: "ty Formula.formula"
+  assumes FIN: "fin_below \<sigma> N" and sz: "size' \<phi> < N" and safe: "safe_formula \<phi>" and fb: "Safety.future_bounded \<phi>"
+    and V: "fin_env V" and bd: "letrec_bounded (p, n) \<phi>"
+  shows "finite {v. letrec_sat n (\<lambda>X u k. Formula.sat \<sigma> (V((p, n) \<mapsto> X)) u k \<phi>) v i}"
+proof (induction i rule: less_induct)
+  case (less i)
+  define F where "F = (\<lambda>X u k. Formula.sat \<sigma> (V((p, n) \<mapsto> X)) u k \<phi>)"
+  define L where "L = letrec_sat n F"
+  have L: "\<forall>k<i. finite {u. length u = n \<and> L u k}"
+  proof (intro allI impI)
+    fix k
+    assume "k < i"
+    then have "finite {v. letrec_sat n F v k}"
+      using less[OF \<open>k < i\<close>] by (simp add: F_def fun_upd_def)
+    then show "finite {u. length u = n \<and> L u k}"
+      by (rule finite_subset[rotated]) (auto simp: L_def)
+  qed
+  have ex: "\<forall>c<n. \<exists>C. finite C \<and> (\<forall>S v. Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<phi> \<longrightarrow>
+      v ! c \<in> C \<union> \<Union>(set ` S))"
+  proof (intro allI impI)
+    fix c
+    assume "c < n"
+    with bd have "bst (p, n) \<phi> c \<noteq> GNone"
+      by (simp add: letrec_bounded_def)
+    then have "\<exists>C. finite C \<and> (\<forall>S v. Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<phi> \<longrightarrow>
+      v ! c \<in> C \<union> (if bst (p, n) \<phi> c = GCopy then \<Union>(set ` S) else {}))"
+      by (rule bst_sound[OF FIN L sz safe fb V])
+    then obtain C where "finite C" "\<forall>S v. Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<phi> \<longrightarrow>
+      v ! c \<in> C \<union> (if bst (p, n) \<phi> c = GCopy then \<Union>(set ` S) else {})"
+      by blast
+    then show "\<exists>C. finite C \<and> (\<forall>S v. Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<phi> \<longrightarrow>
+      v ! c \<in> C \<union> \<Union>(set ` S))"
+      by (intro exI[of _ C]) (auto split: if_splits)
+  qed
+  define f where "f c = (SOME C. finite C \<and> (\<forall>S v. Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<phi> \<longrightarrow>
+      v ! c \<in> C \<union> \<Union>(set ` S)))" for c
+  have f: "\<forall>c<n. finite (f c) \<and> (\<forall>S v. Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<phi> \<longrightarrow>
+      v ! c \<in> f c \<union> \<Union>(set ` S))"
+  proof (intro allI impI)
+    fix c
+    assume "c < n"
+    then show "finite (f c) \<and> (\<forall>S v. Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L S)) v i \<phi> \<longrightarrow>
+      v ! c \<in> f c \<union> \<Union>(set ` S))"
+      unfolding f_def by (rule someI_ex[OF ex[rule_format]])
+  qed
+  let ?W = "\<Union>c<n. f c"
+  let ?G = "{w. length w = n \<and> set w \<subseteq> ?W}"
+  have finG: "finite ?G"
+    using f finite_lists_length_eq[of ?W n] by (simp add: conj_commute)
+  have F: "F X w j = Formula.sat \<sigma> (V((p, n) \<mapsto> X)) w j \<phi>" for X w j
+    by (simp add: F_def)
+  have XS_eq: "XS i L S = (\<lambda>u k. if k < i then letrec_sat n F u k else u \<in> S)" for S
+    by (simp add: XS_def L_def fun_eq_iff)
+  let ?g = "\<lambda>S. {w. length w = n \<and> F (\<lambda>u k. if k < i then letrec_sat n F u k else u \<in> S) w i}"
+  have "?g ?G \<subseteq> ?G"
+  proof
+    fix w
+    assume "w \<in> ?g ?G"
+    then have len: "length w = n" and sat: "Formula.sat \<sigma> (V((p, n) \<mapsto> XS i L ?G)) w i \<phi>"
+      by (simp_all add: F XS_eq)
+    have "w ! c \<in> ?W" if "c < n" for c
+    proof -
+      have "w ! c \<in> f c \<union> \<Union>(set ` ?G)"
+        using f that sat by blast
+      then show ?thesis
+        using that by auto
+    qed
+    with len show "w \<in> ?G"
+      by (auto simp: in_set_conv_nth)
+  qed
+  then have "lfp ?g \<subseteq> ?G"
+    by (rule lfp_lowerbound)
+  moreover have "{v. letrec_sat n F v i} = lfp ?g"
+    by (auto simp: letrec_sat.simps[of n F _ i])
+  ultimately have "{v. letrec_sat n F v i} \<subseteq> ?G"
+    by (rule ord_eq_le_trans[rotated])
+  then have "finite {v. letrec_sat n F v i}"
+    using finG by (rule finite_subset)
+  then show ?case
+    unfolding F_def .
+qed
+
 subsection \<open>Finiteness of the satisfying valuations\<close>
 
 lemma safe_formula_finite: "safe_formula \<phi> \<Longrightarrow> Safety.future_bounded \<phi> \<Longrightarrow> n\<ge> (Formula.nfv \<phi>) \<Longrightarrow> \<forall> i. finite (\<Gamma> \<sigma> i) \<Longrightarrow>
@@ -547,22 +1409,14 @@ next
   then show ?case
     by (simp add: Let_def)
 next
-  case (LetRec p \<gamma> \<phi> \<psi>)
-  let ?pn = "(p, Formula.nfv \<gamma>)"
-  let ?F = "\<lambda>X u k. Formula.sat \<sigma> (V(?pn \<mapsto> X)) u k \<gamma> \<and> Formula.sat \<sigma> (V(?pn \<mapsto> X)) u k \<phi>"
-  let ?V = "V(?pn \<mapsto> letrec_sat (Formula.nfv \<gamma>) ?F)"
-  have \<gamma>_const: "Formula.sat \<sigma> (V(?pn \<mapsto> X)) u k \<gamma> = Formula.sat \<sigma> V u k \<gamma>" for X u k
-    using LetRec.hyps(1) by (simp add: safe_letpast_Unused)
-  have fin\<gamma>: "finite {v. length v = Formula.nfv \<gamma> \<and> Formula.sat \<sigma> V v j \<gamma>}" for j
-  proof -
-    have "{v. length v = Formula.nfv \<gamma> \<and> Formula.sat \<sigma> V v j \<gamma>}
-      = map the ` {v. pwf_tuple (Formula.nfv \<gamma>) (fv \<gamma>) v \<and> Formula.sat \<sigma> V (map the v) j \<gamma>}"
-      using LetRec.hyps(4) by (auto simp: pwf_tuple_def intro!: image_eqI[where x="map Some _"])
-    moreover have "finite {v. pwf_tuple (Formula.nfv \<gamma>) (fv \<gamma>) v \<and> Formula.sat \<sigma> V (map the v) j \<gamma>}"
-      using LetRec.prems by (intro LetRec.hyps(9)) auto
-    ultimately show ?thesis
-      by simp
-  qed
+  case (LetRec p \<phi> \<psi>)
+  let ?pn = "(p, Formula.nfv \<phi>)"
+  let ?F = "\<lambda>X u k. Formula.sat \<sigma> (V(?pn \<mapsto> X)) u k \<phi>"
+  let ?V = "V(?pn \<mapsto> letrec_sat (Formula.nfv \<phi>) ?F)"
+  have FIN: "fin_below \<sigma> (size' (Formula.LetRec p \<phi> \<psi>))"
+    unfolding fin_below_def using LetRec.prems(3) by (blast intro: LetRec.hyps(9))
+  have fb: "Safety.future_bounded \<phi>" "Safety.future_bounded \<psi>"
+    using LetRec.prems(1) by simp_all
   have dom_V: "\<forall>pn\<in>dom ?V. \<forall>j. finite {v. length v = snd pn \<and> the (?V pn) v j}"
   proof (intro ballI allI)
     fix pn j
@@ -570,13 +1424,10 @@ next
     show "finite {v. length v = snd pn \<and> the (?V pn) v j}"
     proof (cases "pn = ?pn")
       case True
-      have "finite {v. letrec_sat (Formula.nfv \<gamma>) ?F v j}"
-        by (rule finite_letrec_sat[where G = "{v. length v = Formula.nfv \<gamma> \<and> Formula.sat \<sigma> V v j \<gamma>}"])
-          (auto simp: \<gamma>_const fin\<gamma>)
-      then have "finite {v. length v = Formula.nfv \<gamma> \<and> letrec_sat (Formula.nfv \<gamma>) ?F v j}"
-        by (rule rev_finite_subset) auto
+      have "finite {v. letrec_sat (Formula.nfv \<phi>) ?F v j}"
+        by (rule letrec_bounded_finite[OF FIN _ LetRec.hyps(5) fb(1) LetRec.prems(4) LetRec.hyps(4)]) simp
       with True show ?thesis
-        by simp
+        by (auto elim!: finite_subset[rotated])
     next
       case False
       with \<open>pn \<in> dom ?V\<close> LetRec.prems show ?thesis
@@ -584,7 +1435,7 @@ next
     qed
   qed
   have "finite {v. pwf_tuple n (fv \<psi>) v \<and> Formula.sat \<sigma> ?V (map the v) i \<psi>}"
-    by (rule LetRec.hyps(11)[OF _ _ _ dom_V]) (use LetRec.prems in \<open>simp_all add: Formula.nfv_def\<close>)
+    by (rule LetRec.hyps(8)[OF fb(2) _ _ dom_V]) (use LetRec.prems in \<open>simp_all add: Formula.nfv_def\<close>)
   then show ?case
     by (simp add: Let_def)
 next

@@ -223,9 +223,8 @@ inductive wty_formula :: "sig \<Rightarrow> tyenv \<Rightarrow> ty Formula.formu
 | MatchF: "Regex.pred_regex (\<lambda>\<phi>. S, E \<turnstile> \<phi>) r \<Longrightarrow> S, E \<turnstile> Formula.MatchF I r"
 | TP: "E \<turnstile> t :: TInt \<Longrightarrow> S, E \<turnstile> Formula.TP t"
 | TS: "E \<turnstile> t :: TInt \<Longrightarrow> S, E \<turnstile> Formula.TS t"
-| LetRec: "S((p, Formula.nfv \<gamma>) \<mapsto> tabulate E' 0 (Formula.nfv \<gamma>)), E' \<turnstile> \<gamma> \<Longrightarrow>
-    S((p, Formula.nfv \<gamma>) \<mapsto> tabulate E' 0 (Formula.nfv \<gamma>)), E' \<turnstile> \<phi> \<Longrightarrow>
-    S((p, Formula.nfv \<gamma>) \<mapsto> tabulate E' 0 (Formula.nfv \<gamma>)), E \<turnstile> \<psi> \<Longrightarrow> S, E \<turnstile> Formula.LetRec p \<gamma> \<phi> \<psi>"
+| LetRec: "S((p, Formula.nfv \<phi>) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>)), E' \<turnstile> \<phi> \<Longrightarrow>
+    S((p, Formula.nfv \<phi>) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>)), E \<turnstile> \<psi> \<Longrightarrow> S, E \<turnstile> Formula.LetRec p \<phi> \<psi>"
 
 named_theorems wty_formulaD "Destruction rules for @{term wty_formulaD}"
 
@@ -431,12 +430,12 @@ proof -
       using LetPast(4)[OF aux wf] by fastforce
     then show ?case using LetPast(1) by(auto intro!: wty_formula.intros) 
   next
-    case (LetRec S p \<gamma> E \<phi> E'' \<psi>)
-    have aux: "(\<And>y. y \<in> fv \<psi> \<Longrightarrow> E'' y = E' y)" using LetRec(7) by auto
-    have wf: "wf_formula \<psi>" using LetRec(8) by auto
-    hence "S((p, Formula.nfv \<gamma>) \<mapsto> tabulate E 0 (Formula.nfv \<gamma>)), E' \<turnstile> \<psi>" 
-      using LetRec(6)[OF aux wf] by fastforce
-    then show ?case using LetRec(1,2) by(auto intro!: wty_formula.intros) 
+    case (LetRec S p \<phi> E E'' \<psi>)
+    have aux: "(\<And>y. y \<in> fv \<psi> \<Longrightarrow> E'' y = E' y)" using LetRec(5) by auto
+    have wf: "wf_formula \<psi>" using LetRec(6) by auto
+    hence "S((p, Formula.nfv \<phi>) \<mapsto> tabulate E 0 (Formula.nfv \<phi>)), E' \<turnstile> \<psi>" 
+      using LetRec(4)[OF aux wf] by fastforce
+    then show ?case using LetRec(1) by(auto intro!: wty_formula.intros) 
   next
     case (TS S E t)
     then show ?case 
@@ -577,10 +576,9 @@ fun sat' :: "Formula.trace \<Rightarrow> (Formula.name \<times> nat \<rightharpo
 | "sat' \<sigma> V v i (Formula.MatchF I r) = (\<exists>j\<ge>i. mem I (\<tau> \<sigma> j - \<tau> \<sigma> i) \<and> Regex.match (sat' \<sigma> V v) r i j)"
 | "sat' \<sigma> V v i (Formula.TP t) = (eval_trm' v t = EInt (integer_of_nat i))"
 | "sat' \<sigma> V v i (Formula.TS t) = (eval_trm' v t = EInt (integer_of_nat (\<tau> \<sigma> i)))"
-| "sat' \<sigma> V v i (Formula.LetRec p \<gamma> \<phi> \<psi>) =
-    (let pn = (p, Formula.nfv \<gamma>) in
-    sat' \<sigma> (V(pn \<mapsto> letrec_sat (Formula.nfv \<gamma>)
-      (\<lambda>X u k. sat' \<sigma> (V(pn \<mapsto> X)) u k \<gamma> \<and> sat' \<sigma> (V(pn \<mapsto> X)) u k \<phi>))) v i \<psi>)"
+| "sat' \<sigma> V v i (Formula.LetRec p \<phi> \<psi>) =
+    (let pn = (p, Formula.nfv \<phi>) in
+    sat' \<sigma> (V(pn \<mapsto> letrec_sat (Formula.nfv \<phi>) (\<lambda>X u k. sat' \<sigma> (V(pn \<mapsto> X)) u k \<phi>))) v i \<psi>)"
 
 subsection \<open>Type soundness\<close>
 
@@ -778,12 +776,12 @@ lemma wty_letrec_sat:
   assumes wty_envs: "wty_envs S \<sigma> V"
     and wty: "S((p, n) \<mapsto> tabulate E 0 n), E \<turnstile> \<gamma>" and fv: "{0..<n} \<subseteq> fv \<gamma>"
     and IH: "\<And>S E V v i x. S, E \<turnstile> \<gamma> \<Longrightarrow> wty_envs S \<sigma> V \<Longrightarrow> sat' \<sigma> V v i \<gamma> \<Longrightarrow> x \<in> fv \<gamma> \<Longrightarrow> ty_of (v ! x) = E x"
-    and L: "letrec_sat n (\<lambda>X u k. sat' \<sigma> (V((p, n) \<mapsto> X)) u k \<gamma> \<and> G X u k) xs i"
+    and L: "letrec_sat n (\<lambda>X u k. sat' \<sigma> (V((p, n) \<mapsto> X)) u k \<gamma>) xs i"
   shows "wty_tuple (tabulate E 0 n) xs"
   using L
 proof (induction i arbitrary: xs rule: less_induct)
   case (less i)
-  define F where "F = (\<lambda>X u k. sat' \<sigma> (V((p, n) \<mapsto> X)) u k \<gamma> \<and> G X u k)"
+  define F where "F = (\<lambda>X u k. sat' \<sigma> (V((p, n) \<mapsto> X)) u k \<gamma>)"
   let ?T = "{w. length w = n \<and> wty_tuple (tabulate E 0 n) w}"
   let ?Z = "\<lambda>A u k. if k < i then letrec_sat n F u k else u \<in> A"
   let ?f = "\<lambda>A. {w. length w = n \<and> F (?Z A) w i}"
@@ -1384,24 +1382,24 @@ next
     using wty_envs_update[OF LetPast(3, 8) wty_phi LetPast(2)] LetPast(5) by auto
   show ?case using LetPast.IH(2)[OF wty_psi wty_envs sat' x_fv] by auto
 next
-  case (LetRec p \<gamma> \<phi> \<psi>)
-  let ?pn = "(p, Formula.nfv \<gamma>)"
+  case (LetRec p \<phi> \<psi>)
+  let ?pn = "(p, Formula.nfv \<phi>)"
   obtain E' where
-    wty_gamma: "S(?pn \<mapsto> tabulate E' 0 (Formula.nfv \<gamma>)), E' \<turnstile> \<gamma>" and
-    wty_psi: "S(?pn \<mapsto> tabulate E' 0 (Formula.nfv \<gamma>)), E \<turnstile> \<psi>"
+    wty_phi: "S(?pn \<mapsto> tabulate E' 0 (Formula.nfv \<phi>)), E' \<turnstile> \<phi>" and
+    wty_psi: "S(?pn \<mapsto> tabulate E' 0 (Formula.nfv \<phi>)), E \<turnstile> \<psi>"
     using LetRec.prems(1) by (auto elim: wty_formula.cases)
-  let ?L = "letrec_sat (Formula.nfv \<gamma>) (\<lambda>X u k. sat' \<sigma> (V(?pn \<mapsto> X)) u k \<gamma> \<and> sat' \<sigma> (V(?pn \<mapsto> X)) u k \<phi>)"
+  let ?L = "letrec_sat (Formula.nfv \<phi>) (\<lambda>X u k. sat' \<sigma> (V(?pn \<mapsto> X)) u k \<phi>)"
   have x_fv: "x \<in> fv \<psi>" using LetRec.prems(4) by auto
   note sat' = LetRec.prems(3)[unfolded sat'.simps Let_def]
-  have wty_envs: "wty_envs (S(?pn \<mapsto> tabulate E' 0 (Formula.nfv \<gamma>))) \<sigma> (V(?pn \<mapsto> ?L))"
+  have wty_envs: "wty_envs (S(?pn \<mapsto> tabulate E' 0 (Formula.nfv \<phi>))) \<sigma> (V(?pn \<mapsto> ?L))"
   proof (rule wty_envs_upd[OF LetRec.prems(2)])
     fix xs i
     assume "?L xs i"
-    then show "wty_tuple (tabulate E' 0 (Formula.nfv \<gamma>)) xs"
-      by (rule wty_letrec_sat[OF LetRec.prems(2) wty_gamma LetRec.hyps(4), rotated])
+    then show "wty_tuple (tabulate E' 0 (Formula.nfv \<phi>)) xs"
+      by (rule wty_letrec_sat[OF LetRec.prems(2) wty_phi LetRec.hyps(3), rotated])
         (rule LetRec.IH(1); assumption)
   qed
-  show ?case using LetRec.IH(3)[OF wty_psi wty_envs sat' x_fv] by auto
+  show ?case using LetRec.IH(2)[OF wty_psi wty_envs sat' x_fv] by auto
 next
   case (TP t)
   then show ?case by(cases t) (auto elim!:wty_formula.cases wty_trm.cases)
@@ -2629,11 +2627,10 @@ fun check :: "tyssig \<Rightarrow> tysenv \<Rightarrow> tysym Formula.formula \<
       (\<lambda>f2. return (f2 \<circ> f1 \<circ> f0))))"
 | "check S E (Formula.TP t) = check_trm E (TCst TInt) t"
 | "check S E (Formula.TS t) = check_trm E (TCst TInt) t" 
-| "check S E (Formula.LetRec p \<gamma> \<phi> \<psi>) =
-  (let f0 = new_type_symbol ^^ Formula.nfv \<gamma> in
-  check_two_formulas check ((map_sig f0 S)((p, Formula.nfv \<gamma>) \<mapsto> tabulate TAny 0 (Formula.nfv \<gamma>))) TAny
-      (formula.map_formula f0 \<gamma>) (formula.map_formula f0 \<phi>) \<bind>
-    (\<lambda>f1. check (map_sig f1 ((map_sig f0 S)((p, Formula.nfv \<gamma>) \<mapsto> map TAny [0..<Formula.nfv \<gamma>]))) (f1 \<circ> f0 \<circ> E) (formula.map_formula (f1 \<circ> f0) \<psi>) \<bind>
+| "check S E (Formula.LetRec p \<phi> \<psi>) = 
+  (let f0 = new_type_symbol ^^ Formula.nfv \<phi> in
+  check ((map_sig f0 S)((p, Formula.nfv \<phi>) \<mapsto> tabulate TAny 0 (Formula.nfv \<phi>))) TAny (formula.map_formula f0 \<phi>) \<bind>
+    (\<lambda>f1. check (map_sig f1 ((map_sig f0 S)((p, Formula.nfv \<phi>) \<mapsto> map TAny [0..<Formula.nfv \<phi>]))) (f1 \<circ> f0 \<circ> E) (formula.map_formula (f1 \<circ> f0) \<psi>) \<bind>
       (\<lambda>f2. return (f2 \<circ> f1 \<circ> f0))))"
 
 subsection \<open>Soundness of formula inference\<close>
@@ -3219,53 +3216,29 @@ proof -
     unfolding wty_result_fX_def by blast
 qed
 
-lemma wty_LetRec_iff:
-  assumes "Formula.nfv (Formula.And \<gamma> \<phi>) = Formula.nfv \<gamma>"
-  shows "S, E \<turnstile> Formula.LetRec p \<gamma> \<phi> \<psi> \<longleftrightarrow> S, E \<turnstile> Formula.LetPast p (Formula.And \<gamma> \<phi>) \<psi>"
+inductive_cases wty_LetRecE: "S, E \<turnstile> Formula.LetRec p \<phi> \<psi>"
+inductive_cases wty_LetPastE: "S, E \<turnstile> Formula.LetPast p \<phi> \<psi>"
+
+lemma wty_LetRec_iff: "S, E \<turnstile> Formula.LetRec p \<phi> \<psi> \<longleftrightarrow> S, E \<turnstile> Formula.LetPast p \<phi> \<psi>"
 proof
-  let ?S = "\<lambda>E'. S((p, Formula.nfv \<gamma>) \<mapsto> tabulate E' 0 (Formula.nfv \<gamma>))"
-  assume "S, E \<turnstile> Formula.LetRec p \<gamma> \<phi> \<psi>"
-  then obtain E' where "?S E', E' \<turnstile> \<gamma>" "?S E', E' \<turnstile> \<phi>" "?S E', E \<turnstile> \<psi>"
-    by cases auto
-  then have "?S E', E' \<turnstile> Formula.And \<gamma> \<phi>" "?S E', E \<turnstile> \<psi>"
-    by (auto intro: wty_formula.And)
-  then show "S, E \<turnstile> Formula.LetPast p (Formula.And \<gamma> \<phi>) \<psi>"
-    by (intro wty_formula.LetPast[where E'=E']) (simp_all only: assms)
+  assume "S, E \<turnstile> Formula.LetRec p \<phi> \<psi>"
+  then show "S, E \<turnstile> Formula.LetPast p \<phi> \<psi>"
+    by (rule wty_LetRecE) (rule wty_formula.LetPast)
 next
-  let ?S = "\<lambda>E'. S((p, Formula.nfv \<gamma>) \<mapsto> tabulate E' 0 (Formula.nfv \<gamma>))"
-  assume "S, E \<turnstile> Formula.LetPast p (Formula.And \<gamma> \<phi>) \<psi>"
-  then obtain E' where "?S E', E' \<turnstile> Formula.And \<gamma> \<phi>" "?S E', E \<turnstile> \<psi>"
-    by cases (auto simp only: assms)
-  moreover from this(1) have "?S E', E' \<turnstile> \<gamma>" "?S E', E' \<turnstile> \<phi>"
-    by (auto elim: wty_formula.cases)
-  ultimately show "S, E \<turnstile> Formula.LetRec p \<gamma> \<phi> \<psi>"
-    by (intro wty_formula.LetRec[where E'=E'])
+  assume "S, E \<turnstile> Formula.LetPast p \<phi> \<psi>"
+  then show "S, E \<turnstile> Formula.LetRec p \<phi> \<psi>"
+    by (rule wty_LetPastE) (rule wty_formula.LetRec)
 qed
 
 lemma wty_result_fX_LetRec:
-  assumes "Formula.nfv (Formula.And \<gamma> \<phi>) = Formula.nfv \<gamma>"
-  shows "wty_result_fX S E (Formula.LetRec p \<gamma> \<phi> \<psi>) f \<longleftrightarrow> wty_result_fX S E (Formula.LetPast p (Formula.And \<gamma> \<phi>) \<psi>) f"
-proof -
-  have "Formula.nfv (Formula.And (formula.map_formula g \<gamma>) (formula.map_formula g \<phi>)) = Formula.nfv (formula.map_formula g \<gamma>)" for g
-    using assms nfv_map[of g "Formula.And \<gamma> \<phi>"] by simp
-  then show ?thesis
-    by (simp add: wty_result_fX_def wty_LetRec_iff)
-qed
+  "wty_result_fX S E (Formula.LetRec p \<phi> \<psi>) f \<longleftrightarrow> wty_result_fX S E (Formula.LetPast p \<phi> \<psi>) f"
+  by (simp add: wty_result_fX_def wty_LetRec_iff)
 
-lemma check_LetRec_LetPast:
-  "Formula.nfv (Formula.And \<gamma> \<phi>) = Formula.nfv \<gamma> \<Longrightarrow>
-    check S E (Formula.LetRec p \<gamma> \<phi> \<psi>) = check S E (Formula.LetPast p (Formula.And \<gamma> \<phi>) \<psi>)"
+lemma check_LetRec_LetPast: "check S E (Formula.LetRec p \<phi> \<psi>) = check S E (Formula.LetPast p \<phi> \<psi>)"
   by simp
 
-lemma wf_formula_LetRec_LetPast:
-  assumes "wf_formula (Formula.LetRec p \<gamma> \<phi> \<psi>)"
-  shows "Formula.nfv (Formula.And \<gamma> \<phi>) = Formula.nfv \<gamma>" "wf_formula (Formula.LetPast p (Formula.And \<gamma> \<phi>) \<psi>)"
-proof -
-  from assms show nfv: "Formula.nfv (Formula.And \<gamma> \<phi>) = Formula.nfv \<gamma>"
-    by (simp add: Formula.nfv_def Un_absorb2)
-  from assms show "wf_formula (Formula.LetPast p (Formula.And \<gamma> \<phi>) \<psi>)"
-    unfolding wf_formula.simps nfv by auto
-qed
+lemma wf_formula_LetRec_LetPast: "wf_formula (Formula.LetRec p \<phi> \<psi>) = wf_formula (Formula.LetPast p \<phi> \<psi>)"
+  by simp
 
 lemma check_sound_proven: "check S E \<phi> = return f \<Longrightarrow> wf_formula \<phi> \<Longrightarrow> wty_result_fX S E \<phi> f"
 proof (induction S E \<phi> arbitrary: f rule: check.induct)
@@ -3698,27 +3671,22 @@ next
     unfolding wty_result_fX_trm_def wty_result_fX_def
     by(auto elim!:wty_formula.cases intro!: wty_formula.intros) (auto simp add:wf_f_def)
 next
-  case (24 S E p \<gamma> \<phi> \<psi>)
-  let ?\<beta> = "Formula.And \<gamma> \<phi>"
-  note nfv = wf_formula_LetRec_LetPast(1)[OF 24(4)] and wf' = wf_formula_LetRec_LetPast(2)[OF 24(4)]
-  have wf_sub: "wf_formula \<gamma>" "wf_formula \<phi>" "wf_formula \<psi>"
+  case (24 S E p \<phi> \<psi>)
+  have wf_sub: "wf_formula \<phi>" "wf_formula \<psi>"
     using 24(4) by auto
-  have "wty_result_fX S E (Formula.LetPast p ?\<beta> \<psi>) f"
-  proof (rule check_letpast_sound[OF _ _ 24(3)[unfolded check_LetRec_LetPast[OF nfv]] wf'], unfold nfv, goal_cases)
+  have "wty_result_fX S E (Formula.LetPast p \<phi> \<psi>) f"
+  proof (rule check_letpast_sound[OF _ _ 24(3)[unfolded check_LetRec_LetPast]
+        24(4)[unfolded wf_formula_LetRec_LetPast]], goal_cases)
     case (1 f1)
-    show ?case
-      by (rule check_binary_sound[where \<phi> = "formula.map_formula (new_type_symbol ^^ Formula.nfv \<gamma>) \<gamma>"
-            and \<psi> = "formula.map_formula (new_type_symbol ^^ Formula.nfv \<gamma>) \<phi>", OF 24(1)[OF refl] 1])
-        (simp_all add: wf_formula_map wf_sub)
+    then show ?case
+      by (rule 24(1)[OF refl _ wf_formula_map[OF wf_sub(1)]])
   next
     case (2 f1 f2)
-    from 2(1) have "check_two_formulas check ((map_sig (new_type_symbol ^^ Formula.nfv \<gamma>) S)((p, Formula.nfv \<gamma>) \<mapsto> tabulate TAny 0 (Formula.nfv \<gamma>))) TAny
-        (formula.map_formula (new_type_symbol ^^ Formula.nfv \<gamma>) \<gamma>) (formula.map_formula (new_type_symbol ^^ Formula.nfv \<gamma>) \<phi>) = return f1"
-      by simp
-    from 24(2)[OF refl this 2(2) wf_formula_map[OF wf_sub(3)]] show ?case .
+    then show ?case
+      by (rule 24(2)[OF refl _ _ wf_formula_map[OF wf_sub(2)]])
   qed
   then show ?case
-    by (simp only: wty_result_fX_LetRec[OF nfv])
+    by (simp only: wty_result_fX_LetRec)
 qed 
 
 subsection \<open>Completeness of formula inference\<close>
@@ -4200,40 +4168,18 @@ next
   then show ?case using check_trm_complete' 
     by(auto simp del:comp_apply elim!:wty_formula.cases; auto simp:wf_f_def) metis
 next
-  case (24 S E p \<gamma> \<phi> \<psi>)
-  let ?\<beta> = "Formula.And \<gamma> \<phi>"
-  note nfv = wf_formula_LetRec_LetPast(1)[OF 24(6)] and wf' = wf_formula_LetRec_LetPast(2)[OF 24(6)]
-  have wfs: "wf_formula \<gamma>" "wf_formula \<phi>" "wf_formula \<psi>"
-    using 24(6) by auto
-  have nfv': "Formula.nfv (Formula.And (formula.map_formula f \<gamma>) (formula.map_formula f \<phi>)) = Formula.nfv (formula.map_formula f \<gamma>)"
-    using nfv nfv_map[of f ?\<beta>] by simp
-  have wty': "map_sig f S, f \<circ> E \<turnstile> formula.map_formula f (Formula.LetPast p ?\<beta> \<psi>)"
-    using 24(4) wty_LetRec_iff[OF nfv'] by (simp del: comp_apply)
+  case (24 S E p \<phi> \<psi>)
+  have wfs: "wf_formula \<phi>" "wf_formula \<psi>" using 24(6) by auto
+  have wty': "map_sig f S, f \<circ> E \<turnstile> formula.map_formula f (Formula.LetPast p \<phi> \<psi>)"
+    using 24(4) wty_LetRec_iff by (simp del: comp_apply)
   show ?case
-  proof (rule check_letpast_complete[OF _ _ 24(3)[unfolded check_LetRec_LetPast[OF nfv]] wty' 24(5) wf'], unfold nfv, goal_cases)
+  proof (rule check_letpast_complete[OF _ _ 24(3)[unfolded check_LetRec_LetPast] wty' 24(5)
+        24(6)[unfolded wf_formula_LetRec_LetPast]], goal_cases)
     case (1 e fa)
-    note c1 = 1(1)[unfolded formula.map] and wfa = 1(3)
-    have c2: "map_sig fa ((map_sig (new_type_symbol ^^ Formula.nfv \<gamma>) S)((p, Formula.nfv \<gamma>) \<mapsto> tabulate TAny 0 (Formula.nfv \<gamma>))), fa \<circ> TAny \<turnstile>
-      formula.map_formula fa (Formula.And (formula.map_formula (new_type_symbol ^^ Formula.nfv \<gamma>) \<gamma>)
-        (formula.map_formula (new_type_symbol ^^ Formula.nfv \<gamma>) \<phi>))"
-      using 1(2) by simp
-    note c = c1 c2
-    have w: "wf_formula (Formula.And (formula.map_formula (new_type_symbol ^^ Formula.nfv \<gamma>) \<gamma>)
-        (formula.map_formula (new_type_symbol ^^ Formula.nfv \<gamma>) \<phi>))"
-      by (simp add: wf_formula_map wfs)
-    show ?case
-    proof (rule check_binary_complete[where \<phi> = "formula.map_formula (new_type_symbol ^^ Formula.nfv \<gamma>) \<gamma>"
-          and \<psi> = "formula.map_formula (new_type_symbol ^^ Formula.nfv \<gamma>) \<phi>", OF _ c wfa w], goal_cases)
-      case (1 \<phi>' S E f e)
-      then show ?case
-        by (rule 24(1)[OF refl])
-    qed simp
+    from 24(1)[OF refl 1 wf_formula_map[OF wfs(1)]] show ?case .
   next
     case (2 f1 e g)
-    from 2(1) have "check_two_formulas check ((map_sig (new_type_symbol ^^ Formula.nfv \<gamma>) S)((p, Formula.nfv \<gamma>) \<mapsto> tabulate TAny 0 (Formula.nfv \<gamma>))) TAny
-        (formula.map_formula (new_type_symbol ^^ Formula.nfv \<gamma>) \<gamma>) (formula.map_formula (new_type_symbol ^^ Formula.nfv \<gamma>) \<phi>) = return f1"
-      by simp
-    from 24(2)[OF refl this 2(2,3,4) wf_formula_map[OF wfs(3)]] show ?case .
+    from 24(2)[OF refl 2 wf_formula_map[OF wfs(2)]] show ?case .
   qed
 qed
 
@@ -4277,7 +4223,7 @@ fun check_wty_formula :: "tysym Formula.formula \<Rightarrow> bool"
 | "check_wty_formula (Formula.MatchF I r) = check_wty_regex check_wty_formula r"
 | "check_wty_formula (Formula.MatchP I r) =  check_wty_regex check_wty_formula r"
 | "check_wty_formula (Formula.LetPast p \<phi> \<psi>) = (check_wty_formula \<phi> \<and> check_wty_formula \<psi>)"
-| "check_wty_formula (Formula.LetRec p \<gamma> \<phi> \<psi>) = (check_wty_formula \<gamma> \<and> check_wty_formula \<phi> \<and> check_wty_formula \<psi>)"
+| "check_wty_formula (Formula.LetRec p \<phi> \<psi>) = (check_wty_formula \<phi> \<and> check_wty_formula \<psi>)"
 | "check_wty_formula _ = True" 
 
 fun convert_tysym :: "tysym \<Rightarrow> ty" where

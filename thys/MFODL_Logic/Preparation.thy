@@ -28,7 +28,7 @@ fun dual_since :: "'t Formula.formula \<Rightarrow> 't Formula.formula" where
 | "dual_since (Formula.Let p \<phi> \<psi>) = Formula.Let p (dual_since \<phi>) (dual_since \<psi>)"
 | "dual_since (Formula.Frz p \<phi> \<psi>) = Formula.Frz p (dual_since \<phi>) (dual_since \<psi>)"
 | "dual_since (Formula.LetPast p \<phi> \<psi>) = Formula.LetPast p (dual_since \<phi>) (dual_since \<psi>)"
-| "dual_since (Formula.LetRec p \<gamma> \<phi> \<psi>) = Formula.LetRec p (dual_since \<gamma>) (dual_since \<phi>) (dual_since \<psi>)"
+| "dual_since (Formula.LetRec p \<phi> \<psi>) = Formula.LetRec p (dual_since \<phi>) (dual_since \<psi>)"
 | "dual_since (Formula.Neg \<phi>) = Formula.Neg (dual_since \<phi>)"
 | "dual_since (Formula.Or \<phi> \<psi>) = Formula.Or (dual_since \<phi>) (dual_since \<psi>)"
 | "dual_since (Formula.And \<phi> \<psi>) = Formula.And (dual_since \<phi>) (dual_since \<psi>)"
@@ -97,7 +97,7 @@ next
   then show ?case
     by (auto simp del: fun_upd_apply simp: dual_since_nfv intro!: wty_formula.LetPast)
 next
-  case (LetRec S p \<gamma> E' \<phi> E \<psi>)
+  case (LetRec S p \<phi> E' E \<psi>)
   then show ?case
     by (auto simp del: fun_upd_apply simp: dual_since_nfv intro!: wty_formula.LetRec)
 next
@@ -184,7 +184,7 @@ inductive_cases wty_formula_LessEqE[elim!]: "S, E \<turnstile> Formula.LessEq t1
 inductive_cases wty_formula_LetE[elim!]: "S, E \<turnstile> Formula.Let p \<phi>1 \<phi>2"
 inductive_cases wty_formula_FrzE[elim!]: "S, E \<turnstile> Formula.Frz p \<phi>1 \<phi>2"
 inductive_cases wty_formula_LetPastE[elim!]: "S, E \<turnstile> Formula.LetPast p \<phi>1 \<phi>2"
-inductive_cases wty_formula_LetRecE[elim!]: "S, E \<turnstile> Formula.LetRec p \<gamma> \<phi>1 \<phi>2"
+inductive_cases wty_formula_LetRecE[elim!]: "S, E \<turnstile> Formula.LetRec p \<phi>1 \<phi>2"
 inductive_cases wty_formula_NegE[elim!]: "S, E \<turnstile> Formula.Neg \<phi>"
 inductive_cases wty_formula_OrE[elim!]: "S, E \<turnstile> Formula.Or \<phi>1 \<phi>2"
 inductive_cases wty_formula_AndE[elim!]: "S, E \<turnstile> Formula.And \<phi>1 \<phi>2"
@@ -226,7 +226,7 @@ next
   then show ?case
     by (auto simp del: fun_upd_apply simp: simplify_terms_nfv intro!: wty_formula.LetPast)
 next
-  case (LetRec S p \<gamma> E' \<phi> E \<psi>)
+  case (LetRec S p \<phi> E' E \<psi>)
   then show ?case
     by (auto simp del: fun_upd_apply simp: simplify_terms_nfv intro!: wty_formula.LetRec)
 next
@@ -253,7 +253,7 @@ next
   then show ?case
     by (auto simp: push_negation_nfv intro!: wty_formula.LetPast)
 next
-  case (19 p \<gamma> \<phi> \<psi>)
+  case (19 p \<phi> \<psi>)
   then show ?case
     by (auto simp: push_negation_nfv intro!: wty_formula.LetRec)
 next
@@ -269,7 +269,7 @@ next
   then show ?case
     by (fastforce intro!: wty_formula.Neg wty_formula.LetPast)
 next
-  case ("7_21" v va vb vc)
+  case ("7_21" v va vb)
   then show ?case
     by (fastforce intro!: wty_formula.Neg wty_formula.LetRec)
 next
@@ -296,7 +296,7 @@ next
   then show ?case
     by (auto simp: elim_double_negation_nfv intro!: wty_formula.LetPast)
 next
-  case (17 p \<gamma> \<phi> \<psi>)
+  case (17 p \<phi> \<psi>)
   then show ?case
     by (auto simp: elim_double_negation_nfv intro!: wty_formula.LetRec)
 next
@@ -312,7 +312,7 @@ next
   then show ?case
     by (fastforce intro!: wty_formula.LetPast wty_formula.Neg)
 next
-  case ("5_23" v va vb vc)
+  case ("5_23" v va vb)
   then show ?case
     by (fastforce intro!: wty_formula.LetRec wty_formula.Neg)
 next
@@ -350,7 +350,7 @@ next
   then show ?case
     by (auto simp: assoc_and_nfv intro!: wty_formula.LetPast)
 next
-  case (16 p \<gamma> \<phi> \<psi>)
+  case (16 p \<phi> \<psi>)
   then show ?case
     by (auto simp: assoc_and_nfv intro!: wty_formula.LetRec)
 next
@@ -481,10 +481,10 @@ next
   then show ?case
     by (blast intro: wty_formula.LetPast[where E'=E'])
 next
-  case (LetRec S q \<gamma> E' \<phi> E \<psi>)
-  let ?q = "(q, Formula.nfv \<gamma>)"
-  let ?t = "tabulate E' 0 (Formula.nfv \<gamma>)"
-  have "S(p \<mapsto> x, ?q \<mapsto> ?t), E' \<turnstile> \<gamma> \<and> S(p \<mapsto> x, ?q \<mapsto> ?t), E' \<turnstile> \<phi> \<and> S(p \<mapsto> x, ?q \<mapsto> ?t), E \<turnstile> \<psi>"
+  case (LetRec S q \<phi> E' E \<psi>)
+  let ?q = "(q, Formula.nfv \<phi>)"
+  let ?t = "tabulate E' 0 (Formula.nfv \<phi>)"
+  have "S(p \<mapsto> x, ?q \<mapsto> ?t), E' \<turnstile> \<phi> \<and> S(p \<mapsto> x, ?q \<mapsto> ?t), E \<turnstile> \<psi>"
   proof (cases "p = ?q")
     case True
     then have "S(p \<mapsto> x, ?q \<mapsto> ?t) = S(?q \<mapsto> ?t)"
@@ -493,7 +493,7 @@ next
       using LetRec.hyps by (simp only: simp_thms)
   next
     case False
-    with LetRec.prems have "p \<notin> preds \<gamma>" "p \<notin> preds \<phi>" "p \<notin> preds \<psi>"
+    with LetRec.prems have "p \<notin> preds \<phi>" "p \<notin> preds \<psi>"
       by auto
     moreover from False have "S(p \<mapsto> x, ?q \<mapsto> ?t) = S(?q \<mapsto> ?t, p \<mapsto> x)"
       by (rule fun_upd_twist)
@@ -1135,21 +1135,18 @@ proof (induction \<phi> arbitrary: S E rule: measure_induct_rule[of size'])
       unfolding LetPast convert_multiway.simps
       by (rule wty_formula.LetPast[where E'=E']) (simp_all add: nfv_convert_multiway c\<alpha> c\<beta>)
   next
-    case (LetRec p \<gamma> \<alpha> \<beta>)
+    case (LetRec p \<alpha> \<beta>)
     from less.prems obtain E' where
-      w\<gamma>: "S((p, Formula.nfv \<gamma>) \<mapsto> tabulate E' 0 (Formula.nfv \<gamma>)), E' \<turnstile> \<gamma>"
-      and w\<alpha>: "S((p, Formula.nfv \<gamma>) \<mapsto> tabulate E' 0 (Formula.nfv \<gamma>)), E' \<turnstile> \<alpha>"
-      and w\<beta>: "S((p, Formula.nfv \<gamma>) \<mapsto> tabulate E' 0 (Formula.nfv \<gamma>)), E \<turnstile> \<beta>"
+      w\<alpha>: "S((p, Formula.nfv \<alpha>) \<mapsto> tabulate E' 0 (Formula.nfv \<alpha>)), E' \<turnstile> \<alpha>"
+      and w\<beta>: "S((p, Formula.nfv \<alpha>) \<mapsto> tabulate E' 0 (Formula.nfv \<alpha>)), E \<turnstile> \<beta>"
       by (auto simp: LetRec)
-    have c\<gamma>: "S((p, Formula.nfv \<gamma>) \<mapsto> tabulate E' 0 (Formula.nfv \<gamma>)), E' \<turnstile> convert_multiway \<gamma>"
-      by (rule IH[OF _ w\<gamma>]) (simp add: LetRec)
-    have c\<alpha>: "S((p, Formula.nfv \<gamma>) \<mapsto> tabulate E' 0 (Formula.nfv \<gamma>)), E' \<turnstile> convert_multiway \<alpha>"
+    have c\<alpha>: "S((p, Formula.nfv \<alpha>) \<mapsto> tabulate E' 0 (Formula.nfv \<alpha>)), E' \<turnstile> convert_multiway \<alpha>"
       by (rule IH[OF _ w\<alpha>]) (simp add: LetRec)
-    have c\<beta>: "S((p, Formula.nfv \<gamma>) \<mapsto> tabulate E' 0 (Formula.nfv \<gamma>)), E \<turnstile> convert_multiway \<beta>"
+    have c\<beta>: "S((p, Formula.nfv \<alpha>) \<mapsto> tabulate E' 0 (Formula.nfv \<alpha>)), E \<turnstile> convert_multiway \<beta>"
       by (rule IH[OF _ w\<beta>]) (simp add: LetRec)
     show ?thesis
       unfolding LetRec convert_multiway.simps
-      by (rule wty_formula.LetRec[where E'=E']) (simp_all add: nfv_convert_multiway c\<gamma> c\<alpha> c\<beta>)
+      by (rule wty_formula.LetRec[where E'=E']) (simp_all add: nfv_convert_multiway c\<alpha> c\<beta>)
   qed (auto simp: nfv_convert_multiway intro!: wty_formula.intros intro: IH)
 qed
 
