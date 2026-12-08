@@ -500,6 +500,10 @@ next
     by (auto intro!: EsFrz[where rb = "[]" and sx = "frz_sep_init (p, Formula.nfv \<phi>) \<psi>"
       and ks = "Formula.fv_list \<psi>" and cs = "ecols (Formula.fv_list \<psi>)", unfolded list.map(1) sx])
 next
+  case (LetRec p \<gamma> \<phi> \<psi>)
+  show ?case
+    by (simp add: EsKernel eframe_fv_list)
+next
   case (LetPast p \<phi> \<psi>)
   have c: "ecols (Formula.fv_list \<phi>) = [0..<Formula.nfv \<phi>]"
     by (rule ecols_upt) (use LetPast.hyps(2) fvi_less_nfv[of \<phi>] in auto)

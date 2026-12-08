@@ -240,6 +240,10 @@ next
   case 21
   then show ?case by (intro ieval_fallback) (simp only: ieval.simps)
 next
+  case 28
+  then show ?case
+    by (simp only: eabs.simps) (intro ieval_fallback, simp only: ieval.simps)
+next
   case (24 rq j ts db m I mr mrs pls Ld dbuf nts daux)
   have R: "map (\<lambda>x. eeval j ts (dabs db) (eabs x)) Ld = map (\<lambda>x. map_prod (map iset) eabs (ieval [] j ts db x)) Ld"
     by (rule map_eeval_eabs) (rule 24(1))
