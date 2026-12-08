@@ -2957,8 +2957,8 @@ type ('a, 'b, 'c) mformula = MRel of (event_data list) set |
         (nat * ((event_data list) set list * (event_data list) set)) list
   | MTP of mtrm * nat | MTS of mtrm |
   MLetRec of
-    string * nat * nat list * ('a, 'b, 'c) mformula * ('a, 'b, 'c) mformula *
-      nat * (event_data list) set list;;
+    string * nat * nat list * bool * ('a, 'b, 'c) mformula *
+      ('a, 'b, 'c) mformula * nat * (event_data list) set list;;
 
 let rec size_list
   x xa1 = match x, xa1 with x, [] -> zero_nata
@@ -3028,8 +3028,8 @@ let rec size_mformulaa
         plus_nata (size_list size_mformulaa x226) (suc zero_nata)
     | MTP (x231, x232) -> zero_nata
     | MTS x24 -> zero_nata
-    | MLetRec (x251, x252, x253, x254, x255, x256, x257) ->
-        plus_nata (plus_nata (size_mformulaa x254) (size_mformulaa x255))
+    | MLetRec (x251, x252, x253, x254, x255, x256, x257, x258) ->
+        plus_nata (plus_nata (size_mformulaa x255) (size_mformulaa x256))
           (suc zero_nata);;
 
 type 'a size = {size : 'a -> nat};;
@@ -58181,6 +58181,81 @@ let rec kinit_and_trigger
                | MatchP (_, _) -> MRel ed_bot | TP _ -> MRel ed_bot
                | TS _ -> MRel ed_bot | LetRec (_, _, _) -> MRel ed_bot)));;
 
+let rec lconst
+  s c phi =
+    list_all (fun q -> less_eq_rec_safety (safe_letpast q phi) PastRec) s &&
+      list_all (fun q -> less_eq_rec_safety (safe_letpast q phi) NonFutuRec) c;;
+
+let rec lguard
+  s c phi d = (if lconst s c phi then zero_nata else ed_max_nat one_nata d);;
+
+let rec lmul
+  a b = (if equal_nata a zero_nata then b
+          else (if equal_nata b zero_nata then a else Nat (Z.of_int 2)));;
+
+let rec removeAll _A
+  x xa1 = match x, xa1 with x, [] -> []
+    | x, y :: xs ->
+        (if eq _A x y then removeAll _A x xs else y :: removeAll _A x xs);;
+
+let rec ldeg
+  s c x2 = match s, c, x2 with
+    s, c, Pred (e, ts) -> lguard s c (Pred (e, ts)) one_nata
+    | s, c, Or (alpha, beta) ->
+        lguard s c (Or (alpha, beta))
+          (ed_max_nat (ldeg s c alpha) (ldeg s c beta))
+    | s, c, And (alpha, beta) ->
+        lguard s c (And (alpha, beta)) (lmul (ldeg s c alpha) (ldeg s c beta))
+    | s, c, Ands l ->
+        lguard s c (Ands l) (foldr (comp lmul (ldeg s c)) l zero_nata)
+    | s, c, Exists (t, alpha) -> lguard s c (Exists (t, alpha)) (ldeg s c alpha)
+    | s, c, Since (alpha, i, beta) ->
+        lguard s c (Since (alpha, i, beta))
+          (if less_eq_nat (ldeg s c alpha) one_nata &&
+                less_eq_nat (ldeg s c beta) one_nata
+            then one_nata else Nat (Z.of_int 2))
+    | s, c, Let (q, alpha, beta) ->
+        lguard s c (Let (q, alpha, beta))
+          (let qn = (q, nfv alpha) in
+           let d = ldeg s c alpha in
+            (if less_eq_nat d one_nata
+              then ldeg (if equal_nata d one_nata
+                          then qn :: removeAll
+                                       (equal_prod equal_string8 equal_nat) qn s
+                          else removeAll (equal_prod equal_string8 equal_nat) qn
+                                 s)
+                     (if equal_nata d zero_nata
+                       then qn :: removeAll (equal_prod equal_string8 equal_nat)
+                                    qn c
+                       else removeAll (equal_prod equal_string8 equal_nat) qn c)
+                     beta
+              else Nat (Z.of_int 2)))
+    | s, c, Frz (v, va, vb) -> lguard s c (Frz (v, va, vb)) (Nat (Z.of_int 2))
+    | s, c, LetPast (v, va, vb) ->
+        lguard s c (LetPast (v, va, vb)) (Nat (Z.of_int 2))
+    | s, c, Eq (v, va) -> lguard s c (Eq (v, va)) (Nat (Z.of_int 2))
+    | s, c, Less (v, va) -> lguard s c (Less (v, va)) (Nat (Z.of_int 2))
+    | s, c, LessEq (v, va) -> lguard s c (LessEq (v, va)) (Nat (Z.of_int 2))
+    | s, c, Neg v -> lguard s c (Neg v) (Nat (Z.of_int 2))
+    | s, c, Agg (v, va, vb, vc, vd) ->
+        lguard s c (Agg (v, va, vb, vc, vd)) (Nat (Z.of_int 2))
+    | s, c, Prev (v, va) -> lguard s c (Prev (v, va)) (Nat (Z.of_int 2))
+    | s, c, Next (v, va) -> lguard s c (Next (v, va)) (Nat (Z.of_int 2))
+    | s, c, Until (v, va, vb) ->
+        lguard s c (Until (v, va, vb)) (Nat (Z.of_int 2))
+    | s, c, Trigger (v, va, vb) ->
+        lguard s c (Trigger (v, va, vb)) (Nat (Z.of_int 2))
+    | s, c, Release (v, va, vb) ->
+        lguard s c (Release (v, va, vb)) (Nat (Z.of_int 2))
+    | s, c, MatchF (v, va) -> lguard s c (MatchF (v, va)) (Nat (Z.of_int 2))
+    | s, c, MatchP (v, va) -> lguard s c (MatchP (v, va)) (Nat (Z.of_int 2))
+    | s, c, TP v -> lguard s c (TP v) (Nat (Z.of_int 2))
+    | s, c, TS v -> lguard s c (TS v) (Nat (Z.of_int 2))
+    | s, c, LetRec (v, va, vb) ->
+        lguard s c (LetRec (v, va, vb)) (Nat (Z.of_int 2));;
+
+let rec letrec_linear pn phi = less_eq_nat (ldeg [pn] [] phi) one_nata;;
+
 let rec kinit_trigger
   minit0 n agg phi i psi =
     (let args =
@@ -59104,8 +59179,8 @@ false, fvi_list zero_nata psia, minit0 n psia, ([], []))
     | n, TS t -> MTS (mtrm_of_trm t)
     | n, LetRec (p, phi, psi) ->
         MLetRec
-          (p, nfv phi, fvi_list zero_nata phi, minit0 (nfv phi) phi,
-            minit0 n psi, zero_nata, [])
+          (p, nfv phi, fvi_list zero_nata phi, letrec_linear (p, nfv phi) phi,
+            minit0 (nfv phi) phi, minit0 n psi, zero_nata, [])
     | n, Less (v, va) -> MRel ed_bot
     | n, LessEq (v, va) -> MRel ed_bot;;
 
@@ -60803,9 +60878,9 @@ nat_subset (fvi_trm zero_nata (aggargs_f ag))
         (if equal_lista equal_nat ks (mtrm_ecols mt) &&
               equal_lista equal_nat cs ks
           then ETS mt else EFail)
-    | n, ks, cs, MLetRec (p, m, kks, phi, psi, i, ybuf) ->
+    | n, ks, cs, MLetRec (p, m, kks, lin, phi, psi, i, ybuf) ->
         (if equal_lista equal_nat cs (ecols ks)
-          then EKernel (n, ks, cs, MLetRec (p, m, kks, phi, psi, i, ybuf))
+          then EKernel (n, ks, cs, MLetRec (p, m, kks, lin, phi, psi, i, ybuf))
           else EFail);;
 
 let rec eof_state
@@ -71838,6 +71913,14 @@ let rec update_matchF
                 (ceq_event_data, ccompare_event_data, equal_event_data) cs dss i
                 mr mrs rels nt));;
 
+let rec letrec_iter_lin (_A1, _A2, _A3)
+  step x d =
+    (match step d with None -> None
+      | Some y ->
+        (if less_eq_set (_A1, _A2, _A3) y x then Some x
+          else letrec_iter_lin (_A1, _A2, _A3) step (sup_seta (_A2, _A3) x y)
+                 (minus_set (_A2, _A3) y x)));;
+
 let rec letrec_iter (_A1, _A2, _A3)
   step x =
     (match step x with None -> None
@@ -71845,13 +71928,23 @@ let rec letrec_iter (_A1, _A2, _A3)
         (if less_eq_set (_A1, _A2, _A3) y x then Some (x, r)
           else letrec_iter (_A1, _A2, _A3) step (sup_seta (_A2, _A3) x y)));;
 
+let rec letrec_fix (_A1, _A2, _A3, _A4)
+  lin step =
+    (if lin
+      then (match
+             letrec_iter_lin (_A1, _A2, _A3) (fun d -> map_option fst (step d))
+               (bot_set (_A2, _A3, _A4)) (bot_set (_A2, _A3, _A4))
+             with None -> None
+             | Some t -> map_option (fun (_, a) -> (t, a)) (step t))
+      else letrec_iter (_A1, _A2, _A3) step (bot_set (_A2, _A3, _A4)));;
+
 let rec letrec_meval0 (_B1, _B2) (_C1, _C2, _C3, _C4) _D
-  eval j p i ys xs db phi =
+  lin eval j p i ys xs db phi =
     (if less_eq_nat j i then (xs, (i, (ys, phi)))
       else (match ys
              with [] ->
                (match
-                 letrec_iter (_C1, _C2, _C3)
+                 letrec_fix (_C1, _C2, _C3, _C4) lin
                    (fun x ->
                      (let (zs, phia) = eval [] (updateb (_B1, _B2) p [x] db) phi
                         in
@@ -71859,26 +71952,25 @@ let rec letrec_meval0 (_B1, _B2) (_C1, _C2, _C3, _C4) _D
                          then None
                          else (match zs with [] -> None
                                 | y :: zsa -> Some (y, (zsa, phia))))))
-                   (bot_set (_C2, _C3, _C4))
                  with None -> (xs, (i, (ys, phi)))
                  | Some (t, (zs, phia)) ->
                    (if not (equal_nata (size _D phia) (size _D phi))
                      then (xs, (i, (ys, phi)))
-                     else letrec_meval0 (_B1, _B2) (_C1, _C2, _C3, _C4) _D eval
-                            j p (suc i) zs (xs @ [t]) db phia))
+                     else letrec_meval0 (_B1, _B2) (_C1, _C2, _C3, _C4) _D lin
+                            eval j p (suc i) zs (xs @ [t]) db phia))
              | y :: ysa ->
                (let (zs, phia) = eval [] (updateb (_B1, _B2) p [y] db) phi in
                  (if not (equal_nata (size _D phia) (size _D phi))
                    then (xs, (i, (ys, phi)))
-                   else letrec_meval0 (_B1, _B2) (_C1, _C2, _C3, _C4) _D eval j
-                          p (suc i) (ysa @ zs) (xs @ [y]) db phia))));;
+                   else letrec_meval0 (_B1, _B2) (_C1, _C2, _C3, _C4) _D lin
+                          eval j p (suc i) (ysa @ zs) (xs @ [y]) db phia))));;
 
 let rec letrec_meval1 (_B1, _B2) (_C1, _C2, _C3, _C4) _D
-  eval j p i ys ts db phi =
+  lin eval j p i ys ts db phi =
     (let (ys0, phia) = eval ts (updateb (_B1, _B2) p [] db) phi in
       (if not (equal_nata (size _D phia) (size _D phi))
         then ([], (i, (ys, phi)))
-        else letrec_meval0 (_B1, _B2) (_C1, _C2, _C3, _C4) _D eval j p i
+        else letrec_meval0 (_B1, _B2) (_C1, _C2, _C3, _C4) _D lin eval j p i
                (ys @ ys0) [] (map_values _B1 (fun _ _ -> []) db) phia));;
 
 let rec mbufnt_take
@@ -72605,14 +72697,14 @@ let rec meval
           MTP (mt, j))
     | j, n, ts, db, MTS mt ->
         (mapa (fun x -> eval_mtrm mt (EInt (integer_of_nat x))) ts, MTS mt)
-    | j, n, ts, db, MLetRec (p, m, cs, phi, psi, i, ybuf) ->
+    | j, n, ts, db, MLetRec (p, m, cs, lin, phi, psi, i, ybuf) ->
         (let (xs, (ia, (ybufa, phia))) =
            letrec_meval1
              ((ccompare_prod ccompare_string8 ccompare_nat),
                (equal_prod equal_string8 equal_nat))
              (cenum_list, (ceq_list ceq_event_data),
                (ccompare_list ccompare_event_data), set_impl_list)
-             size_mformula
+             size_mformula lin
              (fun tsa dba phia ->
                apfst (mapa (reorder (ceq_event_data, ccompare_event_data)
                              (upt zero_nata m) cs))
@@ -72627,7 +72719,7 @@ let rec meval
                (p, m) xs db)
              psi
            in
-          (zs, MLetRec (p, m, cs, phia, psia, ia, ybufa)));;
+          (zs, MLetRec (p, m, cs, lin, phia, psia, ia, ybufa)));;
 
 let rec uassign1 p t d = take p d @ umeval_trm t d :: drop p d;;
 

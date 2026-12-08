@@ -307,11 +307,23 @@ The finiteness needs finite databases, so the correctness of the monitoring algo
 stated for traces with finite databases: the invariants `wf_envs` and `wf_mstate` carry it, and
 the monitor's interface (`mstep`) receives finite databases anyway.
 
-The iteration is naive: every round evaluates the body on all tuples found so far, and it runs
-on the specification-level algorithm, not on the optimized evaluator that runs the other
-operators (only the algorithm's general join got an index, `join_code` in
-`Monitor_Impl/Monitor_Instance`). The transitive closure of a chain of 200 edges at one time
-point (about 20 000 pairs, 200 rounds) takes 8 seconds, that of 100 edges 0.9 seconds.
+For a body that is linear in `p`, each round evaluates the body only on the tuples the previous
+round added (semi-naive evaluation). Linearity (`letrec_linear` in `Letrec_Linear`) is checked
+syntactically: a part of the body is constant if it refers to `p` only at earlier time points,
+and linear if it reaches `p` at the current time point through atoms `p(…)`, disjunctions,
+conjunctions whose other parts are constant, `EXISTS`, `SINCE` and `LET` (definitions are
+followed); any other operator that refers to `p` at the current time point makes the body
+non-linear. `tc` above is linear; `tc(x, z) AND tc(z, y)` in place of `tc(x, z) AND e(z, y)` is
+not, and is evaluated naively, every round on all tuples found so far. The soundness of the
+check (`letrec_linear_union`) is that a linear body evaluated on a union of tables of `p` gives
+at most the union of its results on each.
+
+The iteration runs on the specification-level algorithm, not on the optimized evaluator that
+runs the other operators (only the algorithm's general join got an index, `join_code` in
+`Monitor_Impl/Monitor_Instance`). The transitive closure of a chain of edges at one time point
+takes 0.03 s for 100 edges (about 5 000 pairs), 0.12 s for 200 and 0.57 s for 400; before the
+semi-naive iteration, 200 edges took 7 seconds. The non-linear variant takes 0.55 s for 100 edges
+and 4.5 s for 200.
 
 
 Performance
