@@ -1,0 +1,1 @@
+LETREC r(x, y) = e(x, y) OR (EXISTS z. r(z, x) AND y = z) IN r(x, y)

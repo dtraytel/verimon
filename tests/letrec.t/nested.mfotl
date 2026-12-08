@@ -1,0 +1,1 @@
+LETREC s(x) = (EXISTS y. e(x, y)) OR (EXISTS y. s(y) AND e(y, x)) IN LETREC r(x, y) = (s(x) AND e(x, y)) OR (EXISTS z. r(x, z) AND e(z, y)) IN r(x, y)
