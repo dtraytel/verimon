@@ -33,7 +33,7 @@ lexer (char) mfodl_lexer :: \<open>mtok\<close>
   | "MOD" \<Rightarrow> MOD | "f2i" \<Rightarrow> F2I | "i2f" \<Rightarrow> I2F | "i2s" \<Rightarrow> I2S | "s2i" \<Rightarrow> S2I
   | "f2s" \<Rightarrow> F2S | "s2f" \<Rightarrow> S2F | "DAY_OF_MONTH" \<Rightarrow> DAY_OF_MONTH | "MONTH" \<Rightarrow> MONTH
   | "YEAR" \<Rightarrow> YEAR | "FORMAT_DATE" \<Rightarrow> FORMAT_DATE | "FALSE" \<Rightarrow> FALSE | "TRUE" \<Rightarrow> TRUE
-  | "LET" \<Rightarrow> LET | "LETPAST" \<Rightarrow> LETPAST | "FRZ" \<Rightarrow> FRZ | "IN" \<Rightarrow> IN | "NOT" \<Rightarrow> NOT
+  | "LET" \<Rightarrow> LET | "LETPAST" \<Rightarrow> LETPAST | "LETREC" \<Rightarrow> LETREC | "GUARD" \<Rightarrow> GUARD | "FRZ" \<Rightarrow> FRZ | "IN" \<Rightarrow> IN | "NOT" \<Rightarrow> NOT
   | "AND" \<Rightarrow> AND | "OR" \<Rightarrow> OR | "IMPLIES" \<Rightarrow> IMPL | "EQUIV" \<Rightarrow> EQUIV | "EXISTS" \<Rightarrow> EXISTS
   | "FORALL" \<Rightarrow> FORALL | "PREV" \<Rightarrow> PREV | "PREVIOUS" \<Rightarrow> PREV | "NEXT" \<Rightarrow> NEXT
   | "EVENTUALLY" \<Rightarrow> EVENTUALLY | "SOMETIMES" \<Rightarrow> EVENTUALLY | "ONCE" \<Rightarrow> ONCE

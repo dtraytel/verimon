@@ -16,7 +16,7 @@ datatype (plugins only: code) mtok =
   | PLUS | MINUS | SLASH | MOD | F2I | I2F | DAY_OF_MONTH | MONTH | YEAR | FORMAT_DATE
   | R2S | S2R | I2S | S2I | F2S | S2F
   | NAME | STR_CST | REGEXP_CST | INTEGER | RAT | TU
-  | LET | LETPAST | FRZ | IN | NOT | AND | OR | IMPL | EQUIV | EXISTS | FORALL
+  | LET | LETPAST | LETREC | GUARD | FRZ | IN | NOT | AND | OR | IMPL | EQUIV | EXISTS | FORALL
   | PREV | NEXT | EVENTUALLY | ONCE | ALWAYS | PAST_ALWAYS
   | SINCE | TRIGGER | UNTIL | RELEASE | BAR | FREX | PREX
   | CNT | MIN_KW | MAX_KW | SUM_KW | AVG | MED
@@ -68,7 +68,7 @@ text \<open>MonPoly's grammar with its precedences, as declarations of the \<^th
   command. They restrict the parse trees of the ambiguous grammar to those that respect the levels,
   tightest first: \<open>NOT\<close>, \<open>AND\<close>, \<open>OR\<close>, \<open>IMPLIES\<close>, \<open>EQUIV\<close>, the unary temporal
   operators and the quantifiers (\<open>PFX\<close>), the binary temporal operators (\<open>TMP\<close>), and \<open>LET\<close>,
-  \<open>LETPAST\<close>, \<open>FRZ\<close> and the aggregations (\<open>LETS\<close>); for terms, unary minus, the
+  \<open>LETPAST\<close>, \<open>LETREC\<close>, \<open>FRZ\<close> and the aggregations (\<open>LETS\<close>); for terms, unary minus, the
   multiplicative and the additive operators; for regular expressions, star, concatenation and
   alternation. A prefix form may stand on the right of a tighter operator, where it extends as far
   as it can, as in MonPoly.\<close>
@@ -93,6 +93,7 @@ grammar mfodl =
     "r2s" = \<open>R2S\<close> and "s2r" = \<open>S2R\<close> and "i2s" = \<open>I2S\<close> and "s2i" = \<open>S2I\<close> and
     "f2s" = \<open>F2S\<close> and "s2f" = \<open>S2F\<close> and
     "FALSE" = \<open>FALSE\<close> and "TRUE" = \<open>TRUE\<close> and "LET" = \<open>LET\<close> and "LETPAST" = \<open>LETPAST\<close> and
+    "LETREC" = \<open>LETREC\<close> and "GUARD" = \<open>GUARD\<close> and
     "FRZ" = \<open>FRZ\<close> and "IN" = \<open>IN\<close> and "NOT" = \<open>NOT\<close> and "AND" = \<open>AND\<close> and "OR" = \<open>OR\<close> and
     "IMPLIES" = \<open>IMPL\<close> and "EQUIV" = \<open>EQUIV\<close> and "EXISTS" = \<open>EXISTS\<close> and "FORALL" = \<open>FORALL\<close> and
     "PREV" = \<open>PREV\<close> and "NEXT" = \<open>NEXT\<close> and "EVENTUALLY" = \<open>EVENTUALLY\<close> and
@@ -129,6 +130,7 @@ grammar mfodl =
       | Quant VarList "." Formula (prec PFX) \<Rightarrow> \<open>\<lambda>c vs f. c vs f\<close>
       | "LET" Pred "=" Formula "IN" Formula (prec LETS) \<Rightarrow> \<open>FLet\<close>
       | "LETPAST" Pred "=" Formula "IN" Formula (prec LETS) \<Rightarrow> \<open>FLetPast\<close>
+      | "LETREC" Pred "=" Formula "GUARD" Formula "IN" Formula (prec LETS) \<Rightarrow> \<open>\<lambda>p f h g. FLetRec p h f g\<close>
       | "FRZ" Pred "=" Formula "IN" Formula (prec LETS) \<Rightarrow> \<open>FFrz\<close>
       | Var "<-" AggOp NAME Formula (prec LETS) \<Rightarrow> \<open>\<lambda>y op x f. FAggreg y op (lexeme x) [] f\<close>
       | Var "<-" AggOp NAME ";" VarList1 Formula (prec LETS) \<Rightarrow> \<open>\<lambda>y op x g f. FAggreg y op (lexeme x) g f\<close>
