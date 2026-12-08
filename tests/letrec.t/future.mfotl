@@ -1,1 +1,1 @@
-LETREC p(x, y) = e(x, y) OR (NEXT p(x, y)) GUARD (ONCE e(x, y)) OR (EVENTUALLY[0,1] e(x, y)) IN p(x, y)
+LETREC p(x, y) = e(x, y) OR (NEXT p(x, y)) IN p(x, y)
