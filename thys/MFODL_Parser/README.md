@@ -93,10 +93,9 @@ formula once parentheses are added:
    the aggregated formula is parenthesised and ends the aggregation:
    `m <- MAX s; (φ)`. MonPoly also accepts, e.g., `m <- MAX s; NOT φ`.
 
-`LETREC p(x) = φ IN ψ` and `LETREC p(x) = φ GUARD γ IN ψ` (recursive definitions, see the
-main README) are not in MonPoly's grammar. `LETREC` and `GUARD` are keywords, so they are not
-predicate names here; these productions and the two keywords were added after the comparisons
-and the counts in this file were made.
+`LETREC p(x) = φ IN ψ` (recursive definitions, see the main README) is not in MonPoly's
+grammar. `LETREC` is a keyword, so it is not a predicate name here; this production and the
+keyword were added after the comparisons and the counts in this file were made.
 
 Differences that do not come from the grammar:
 

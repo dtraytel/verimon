@@ -1,3 +1,1 @@
-LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND e(z, y))
-  GUARD (EXISTS z. e(x, z)) AND (EXISTS z. e(z, y))
-IN tc(x, y)
+LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND e(z, y)) IN tc(x, y)

@@ -242,8 +242,7 @@ relation and adds the tuples that satisfy the body, `X := X ∪ φ(X)`, until no
 Nothing bounds the iteration at run time. That it ends is a matter of the proof only: a static
 analysis of the body (`letrec_bounded`, part of the safety condition) shows that the relation is
 finite at every time point, and since each round adds a tuple of that finite relation, the
-iteration stops. `LETREC p(x̄) = φ GUARD γ IN ψ` is still accepted, as shorthand for the body
-`γ AND φ`.
+iteration stops.
 
 The construct and its analysis follow J. Schneider's development for MonPoly (branch
 `letrec2`), whose theory of lexicographic least fixpoints is `Lexicographic_Fixpoint`; the

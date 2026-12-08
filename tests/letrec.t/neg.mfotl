@@ -1,1 +1,1 @@
-LETREC p(x, y) = e(x, y) AND NOT p(y, x) GUARD e(x, y) IN p(x, y)
+LETREC p(x, y) = e(x, y) AND NOT p(y, x) IN p(x, y)
