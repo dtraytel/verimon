@@ -343,7 +343,7 @@ next
     by (auto simp: umok_Cons_Var fun_eq_iff)
 qed (auto simp: umok_def)
 
-lemma urun_enumerate: "urun x (map (uins_at tms) (List.enumerate n ts)) ys \<longleftrightarrow>
+lemma urun_enumerate: "urun x (map (uins_at tms) (List.indexed_from n ts)) ys \<longleftrightarrow>
     length ys = length ts \<and> (\<forall>k < length ts. case ts ! k of Formula.Const c \<Rightarrow> ys ! k = c
       | Formula.Var v \<Rightarrow> upos tms v = n + k \<or> ys ! k = x ! upos tms v | _ \<Rightarrow> False)"
 proof (induct ts arbitrary: n ys)
@@ -361,19 +361,19 @@ next
   qed simp
 qed
 
-lemma urun_umok: "urun x (map (uins_at tms) (List.enumerate 0 tms)) x \<longleftrightarrow> umok tms x"
+lemma urun_umok: "urun x (map (uins_at tms) (List.indexed_from 0 tms)) x \<longleftrightarrow> umok tms x"
   unfolding urun_enumerate umok_def
   by (auto split: trm.splits) (metis trm.simps)+
 
 lemma umatch_table_rbt_staged[code]:
   "umatch_table tms cs (RBT_set rbt) = (if list_all (\<lambda>c. Formula.Var c \<in> set tms) cs
-     then (let is = map (uins_at tms) (List.enumerate 0 tms); ps = map (upos tms) cs in
+     then (let is = map (uins_at tms) (List.indexed_from 0 tms); ps = map (upos tms) cs in
        RBT_Set2.fold (\<lambda>x acc. if urun x is x then ed_insert (map ((!) x) ps) acc else acc) rbt {})
      else RBT_Set2.fold (\<lambda>x acc. case umatch tms x of None \<Rightarrow> acc
        | Some f \<Rightarrow> ed_insert (map (\<lambda>c. the (f c)) cs) acc) rbt {})"
 proof -
   have m: "(case umatch tms x of None \<Rightarrow> acc | Some f \<Rightarrow> ed_insert (map (\<lambda>c. the (f c)) cs) acc)
-      = (if urun x (map (uins_at tms) (List.enumerate 0 tms)) x
+      = (if urun x (map (uins_at tms) (List.indexed_from 0 tms)) x
          then ed_insert (map ((!) x) (map (upos tms) cs)) acc else acc)"
     if "list_all (\<lambda>c. Formula.Var c \<in> set tms) cs" for x acc
     using that by (auto simp: umatch_umok urun_umok list_all_iff intro!: arg_cong2[of _ _ _ _ ed_insert])
