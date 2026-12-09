@@ -67398,15 +67398,22 @@ let rec mebuf2T_take
                 (z, ((mbuf_t_Cons x xsa, ysa), mbuf_t_Cons t tsa))
               | (Some y, ysa) -> mebuf2T_take f (f x y t z) (xsa, ysa) tsa)));;
 
+let rec prune_period_from
+  n p k =
+    (if equal_nata k zero_nata then p
+      else (if less_eq_nat n p then p
+             else prune_period_from n (times_nata (Nat (Z.of_int 2)) p)
+                    (minus_nata k one_nata)));;
+
+let rec prune_period n = prune_period_from n (Nat (Z.of_int 64)) n;;
+
 let rec prune_a1_dq _A
   args (tp, (tss, (tables,
                     (len, (result, (a1_map, (a2_dq, (tstp_dq, donea))))))))
     = (tp, (tss, (tables,
                    (len, (result,
                            ((if not (args_pos args) &&
-                                  equal_nata
-                                    (modulo_nat tp
-                                      (ed_max_nat (Nat (Z.of_int 64)) len))
+                                  equal_nata (modulo_nat tp (prune_period len))
                                     zero_nata
                               then filterc (ccompare_list _A)
                                      (fun _ -> less_eq_nat (minus_nata tp len))
@@ -75522,10 +75529,14 @@ let rec emstepn
 
 let rec vflush
   tps z =
-    (if null tps then ([], z)
-      else (let (vs, ust) =
-              emstepn (build_dbs (mapa fst tps), mapa snd tps) (fst z) in
-             ([VO_VERDICTS vs], (ust, snd z))));;
+    (match tps with [] -> ([], z)
+      | [(xs, t)] ->
+        (let (vs, ust) = emstep (build_db xs, t) (fst z) in
+          ([VO_VERDICTS vs], (ust, snd z)))
+      | (_, _) :: _ :: _ ->
+        (let (vs, ust) =
+           emstepn (build_dbs (mapa fst tps), mapa snd tps) (fst z) in
+          ([VO_VERDICTS vs], (ust, snd z))));;
 
 let rec vc_batch (VConf (x1, x2, x3, x4, x5)) = x5;;
 
