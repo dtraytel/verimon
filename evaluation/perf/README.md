@@ -33,13 +33,14 @@ policy against `-index all`:
 python3 run_suite.py --systems 'verimon,verimon:-index all'
 ```
 
-Each run records the wall time, the child's CPU time (user+sys, from `wait4`; not recorded where
-Python has no `os.waitid`, e.g. on macOS) and, for VeriMon, its peak resident set size (`VmHWM`,
-which VeriMon prints with `-mem`; `wait4`'s figure would include the Python harness's own, as the
-child is started by `vfork`). `report.md` gives the geometric means of the CPU-time and peak-RSS
-ratios next to that of the wall times, per system and per family (the peak RSS only between
-systems that report it, i.e. VeriMon against VeriMon), and all three values per formula in the
-full table; `results.json` and `results.csv` have them too (`cpu`, `rss_kb`).
+Each run records the wall time, the child's CPU time (user+sys, from `wait4`; not recorded
+where Python has no `os.waitid`, e.g. on macOS) and, for VeriMon, its peak resident set size
+(`VmHWM` from `/proc/self/status`, which VeriMon prints with `-mem`, so only on Linux;
+`wait4`'s figure would include the Python harness's own, as the child is started by `vfork`).
+`report.md` gives the geometric means of the CPU-time and peak-RSS ratios next to that of the
+wall times, per system and per family (the peak RSS only between systems that report it, i.e.
+VeriMon against VeriMon), and all three values per formula in the full table; `results.json`
+and `results.csv` have them too (`cpu`, `rss_kb`). On macOS, only the wall times are recorded.
 
 `run_suite.py` also takes `--suite` (`suite.txt`), `--reps` (default 3, at most 3), `--timeout`
 (5 s), `--jobs` (2 workers), `--budget` (1800 s of wall time) and `--families`/`--names` to run a
@@ -77,9 +78,9 @@ comparison's variables; VeriMon's preparation moves the comparison into the righ
 
 ## Results
 
-`report.md` and `ratios.svg` are a run of VeriMon 2.0 (b4d17739) against MonPoly's own algorithm,
-with the whole suite, 8 workers (`--monpoly PATH --jobs 8`, the default systems
-`monpoly,verimon`). The suite took 75 s of wall time.
+`report.md` and `ratios.svg` are a run of VeriMon 2.0 (b4d17739) against MonPoly's own
+algorithm, with the 285 formulas the suite had then, 8 workers (`--monpoly PATH --jobs 8`, the
+default systems `monpoly,verimon`). The suite took 75 s of wall time.
 
 | | verimon / monpoly |
 |---|---|
