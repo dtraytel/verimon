@@ -56,6 +56,27 @@ lemma I_nonneg: "0 \<le> I i"
 lemma I_bound: "I i < 2 ^ dflt_size"
   including integer.lifting by transfer (simp add: uint_bounded)
 
+lemma I_zero: "I 0 = 0"
+  including integer.lifting by transfer simp
+
+lemma I_one: "I 1 = 1"
+  including integer.lifting by transfer simp
+
+lemma I_le_iff: "I i \<le> I n \<longleftrightarrow> i \<le> n"
+  including integer.lifting by transfer (simp add: word_le_def)
+
+lemma I_add: "I a + I b < 2 ^ dflt_size \<Longrightarrow> I (a + b) = I a + I b"
+  including integer.lifting by transfer (simp add: uint_add_lem)
+
+lemma I_mult: "I a * I b < 2 ^ dflt_size \<Longrightarrow> I (a * b) = I a * I b"
+  including integer.lifting by transfer (simp add: uint_mult_lem)
+
+lemma I_numeral: "numeral k < (2 :: integer) ^ dflt_size \<Longrightarrow> I (numeral k) = numeral k"
+  unfolding integer_eq_iff integer_of_uint.rep_eq uint.word_of_numeral integer_less_iff
+  apply simp
+  by (metis int_of_integer_of_int le0 of_int_eq_numeral_power_cancel_iff
+    of_nat_eq_0_iff of_nat_le_numeral_iff take_bit_int_eq_self_iff)
+
 text \<open>The value of a machine word as an integer, as Native_Word provides it for 64-bit words: a
   word below half the words' range is OCaml's integer of the same value.\<close>
 
@@ -354,15 +375,196 @@ proof (induction "nat_of_integer (I n - I i)" arbitrary: i acc rule: less_induct
       (auto simp: Let_def I_less_iff bytes_at_u_def I_succ[symmetric] less measure_I_succ)
 qed
 
+text \<open>A numeral of at most 18 digits fits into a machine word of at least 61 bits, so that its digits
+  are accumulated in a machine word.  The constants are evaluated once, when the code is loaded.\<close>
+
+definition uint_of_char :: "char \<Rightarrow> uint" where
+  "uint_of_char c = uint_of_nat (of_char c)"
+
+code_printing constant uint_of_char \<rightharpoonup> (OCaml) "Char.code"
+
+definition uint_10 :: uint where "uint_10 = 10"
+definition uint_18 :: uint where "uint_18 = 18"
+definition uint_48 :: uint where "uint_48 = 48"
+
+definition wide_words :: bool where
+  "wide_words \<longleftrightarrow> 61 \<le> dflt_size"
+
+lemma I_uint_of_char: "8 \<le> dflt_size \<Longrightarrow> I (uint_of_char c) = integer_of_char c"
+  unfolding uint_of_char_def integer_of_char_def including integer.lifting apply transfer
+  by (metis (mono_tags, opaque_lifting) Word.of_nat_unat char_of_char
+    char_of_eq_iff eq_ucast_ucast_eq le_refl le_unat_uoi of_nat_of_char
+    take_bit_tightened_less_eq_nat unsigned_ucast_eq word_of_nat_eq_iff)
+
+lemma char_digit: "CHR ''0'' \<le> c \<Longrightarrow> c \<le> CHR ''9'' \<Longrightarrow> 48 \<le> integer_of_char c \<and> integer_of_char c \<le> 57"
+proof -
+  have k: "integer_of_char c = of_nat (of_char c)"
+    by (simp add: integer_of_char_def of_nat_of_char)
+  assume "CHR ''0'' \<le> c" "c \<le> CHR ''9''"
+  then show ?thesis
+    unfolding k by (simp add: less_eq_char_def)
+qed
+
+partial_function (tailrec) ddigits_w :: "bytes \<Rightarrow> uint \<Rightarrow> uint \<Rightarrow> uint \<Rightarrow> uint option" where
+  "ddigits_w s n i acc = (if i < n then (let c = bytes_at_u s i in
+     if CHR ''0'' \<le> c \<and> c \<le> CHR ''9'' then ddigits_w s n (i + 1) (acc * uint_10 + (uint_of_char c - uint_48))
+     else if c = CHR ''_'' then ddigits_w s n (i + 1) acc
+     else None)
+   else Some acc)"
+
+declare ddigits_w.simps[code]
+
+lemma ddigits_nonneg: "0 \<le> acc \<Longrightarrow> 0 \<le> ddigits s n i acc \<or> ddigits s n i acc = -1"
+proof (induction s n i acc rule: ddigits.induct)
+  case (1 s n i acc)
+  show ?case
+  proof (cases "i < n")
+    case True
+    show ?thesis
+      using 1 True char_digit[of "bytes_at s i"] unfolding ddigits.simps[of s n i acc]
+      by (auto simp: Let_def)
+  qed (use 1 in \<open>simp add: ddigits.simps[of s n i acc]\<close>)
+qed
+
+lemma arith1: "(a + 1) * 10 * p \<le> W \<Longrightarrow> (1::integer) \<le> p \<Longrightarrow> 0 \<le> a \<Longrightarrow> a * 10 + 9 < W"
+  including integer.lifting by transfer (smt (verit) mult_less_cancel_left2)
+
+lemma arith2: "(a + 1) * 10 * p \<le> W \<Longrightarrow> 0 \<le> d \<Longrightarrow> d \<le> 9 \<Longrightarrow> (0::integer) \<le> p \<Longrightarrow> (a * 10 + d + 1) * p \<le> W"
+proof -
+  assume *: "(a + 1) * 10 * p \<le> W" "0 \<le> d" "d \<le> 9" "0 \<le> p"
+  have "a * 10 + d + 1 \<le> (a + 1) * 10"
+    using *(3) including integer.lifting by transfer simp
+  then have "(a * 10 + d + 1) * p \<le> (a + 1) * 10 * p"
+    using *(4) by (rule mult_right_mono)
+  then show ?thesis
+    using *(1) by (rule order_trans)
+qed
+
+lemma arith3: "(a + 1) * 10 * p \<le> W \<Longrightarrow> 0 \<le> a \<Longrightarrow> (0::integer) \<le> p \<Longrightarrow> (a + 1) * p \<le> W"
+proof -
+  assume *: "(a + 1) * 10 * p \<le> W" "0 \<le> a" "0 \<le> p"
+  have "0 \<le> (a + 1) * p"
+    using * by simp
+  then have "(a + 1) * p \<le> (a + 1) * 10 * p"
+    including integer.lifting by transfer (simp add: algebra_simps)
+  then show ?thesis
+    using *(1) by (rule order_trans)
+qed
+
+text \<open>The accumulator does not overflow as long as the accumulator, completed by the digits still to
+  come, stays below the words' range.\<close>
+
+lemma ddigits_w:
+  assumes "61 \<le> dflt_size" "(I acc + 1) * 10 ^ nat_of_integer (I n - I i) \<le> 2 ^ dflt_size"
+  shows "map_option I (ddigits_w s n i acc) = (let r = ddigits s (I n) (I i) (I acc) in if r < 0 then None else Some r)"
+  using assms(2)
+proof (induction "nat_of_integer (I n - I i)" arbitrary: i acc rule: less_induct)
+  case less
+  have w8: "8 \<le> dflt_size"
+    using assms(1) by simp
+  have w61: "(2 :: integer) ^ 61 \<le> 2 ^ dflt_size"
+    using assms(1) by (rule power_increasing) simp
+  have I10: "I uint_10 = 10" and I48: "I uint_48 = 48"
+    using w61 unfolding uint_10_def uint_48_def by (simp_all add: I_numeral)
+  show ?case
+  proof (cases "i < n")
+    case False
+    then show ?thesis
+      using I_nonneg[of acc] by (simp add: ddigits_w.simps[of s n i acc] ddigits.simps[of s "I n" "I i" "I acc"] I_less_iff)
+  next
+    case i: True
+    define r' where "r' = nat_of_integer (I n - I (i + 1))"
+    have Isucc: "I (i + 1) = I i + 1"
+      using i by (rule I_succ)
+    have rem: "nat_of_integer (I n - I i) = Suc r'"
+      using i unfolding r'_def Isucc I_less_iff[symmetric] by (simp add: integer_simps)
+    have inv: "(I acc + 1) * 10 * 10 ^ r' \<le> 2 ^ dflt_size"
+      using less.prems unfolding rem by (simp add: algebra_simps)
+    have p1: "(1 :: integer) \<le> 10 ^ r'"
+      by simp
+    have meas: "nat_of_integer (I n - I (i + 1)) < nat_of_integer (I n - I i)"
+      unfolding rem r'_def[symmetric] by simp
+    let ?c = "bytes_at_u s i"
+    show ?thesis
+    proof (cases "CHR ''0'' \<le> ?c \<and> ?c \<le> CHR ''9''")
+      case d: True
+      define dd where "dd = integer_of_char ?c - 48"
+      have cd: "48 \<le> integer_of_char ?c" "integer_of_char ?c \<le> 57"
+        using char_digit d by blast+
+      have dr: "0 \<le> dd" "dd \<le> 9"
+        using cd unfolding dd_def by (simp_all add: diff_le_eq)
+      have Ic: "I (uint_of_char ?c) = integer_of_char ?c"
+        using w8 by (rule I_uint_of_char)
+      have sub: "I (uint_of_char ?c - uint_48) = dd"
+        using cd by (subst I_minus) (simp_all add: I_le_iff[symmetric] Ic I48 dd_def)
+      have lt1: "I acc * 10 + 9 < 2 ^ dflt_size"
+        using arith1[OF inv p1 I_nonneg] .
+      have mul: "I (acc * uint_10) = I acc * 10"
+        using lt1 by (subst I_mult) (simp_all add: I10)
+      have add: "I (acc * uint_10 + (uint_of_char ?c - uint_48)) = I acc * 10 + dd"
+        using lt1 dr by (subst I_add) (simp_all add: mul sub)
+      have inv': "(I (acc * uint_10 + (uint_of_char ?c - uint_48)) + 1) * 10 ^ nat_of_integer (I n - I (i + 1))
+          \<le> 2 ^ dflt_size"
+        unfolding add r'_def[symmetric] using arith2[OF inv dr] by simp
+      show ?thesis
+        using less(1)[OF meas inv'] i d
+        by (simp add: ddigits_w.simps[of s n i acc] ddigits.simps[of s "I n" "I i" "I acc"] I_less_iff
+            bytes_at_u_def[symmetric] Let_def Isucc add dd_def)
+    next
+      case nd: False
+      show ?thesis
+      proof (cases "?c = CHR ''_''")
+        case u: True
+        have inv': "(I acc + 1) * 10 ^ nat_of_integer (I n - I (i + 1)) \<le> 2 ^ dflt_size"
+          unfolding r'_def[symmetric] using arith3[OF inv I_nonneg] by simp
+        show ?thesis
+          using less(1)[OF meas inv'] i nd u
+          by (simp add: ddigits_w.simps[of s n i acc] ddigits.simps[of s "I n" "I i" "I acc"] I_less_iff
+              bytes_at_u_def[symmetric] Let_def Isucc)
+      next
+        case nu: False
+        show ?thesis
+          using i nd nu by (auto simp: ddigits_w.simps[of s n i acc] ddigits.simps[of s "I n" "I i" "I acc"]
+              I_less_iff bytes_at_u_def[symmetric] Let_def)
+      qed
+    qed
+  qed
+qed
+
 text \<open>A field of at most 256 bytes, all of which a short decimal numeral may use.\<close>
 
 definition iunsigned_u :: "bytes \<Rightarrow> uint \<Rightarrow> uint \<Rightarrow> integer option" where
   "iunsigned_u s n i = (if i < n \<and> CHR ''1'' \<le> bytes_at_u s i \<and> bytes_at_u s i \<le> CHR ''9'' then
-      (let r = ddigits_u s n i 0 in if r < 0 then None else Some r)
+      (if wide_words \<and> n - i \<le> uint_18 then map_option integer_of_uint (ddigits_w s n i 0)
+       else (let r = ddigits_u s n i 0 in if r < 0 then None else Some r))
     else (case ibbase_of s (I n) (I i) of (b, j) \<Rightarrow> inat_of_digits s (I n) b j))"
 
 lemma iunsigned_u: "I n \<le> 256 \<Longrightarrow> iunsigned_u s n i = iunsigned s (I n) (I i)"
-  using I_nonneg[of i] by (simp add: iunsigned_u_def iunsigned_code I_less_iff bytes_at_u_def ddigits_u)
+proof -
+  assume n: "I n \<le> 256"
+  have w: "map_option I (ddigits_w s n i 0) = (let r = ddigits s (I n) (I i) 0 in if r < 0 then None else Some r)"
+    if "i < n" "wide_words" "n - i \<le> uint_18"
+  proof -
+    have d: "61 \<le> dflt_size"
+      using that(2) by (simp add: wide_words_def)
+    have w61: "(2 :: integer) ^ 61 \<le> 2 ^ dflt_size"
+      using d by (rule power_increasing) simp
+    have I18: "I uint_18 = 18"
+      using w61 unfolding uint_18_def by (simp add: I_numeral)
+    have le: "I n - I i \<le> 18"
+      using that(1,3) I_minus[of i n] I_le_iff[of "n - i" uint_18] by (simp add: I18 less_imp_le)
+    have "(10 :: integer) ^ nat_of_integer (I n - I i) \<le> 10 ^ 18"
+      using le by (intro power_increasing) (simp_all add: integer_simps)
+    also have "\<dots> \<le> 2 ^ 61"
+      by simp
+    finally have "(I 0 + 1) * 10 ^ nat_of_integer (I n - I i) \<le> 2 ^ dflt_size"
+      using w61 by (simp add: I_zero)
+    then show ?thesis
+      using ddigits_w[OF d] by (simp add: I_zero)
+  qed
+  show ?thesis
+    using n I_nonneg[of i] w by (auto simp: iunsigned_u_def iunsigned_code I_less_iff bytes_at_u_def ddigits_u Let_def)
+qed
 
 definition ibint_of_u :: "bytes \<Rightarrow> uint \<Rightarrow> integer option" where
   "ibint_of_u s n = (if 0 < n then
@@ -371,12 +573,6 @@ definition ibint_of_u :: "bytes \<Rightarrow> uint \<Rightarrow> integer option"
         else if c = CHR ''+'' then iunsigned_u s n 1
         else iunsigned_u s n 0)
      else None)"
-
-lemma I_zero: "I 0 = 0"
-  including integer.lifting by transfer simp
-
-lemma I_one: "I 1 = 1"
-  including integer.lifting by transfer simp
 
 definition field_bound :: integer where
   "field_bound = min 257 uint_bound"
