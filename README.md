@@ -187,7 +187,7 @@ The formalization
 | `thys/MFODL_Frontend` | `MFODL_Frontend` | From parse trees to typed formulas, independent of the parsers |
 | `thys/Log_Parser` | `Log_Parser` | The log and signature formats and their verified parsers |
 | `thys/MFODL_Parser` | `MFODL_Grammar`, `MFODL_Parser`, `MFODL_Parser_Code` | The lexer and the grammar of MonPoly's formula syntax and the verified lexer and parser generated from them by the AFP entry [TIGER_Lexer_Parser](https://www.isa-afp.org/entries/TIGER_Lexer_Parser.html) |
-| `thys/VeriMon_Parsers` | `VeriMon_Parsers` | Both parsers and Containers in one heap, the parent of the monitor's sessions; the loops of the log lexer with machine-word indices (`Log_Native`) |
+| `thys/VeriMon_Parsers` | `VeriMon_Parsers` | Both parsers and Containers in one heap, the parent of the monitor's sessions; the OCaml setup of Native_Word's machine words and the log lexer's loops and integer fields with machine-word indices (`Log_Native`) |
 | `thys/Monitor_Algorithm` | `Monitor_Algorithm` | The monitoring algorithm, in a locale over its auxiliary structures and joins |
 | `thys/Monitor_Algorithm_Proof` | `Monitor_Algorithm_Proof` | Progress, the algorithm's invariant and correctness |
 | `thys/Monitor_Data_Structures` | `Monitor_Data_Structures` | Generic data structures: queues, deques, order-statistic trees, clusters, facts on mappings, sliding-window aggregation |

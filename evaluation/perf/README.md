@@ -43,14 +43,17 @@ VeriMon against VeriMon), and all three values per formula in the full table; `r
 and `results.csv` have them too (`cpu`, `rss_kb`). On macOS, only the wall times are recorded.
 
 Each formula is also charged with a floor: the CPU time of a formula that reads the same log
-and the events of the same predicates, and outputs nothing (`(EXISTS v. P(v) AND NOT (v0 = v0))
-OR ...` over the predicates the formula uses, `FALSE` for none). The floor is what reading the
-log costs: lexing, skipping the events of other predicates, parsing and converting the events
-and building the tables of each time point. The net time, the CPU time minus the floor, is what
-the formula's operators cost. The floors run as formulas of their own, one per log and set of
-predicates (`--no-floors` skips them), and `report.md` lists them, the share of the floor in
-the CPU times and, between systems, the ratio of the net times of the formulas whose net time
-is at least 0.05 s.
+and the events of the same predicates, and outputs nothing (`(EXISTS fv0, ..., fvk. P(fv0, ...,
+fvk) AND NOT (fv0 = fv0)) OR ...` over the predicates the formula uses, `(P() AND FALSE)` for a
+nullary `P`, `FALSE` for none). The floor is what reading the log costs: lexing, skipping the
+events of other predicates, parsing and converting the events and building the tables of each
+time point. The net time, the CPU time minus the floor, is what the formula's operators cost.
+The floors run as formulas of their own, one per log and set of predicates (`--no-floors` skips
+them), and `report.md` lists them, the share of the floor in the CPU times and, between
+systems, the ratio of the net times of the formulas whose net time is at least 0.05 s.
+`results.json` has the floors under `floors`, each formula's floor by name (`floor`), and each
+system's floor CPU time and net CPU time (`floor_cpu`, `net_cpu`); `results.csv` has them as
+its last columns (`<system>_floor_cpu_s`, `<system>_net_cpu_s`).
 
 `run_suite.py` also takes `--suite` (`suite.txt`), `--reps` (default 3, at most 3), `--timeout`
 (5 s), `--jobs` (2 workers), `--budget` (1800 s of wall time) and `--families`/`--names` to run a
