@@ -349,9 +349,9 @@ and computes the set of new tuples once per round of a LETREC. Measured against 
 before these changes (CPU time, best of three, the two interleaved), the suite's geometric mean
 is 0.99: the `cstr` group, which conjoins comparisons to windows, takes 0.74 of the time (0.45
 for `(ONCE[0,50] A(x,y)) AND x < y`), and every other group between 0.97 and 1.02. All of the
-suite's logs but `grow` have 250 bytes or more per time point, so that a 512-byte chunk rarely
-holds more than one; on a log of one event per time point, about 34 per chunk, the single step
-takes 0.88 to 1.05 of the time.
+suite's logs but `grow` have 244 bytes or more per time point, so that a 512-byte chunk holds
+two or three of them on `long` and `rate10` and mostly one on the others; on a log of one event
+per time point, about 34 per chunk, the single step takes 0.88 to 1.05 of the time.
 
 
 Repository layout

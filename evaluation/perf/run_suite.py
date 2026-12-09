@@ -343,8 +343,8 @@ def write_report(out, suite, systems, args, path):
             L.append("Peak RSS: geometric mean of %s/%s = **%.2f**, median %.2f, %d formulas where %s needs "
                      "more than 2x the memory.\n" % (
                          s, ref, geomean(rss), statistics.median(rss), sum(1 for x in rss if x > 2), s))
-        elif cpu:
-            L.append("Peak RSS: n/a (only VeriMon reports its peak RSS).\n")
+        else:
+            L.append("Peak RSS: n/a (only VeriMon reports its peak RSS, and only on Linux).\n")
         dis = [n for n, r in both if not r["agree"]]
         L.append("Verdict disagreements: %s\n" % (", ".join(dis) if dis else "none"))
         # per family
