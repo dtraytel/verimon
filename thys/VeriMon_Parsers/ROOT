@@ -11,7 +11,7 @@ session VeriMon_Parsers = MFODL_Parser_Code +
      monitor does not check the parsers again.  Theory Log_Native sets up the machine words of
      the AFP entry Native_Word for OCaml (Stdlib instead of Pervasives, integer_of_uint via
      Z.of_int) and runs the log lexer's loops and the parsing of integer fields with machine-word
-     indices."
+     indices; the loop skips the events of unused predicates without building tokens."
   options [timeout = 0]
   sessions
     Deriving
