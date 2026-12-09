@@ -96,6 +96,13 @@ definition bytes_at_u :: "bytes \<Rightarrow> uint \<Rightarrow> char" where
 
 code_printing constant bytes_at_u \<rightharpoonup> (OCaml) "String.get"
 
+text \<open>The length of a byte string as a machine word, which it is for every OCaml string.\<close>
+
+definition bytes_length_u :: "bytes \<Rightarrow> uint" where
+  "bytes_length_u s = Uint (bytes_length s)"
+
+code_printing constant bytes_length_u \<rightharpoonup> (OCaml) "String.length"
+
 text \<open>A substring between machine-word indices, clamped as @{const bytes_sub} is.  A word at or
   above half the words' range is a negative OCaml integer and lies beyond every string.\<close>
 
@@ -346,13 +353,15 @@ proof (induction "nat_of_integer (I n - I i)" arbitrary: i acc rule: less_induct
       (auto simp: Let_def I_less_iff bytes_at_u_def I_succ[symmetric] less measure_I_succ)
 qed
 
+text \<open>A field of at most 256 bytes, all of which a short decimal numeral may use.\<close>
+
 definition iunsigned_u :: "bytes \<Rightarrow> uint \<Rightarrow> uint \<Rightarrow> integer option" where
-  "iunsigned_u s n i = (if i < n \<and> I n - I i \<le> 256 \<and> CHR ''1'' \<le> bytes_at_u s i \<and> bytes_at_u s i \<le> CHR ''9'' then
+  "iunsigned_u s n i = (if i < n \<and> CHR ''1'' \<le> bytes_at_u s i \<and> bytes_at_u s i \<le> CHR ''9'' then
       (let r = ddigits_u s n i 0 in if r < 0 then None else Some r)
     else (case ibbase_of s (I n) (I i) of (b, j) \<Rightarrow> inat_of_digits s (I n) b j))"
 
-lemma iunsigned_u: "iunsigned_u s n i = iunsigned s (I n) (I i)"
-  by (simp add: iunsigned_u_def iunsigned_code I_less_iff bytes_at_u_def ddigits_u)
+lemma iunsigned_u: "I n \<le> 256 \<Longrightarrow> iunsigned_u s n i = iunsigned s (I n) (I i)"
+  using I_nonneg[of i] by (simp add: iunsigned_u_def iunsigned_code I_less_iff bytes_at_u_def ddigits_u)
 
 definition ibint_of_u :: "bytes \<Rightarrow> uint \<Rightarrow> integer option" where
   "ibint_of_u s n = (if 0 < n then
@@ -368,10 +377,13 @@ lemma I_zero: "I 0 = 0"
 lemma I_one: "I 1 = 1"
   including integer.lifting by transfer simp
 
+definition field_bound :: integer where
+  "field_bound = min 257 uint_bound"
+
 declare [[code drop: ibint_of]]
 
 lemma ibint_of_native[code]: "ibint_of s = (let n = bytes_length s in
-     if n < uint_bound then ibint_of_u s (Uint n)
+     if n < field_bound then ibint_of_u s (bytes_length_u s)
      else if 0 < n then
        (let c = bytes_at s 0 in
         if c = CHR ''-'' then map_option uminus (iunsigned s n 1)
@@ -381,14 +393,16 @@ lemma ibint_of_native[code]: "ibint_of s = (let n = bytes_length s in
 proof -
   have n: "0 \<le> bytes_length s"
     by (simp add: bytes_length_def integer_of_nat_eq_of_nat)
-  have "ibint_of_u s (Uint (bytes_length s)) = ibint_of s" if "bytes_length s < uint_bound"
+  have "ibint_of_u s (bytes_length_u s) = ibint_of s" if "bytes_length s < field_bound"
   proof -
-    have u: "I (Uint (bytes_length s)) = bytes_length s"
-      using n that by (simp add: I_Uint uint_bound_def)
-    have p: "0 < Uint (bytes_length s) \<longleftrightarrow> 0 < bytes_length s"
-      using I_less_iff[of 0 "Uint (bytes_length s)"] u by (simp add: I_zero)
+    have u: "I (bytes_length_u s) = bytes_length s"
+      using n that by (simp add: bytes_length_u_def I_Uint field_bound_def uint_bound_def)
+    have le: "I (bytes_length_u s) \<le> 256"
+      using that unfolding u field_bound_def by (simp add: integer_less_iff integer_less_eq_iff)
+    have p: "0 < bytes_length_u s \<longleftrightarrow> 0 < bytes_length s"
+      using I_less_iff[of 0 "bytes_length_u s"] u by (simp add: I_zero)
     show ?thesis
-      unfolding ibint_of_u_def ibint_of_code iunsigned_u u p bytes_at_u_def I_zero I_one
+      unfolding ibint_of_u_def ibint_of_code iunsigned_u[OF le] u p bytes_at_u_def I_zero I_one
       by (simp add: Let_def)
   qed
   then show ?thesis
