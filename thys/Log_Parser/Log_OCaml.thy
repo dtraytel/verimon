@@ -524,7 +524,8 @@ lemma efeed_fast[code]: "efeed k t pos p sp acc = (case p of
 lemma eloop_floop[code]: "eloop k s n b i l p sp acc = floop k s n b i l p sp acc"
   by (rule floop_eloop[symmetric])
 
-text \<open>Integer fields use the index operations, which compare machine integers directly.\<close>
+text \<open>Integer fields use the index operations; theory @{text Log_Native} scans them with
+  machine-word indices.\<close>
 
 lemma iunsigned_idx[code]: "iunsigned s n i =
     (if idx_less i n \<and> idx_less n (idx_add i 257) \<and> CHR ''1'' \<le> bytes_at s i \<and> bytes_at s i \<le> CHR ''9'' then
