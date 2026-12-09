@@ -29,8 +29,15 @@ formulas are handed to the workers in the suite's order.  When the projected wal
 exceeds the budget, the remaining formulas run with one repetition; when even that would
 exceed it, the remaining formulas are skipped -- the report says so.
 
-Writes <out>/results.json, <out>/results.csv (the CPU time and peak RSS columns last) and
-<out>/report.md.
+Floors: each formula is also charged with the floor of its log and of the predicates it uses,
+the CPU time of a formula that reads the same events and outputs nothing (for the predicates
+P1..Pk, `(EXISTS v. P1(v) AND NOT (v0 = v0)) OR ...`; for none, `FALSE`).  The floor is what
+reading the log costs (lexing, skipping the events of other predicates, parsing and
+converting the events, building each time point's tables); net = CPU time - floor is what the
+formula's operators cost.  The floors run as formulas of their own (--no-floors skips them).
+
+Writes <out>/results.json, <out>/results.csv (the CPU time and peak RSS columns, then the
+floor's CPU time and the net CPU time, last) and <out>/report.md.
 """
 import argparse, concurrent.futures, csv, hashlib, json, math, os, re, shlex, shutil, statistics, subprocess, sys, tempfile, threading, time
 
@@ -120,6 +127,59 @@ def run_once(binary, flags, sig, formula, log, timeout):
     return "ok", dt, hashlib.md5(out).hexdigest()[:12], cpu, rss
 
 
+def read_sig(path):
+    """A signature file: one predicate per line, NAME(type, ...)."""
+    sig = {}
+    for ln in open(path, encoding="utf-8"):
+        m = re.match(r"\s*([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)", ln)
+        if m:
+            sig[m.group(1)] = [t.strip() for t in m.group(2).split(",") if t.strip()]
+    return sig
+
+
+def sig_path(args, log):
+    p = os.path.join(args.logs, log + ".sig")  # a log's own signature, else perf.sig
+    return p if os.path.exists(p) else os.path.join(args.logs, "perf.sig")
+
+
+def preds_of(formula, sig):
+    """The predicates of the signature that a formula uses (as NAME followed by a parenthesis)."""
+    return tuple(sorted({m.group(1) for m in re.finditer(r"([A-Za-z_][A-Za-z0-9_]*)\s*\(", formula)
+                         if m.group(1) in sig}))
+
+
+def floor_formula(preds, sig):
+    """A formula that reads the events of preds (their tables are built) and outputs nothing."""
+    if not preds:
+        return "FALSE"
+    parts = []
+    for p in preds:
+        n = len(sig[p])
+        if n == 0:
+            parts.append("(%s() AND FALSE)" % p)
+        else:
+            vs = ", ".join("fv%d" % i for i in range(n))
+            parts.append("(EXISTS %s. %s(%s) AND NOT (fv0 = fv0))" % (vs, p, vs))
+    return " OR ".join(parts)
+
+
+def floor_entries(suite, args):
+    """The floors the suite's formulas need: (log, predicates) -> entry, and each formula's floor."""
+    floors, of = {}, {}
+    sigs = {}
+    for e in suite:
+        if e["log"] not in sigs:
+            sigs[e["log"]] = read_sig(sig_path(args, e["log"]))
+        sig = sigs[e["log"]]
+        for key in [(e["log"], ()), (e["log"], preds_of(e["formula"], sig))]:
+            if key not in floors:
+                floors[key] = {"name": "floor~%s~%s" % (key[0], "+".join(key[1]) or "none"), "family": "floor",
+                               "log": key[0], "formula": floor_formula(key[1], sig),
+                               "note": "reads the events of %s and outputs nothing" % (", ".join(key[1]) or "no predicate")}
+        of[e["name"]] = floors[(e["log"], preds_of(e["formula"], sig))]["name"]
+    return list(floors.values()), of
+
+
 def base_of(system):
     """A system is NAME or NAME:ARGS, e.g. 'verimon:-index all': NAME's program with the extra
     arguments ARGS (split as by a shell)."""
@@ -139,9 +199,7 @@ def flags_for(system, entry):
 
 def run_formula(entry, args, systems, reps_for):
     """All systems and repetitions of one formula, interleaved."""
-    sig = os.path.join(args.logs, entry["log"] + ".sig")  # a log's own signature, else perf.sig
-    if not os.path.exists(sig):
-        sig = os.path.join(args.logs, "perf.sig")
+    sig = sig_path(args, entry["log"])
     log = os.path.join(args.logs, entry["log"] + ".log")
     formula = os.path.join(args.out, "mfotl", entry["name"] + ".mfotl")
     res = {s: {"times": [], "cpus": [], "rsss": [], "status": None, "hash": None, "detail": None} for s in systems}
@@ -192,6 +250,7 @@ def main():
     ap.add_argument("--systems", default="monpoly,verimon")
     ap.add_argument("--families", default="", help="comma-separated subset of families")
     ap.add_argument("--names", default="", help="comma-separated subset of formula names")
+    ap.add_argument("--no-floors", action="store_true", help="do not run the floors (no net times)")
     args = ap.parse_args()
     args.reps = max(1, min(3, args.reps))
     systems = args.systems.split(",")
@@ -214,15 +273,16 @@ def main():
         suite = [e for e in suite if e["name"] in names]
     if not os.path.exists(os.path.join(args.logs, "perf.sig")):
         sys.exit("no logs: run gen_logs.py first")
+    floors, floor_of = ([], {}) if args.no_floors else floor_entries(suite, args)
     os.makedirs(os.path.join(args.out, "mfotl"), exist_ok=True)
-    for e in suite:
+    for e in floors + suite:
         with open(os.path.join(args.out, "mfotl", e["name"] + ".mfotl"), "w") as f:
             f.write(e["formula"] + "\n")
 
     t_start = time.perf_counter()
     lock = threading.Lock()
     state = {"done": 0, "spent": 0.0, "reduced": 0, "skipped": 0}
-    n = len(suite)
+    n = len(floors) + len(suite)
     worst_per_formula = len(systems) * args.timeout  # what one repetition can cost at most
 
     def reps_for():
@@ -261,25 +321,38 @@ def main():
         return entry["name"], r
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as ex:
-        for name, r in ex.map(work, suite):
+        for name, r in ex.map(work, floors + suite):
             if r is not None:
                 results[name] = r
     wall = time.perf_counter() - t_start
 
     # ---- results.json / results.csv
     out = {"args": vars(args), "wall_seconds": wall, "systems": systems, "reduced_reps": state["reduced"],
-           "skipped": state["skipped"], "results": {}}
+           "skipped": state["skipped"], "results": {}, "floors": {}}
     rows = []
+
+    def summary(r, s):
+        return {"status": r[s]["status"], "min": min(r[s]["times"]) if r[s]["times"] else None,
+                "times": r[s]["times"], "hash": r[s]["hash"], "detail": r[s]["detail"],
+                "cpu": min(r[s]["cpus"]) if r[s]["cpus"] else None, "cpus": r[s]["cpus"],
+                "rss_kb": max((x for x in r[s]["rsss"] if x is not None), default=None), "rsss_kb": r[s]["rsss"]}
+    for e in floors:
+        r = results.get(e["name"])
+        if r is not None:
+            out["floors"][e["name"]] = dict({"log": e["log"], "formula": e["formula"]},
+                                            **{s: summary(r, s) for s in systems})
     for e in suite:
         r = results.get(e["name"])
         if r is None:
             continue
-        rec = {"family": e["family"], "log": e["log"], "formula": e["formula"], "note": e["note"]}
+        rec = {"family": e["family"], "log": e["log"], "formula": e["formula"], "note": e["note"],
+               "floor": floor_of.get(e["name"])}
+        fl = out["floors"].get(rec["floor"])
         for s in systems:
-            rec[s] = {"status": r[s]["status"], "min": min(r[s]["times"]) if r[s]["times"] else None,
-                      "times": r[s]["times"], "hash": r[s]["hash"], "detail": r[s]["detail"],
-                      "cpu": min(r[s]["cpus"]) if r[s]["cpus"] else None, "cpus": r[s]["cpus"],
-                      "rss_kb": max((x for x in r[s]["rsss"] if x is not None), default=None), "rsss_kb": r[s]["rsss"]}
+            rec[s] = summary(r, s)
+            fc = fl[s]["cpu"] if fl and fl[s]["status"] == "ok" else None
+            rec[s]["floor_cpu"] = fc
+            rec[s]["net_cpu"] = rec[s]["cpu"] - fc if rec[s]["cpu"] is not None and fc is not None else None
         hs = {r[s]["hash"] for s in systems if r[s]["status"] == "ok"}
         rec["agree"] = len(hs) <= 1
         out["results"][e["name"]] = rec
@@ -290,15 +363,61 @@ def main():
         for s in systems:
             row += ["%.3f" % rec[s]["cpu"] if rec[s]["cpu"] is not None else "",
                     rec[s]["rss_kb"] if rec[s]["rss_kb"] is not None else ""]
+        for s in systems:
+            row += ["%.3f" % rec[s]["floor_cpu"] if rec[s]["floor_cpu"] is not None else "",
+                    "%.3f" % rec[s]["net_cpu"] if rec[s]["net_cpu"] is not None else ""]
         rows.append(row)
     json.dump(out, open(os.path.join(args.out, "results.json"), "w"), indent=1)
     with open(os.path.join(args.out, "results.csv"), "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["name", "family", "log", "formula"] + sum([[s + "_status", s + "_min_s"] for s in systems], []) + ["agree"]
-                   + sum([[s + "_cpu_s", s + "_rss_kb"] for s in systems], []))
+                   + sum([[s + "_cpu_s", s + "_rss_kb"] for s in systems], [])
+                   + sum([[s + "_floor_cpu_s", s + "_net_cpu_s"] for s in systems], []))
         w.writerows(rows)
     write_report(out, suite, systems, args, os.path.join(args.out, "report.md"))
     print("wall %.0f s; report in %s" % (wall, os.path.join(args.out, "report.md")))
+
+
+NET_MIN = 0.05  # net CPU seconds below which a net time is mostly noise
+
+
+def write_floors(L, out, systems):
+    """The floors, how much of each formula's CPU time they are, and the net times."""
+    R, F = out["results"], out["floors"]
+    ref, sysx = systems[0], systems[1:]
+    L.append("## Floors and net times\n")
+    L.append("A formula's floor is the CPU time of a formula that reads the same log and the events of the "
+             "same predicates and outputs nothing; net = CPU time - floor is what its operators cost "
+             "(net times below %.2f s are mostly noise).\n" % NET_MIN)
+    L.append("| floor | formula | " + " | ".join("%s CPU s" % x for x in systems) + " | formulas |")
+    L.append("|---|---|" + "---|" * len(systems) + "---|")
+    uses = {}
+    for r in R.values():
+        uses[r.get("floor")] = uses.get(r.get("floor"), 0) + 1
+    for n, f in sorted(F.items()):
+        L.append("| %s | `%s` | %s | %d |" % (n, f["formula"], " | ".join(
+            ("%.3f" % f[x]["cpu"]) if f[x]["status"] == "ok" and f[x]["cpu"] is not None else f[x]["status"]
+            for x in systems), uses.get(n, 0)))
+    L.append("")
+    for x in systems:
+        sh = [r[x]["floor_cpu"] / r[x]["cpu"] for r in R.values()
+              if r[x]["status"] == "ok" and r[x].get("floor_cpu") is not None and r[x]["cpu"]]
+        if sh:
+            L.append("%s: the floor is a median %.0f%% of a formula's CPU time; more than half on %d of %d "
+                     "formulas, more than 80%% on %d; the net time is at least %.2f s on %d.\n" % (
+                         x, 100 * statistics.median(sh), sum(1 for v in sh if v > 0.5), len(sh),
+                         sum(1 for v in sh if v > 0.8), NET_MIN,
+                         sum(1 for r in R.values() if (r[x].get("net_cpu") or 0) >= NET_MIN)))
+    for x in sysx:
+        both = [r for r in R.values() if (r[x].get("net_cpu") or 0) >= NET_MIN and (r[ref].get("net_cpu") or 0) >= NET_MIN]
+        fl = [F[n][x]["cpu"] / F[n][ref]["cpu"] for n in F
+              if F[n][x]["status"] == "ok" and F[n][ref]["status"] == "ok" and F[n][x]["cpu"] and F[n][ref]["cpu"]]
+        if both:
+            rat = [r[x]["net_cpu"] / r[ref]["net_cpu"] for r in both]
+            L.append("%s/%s: geometric mean of the net CPU times %.2f over the %d formulas with a net time of at "
+                     "least %.2f s for both (median %.2f); of the floors, %s.\n" % (
+                         x, ref, geomean(rat), len(rat), NET_MIN, statistics.median(rat),
+                         "%.2f" % geomean(fl) if fl else "-"))
 
 
 def write_report(out, suite, systems, args, path):
@@ -312,6 +431,8 @@ def write_report(out, suite, systems, args, path):
                  out["wall_seconds"], args.budget,
                  " %d formulas ran with one repetition to stay within the budget." % out["reduced_reps"] if out["reduced_reps"] else "",
                  " %d formulas were skipped to stay within the budget." % out["skipped"] if out["skipped"] else ""))
+    if out.get("floors"):
+        write_floors(L, out, systems)
     for s in sysx:
         # overall
         both = [(n, r) for n, r in R.items() if r[ref]["status"] == "ok" and r[s]["status"] == "ok"]
@@ -393,10 +514,10 @@ def write_report(out, suite, systems, args, path):
             L.append("")
     # full table
     L.append("## All formulas\n")
-    L.append("Per system: the wall time and the CPU time (user+sys), the best of the repetitions, and the "
-             "peak RSS, the largest; ratio is that of the wall times.\n")
-    L.append("| name | log | formula | " + " | ".join("%s s | %s CPU s | %s MB" % (s, s, s) for s in systems) + " | ratio | agree | why |")
-    L.append("|---|---|---|" + "---|" * (3 * len(systems)) + "---|---|---|")
+    L.append("Per system: the wall time and the CPU time (user+sys), the best of the repetitions, the net "
+             "CPU time (CPU time - floor) and the peak RSS, the largest; ratio is that of the wall times.\n")
+    L.append("| name | log | formula | " + " | ".join("%s s | %s CPU s | %s net s | %s MB" % (s, s, s, s) for s in systems) + " | ratio | agree | why |")
+    L.append("|---|---|---|" + "---|" * (4 * len(systems)) + "---|---|---|")
     for e in suite:
         r = R.get(e["name"])
         if r is None:
@@ -406,9 +527,10 @@ def write_report(out, suite, systems, args, path):
             x = r[s]
             if x["status"] == "ok":
                 cells += ["%.2f" % x["min"], "%.2f" % x["cpu"] if x.get("cpu") is not None else "-",
+                          "%.2f" % x["net_cpu"] if x.get("net_cpu") is not None else "-",
                           "%.0f" % (x["rss_kb"] / 1024) if x.get("rss_kb") is not None else "-"]
             else:
-                cells += [x["status"], "-", "-"]
+                cells += [x["status"], "-", "-", "-"]
         ratio = ("%.2f" % (r[sysx[0]]["min"] / r[ref]["min"])) if sysx and r[ref]["status"] == "ok" and r[sysx[0]]["status"] == "ok" else "-"
         L.append("| %s | %s | `%s` | %s | %s | %s | %s |" % (e["name"], e["log"], e["formula"], " | ".join(cells), ratio, "yes" if r["agree"] else "NO", e["note"]))
     open(path, "w").write("\n".join(L) + "\n")
