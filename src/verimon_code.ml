@@ -2510,7 +2510,8 @@ let rec comparator_event_data
     | EString s, EInt y -> Gt
     | EString s, EFloat e -> Gt
     | EString s, EString t ->
-        (if Stdlib.(<) s t then Lt else (if Stdlib.(=) s t then Eqa else Gt));;
+        (fun x y -> let c = String.compare x y in if c < 0 then Lt else if c = 0 then Eqa else Gt)
+          s t;;
 
 let rec comparator_trm
   x0 x1 = match x0, x1 with Var x, Var y -> nat_comparator_of x y
@@ -3235,7 +3236,8 @@ let set_impl_string8 = ({set_impl = set_impl_string8a} : string set_impl);;
 let linorder_string8 = ({order_linorder = order_string8} : string linorder);;
 
 let rec compare_string8
-  x y = (if Stdlib.(<) x y then Lt else (if Stdlib.(=) x y then Eqa else Gt));;
+  x y = (fun x y -> let c = String.compare x y in if c < 0 then Lt else if c = 0 then Eqa else Gt)
+          x y;;
 
 let ccompare_string8a : (string -> string -> ordera) option
   = Some compare_string8;;
@@ -9478,6 +9480,8 @@ and formulab = FEqual of trma * trma | FLess of trma * trma |
   FUntil of (bound * bound) * formulab * formulab |
   FRelease of (bound * bound) * formulab * formulab |
   FFrex of (bound * bound) * regexa | FPrex of (bound * bound) * regexa;;
+
+type uins = UConst of event_data | UBind | UEq of nat | UFail;;
 
 type stok = STok of (char list) token | SErr;;
 
@@ -55235,12 +55239,12 @@ let opt_table : (char list * (okind * char list)) list
                   '\101']));
       (['\045'; '\109'; '\101'; '\109'],
         (OFlag,
-          tab @ tab @ ['\083'; '\104'; '\111'; '\119'; '\032'; '\109'; '\097';
-                        '\120'; '\105'; '\109'; '\117'; '\109'; '\032'; '\109';
-                        '\101'; '\109'; '\111'; '\114'; '\121'; '\032'; '\117';
-                        '\115'; '\097'; '\103'; '\101'; '\032'; '\111'; '\110';
-                        '\032'; '\115'; '\116'; '\100'; '\101'; '\114';
-                        '\114']));
+          tab @ tab @ ['\083'; '\104'; '\111'; '\119'; '\032'; '\116'; '\104';
+                        '\101'; '\032'; '\112'; '\101'; '\097'; '\107'; '\032';
+                        '\114'; '\101'; '\115'; '\105'; '\100'; '\101'; '\110';
+                        '\116'; '\032'; '\115'; '\101'; '\116'; '\032'; '\115';
+                        '\105'; '\122'; '\101'; '\032'; '\111'; '\110'; '\032';
+                        '\115'; '\116'; '\100'; '\101'; '\114'; '\114']));
       (['\045'; '\110'; '\111'; '\110'; '\101'; '\119'; '\108'; '\097'; '\115';
          '\116'; '\116'; '\115'],
         (OFlag,
@@ -57142,6 +57146,146 @@ let rec less_eq_rec_safety x0 uu = match x0, uu with Unused, uu -> true
                              | AnyRec, PastRec -> false
                              | AnyRec, NonFutuRec -> false;;
 
+let rec top_fun _B x = top _B;;
+
+let rec pred_regex p x1 = match p, x1 with p, Skip a -> top_fun top_bool a
+                     | p, Test a -> p a
+                     | p, Plusa (a, aa) -> pred_regex p a && pred_regex p aa
+                     | p, Times (a, aa) -> pred_regex p a && pred_regex p aa
+                     | p, Star a -> pred_regex p a;;
+
+let rec times_rec_safety x0 uu = match x0, uu with Unused, uu -> Unused
+                           | PastRec, Unused -> Unused
+                           | NonFutuRec, Unused -> Unused
+                           | AnyRec, Unused -> Unused
+                           | AnyRec, PastRec -> AnyRec
+                           | AnyRec, NonFutuRec -> AnyRec
+                           | AnyRec, AnyRec -> AnyRec
+                           | PastRec, AnyRec -> AnyRec
+                           | NonFutuRec, AnyRec -> AnyRec
+                           | PastRec, PastRec -> PastRec
+                           | PastRec, NonFutuRec -> PastRec
+                           | NonFutuRec, PastRec -> PastRec
+                           | NonFutuRec, NonFutuRec -> NonFutuRec;;
+
+let rec sup_rec_safety x0 uu = match x0, uu with AnyRec, uu -> AnyRec
+                         | Unused, AnyRec -> AnyRec
+                         | PastRec, AnyRec -> AnyRec
+                         | NonFutuRec, AnyRec -> AnyRec
+                         | NonFutuRec, Unused -> NonFutuRec
+                         | NonFutuRec, PastRec -> NonFutuRec
+                         | NonFutuRec, NonFutuRec -> NonFutuRec
+                         | Unused, NonFutuRec -> NonFutuRec
+                         | PastRec, NonFutuRec -> NonFutuRec
+                         | PastRec, Unused -> PastRec
+                         | PastRec, PastRec -> PastRec
+                         | Unused, PastRec -> PastRec
+                         | Unused, Unused -> Unused;;
+
+let rec frz_dep x y = (if equal_rec_safety x Unused then Unused else y);;
+
+let rec safe_letpast
+  p x1 = match p, x1 with p, Eq (t1, t2) -> Unused
+    | p, Less (t1, t2) -> Unused
+    | p, LessEq (t1, t2) -> Unused
+    | p, Pred (e, ts) ->
+        (if equal_proda equal_string8 equal_nat p (e, size_lista ts)
+          then NonFutuRec else Unused)
+    | p, Let (e, phi, psi) ->
+        sup_rec_safety
+          (times_rec_safety (safe_letpast (e, nfv phi) psi)
+            (safe_letpast p phi))
+          (if equal_proda equal_string8 equal_nat p (e, nfv phi) then Unused
+            else safe_letpast p psi)
+    | p, Frz (e, phi, psi) ->
+        sup_rec_safety
+          (frz_dep (safe_letpast (e, nfv phi) psi) (safe_letpast p phi))
+          (if equal_proda equal_string8 equal_nat p (e, nfv phi) then Unused
+            else safe_letpast p psi)
+    | p, LetPast (e, phi, psi) ->
+        (if equal_proda equal_string8 equal_nat p (e, nfv phi) then Unused
+          else sup_rec_safety
+                 (times_rec_safety (safe_letpast (e, nfv phi) psi)
+                   (safe_letpast p phi))
+                 (safe_letpast p psi))
+    | p, LetRec (e, phi, psi) ->
+        (if equal_proda equal_string8 equal_nat p (e, nfv phi) then Unused
+          else sup_rec_safety
+                 (times_rec_safety (safe_letpast (e, nfv phi) psi)
+                   (safe_letpast p phi))
+                 (safe_letpast p psi))
+    | p, Neg phi -> safe_letpast p phi
+    | p, Or (phi, psi) ->
+        sup_rec_safety (safe_letpast p phi) (safe_letpast p psi)
+    | p, And (phi, psi) ->
+        sup_rec_safety (safe_letpast p phi) (safe_letpast p psi)
+    | p, Ands l -> fold (comp sup_rec_safety (safe_letpast p)) l Unused
+    | p, Exists (ty, phi) -> safe_letpast p phi
+    | p, Agg (y, omega, b, f, phi) -> safe_letpast p phi
+    | p, Prev (i, phi) -> times_rec_safety PastRec (safe_letpast p phi)
+    | p, Next (i, phi) -> times_rec_safety AnyRec (safe_letpast p phi)
+    | p, Since (phi, i, psi) ->
+        sup_rec_safety (safe_letpast p phi)
+          (times_rec_safety (if memL i zero_nata then NonFutuRec else PastRec)
+            (safe_letpast p psi))
+    | p, Until (phi, i, psi) ->
+        times_rec_safety AnyRec
+          (sup_rec_safety (safe_letpast p phi) (safe_letpast p psi))
+    | p, Trigger (phi, i, psi) ->
+        sup_rec_safety (safe_letpast p phi) (safe_letpast p psi)
+    | p, Release (phi, i, psi) ->
+        times_rec_safety AnyRec
+          (sup_rec_safety (safe_letpast p phi) (safe_letpast p psi))
+    | p, MatchP (i, r) ->
+        fold sup_rec_safety
+          (csorted_list_of_set (ceq_rec_safety, ccompare_rec_safety)
+            (atms (ceq_rec_safety, ccompare_rec_safety, set_impl_rec_safety)
+              (map_regex (safe_letpast p) r)))
+          Unused
+    | p, MatchF (i, r) ->
+        times_rec_safety AnyRec
+          (fold sup_rec_safety
+            (csorted_list_of_set (ceq_rec_safety, ccompare_rec_safety)
+              (atms (ceq_rec_safety, ccompare_rec_safety, set_impl_rec_safety)
+                (map_regex (safe_letpast p) r)))
+            Unused)
+    | p, TP t -> Unused
+    | p, TS t -> Unused;;
+
+let rec bounded x = snd (snd (rep_I x));;
+
+let rec future_bounded
+  = function Pred (uu, uv) -> true
+    | Let (p, phi, psi) -> future_bounded phi && future_bounded psi
+    | Frz (p, phi, psi) -> future_bounded phi && future_bounded psi
+    | LetPast (p, phi, psi) ->
+        less_eq_rec_safety (safe_letpast (p, nfv phi) phi) PastRec &&
+          (future_bounded phi && future_bounded psi)
+    | LetRec (p, phi, psi) ->
+        less_eq_rec_safety (safe_letpast (p, nfv phi) phi) NonFutuRec &&
+          (future_bounded phi && future_bounded psi)
+    | Eq (uw, ux) -> true
+    | Less (uy, uz) -> true
+    | LessEq (va, vb) -> true
+    | Neg phi -> future_bounded phi
+    | Or (phi, psi) -> future_bounded phi && future_bounded psi
+    | And (phi, psi) -> future_bounded phi && future_bounded psi
+    | Ands l -> list_all future_bounded l
+    | Exists (t, phi) -> future_bounded phi
+    | Agg (y, omega, tys, f, phi) -> future_bounded phi
+    | Prev (i, phi) -> future_bounded phi
+    | Next (i, phi) -> future_bounded phi
+    | Since (phi, i, psi) -> future_bounded phi && future_bounded psi
+    | Until (phi, i, psi) ->
+        future_bounded phi && (future_bounded psi && bounded i)
+    | Trigger (phi, i, psi) -> future_bounded phi && future_bounded psi
+    | Release (phi, i, psi) ->
+        future_bounded phi && (future_bounded psi && bounded i)
+    | MatchP (i, r) -> pred_regex future_bounded r
+    | MatchF (i, r) -> pred_regex future_bounded r && bounded i
+    | TP vc -> true
+    | TS vd -> true;;
+
 let rec intervala (_A1, _A2)
   a b = (if less _A2.linorder_interval.order_linorder.preorder_order.ord_preorder
               a b
@@ -57188,8 +57332,6 @@ let rec nat_subset
 
 let rec unbox (Box x) = x;;
 
-let rec bounded x = snd (snd (rep_I x));;
-
 let rec int_remove_lower_bound
   xa = Abs_I ((fun _ -> true), (memR xa, bounded xa));;
 
@@ -57225,32 +57367,6 @@ let rec and_release_safe_bounded
   phia phi i psi =
     Or (And (phia, Neg (eventually i tt)),
          And (phia, release_safe_bounded phi i psi));;
-
-let rec is_Const = function Var x1 -> false
-                   | Const x2 -> true
-                   | Plus (x31, x32) -> false
-                   | Minus (x41, x42) -> false
-                   | UMinus x5 -> false
-                   | Mult (x61, x62) -> false
-                   | Div (x71, x72) -> false
-                   | Mod (x81, x82) -> false
-                   | F2i x9 -> false
-                   | I2f x10 -> false;;
-
-let rec is_Var = function Var x1 -> true
-                 | Const x2 -> false
-                 | Plus (x31, x32) -> false
-                 | Minus (x41, x42) -> false
-                 | UMinus x5 -> false
-                 | Mult (x61, x62) -> false
-                 | Div (x71, x72) -> false
-                 | Mod (x81, x82) -> false
-                 | F2i x9 -> false
-                 | I2f x10 -> false;;
-
-let rec is_simple_eq
-  t1 t2 =
-    is_Const t1 && (is_Const t2 || is_Var t2) || is_Var t1 && is_Const t2;;
 
 let rec safe_assignment
   x alpha =
@@ -57431,103 +57547,27 @@ let rec is_constraint = function Eq (t1, t2) -> true
                         | TS v -> false
                         | LetRec (v, va, vb) -> false;;
 
-let rec times_rec_safety x0 uu = match x0, uu with Unused, uu -> Unused
-                           | PastRec, Unused -> Unused
-                           | NonFutuRec, Unused -> Unused
-                           | AnyRec, Unused -> Unused
-                           | AnyRec, PastRec -> AnyRec
-                           | AnyRec, NonFutuRec -> AnyRec
-                           | AnyRec, AnyRec -> AnyRec
-                           | PastRec, AnyRec -> AnyRec
-                           | NonFutuRec, AnyRec -> AnyRec
-                           | PastRec, PastRec -> PastRec
-                           | PastRec, NonFutuRec -> PastRec
-                           | NonFutuRec, PastRec -> PastRec
-                           | NonFutuRec, NonFutuRec -> NonFutuRec;;
+let rec is_Const = function Var x1 -> false
+                   | Const x2 -> true
+                   | Plus (x31, x32) -> false
+                   | Minus (x41, x42) -> false
+                   | UMinus x5 -> false
+                   | Mult (x61, x62) -> false
+                   | Div (x71, x72) -> false
+                   | Mod (x81, x82) -> false
+                   | F2i x9 -> false
+                   | I2f x10 -> false;;
 
-let rec sup_rec_safety x0 uu = match x0, uu with AnyRec, uu -> AnyRec
-                         | Unused, AnyRec -> AnyRec
-                         | PastRec, AnyRec -> AnyRec
-                         | NonFutuRec, AnyRec -> AnyRec
-                         | NonFutuRec, Unused -> NonFutuRec
-                         | NonFutuRec, PastRec -> NonFutuRec
-                         | NonFutuRec, NonFutuRec -> NonFutuRec
-                         | Unused, NonFutuRec -> NonFutuRec
-                         | PastRec, NonFutuRec -> NonFutuRec
-                         | PastRec, Unused -> PastRec
-                         | PastRec, PastRec -> PastRec
-                         | Unused, PastRec -> PastRec
-                         | Unused, Unused -> Unused;;
-
-let rec frz_dep x y = (if equal_rec_safety x Unused then Unused else y);;
-
-let rec safe_letpast
-  p x1 = match p, x1 with p, Eq (t1, t2) -> Unused
-    | p, Less (t1, t2) -> Unused
-    | p, LessEq (t1, t2) -> Unused
-    | p, Pred (e, ts) ->
-        (if equal_proda equal_string8 equal_nat p (e, size_lista ts)
-          then NonFutuRec else Unused)
-    | p, Let (e, phi, psi) ->
-        sup_rec_safety
-          (times_rec_safety (safe_letpast (e, nfv phi) psi)
-            (safe_letpast p phi))
-          (if equal_proda equal_string8 equal_nat p (e, nfv phi) then Unused
-            else safe_letpast p psi)
-    | p, Frz (e, phi, psi) ->
-        sup_rec_safety
-          (frz_dep (safe_letpast (e, nfv phi) psi) (safe_letpast p phi))
-          (if equal_proda equal_string8 equal_nat p (e, nfv phi) then Unused
-            else safe_letpast p psi)
-    | p, LetPast (e, phi, psi) ->
-        (if equal_proda equal_string8 equal_nat p (e, nfv phi) then Unused
-          else sup_rec_safety
-                 (times_rec_safety (safe_letpast (e, nfv phi) psi)
-                   (safe_letpast p phi))
-                 (safe_letpast p psi))
-    | p, LetRec (e, phi, psi) ->
-        (if equal_proda equal_string8 equal_nat p (e, nfv phi) then Unused
-          else sup_rec_safety
-                 (times_rec_safety (safe_letpast (e, nfv phi) psi)
-                   (safe_letpast p phi))
-                 (safe_letpast p psi))
-    | p, Neg phi -> safe_letpast p phi
-    | p, Or (phi, psi) ->
-        sup_rec_safety (safe_letpast p phi) (safe_letpast p psi)
-    | p, And (phi, psi) ->
-        sup_rec_safety (safe_letpast p phi) (safe_letpast p psi)
-    | p, Ands l -> fold (comp sup_rec_safety (safe_letpast p)) l Unused
-    | p, Exists (ty, phi) -> safe_letpast p phi
-    | p, Agg (y, omega, b, f, phi) -> safe_letpast p phi
-    | p, Prev (i, phi) -> times_rec_safety PastRec (safe_letpast p phi)
-    | p, Next (i, phi) -> times_rec_safety AnyRec (safe_letpast p phi)
-    | p, Since (phi, i, psi) ->
-        sup_rec_safety (safe_letpast p phi)
-          (times_rec_safety (if memL i zero_nata then NonFutuRec else PastRec)
-            (safe_letpast p psi))
-    | p, Until (phi, i, psi) ->
-        times_rec_safety AnyRec
-          (sup_rec_safety (safe_letpast p phi) (safe_letpast p psi))
-    | p, Trigger (phi, i, psi) ->
-        sup_rec_safety (safe_letpast p phi) (safe_letpast p psi)
-    | p, Release (phi, i, psi) ->
-        times_rec_safety AnyRec
-          (sup_rec_safety (safe_letpast p phi) (safe_letpast p psi))
-    | p, MatchP (i, r) ->
-        fold sup_rec_safety
-          (csorted_list_of_set (ceq_rec_safety, ccompare_rec_safety)
-            (atms (ceq_rec_safety, ccompare_rec_safety, set_impl_rec_safety)
-              (map_regex (safe_letpast p) r)))
-          Unused
-    | p, MatchF (i, r) ->
-        times_rec_safety AnyRec
-          (fold sup_rec_safety
-            (csorted_list_of_set (ceq_rec_safety, ccompare_rec_safety)
-              (atms (ceq_rec_safety, ccompare_rec_safety, set_impl_rec_safety)
-                (map_regex (safe_letpast p) r)))
-            Unused)
-    | p, TP t -> Unused
-    | p, TS t -> Unused;;
+let rec is_Var = function Var x1 -> true
+                 | Const x2 -> false
+                 | Plus (x31, x32) -> false
+                 | Minus (x41, x42) -> false
+                 | UMinus x5 -> false
+                 | Mult (x61, x62) -> false
+                 | Div (x71, x72) -> false
+                 | Mod (x81, x82) -> false
+                 | F2i x9 -> false
+                 | I2f x10 -> false;;
 
 let rec remove_neg = function Neg phi -> phi
                      | Pred (v, va) -> Pred (v, va)
@@ -57691,225 +57731,6 @@ let rec partition
     | p, x :: xs ->
         (let (yes, no) = partition p xs in
           (if p x then (x :: yes, no) else (yes, x :: no)));;
-
-let rec mmonitorable_exec
-  = function Eq (t1, t2) -> is_simple_eq t1 t2
-    | Pred (e, ts) -> list_all (fun t -> is_Var t || is_Const t) ts
-    | Let (p, phi, psi) ->
-        nat_subset (unbox nat_atLeastLessThan_v zero_nata (nfv phi))
-          (fvi zero_nata phi) &&
-          (mmonitorable_exec phi && mmonitorable_exec psi)
-    | Frz (p, phi, psi) ->
-        nat_subset (unbox nat_atLeastLessThan_v zero_nata (nfv phi))
-          (fvi zero_nata phi) &&
-          (mmonitorable_exec phi && mmonitorable_exec psi)
-    | LetPast (p, phi, psi) ->
-        less_eq_rec_safety (safe_letpast (p, nfv phi) phi) PastRec &&
-          (nat_subset (unbox nat_atLeastLessThan_v zero_nata (nfv phi))
-             (fvi zero_nata phi) &&
-            (mmonitorable_exec phi && mmonitorable_exec psi))
-    | Neg phi ->
-        is_empty (card_UNIV_nat, ceq_nat, cproper_interval_nat)
-          (fvi zero_nata phi) &&
-          mmonitorable_exec phi
-    | Or (phi, psi) ->
-        set_eq (cenum_nat, ceq_nat, ccompare_nat) (fvi zero_nata phi)
-          (fvi zero_nata psi) &&
-          (mmonitorable_exec phi && mmonitorable_exec psi)
-    | And (phi, psi) ->
-        mmonitorable_exec phi &&
-          (safe_assignment (fvi zero_nata phi) psi ||
-            (mmonitorable_exec psi ||
-              nat_subset (fvi zero_nata psi) (fvi zero_nata phi) &&
-                (is_constraint psi ||
-                  (match psi with Pred (_, _) -> false | Let (_, _, _) -> false
-                    | Frz (_, _, _) -> false | LetPast (_, _, _) -> false
-                    | Eq (_, _) -> false | Less (_, _) -> false
-                    | LessEq (_, _) -> false | Neg a -> mmonitorable_exec a
-                    | Or (_, _) -> false | And (_, _) -> false | Ands _ -> false
-                    | Exists (_, _) -> false | Agg (_, _, _, _, _) -> false
-                    | Prev (_, _) -> false | Next (_, _) -> false
-                    | Since (_, _, _) -> false | Until (_, _, _) -> false
-                    | Trigger (a, b, c) ->
-                      safe_dual true mmonitorable_exec a b c
-                    | Release (phia, i, psia) ->
-                      bounded i &&
-                        (not (memL i zero_nata && memR i zero_nata) &&
-                          (mmonitorable_exec phia &&
-                            (mmonitorable_exec psia &&
-                              (set_eq (cenum_nat, ceq_nat, ccompare_nat)
-                                 (fvi zero_nata phia) (fvi zero_nata psia) &&
-                                mmonitorable_exec
-                                  (and_release_safe_bounded phi phia i psia)))))
-                    | MatchF (_, _) -> false | MatchP (_, _) -> false
-                    | TP _ -> false | TS _ -> false
-                    | LetRec (_, _, _) -> false))))
-    | Ands l ->
-        (let (pos, neg) = partition mmonitorable_exec l in
-          not (null pos) &&
-            (list_all mmonitorable_exec (mapa remove_neg neg) &&
-              nat_subset
-                (sup_setb
-                  (finite_UNIV_nat, cenum_nat, ceq_nat, cproper_interval_nat,
-                    set_impl_nat)
-                  (set ((ceq_set
-                          (cenum_nat, ceq_nat,
-                            cproper_interval_nat.ccompare_cproper_interval)),
-                         (ccompare_set
-                           (finite_UNIV_nat, ceq_nat, cproper_interval_nat,
-                             set_impl_nat)),
-                         set_impl_set)
-                    (mapa (fvi zero_nata) neg)))
-                (sup_setb
-                  (finite_UNIV_nat, cenum_nat, ceq_nat, cproper_interval_nat,
-                    set_impl_nat)
-                  (set ((ceq_set
-                          (cenum_nat, ceq_nat,
-                            cproper_interval_nat.ccompare_cproper_interval)),
-                         (ccompare_set
-                           (finite_UNIV_nat, ceq_nat, cproper_interval_nat,
-                             set_impl_nat)),
-                         set_impl_set)
-                    (mapa (fvi zero_nata) pos)))))
-    | Exists (t, phi) ->
-        nat_member zero_nata (fvi zero_nata phi) && mmonitorable_exec phi
-    | Agg (y, omega, tys, f, phi) ->
-        mmonitorable_exec phi &&
-          (not (nat_member (plus_nata y (size_lista tys))
-                 (fvi zero_nata phi)) &&
-            (nat_subset (unbox nat_atLeastLessThan_v zero_nata (size_lista tys))
-               (fvi zero_nata phi) &&
-              nat_subset (fvi_trm zero_nata f) (fvi zero_nata phi)))
-    | Prev (i, phi) -> mmonitorable_exec phi
-    | Next (i, phi) -> mmonitorable_exec phi
-    | Since (phi, i, psi) ->
-        nat_subset (fvi zero_nata phi) (fvi zero_nata psi) &&
-          ((mmonitorable_exec phi ||
-             (match phi with Pred (_, _) -> false | Let (_, _, _) -> false
-               | Frz (_, _, _) -> false | LetPast (_, _, _) -> false
-               | Eq (_, _) -> false | Less (_, _) -> false
-               | LessEq (_, _) -> false | Neg a -> mmonitorable_exec a
-               | Or (_, _) -> false | And (_, _) -> false | Ands _ -> false
-               | Exists (_, _) -> false | Agg (_, _, _, _, _) -> false
-               | Prev (_, _) -> false | Next (_, _) -> false
-               | Since (_, _, _) -> false | Until (_, _, _) -> false
-               | Trigger (_, _, _) -> false | Release (_, _, _) -> false
-               | MatchF (_, _) -> false | MatchP (_, _) -> false | TP _ -> false
-               | TS _ -> false | LetRec (_, _, _) -> false)) &&
-            mmonitorable_exec psi)
-    | Until (phi, i, psi) ->
-        nat_subset (fvi zero_nata phi) (fvi zero_nata psi) &&
-          (bounded i &&
-            ((mmonitorable_exec phi ||
-               (match phi with Pred (_, _) -> false | Let (_, _, _) -> false
-                 | Frz (_, _, _) -> false | LetPast (_, _, _) -> false
-                 | Eq (_, _) -> false | Less (_, _) -> false
-                 | LessEq (_, _) -> false | Neg a -> mmonitorable_exec a
-                 | Or (_, _) -> false | And (_, _) -> false | Ands _ -> false
-                 | Exists (_, _) -> false | Agg (_, _, _, _, _) -> false
-                 | Prev (_, _) -> false | Next (_, _) -> false
-                 | Since (_, _, _) -> false | Until (_, _, _) -> false
-                 | Trigger (_, _, _) -> false | Release (_, _, _) -> false
-                 | MatchF (_, _) -> false | MatchP (_, _) -> false
-                 | TP _ -> false | TS _ -> false
-                 | LetRec (_, _, _) -> false)) &&
-              mmonitorable_exec psi))
-    | Trigger (phi, i, psi) -> safe_dual false mmonitorable_exec phi i psi
-    | Release (phi, i, psi) ->
-        memL i zero_nata && memR i zero_nata &&
-          (bounded i &&
-            (mmonitorable_exec psi &&
-              (nat_subset (fvi zero_nata phi) (fvi zero_nata psi) &&
-                mmonitorable_exec (And (psi, phi)))))
-    | MatchP (i, r) ->
-        safe_regex
-          (card_UNIV_nat, cenum_nat, ceq_nat, cproper_interval_nat,
-            set_impl_nat)
-          (fvi zero_nata)
-          (fun g phi ->
-            mmonitorable_exec phi ||
-              equal_safety g Lax &&
-                (match phi with Pred (_, _) -> false | Let (_, _, _) -> false
-                  | Frz (_, _, _) -> false | LetPast (_, _, _) -> false
-                  | Eq (_, _) -> false | Less (_, _) -> false
-                  | LessEq (_, _) -> false | Neg a -> mmonitorable_exec a
-                  | Or (_, _) -> false | And (_, _) -> false | Ands _ -> false
-                  | Exists (_, _) -> false | Agg (_, _, _, _, _) -> false
-                  | Prev (_, _) -> false | Next (_, _) -> false
-                  | Since (_, _, _) -> false | Until (_, _, _) -> false
-                  | Trigger (_, _, _) -> false | Release (_, _, _) -> false
-                  | MatchF (_, _) -> false | MatchP (_, _) -> false
-                  | TP _ -> false | TS _ -> false | LetRec (_, _, _) -> false))
-          Past Strict r
-    | MatchF (i, r) ->
-        safe_regex
-          (card_UNIV_nat, cenum_nat, ceq_nat, cproper_interval_nat,
-            set_impl_nat)
-          (fvi zero_nata)
-          (fun g phi ->
-            mmonitorable_exec phi ||
-              equal_safety g Lax &&
-                (match phi with Pred (_, _) -> false | Let (_, _, _) -> false
-                  | Frz (_, _, _) -> false | LetPast (_, _, _) -> false
-                  | Eq (_, _) -> false | Less (_, _) -> false
-                  | LessEq (_, _) -> false | Neg a -> mmonitorable_exec a
-                  | Or (_, _) -> false | And (_, _) -> false | Ands _ -> false
-                  | Exists (_, _) -> false | Agg (_, _, _, _, _) -> false
-                  | Prev (_, _) -> false | Next (_, _) -> false
-                  | Since (_, _, _) -> false | Until (_, _, _) -> false
-                  | Trigger (_, _, _) -> false | Release (_, _, _) -> false
-                  | MatchF (_, _) -> false | MatchP (_, _) -> false
-                  | TP _ -> false | TS _ -> false | LetRec (_, _, _) -> false))
-          Futu Strict r &&
-          bounded i
-    | TP t -> is_Var t || is_Const t
-    | TS t -> is_Var t || is_Const t
-    | LetRec (p, phi, psi) ->
-        less_eq_rec_mode (safe_letrec (p, nfv phi) phi) RPos &&
-          (less_eq_rec_safety (safe_letpast (p, nfv phi) phi) NonFutuRec &&
-            (nat_subset (unbox nat_atLeastLessThan_v zero_nata (nfv phi))
-               (fvi zero_nata phi) &&
-              (letrec_bounded (p, nfv phi) phi &&
-                (mmonitorable_exec phi && mmonitorable_exec psi))))
-    | Less (v, va) -> false
-    | LessEq (v, va) -> false;;
-
-let rec mregex_sort_key
-  f xs =
-    (match xs with [] -> [] | [_] -> xs
-      | [x; y] -> (if less_eq_mregex (f x) (f y) then xs else [y; x])
-      | _ :: _ :: _ :: _ ->
-        (let (lts, (eqs, gts)) =
-           part linorder_mregex f
-             (f (nth xs (divide_nat (size_lista xs) (Nat (Z.of_int 2))))) xs
-           in
-          mregex_sort_key f lts @ eqs @ mregex_sort_key f gts));;
-
-let rec mregex_sorted_list_of_set
-  = function
-    RBT_set rbt -> mregex_sort_key (fun x -> x) (keysb ccompare_mregex rbt)
-    | DList_set dxs ->
-        mregex_sort_key (fun x -> x) (list_of_dlist ceq_mregex dxs)
-    | Set_Monad xs -> mregex_sort_key (fun x -> x) (remdups equal_mregex xs);;
-
-let ed_mempty_nat : ((event_data list), nat) mapping
-  = RBT_Mapping (emptyc (ccompare_list ccompare_event_data));;
-
-let ed_bot : (event_data list) set
-  = RBT_set (emptyc (ccompare_list ccompare_event_data));;
-
-let empty_queue : 'a queue = Abs_queue ([], []);;
-
-let rec ed_init_mmtaux
-  args =
-    (zero_nata,
-      (zero_nata,
-        (zero_nata,
-          (zero_nata,
-            (empty_queue,
-              (empty_queue,
-                (ed_mempty_nat,
-                  (ed_bot, (ed_mempty_nat, (ed_bot, ed_bot))))))))));;
 
 let rec safe_formula
   = function
@@ -58090,6 +57911,45 @@ let rec safe_formula
                (fvi zero_nata phi) &&
               (letrec_bounded (p, nfv phi) phi &&
                 (safe_formula phi && safe_formula psi))));;
+
+let rec mmonitorable phi = future_bounded phi && safe_formula phi;;
+
+let rec mregex_sort_key
+  f xs =
+    (match xs with [] -> [] | [_] -> xs
+      | [x; y] -> (if less_eq_mregex (f x) (f y) then xs else [y; x])
+      | _ :: _ :: _ :: _ ->
+        (let (lts, (eqs, gts)) =
+           part linorder_mregex f
+             (f (nth xs (divide_nat (size_lista xs) (Nat (Z.of_int 2))))) xs
+           in
+          mregex_sort_key f lts @ eqs @ mregex_sort_key f gts));;
+
+let rec mregex_sorted_list_of_set
+  = function
+    RBT_set rbt -> mregex_sort_key (fun x -> x) (keysb ccompare_mregex rbt)
+    | DList_set dxs ->
+        mregex_sort_key (fun x -> x) (list_of_dlist ceq_mregex dxs)
+    | Set_Monad xs -> mregex_sort_key (fun x -> x) (remdups equal_mregex xs);;
+
+let ed_mempty_nat : ((event_data list), nat) mapping
+  = RBT_Mapping (emptyc (ccompare_list ccompare_event_data));;
+
+let ed_bot : (event_data list) set
+  = RBT_set (emptyc (ccompare_list ccompare_event_data));;
+
+let empty_queue : 'a queue = Abs_queue ([], []);;
+
+let rec ed_init_mmtaux
+  args =
+    (zero_nata,
+      (zero_nata,
+        (zero_nata,
+          (zero_nata,
+            (empty_queue,
+              (empty_queue,
+                (ed_mempty_nat,
+                  (ed_bot, (ed_mempty_nat, (ed_bot, ed_bot))))))))));;
 
 let rec init_args i n l r pos agg = Args_ext (i, n, l, r, pos, agg, ());;
 
@@ -58699,14 +58559,6 @@ let rec pred_mode_of
 let rec init_aggargs
   cs n g0 y omega tys f = Aggargs_ext (cs, n, g0, y, omega, tys, f, ());;
 
-let rec top_fun _B x = top _B;;
-
-let rec pred_regex p x1 = match p, x1 with p, Skip a -> top_fun top_bool a
-                     | p, Test a -> p a
-                     | p, Plusa (a, aa) -> pred_regex p a && pred_regex p aa
-                     | p, Times (a, aa) -> pred_regex p a && pred_regex p aa
-                     | p, Star a -> pred_regex p a;;
-
 let rec contains_pred
   p x1 = match p, x1 with p, Eq (t1, t2) -> false
     | p, Less (t1, t2) -> false
@@ -59189,7 +59041,7 @@ let rec minit
           Mstate_ext (zero_nata, zero_nata, minit0 n phi, n, [], ()));;
 
 let rec minit_safe
-  phi = (if mmonitorable_exec phi then minit phi else failwith "undefined");;
+  phi = (if mmonitorable phi then minit phi else failwith "undefined");;
 
 let rec rep_queue (Abs_queue x) = x;;
 
@@ -61013,8 +60865,7 @@ let rec share_rw
     | LetRec (v, va, vb) -> LetRec (v, va, vb);;
 
 let rec share_opt
-  phi = (let phia = share_rw phi in
-          (if mmonitorable_exec phia then phia else phi));;
+  phi = (let phia = share_rw phi in (if mmonitorable phia then phia else phi));;
 
 let rec is_wagg
   e = (match e with Pred (_, _) -> false | Let (_, _, _) -> false
@@ -61051,13 +60902,35 @@ let rec is_wagg
         | MatchP (_, _) -> false | TP _ -> false | TS _ -> false
         | LetRec (_, _, _) -> false);;
 
+let rec cstr_into
+  c e = (if is_wagg e &&
+              (safe_formula e && nat_subset (fvi zero_nata c) (fvi zero_nata e))
+          then Some (And (e, c))
+          else (match e with Pred (_, _) -> None | Let (_, _, _) -> None
+                 | Frz (_, _, _) -> None | LetPast (_, _, _) -> None
+                 | Eq (_, _) -> None | Less (_, _) -> None
+                 | LessEq (_, _) -> None | Neg _ -> None | Or (_, _) -> None
+                 | And (_, _) -> None | Ands _ -> None | Exists (_, _) -> None
+                 | Agg (_, _, _, _, _) -> None | Prev (_, _) -> None
+                 | Next (_, _) -> None
+                 | Since (alpha, i, beta) ->
+                   (if safe_formula e &&
+                         nat_subset (fvi zero_nata c) (fvi zero_nata beta)
+                     then Some (Since (alpha, i, And (beta, c))) else None)
+                 | Until (alpha, i, beta) ->
+                   (if safe_formula e &&
+                         nat_subset (fvi zero_nata c) (fvi zero_nata beta)
+                     then Some (Until (alpha, i, And (beta, c))) else None)
+                 | Trigger (_, _, _) -> None | Release (_, _, _) -> None
+                 | MatchF (_, _) -> None | MatchP (_, _) -> None | TP _ -> None
+                 | TS _ -> None | LetRec (_, _, _) -> None));;
+
 let rec ands_cstr
   c x1 = match c, x1 with c, [] -> None
     | c, e :: es ->
-        (if is_wagg e &&
-              (safe_formula e && nat_subset (fvi zero_nata c) (fvi zero_nata e))
-          then Some (And (e, c) :: es)
-          else map_option (fun a -> e :: a) (ands_cstr c es));;
+        (match cstr_into c e
+          with None -> map_option (fun a -> e :: a) (ands_cstr c es)
+          | Some ea -> Some (ea :: es));;
 
 let rec is_cmp
   c = (match c with Pred (_, _) -> false | Let (_, _, _) -> false
@@ -61073,23 +60946,59 @@ let rec is_cmp
         | LetRec (_, _, _) -> false);;
 
 let rec and_cstr
-  x c = (match x with Pred (_, _) -> And (x, c) | Let (_, _, _) -> And (x, c)
-          | Frz (_, _, _) -> And (x, c) | LetPast (_, _, _) -> And (x, c)
-          | Eq (_, _) -> And (x, c) | Less (_, _) -> And (x, c)
-          | LessEq (_, _) -> And (x, c) | Neg _ -> And (x, c)
-          | Or (_, _) -> And (x, c) | And (_, _) -> And (x, c)
-          | Ands l ->
-            (if is_cmp c
-              then (match ands_cstr c l with None -> And (x, c)
+  x c = (if is_cmp c
+          then (match x
+                 with Pred (_, _) ->
+                   (match cstr_into c x with None -> And (x, c) | Some xa -> xa)
+                 | Let (_, _, _) ->
+                   (match cstr_into c x with None -> And (x, c) | Some xa -> xa)
+                 | Frz (_, _, _) ->
+                   (match cstr_into c x with None -> And (x, c) | Some xa -> xa)
+                 | LetPast (_, _, _) ->
+                   (match cstr_into c x with None -> And (x, c) | Some xa -> xa)
+                 | Eq (_, _) ->
+                   (match cstr_into c x with None -> And (x, c) | Some xa -> xa)
+                 | Less (_, _) ->
+                   (match cstr_into c x with None -> And (x, c) | Some xa -> xa)
+                 | LessEq (_, _) ->
+                   (match cstr_into c x with None -> And (x, c) | Some xa -> xa)
+                 | Neg _ ->
+                   (match cstr_into c x with None -> And (x, c) | Some xa -> xa)
+                 | Or (_, _) ->
+                   (match cstr_into c x with None -> And (x, c) | Some xa -> xa)
+                 | And (_, _) ->
+                   (match cstr_into c x with None -> And (x, c) | Some xa -> xa)
+                 | Ands l ->
+                   (match ands_cstr c l with None -> And (x, c)
                      | Some a -> Ands a)
-              else And (x, c))
-          | Exists (_, _) -> And (x, c) | Agg (_, _, _, _, _) -> And (x, c)
-          | Prev (_, _) -> And (x, c) | Next (_, _) -> And (x, c)
-          | Since (_, _, _) -> And (x, c) | Until (_, _, _) -> And (x, c)
-          | Trigger (_, _, _) -> And (x, c) | Release (_, _, _) -> And (x, c)
-          | MatchF (_, _) -> And (x, c) | MatchP (_, _) -> And (x, c)
-          | TP _ -> And (x, c) | TS _ -> And (x, c)
-          | LetRec (_, _, _) -> And (x, c));;
+                 | Exists (_, _) ->
+                   (match cstr_into c x with None -> And (x, c) | Some xa -> xa)
+                 | Agg (_, _, _, _, _) ->
+                   (match cstr_into c x with None -> And (x, c) | Some xa -> xa)
+                 | Prev (_, _) ->
+                   (match cstr_into c x with None -> And (x, c) | Some xa -> xa)
+                 | Next (_, _) ->
+                   (match cstr_into c x with None -> And (x, c) | Some xa -> xa)
+                 | Since (_, _, _) ->
+                   (match cstr_into c x with None -> And (x, c) | Some xa -> xa)
+                 | Until (_, _, _) ->
+                   (match cstr_into c x with None -> And (x, c) | Some xa -> xa)
+                 | Trigger (_, _, _) ->
+                   (match cstr_into c x with None -> And (x, c) | Some xa -> xa)
+                 | Release (_, _, _) ->
+                   (match cstr_into c x with None -> And (x, c) | Some xa -> xa)
+                 | MatchF (_, _) ->
+                   (match cstr_into c x with None -> And (x, c) | Some xa -> xa)
+                 | MatchP (_, _) ->
+                   (match cstr_into c x with None -> And (x, c) | Some xa -> xa)
+                 | TP _ ->
+                   (match cstr_into c x with None -> And (x, c) | Some xa -> xa)
+                 | TS _ ->
+                   (match cstr_into c x with None -> And (x, c) | Some xa -> xa)
+                 | LetRec (_, _, _) ->
+                   (match cstr_into c x with None -> And (x, c)
+                     | Some xa -> xa))
+          else And (x, c));;
 
 let rec is_TTa
   phi = (match phi with Pred (_, _) -> false | Let (_, _, _) -> false
@@ -61438,7 +61347,7 @@ let rec frz_rw
 
 let rec frz_opt
   phi = (let phia = frz_rw [] phi in
-          (if mmonitorable_exec phia then phia else phi));;
+          (if mmonitorable phia then phia else phi));;
 
 let rec eprep phi = share_opt (push_ex (frz_opt phi));;
 
@@ -63367,14 +63276,14 @@ let rec prepare_verimon
   rw siga phi =
     (match type_check siga phi with Inl a -> Inl a
       | Inr phia ->
-        (if mmonitorable_exec phia then Inr phia
+        (if mmonitorable phia then Inr phia
           else (if rw
                  then (let n_phi = normalize phia in
-                        (if mmonitorable_exec n_phi then Inr n_phi
+                        (if mmonitorable n_phi then Inr n_phi
                           else (let d_phi = dual_since n_phi in
-                                 (if mmonitorable_exec d_phi then Inr d_phi
+                                 (if mmonitorable d_phi then Inr d_phi
                                    else (let r_phi = rrewrite n_phi in
-  (if mmonitorable_exec r_phi then Inr r_phi else Inl "not monitorable"))))))
+  (if mmonitorable r_phi then Inr r_phi else Inl "not monitorable"))))))
                  else Inl "not monitorable")));;
 
 let rec get_and_list = function Ands l -> (if null l then [Ands l] else l)
@@ -67489,6 +67398,22 @@ let rec mebuf2T_take
                 (z, ((mbuf_t_Cons x xsa, ysa), mbuf_t_Cons t tsa))
               | (Some y, ysa) -> mebuf2T_take f (f x y t z) (xsa, ysa) tsa)));;
 
+let rec prune_a1_dq _A
+  args (tp, (tss, (tables,
+                    (len, (result, (a1_map, (a2_dq, (tstp_dq, donea))))))))
+    = (tp, (tss, (tables,
+                   (len, (result,
+                           ((if not (args_pos args) &&
+                                  equal_nata
+                                    (modulo_nat tp
+                                      (ed_max_nat (Nat (Z.of_int 64)) len))
+                                    zero_nata
+                              then filterc (ccompare_list _A)
+                                     (fun _ -> less_eq_nat (minus_nata tp len))
+                                     a1_map
+                              else a1_map),
+                             (a2_dq, (tstp_dq, donea))))))));;
+
 let ed_impl_of_tstp_v :
   (((event_data list), (nat, nat) sum) mapping_rbt ->
     ((event_data list), (nat, nat) sum) rbt)
@@ -67917,7 +67842,9 @@ let rec uua_add_new
 let rec udux_add_new
   args msk rel1 rel2 nt x5 = match args, msk, rel1, rel2, nt, x5 with
     args, msk, rel1, rel2, nt, UDUX_gen d ->
-      UDUX_gen (de_gadd_new_dq args msk rel1 rel2 nt d)
+      UDUX_gen
+        (prune_a1_dq ccompare_event_data args
+          (de_gadd_new_dq args msk rel1 rel2 nt d))
     | args, msk, rel1, rel2, nt, UDUX_win w ->
         UDUX_win (uw_add_new args rel1 rel2 nt w)
     | args, msk, rel1, rel2, nt, UDUX_wagg (p, a) ->
@@ -68003,6 +67930,32 @@ let rec udux_eval
         (let (zs, aa) = uua_eval args p (args_n args) nt a in
           (zs, UDUX_wagg (p, aa)));;
 
+let rec upos
+  x0 c = match x0, c with [], c -> zero_nata
+    | t :: ts, c ->
+        (if equal_trma t (Var c) then zero_nata else suc (upos ts c));;
+
+let rec uins_at
+  tms kt =
+    (match kt
+      with (k, Var v) ->
+        (if equal_nata (upos tms v) k then UBind else UEq (upos tms v))
+      | (_, Const a) -> UConst a | (_, Plus (_, _)) -> UFail
+      | (_, Minus (_, _)) -> UFail | (_, UMinus _) -> UFail
+      | (_, Mult (_, _)) -> UFail | (_, Div (_, _)) -> UFail
+      | (_, Mod (_, _)) -> UFail | (_, F2i _) -> UFail | (_, I2f _) -> UFail);;
+
+let rec urun
+  x xa1 uv = match x, xa1, uv with x, [], [] -> true
+    | x, UConst c :: is, y :: ys -> equal_event_dataa y c && urun x is ys
+    | x, UBind :: is, y :: ys -> urun x is ys
+    | x, UEq k :: is, y :: ys -> equal_event_dataa y (nth x k) && urun x is ys
+    | x, UBind :: va, [] -> false
+    | x, UEq vb :: va, [] -> false
+    | x, UFail :: va, uv -> false
+    | x, v :: va, [] -> false
+    | x, [], v :: va -> false;;
+
 let rec umatch
   x0 uv = match x0, uv with [], [] -> Some (fun _ -> None)
     | Const x :: ts, y :: ys ->
@@ -68024,14 +67977,25 @@ let rec umatch
     | v :: va, [] -> None
     | [], v :: va -> None;;
 
+let rec indexed_from n x1 = match n, x1 with n, [] -> []
+                       | n, x :: xs -> (n, x) :: indexed_from (suc n) xs;;
+
 let rec umatch_table
   tms cs x2 = match tms, cs, x2 with
     tms, cs, RBT_set rbt ->
-      unbox ed_rbt_fold_table_v
-        (fun x acc ->
-          (match umatch tms x with None -> acc
-            | Some f -> ed_insert (mapa (fun c -> the (f c)) cs) acc))
-        rbt ed_bot
+      (if list_all (fun c -> membera equal_trm tms (Var c)) cs
+        then (let is = mapa (uins_at tms) (indexed_from zero_nata tms) in
+              let ps = mapa (upos tms) cs in
+               unbox ed_rbt_fold_table_v
+                 (fun x acc ->
+                   (if urun x is x then ed_insert (mapa (nth x) ps) acc
+                     else acc))
+                 rbt ed_bot)
+        else unbox ed_rbt_fold_table_v
+               (fun x acc ->
+                 (match umatch tms x with None -> acc
+                   | Some f -> ed_insert (mapa (fun c -> the (f c)) cs) acc))
+               rbt ed_bot)
     | tms, cs, DList_set d ->
         these ((ceq_list ceq_event_data), (ccompare_list ccompare_event_data),
                 set_impl_list)
@@ -71917,26 +71881,31 @@ let rec letrec_iter_lin (_A1, _A2, _A3)
   step x d =
     (match step d with None -> None
       | Some y ->
-        (if less_eq_set (_A1, _A2, _A3) y x then Some x
-          else letrec_iter_lin (_A1, _A2, _A3) step (sup_seta (_A2, _A3) x y)
-                 (minus_set (_A2, _A3) y x)));;
+        (let n = minus_set (_A2, _A3.ccompare_cproper_interval) y x in
+          (if is_empty (_A1, _A2, _A3) n then Some x
+            else letrec_iter_lin (_A1, _A2, _A3) step
+                   (sup_seta (_A2, _A3.ccompare_cproper_interval) x n) n)));;
 
 let rec letrec_iter (_A1, _A2, _A3)
   step x =
     (match step x with None -> None
       | Some (y, r) ->
-        (if less_eq_set (_A1, _A2, _A3) y x then Some (x, r)
-          else letrec_iter (_A1, _A2, _A3) step (sup_seta (_A2, _A3) x y)));;
+        (let n = minus_set (_A2, _A3.ccompare_cproper_interval) y x in
+          (if is_empty (_A1, _A2, _A3) n then Some (x, r)
+            else letrec_iter (_A1, _A2, _A3) step
+                   (sup_seta (_A2, _A3.ccompare_cproper_interval) x n))));;
 
 let rec letrec_fix (_A1, _A2, _A3, _A4)
   lin step =
     (if lin
       then (match
              letrec_iter_lin (_A1, _A2, _A3) (fun d -> map_option fst (step d))
-               (bot_set (_A2, _A3, _A4)) (bot_set (_A2, _A3, _A4))
+               (bot_set (_A2, _A3.ccompare_cproper_interval, _A4))
+               (bot_set (_A2, _A3.ccompare_cproper_interval, _A4))
              with None -> None
              | Some t -> map_option (fun (_, a) -> (t, a)) (step t))
-      else letrec_iter (_A1, _A2, _A3) step (bot_set (_A2, _A3, _A4)));;
+      else letrec_iter (_A1, _A2, _A3) step
+             (bot_set (_A2, _A3.ccompare_cproper_interval, _A4)));;
 
 let rec letrec_meval0 (_B1, _B2) (_C1, _C2, _C3, _C4) _D
   lin eval j p i ys xs db phi =
@@ -72702,8 +72671,8 @@ let rec meval
            letrec_meval1
              ((ccompare_prod ccompare_string8 ccompare_nat),
                (equal_prod equal_string8 equal_nat))
-             (cenum_list, (ceq_list ceq_event_data),
-               (ccompare_list ccompare_event_data), set_impl_list)
+             (card_UNIV_list, (ceq_list ceq_event_data),
+               (cproper_interval_list ccompare_event_data), set_impl_list)
              size_mformula lin
              (fun tsa dba phia ->
                apfst (mapa (reorder (ceq_event_data, ccompare_event_data)
@@ -75472,27 +75441,27 @@ let rec bnat_of
   s = (match bint_of s with None -> None
         | Some i -> (if less_eq_int zero_int i then Some (nat i) else None));;
 
-let rec vitem
-  cf x z =
+let rec vconv
+  cf x lt =
     (match x
       with O_ITEM (sp, Entry (ts, evs)) ->
-        (match bnat_of ts with None -> (VO_ERROR (sp, VE_TIMESTAMP ts), z)
+        (match bnat_of ts with None -> Inl (VO_ERROR (sp, VE_TIMESTAMP ts))
           | Some t ->
             (match conv_events (vc_pf cf) (vc_lookup cf) evs
               with Inl e ->
-                (VO_ERROR
-                   (sp, (match pred_error (vc_lsig cf) evs
-                          with None ->
-                            (if less_nat t (snd z) then VE_ORDER (t, snd z)
-                              else (match
-                                     conv_error (vc_pf cf) (vc_lookup cf)
-                                       (vc_lsig cf) evs
-                                     with None -> e | Some ea -> ea))
-                          | Some ea -> ea)),
-                  z)
-              | Inr xs -> vtp sp xs t z))
-      | O_ITEM (sp, Command (c, _)) -> (VO_ERROR (sp, VE_COMMAND c), z)
-      | O_ERROR (pos, e) -> (VO_ERROR (pos, VE_PARSE e), z));;
+                Inl (VO_ERROR
+                      (sp, (match pred_error (vc_lsig cf) evs
+                             with None ->
+                               (if less_nat t lt then VE_ORDER (t, lt)
+                                 else (match
+conv_error (vc_pf cf) (vc_lookup cf) (vc_lsig cf) evs with None -> e
+| Some ea -> ea))
+                             | Some ea -> ea)))
+              | Inr xs ->
+                (if less_nat t lt then Inl (VO_ERROR (sp, VE_ORDER (t, lt)))
+                  else Inr (xs, t))))
+      | O_ITEM (sp, Command (c, _)) -> Inl (VO_ERROR (sp, VE_COMMAND c))
+      | O_ERROR (pos, e) -> Inl (VO_ERROR (pos, VE_PARSE e)));;
 
 let rec vc_skip (VConf (x1, x2, x3, x4)) = x1;;
 
@@ -75521,12 +75490,55 @@ let rec sep_out d x1 = match d, x1 with d, [] -> []
                   | d, [x] -> x
                   | d, x :: y :: zs -> x @ d :: sep_out d (y :: zs);;
 
-let rec vitems_acc
-  cf x1 z acc = match cf, x1, z, acc with cf, [], z, acc -> (rev acc, z)
-    | cf, x :: xs, z, acc ->
-        (let (v, st1) = vitem cf x z in vitems_acc cf xs st1 (v :: acc));;
+let rec build_dbs
+  xss = (let dbs = mapa build_db xss in
+         let ks =
+           remdups (equal_prod equal_string8 equal_nat)
+             (maps (fun xs -> mapa fst (group_evs xs)) xss)
+           in
+          fold (fun k ->
+                 updateb
+                   ((ccompare_prod ccompare_string8 ccompare_nat),
+                     (equal_prod equal_string8 equal_nat))
+                   k (mapa (fun d ->
+                             (match unbox db_lookup_v d k with None -> ed_bot
+                               | Some [] -> ed_bot | Some (x :: _) -> x))
+                       dbs))
+            ks uempty_db);;
 
-let rec vitems cf xs z = vitems_acc cf xs z [];;
+let rec emstepn
+  dbts st =
+    (let (xs, m) =
+       ieval [] (plus_nata (emstate_j st) (size_lista (snd dbts))) (snd dbts)
+         (demb (fst dbts)) (emstate_m st)
+       in
+     let (i, (tq, vs)) =
+       eannotate (emstate_i st) (mbuf_t_append (emstate_t st) (snd dbts))
+         (mapa iset xs) []
+       in
+      (vs, Emstate_ext
+             (i, plus_nata (emstate_j st) (size_lista (snd dbts)), m,
+               emstate_n st, emstate_cs st, tq, ())));;
+
+let rec vflush
+  tps z =
+    (if null tps then ([], z)
+      else (let (vs, ust) =
+              emstepn (build_dbs (mapa fst tps), mapa snd tps) (fst z) in
+             ([VO_VERDICTS vs], (ust, snd z))));;
+
+let rec vitemsb
+  cf x1 z pend acc = match cf, x1, z, pend, acc with
+    cf, [], z, pend, acc ->
+      (let (os, a) = vflush (rev pend) z in (rev acc @ os, a))
+    | cf, x :: xs, z, pend, acc ->
+        (match vconv cf x (snd z)
+          with Inl v ->
+            (let (os, z1) = vflush (rev pend) z in
+              vitemsb cf xs z1 [] (v :: rev os @ acc))
+          | Inr tp -> vitemsb cf xs (fst z, snd tp) (tp :: pend) acc);;
+
+let rec vitems cf xs z = vitemsb cf xs z [] [];;
 
 let rec sep_fold
   g d f x3 acc = match g, d, f, x3, acc with g, d, f, [], acc -> acc

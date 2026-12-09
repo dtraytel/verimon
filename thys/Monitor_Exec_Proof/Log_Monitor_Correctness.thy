@@ -379,6 +379,14 @@ lemma vflush_ubatch: "vflush tps (ust, lt) =
     ((if tps = [] then [] else [VO_VERDICTS (fst (ubatch tps ust))]), (snd (ubatch tps ust), lt))"
   by (simp add: vflush_def ubatch_def split: prod.splits)
 
+text \<open>What the loop does with the time points of a chunk: one step for all of them, or one each.\<close>
+
+definition vrunb :: "vconf \<Rightarrow> (Formula.event list \<times> nat) list \<Rightarrow> emstate \<Rightarrow> (nat \<times> ts \<times> utable) list \<times> emstate" where
+  "vrunb cf tps ust = (if vc_batch cf then ubatch tps ust else usteps tps ust)"
+
+lemma ubatch_single: "ubatch [(ys, t)] ust = emstep (build_db ys, t) ust"
+  by (simp add: ubatch_def emstep_emstepn build_dbs_mk_dbs build_db_mk_db mk_dbs_single)
+
 lemma vitemsb_acc: "vitemsb cf xs z pend acc = (case vitemsb cf xs z pend [] of (os, z') \<Rightarrow> (rev acc @ os, z'))"
 proof (induction xs arbitrary: z pend acc)
   case Nil
@@ -394,18 +402,25 @@ next
       by (simp add: Inl f split: prod.splits)
   next
     case (Inr tp)
-    then show ?thesis
-      using Cons.IH[of "(fst z, snd tp)" "tp # pend" acc] by simp
+    obtain os z1 where f: "vflush (rev (tp # pend)) (fst z, snd tp) = (os, z1)" by fastforce
+    show ?thesis
+      using Cons.IH[of "(fst z, snd tp)" "tp # pend" acc] Cons.IH[of z1 "[]" "rev os @ acc"]
+        Cons.IH[of z1 "[]" "rev os"]
+      by (cases "vc_batch cf") (simp_all add: Inr f split: prod.splits)
   qed
 qed
 
 lemma vitemsb_ok:
   assumes "oks xs = Some es" "those (map (conv_item cf) es) = Some tps" "sorted (lt # map snd tps)"
-  shows "vitemsb cf xs (ust, lt) pend [] = vflush (rev pend @ tps) (ust, last (lt # map snd tps))"
+    "\<not> vc_batch cf \<Longrightarrow> pend = []"
+  shows "\<not> has_verror (fst (vitemsb cf xs (ust, lt) pend [])) \<and>
+    vverdicts (fst (vitemsb cf xs (ust, lt) pend [])) = fst (vrunb cf (rev pend @ tps) ust) \<and>
+    snd (vitemsb cf xs (ust, lt) pend []) = (snd (vrunb cf (rev pend @ tps) ust), last (lt # map snd tps))"
   using assms
-proof (induction xs arbitrary: es tps lt pend)
+proof (induction xs arbitrary: es tps lt pend ust)
   case Nil
-  then show ?case by (simp split: prod.splits)
+  then show ?case
+    by (cases "vc_batch cf") (simp_all add: vrunb_def vflush_ubatch ubatch_def split: prod.splits)
 next
   case (Cons x xs)
   from Cons.prems(1) obtain sp e es' where x: "x = O_ITEM sp e" and es: "es = e # es'"
@@ -419,7 +434,26 @@ next
   have v: "vconv cf x lt = Inr (ys, t)"
     using vconv_Some[OF c, of sp lt] lt x by simp
   show ?case
-    using Cons.IH[OF oks tps(1) lt(2), of "(ys, t) # pend"] v tps by simp
+  proof (cases "vc_batch cf")
+    case True
+    then show ?thesis
+      using Cons.IH[OF oks tps(1) lt(2), of "(ys, t) # pend" ust] v tps by simp
+  next
+    case False
+    then have p: "pend = []"
+      using Cons.prems(4) by simp
+    obtain vs1 ust1 where u: "emstep (build_db ys, t) ust = (vs1, ust1)"
+      by fastforce
+    have f: "vflush [(ys, t)] (ust, t) = ([VO_VERDICTS vs1], (ust1, t))"
+      using u by (simp add: vflush_ubatch ubatch_single)
+    note IH = Cons.IH[OF oks tps(1) lt(2), of "[]" ust1]
+    have r: "vitemsb cf (x # xs) (ust, lt) pend [] = (case vitemsb cf xs (ust1, t) [] [] of
+        (os, z') \<Rightarrow> (VO_VERDICTS vs1 # os, z'))"
+      using vitemsb_acc[of cf xs "(ust1, t)" "[]" "[VO_VERDICTS vs1]"] v False f p
+      by (simp split: prod.splits)
+    show ?thesis
+      using IH False r u p tps by (simp add: vrunb_def split: prod.splits)
+  qed
 qed
 
 lemma vitemsb_err:
@@ -445,7 +479,7 @@ next
     obtain ys t where tp: "tp = (ys, t)" by (cases tp)
     obtain sp e where x: "x = O_ITEM sp e" and c: "conv_item cf e = Some (ys, t)" and le: "snd z \<le> t"
       using vconv_Inr[OF Inr[unfolded tp]] by blast
-    have "\<not> (\<exists>es tps. oks xs = Some es \<and> those (map (conv_item cf) es) = Some tps \<and> sorted (t # map snd tps))"
+    have n: "\<not> (\<exists>es tps. oks xs = Some es \<and> those (map (conv_item cf) es) = Some tps \<and> sorted (t # map snd tps))"
     proof
       assume "\<exists>es tps. oks xs = Some es \<and> those (map (conv_item cf) es) = Some tps \<and> sorted (t # map snd tps)"
       then obtain es tps where "oks xs = Some es" "those (map (conv_item cf) es) = Some tps"
@@ -457,8 +491,19 @@ next
       with Cons.prems show False
         by blast
     qed
-    then show ?thesis
-      using Cons.IH[of "(fst z, t)" "tp # pend" acc] by (simp add: Inr tp)
+    obtain os z1 where f: "vflush (rev (tp # pend)) (fst z, t) = (os, z1)" by fastforce
+    have s1: "snd z1 = t"
+      using f by (auto simp: vflush_def split: if_splits prod.splits)
+    show ?thesis
+    proof (cases "vc_batch cf")
+      case True
+      then show ?thesis
+        using Cons.IH[of "(fst z, t)" "tp # pend" acc] n by (simp add: Inr tp)
+    next
+      case False
+      then show ?thesis
+        using Cons.IH[of z1 "[]" "rev os @ acc"] n s1 f by (simp add: Inr tp)
+    qed
   qed
 qed
 
@@ -632,12 +677,12 @@ definition keep_spec :: "bool \<Rightarrow> 't Formula.formula \<Rightarrow> lsi
   "keep_spec filt \<phi> S p \<longleftrightarrow> \<not> filt \<or> Abs_string8 p \<in> fst ` Rewriting.preds \<phi> \<or> Abs_string8 p \<notin> fst ` set S"
 
 lemma vinit_Inr:
-  assumes "vinit ix mw rw filt S pf \<phi> = Inr (cf, z)"
-  obtains ust where "cf = VConf (vskip_fun (vskip filt \<phi> S)) S (lsig_lookup_fun S) pf" "z = (einit, ust, 0)"
+  assumes "vinit bt ix mw rw filt S pf \<phi> = Inr (cf, z)"
+  obtains ust where "cf = VConf (vskip_fun (vskip filt \<phi> S)) S (lsig_lookup_fun S) pf bt" "z = (einit, ust, 0)"
     "wf_formula \<phi>" "eminit_verimon ix mw rw (lsig_tsig S) \<phi> = Inr ust" "efail_nodes (eabs (emstate_m ust)) = 0"
   using assms by (auto simp: vinit_def Let_def split: if_splits sum.splits)
 
-lemma sk_vkeep: "sk (vkeep (VConf (vskip_fun (vskip filt \<phi> S)) S' L pf)) = keep_spec filt \<phi> S"
+lemma sk_vkeep: "sk (vkeep (VConf (vskip_fun (vskip filt \<phi> S)) S' L pf b)) = keep_spec filt \<phi> S"
   by (auto simp: fun_eq_iff sk_def vkeep_def vskip_fun vskip_def Let_def keep_spec_def string8_of_bytes_def
       Abs_bytes_inverse)
 
@@ -766,7 +811,7 @@ qed
 end
 
 lemma vinit_verimon_log:
-  assumes "vinit ix mw rw filt S pf \<phi> = Inr (cf, z)"
+  assumes "vinit bt ix mw rw filt S pf \<phi> = Inr (cf, z)"
   shows "verimon_log rw S \<phi>"
 proof -
   obtain ust where "wf_formula \<phi>" "eminit_verimon ix mw rw (lsig_tsig S) \<phi> = Inr ust"

@@ -251,7 +251,7 @@ definition start_monitor :: "config \<Rightarrow> (bytes \<Rightarrow> double op
        (case check (lsig_tsig L) TAny \<phi> of
          Inl e \<Rightarrow> Done [] (prep_msg e) 2
        | Inr f \<Rightarrow>
-         (case vinit (c_index conf) (c_mw conf) (c_rw conf) (c_filter conf) L pf \<phi> of
+         (case vinit (\<not> c_verbose conf) (c_index conf) (c_mw conf) (c_rw conf) (c_filter conf) L pf \<phi> of
            Inl VI_WF \<Rightarrow> Done [] (prep_msg STR ''the formula is not well-formed'') 2
          | Inl (VI_FRAGMENT n) \<Rightarrow> Done [] (otxt (fatal_failure ''the formula is outside the verified dense fragment'' @ nl)) 2
          | Inl (VI_PREPARE e) \<Rightarrow>

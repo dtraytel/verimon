@@ -82,25 +82,39 @@ qed
 
 subsection \<open>Feeding the parsed items\<close>
 
+lemma usteps_state:
+  "(snd (usteps tps ust)) = emsteps0_state (map (apfst set) tps) (ust)"
+proof (induction tps arbitrary: ust)
+  case (Cons tp tps)
+  obtain xs t where tp: "tp = (xs, t)"
+    by (cases tp)
+  obtain vs1 ust1 where u: "emstep (build_db xs, t) ust = (vs1, ust1)"
+    by fastforce
+  have "emstep (mk_db (set xs), t) ust = (vs1, ust1)"
+    using u by (simp add: build_db_mk_db)
+  then show ?case
+    using Cons.IH[of ust1] u by (cases "usteps tps ust1") (simp add: tp)
+qed simp
+
 lemma vitems_from:
   assumes oks: "oks xs = Some es" and v: "vitems cf xs (ust, lt) = (vs, z')"
   shows "those (map (conv_item cf) es) = None \<Longrightarrow> has_verror vs"
     and "those (map (conv_item cf) es) = Some tps \<Longrightarrow> \<not> has_verror vs \<longleftrightarrow> sorted (lt # map snd tps)"
     and "those (map (conv_item cf) es) = Some tps \<Longrightarrow> \<not> has_verror vs \<Longrightarrow>
-      vverdicts vs = fst (ubatch tps ust) \<and> z' = (snd (ubatch tps ust), last (lt # map snd tps))"
+      vverdicts vs = fst (vrunb cf tps ust) \<and> z' = (snd (vrunb cf tps ust), last (lt # map snd tps))"
 proof -
   show "those (map (conv_item cf) es) = None \<Longrightarrow> has_verror vs"
     using vitemsb_err[of xs cf "(ust, lt)" "[]" "[]"] oks v by (auto simp: vitems_def)
   assume tps: "those (map (conv_item cf) es) = Some tps"
-  have ok: "vitems cf xs (ust, lt) = vflush tps (ust, last (lt # map snd tps))"
+  have ok: "\<not> has_verror vs \<and> vverdicts vs = fst (vrunb cf tps ust) \<and> z' = (snd (vrunb cf tps ust), last (lt # map snd tps))"
     if "sorted (lt # map snd tps)"
-    unfolding vitems_def using vitemsb_ok[OF oks tps that, of ust "[]"] by simp
+    using vitemsb_ok[OF oks tps that, of "[]" ust] v by (simp add: vitems_def)
   have err: "has_verror vs" if "\<not> sorted (lt # map snd tps)"
     using vitemsb_err[of xs cf "(ust, lt)" "[]" "[]"] oks tps that v by (auto simp: vitems_def)
   show "\<not> has_verror vs \<longleftrightarrow> sorted (lt # map snd tps)"
-    using ok err v by (auto simp: vflush_ubatch)
-  show "\<not> has_verror vs \<Longrightarrow> vverdicts vs = fst (ubatch tps ust) \<and> z' = (snd (ubatch tps ust), last (lt # map snd tps))"
-    using ok err v by (auto simp: vflush_ubatch ubatch_def)
+    using ok err by blast
+  show "\<not> has_verror vs \<Longrightarrow> vverdicts vs = fst (vrunb cf tps ust) \<and> z' = (snd (vrunb cf tps ust), last (lt # map snd tps))"
+    using ok err by blast
 qed
 
 subsection \<open>Prefix denoted by the items\<close>
@@ -182,8 +196,8 @@ lemma vitems_fin:
   shows "those (map (conv_item cf) es) = None \<Longrightarrow> has_verror V"
     and "those (map (conv_item cf) es) = Some tps \<Longrightarrow> \<not> has_verror V \<longleftrightarrow> sorted (lt # map snd (tps @ fin_tps fin))"
     and "those (map (conv_item cf) es) = Some tps \<Longrightarrow> \<not> has_verror V \<Longrightarrow>
-      vverdicts V = fst (ubatch tps ust) @ (case fin of None \<Rightarrow> []
-        | Some t \<Rightarrow> fst (emstep (build_db [], t) (snd (ubatch tps ust))))"
+      vverdicts V = fst (vrunb cf tps ust) @ (case fin of None \<Rightarrow> []
+        | Some t \<Rightarrow> fst (emstep (build_db [], t) (snd (vrunb cf tps ust))))"
 proof -
   note F = vitems_from[OF oks v]
   show "those (map (conv_item cf) es) = None \<Longrightarrow> has_verror V"
@@ -191,18 +205,18 @@ proof -
   assume tps: "those (map (conv_item cf) es) = Some tps"
   have A: "\<not> has_verror vs \<longleftrightarrow> sorted (lt # map snd tps)"
     using F(2)[OF tps] .
-  have B: "\<not> has_verror vs \<Longrightarrow> vverdicts vs = fst (ubatch tps ust) \<and> z' = (snd (ubatch tps ust), last (lt # map snd tps))"
+  have B: "\<not> has_verror vs \<Longrightarrow> vverdicts vs = fst (vrunb cf tps ust) \<and> z' = (snd (vrunb cf tps ust), last (lt # map snd tps))"
     using F(3)[OF tps] .
   have E: "(\<not> has_verror V \<longleftrightarrow> sorted (lt # map snd (tps @ fin_tps fin))) \<and>
-    (\<not> has_verror V \<longrightarrow> vverdicts V = fst (ubatch tps ust) @ (case fin of None \<Rightarrow> []
-        | Some t \<Rightarrow> fst (emstep (build_db [], t) (snd (ubatch tps ust)))))"
+    (\<not> has_verror V \<longrightarrow> vverdicts V = fst (vrunb cf tps ust) @ (case fin of None \<Rightarrow> []
+        | Some t \<Rightarrow> fst (emstep (build_db [], t) (snd (vrunb cf tps ust)))))"
   proof (cases fin)
     case None
     then show ?thesis
       using A B by (auto simp: V_def fin_tps_def)
   next
     case (Some t)
-    obtain vs1 ust1 where u: "emstep (build_db [], t) (snd (ubatch tps ust)) = (vs1, ust1)"
+    obtain vs1 ust1 where u: "emstep (build_db [], t) (snd (vrunb cf tps ust)) = (vs1, ust1)"
       by (metis prod.exhaust)
     have S1: "sorted (lt # map snd tps) \<Longrightarrow> sorted (lt # map snd (tps @ fin_tps fin)) \<longleftrightarrow> \<not> t < last (lt # map snd tps)"
       using sorted_snoc_last[of lt "map snd tps" t] by (auto simp: Some fin_tps_def not_less)
@@ -212,8 +226,8 @@ proof -
       using A B u S1 S2 by (auto simp: V_def Some vtp_def fin_tps_def split: prod.splits)
   qed
   then show "\<not> has_verror V \<longleftrightarrow> sorted (lt # map snd (tps @ fin_tps fin))"
-    and "\<not> has_verror V \<Longrightarrow> vverdicts V = fst (ubatch tps ust) @ (case fin of None \<Rightarrow> []
-        | Some t \<Rightarrow> fst (emstep (build_db [], t) (snd (ubatch tps ust))))"
+    and "\<not> has_verror V \<Longrightarrow> vverdicts V = fst (vrunb cf tps ust) @ (case fin of None \<Rightarrow> []
+        | Some t \<Rightarrow> fst (emstep (build_db [], t) (snd (vrunb cf tps ust))))"
     by auto
 qed
 
@@ -226,8 +240,8 @@ definition stream_prefix :: "(string \<Rightarrow> bool) \<Rightarrow> (string \
   "stream_prefix K pf S s = Option.bind (fstream_run K s fstream_init) (\<lambda>(es, _). prefix_of_items pf S None es)"
 
 lemma vinit_Inr_state:
-  assumes "vinit ix mw rw filt S pf \<phi> = Inr (cf, (e, ust, n))"
-  shows "cf = VConf (vskip_fun (vskip filt \<phi> S)) S (lsig_lookup_fun S) pf" and "e = einit" and "n = 0"
+  assumes "vinit bt ix mw rw filt S pf \<phi> = Inr (cf, (e, ust, n))"
+  shows "cf = VConf (vskip_fun (vskip filt \<phi> S)) S (lsig_lookup_fun S) pf bt" and "e = einit" and "n = 0"
     and "eminit_verimon ix mw rw (lsig_tsig S) \<phi> = Inr ust" and "efail_nodes (eabs (emstate_m ust)) = 0"
   using assms by (auto simp: vinit_def Let_def split: if_splits sum.splits)
 
@@ -337,7 +351,7 @@ context verimon_log
 begin
 
 context
-  fixes ix :: ipolicy and mw :: bool
+  fixes bt :: bool and ix :: ipolicy and mw :: bool
 begin
 
 text \<open>A monitor state is good after a prefix if it simulates a valid kernel state for the prepared
@@ -353,14 +367,14 @@ text \<open>The parser state of @{text z} is the streaming parser's after the by
 
 definition wf_vstate :: "bool \<Rightarrow> (bytes \<Rightarrow> double option) \<Rightarrow> vconf \<Rightarrow> string \<Rightarrow> Formula.prefix \<Rightarrow> vstate \<Rightarrow> bool" where
   "wf_vstate filt pf cf s \<pi> z \<longleftrightarrow> (\<exists>ust0 b l ps sp ust es.
-     vinit ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0)) \<and>
+     vinit bt ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0)) \<and>
      z = ((b, l, Some ps, sp), (ust, last_ts \<pi>)) \<and> wf0 l \<and>
      fstream_run (keep_spec filt \<phi> S) s fstream_init = Some (es, abs_l0 l, map_fpstate Rep_bytes ps) \<and>
      prefix_of_items (sf pf) S None es = Some \<pi> \<and>
      egood \<pi> ust)"
 
 lemma emonitor_verdict_spec:
-  assumes init: "vinit ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
+  assumes init: "vinit bt ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
     and p: "prefix_of_items (sf pf) S fin es = Some \<rho>"
   shows "flatten_verdicts (emonitor ust0 \<rho>) = verdict_spec S typed_\<phi> \<rho>"
 proof -
@@ -372,7 +386,7 @@ proof -
 qed
 
 lemma verdict_spec_mono_items:
-  assumes init: "vinit ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
+  assumes init: "vinit bt ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
     and p: "prefix_of_items (sf pf) S fin es = Some \<pi>" and p': "prefix_of_items (sf pf) S fin' es' = Some \<pi>'"
     and le: "\<pi> \<le> \<pi>'"
   shows "verdict_spec S typed_\<phi> \<pi> \<subseteq> verdict_spec S typed_\<phi> \<pi>'"
@@ -385,7 +399,7 @@ proof -
 qed
 
 lemma egood_init:
-  assumes "vinit ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
+  assumes "vinit bt ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
   shows "egood pnil ust0"
   using eminit_verimon_emgood[OF vinit_Inr_state(4,5)[OF assms]] by (simp add: egood_def map_sig_lsig)
 
@@ -421,8 +435,30 @@ proof -
   qed
 qed
 
+lemma egood_vrunb:
+  assumes g: "egood \<pi> ust" and R: "Rep_prefix \<pi>' = Rep_prefix \<pi> @ map (apfst set) (tps1 @ tps2)"
+    and wty: "wty_prefix (lsig_lookup S) \<pi>'" and fin: "pfinite \<pi>'"
+  shows "fst (vrunb cf tps1 ust) @ emsteps0_stateless (map (apfst set) tps2) (snd (vrunb cf tps1 ust)) =
+      emsteps0_stateless (map (apfst set) (tps1 @ tps2)) ust"
+    and "egood \<pi>' (emsteps0_state (map (apfst set) tps2) (snd (vrunb cf tps1 ust)))"
+proof (cases "vc_batch cf")
+  case True
+  then show "fst (vrunb cf tps1 ust) @ emsteps0_stateless (map (apfst set) tps2) (snd (vrunb cf tps1 ust)) =
+      emsteps0_stateless (map (apfst set) (tps1 @ tps2)) ust"
+    and "egood \<pi>' (emsteps0_state (map (apfst set) tps2) (snd (vrunb cf tps1 ust)))"
+    using egood_ubatch[OF g R wty fin] by (simp_all add: vrunb_def)
+next
+  case False
+  show "fst (vrunb cf tps1 ust) @ emsteps0_stateless (map (apfst set) tps2) (snd (vrunb cf tps1 ust)) =
+      emsteps0_stateless (map (apfst set) (tps1 @ tps2)) ust"
+    using False by (simp add: vrunb_def usteps_dmsteps0 usteps_state emsteps0_stateless_append)
+  show "egood \<pi>' (emsteps0_state (map (apfst set) tps2) (snd (vrunb cf tps1 ust)))"
+    using False emgood_emsteps0[OF g[unfolded egood_def] R wty fin]
+    by (simp add: vrunb_def usteps_state emsteps0_state_append egood_def)
+qed
+
 lemma usteps_mverdicts:
-  assumes init: "vinit ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
+  assumes init: "vinit bt ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
     and p: "prefix_of_items (sf pf) S None es = Some \<pi>"
     and p': "prefix_of_items (sf pf) S fin es' = Some \<pi>'"
     and R: "Rep_prefix \<pi>' = Rep_prefix \<pi> @ map (apfst set) tps"
@@ -451,12 +487,12 @@ qed
 subsection \<open>Preservation of the invariant\<close>
 
 theorem wf_vstate_vinit:
-  assumes init: "vinit ix mw rw filt S pf \<phi> = Inr (cf, z)"
+  assumes init: "vinit bt ix mw rw filt S pf \<phi> = Inr (cf, z)"
   shows "wf_vstate filt pf cf [] pnil z"
 proof -
   obtain e ust n where z: "z = (e, ust, n)"
     by (metis prod_cases3)
-  have init': "vinit ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust, 0))"
+  have init': "vinit bt ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust, 0))"
     using init vinit_Inr_state(2,3)[OF init[unfolded z]] by (simp add: z)
   have Z: "z = ((0, E_INIT, Some F_INIT, 0), (ust, last_ts pnil))"
     using vinit_Inr_state(2,3)[OF init[unfolded z]] by (simp add: z einit_def last_ts.rep_eq pnil.rep_eq)
@@ -477,7 +513,7 @@ theorem vfeed_chunk_online:
       \<not> has_verror outs \<and> \<pi> \<le> \<pi>' \<and> wf_vstate filt pf cf (s @ Rep_bytes c) \<pi>' z' \<and>
       flatten_verdicts (vverdicts outs) = verdict_spec S typed_\<phi> \<pi>' - verdict_spec S typed_\<phi> \<pi>"
 proof -
-  obtain ust0 b l ps sp ust es where init: "vinit ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
+  obtain ust0 b l ps sp ust es where init: "vinit bt ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
     and z: "z = ((b, l, Some ps, sp), (ust, last_ts \<pi>))" and w0: "wf0 l"
     and R: "fstream_run (keep_spec filt \<phi> S) s fstream_init = Some (es, abs_l0 l, map_fpstate Rep_bytes ps)"
     and p: "prefix_of_items (sf pf) S None es = Some \<pi>"
@@ -559,19 +595,19 @@ proof -
           by (simp add: Rep_prefix_of_list)
         have ok: "\<not> has_verror vs"
           using vitems_from(2)[OF oks v Some] True by simp
-        have vv: "vverdicts vs = fst (ubatch tps ust)"
-          and mst: "mst = (snd (ubatch tps ust), last (last_ts \<pi> # map snd tps))"
+        have vv: "vverdicts vs = fst (vrunb cf tps ust)"
+          and mst: "mst = (snd (vrunb cf tps ust), last (last_ts \<pi> # map snd tps))"
           using vitems_from(3)[OF oks v Some ok] by auto
         note w' = prefix_of_items_wty[OF P']
-        note U = egood_ubatch[where tps1 = tps and tps2 = "[]", OF D _ w', simplified, OF Rep']
-        have D': "egood ?\<pi>' (snd (ubatch tps ust))"
+        note U = egood_vrunb[where cf = cf and tps1 = tps and tps2 = "[]", OF D _ w', simplified, OF Rep']
+        have D': "egood ?\<pi>' (snd (vrunb cf tps ust))"
           using U(2) by simp
-        have mst': "mst = (snd (ubatch tps ust), last_ts ?\<pi>')"
+        have mst': "mst = (snd (vrunb cf tps ust), last_ts ?\<pi>')"
           using mst last_ts_append[OF Rep'] by simp
         have wf': "wf_vstate filt pf cf (s @ Rep_bytes c) ?\<pi>' z'"
           unfolding wf_vstate_def
           by (rule exI[of _ ust0], rule exI[of _ "b + bytes_length c"], rule exI[of _ l'], rule exI[of _ ps'],
-              rule exI[of _ sp'], rule exI[of _ "snd (ubatch tps ust)"], rule exI[of _ "es @ abs_items es2'"])
+              rule exI[of _ sp'], rule exI[of _ "snd (vrunb cf tps ust)"], rule exI[of _ "es @ abs_items es2'"])
             (simp add: init z' est mst' w0' R' P' D')
         have V: "flatten_verdicts (vverdicts vs) = verdict_spec S typed_\<phi> ?\<pi>' - verdict_spec S typed_\<phi> \<pi>"
           using usteps_mverdicts[OF init p P' Rep' D] U(1) by (simp add: vv)
@@ -597,7 +633,7 @@ theorem vfinish_online:
       \<not> has_verror (vfinish cf fin z) \<and> \<pi> \<le> \<pi>' \<and>
       flatten_verdicts (vverdicts (vfinish cf fin z)) = verdict_spec S typed_\<phi> \<pi>' - verdict_spec S typed_\<phi> \<pi>"
 proof -
-  obtain ust0 b l ps sp ust es where init: "vinit ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
+  obtain ust0 b l ps sp ust es where init: "vinit bt ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
     and z: "z = ((b, l, Some ps, sp), (ust, last_ts \<pi>))" and w0: "wf0 l"
     and R: "fstream_run (keep_spec filt \<phi> S) s fstream_init = Some (es, abs_l0 l, map_fpstate Rep_bytes ps)"
     and p: "prefix_of_items (sf pf) S None es = Some \<pi>"
@@ -669,9 +705,9 @@ proof -
         have ok: "\<not> has_verror V"
           using VF(2)[OF Some] True by simp
         note w' = prefix_of_items_wty[OF P']
-        note U = egood_ubatch[where tps1 = tps and tps2 = "fin_tps fin", OF D Rep' w']
-        have F1: "emsteps0_stateless (map (apfst set) (fin_tps fin)) (snd (ubatch tps ust)) =
-            (case fin of None \<Rightarrow> [] | Some t \<Rightarrow> fst (emstep (build_db [], t) (snd (ubatch tps ust))))"
+        note U = egood_vrunb[where cf = cf and tps1 = tps and tps2 = "fin_tps fin", OF D Rep' w']
+        have F1: "emsteps0_stateless (map (apfst set) (fin_tps fin)) (snd (vrunb cf tps ust)) =
+            (case fin of None \<Rightarrow> [] | Some t \<Rightarrow> fst (emstep (build_db [], t) (snd (vrunb cf tps ust))))"
           by (simp add: fin_tps_def build_db_mk_db split: option.splits prod.splits)
         have vv: "vverdicts V = emsteps0_stateless (map (apfst set) (tps @ fin_tps fin)) ust"
           using VF(3)[OF Some ok] U(1) F1 by simp
@@ -700,10 +736,10 @@ lemma wf_vstate_verdict_spec_mono:
   assumes "wf_vstate filt pf cf s \<pi> z" and "wf_vstate filt pf cf s' \<pi>' z'" and "\<pi> \<le> \<pi>'"
   shows "verdict_spec S typed_\<phi> \<pi> \<subseteq> verdict_spec S typed_\<phi> \<pi>'"
 proof -
-  from assms(1) obtain ust0 es where init: "vinit ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
+  from assms(1) obtain ust0 es where init: "vinit bt ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
     and p: "prefix_of_items (sf pf) S None es = Some \<pi>"
     unfolding wf_vstate_def by blast
-  from assms(2) obtain ust0' es' where init': "vinit ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0', 0))"
+  from assms(2) obtain ust0' es' where init': "vinit bt ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0', 0))"
     and p': "prefix_of_items (sf pf) S None es' = Some \<pi>'"
     unfolding wf_vstate_def by blast
   from init init' have "ust0' = ust0"
@@ -882,20 +918,20 @@ qed
 subsection \<open>Whole input from the initial state\<close>
 
 lemma verdict_spec_pnil:
-  assumes "vinit ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
+  assumes "vinit bt ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
   shows "verdict_spec S typed_\<phi> pnil = {}"
   using emonitor_verdict_spec[OF assms prefix_of_items_Nil] by (simp add: emonitor_Rep pnil.rep_eq flatten_verdicts_def)
 
 theorem vfeed_chunks_online:
   fixes ss
-  assumes init: "vinit ix mw rw filt S pf \<phi> = Inr (cf, z)"
+  assumes init: "vinit bt ix mw rw filt S pf \<phi> = Inr (cf, z)"
   defines "L \<equiv> Option.bind (fstream_run (keep_spec filt \<phi> S) (concat (map Rep_bytes ss)) fstream_init)
       (\<lambda>(es, _). prefix_of_items (sf pf) S None es)"
   shows "\<not> has_verror (fst (vfeed_chunks cf ss z)) \<longleftrightarrow> L \<noteq> None"
     and "L = Some \<pi> \<Longrightarrow> flatten_verdicts (vverdicts (fst (vfeed_chunks cf ss z))) = verdict_spec S typed_\<phi> \<pi>"
 proof -
   note wf = wf_vstate_vinit[OF init]
-  then obtain ust0 where init': "vinit ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
+  then obtain ust0 where init': "vinit bt ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
     unfolding wf_vstate_def by blast
   obtain outs z' where v: "vfeed_chunks cf ss z = (outs, z')"
     by (cases "vfeed_chunks cf ss z")
@@ -912,14 +948,14 @@ text \<open>The monitor reports no error exactly on a log whose kept events deno
 
 theorem vrun_filtered:
   fixes fin ss
-  assumes init: "vinit ix mw rw filt S pf \<phi> = Inr (cf, z)"
+  assumes init: "vinit bt ix mw rw filt S pf \<phi> = Inr (cf, z)"
   defines "L \<equiv> log_prefix (keep_spec filt \<phi> S) (sf pf) S fin (concat (map Rep_bytes ss))"
   shows "\<not> has_verror (vrun cf fin z ss) \<longleftrightarrow> L \<noteq> None"
     and "L = Some \<pi> \<Longrightarrow> flatten_verdicts (vverdicts (vrun cf fin z ss)) = verdict_spec S typed_\<phi> \<pi>"
 proof -
   let ?s = "concat (map Rep_bytes ss)" and ?K = "keep_spec filt \<phi> S"
   note wf = wf_vstate_vinit[OF init]
-  then obtain ust0 where init': "vinit ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
+  then obtain ust0 where init': "vinit bt ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
     unfolding wf_vstate_def by blast
   obtain outs z' where v: "vfeed_chunks cf ss z = (outs, z')"
     by (cases "vfeed_chunks cf ss z")
@@ -966,7 +1002,7 @@ proof -
 qed
 
 theorem vrun_log:
-  assumes init: "vinit ix mw rw filt S pf \<phi> = Inr (cf, z)"
+  assumes init: "vinit bt ix mw rw filt S pf \<phi> = Inr (cf, z)"
     and log: "log_prefix (\<lambda>_. True) (sf pf) S fin (concat (map Rep_bytes ss)) = Some \<pi>"
   shows "\<not> has_verror (vrun cf fin z ss)"
     and "flatten_verdicts (vverdicts (vrun cf fin z ss)) = verdict_spec S typed_\<phi> \<pi>"
@@ -981,7 +1017,7 @@ proof -
 qed
 
 corollary vfeed_chunks_log:
-  assumes init: "vinit ix mw rw filt S pf \<phi> = Inr (cf, z)"
+  assumes init: "vinit bt ix mw rw filt S pf \<phi> = Inr (cf, z)"
     and log: "log_lang (concat (map Rep_bytes ss) @ s') es'"
     and ok: "\<not> has_verror (fst (vfeed_chunks cf ss z))"
   obtains es es'' \<pi> where "es' = es @ es''"
@@ -1008,7 +1044,7 @@ qed
 text \<open>The verdicts of a log's entries are output as soon as the next item begins.\<close>
 
 corollary vfeed_chunks_prompt:
-  assumes init: "vinit ix mw rw filt S pf \<phi> = Inr (cf, z)"
+  assumes init: "vinit bt ix mw rw filt S pf \<phi> = Inr (cf, z)"
     and "Glex s ts" "G_parser ts es" "c = CHR ''@'' \<or> c = CHR ''>''"
     and "concat (map Rep_bytes ss) = s @ [c]"
     and p: "prefix_of_items (sf pf) S None es = Some \<pi>"
@@ -1097,8 +1133,19 @@ next
       by (rule vordered_append[OF vflush_ordered[OF f] vordered_append[OF _ Cons.IH[OF r]]]) (simp add: ve)
   next
     case (Inr tp)
-    then show ?thesis
-      using Cons.IH[of "(fst z, snd tp)" "tp # pend" outs z'] Cons.prems by simp
+    show ?thesis
+    proof (cases "vc_batch cf")
+      case True
+      then show ?thesis
+        using Cons.IH[of "(fst z, snd tp)" "tp # pend" outs z'] Cons.prems Inr by simp
+    next
+      case False
+      obtain os z1 where f: "vflush (rev (tp # pend)) (fst z, snd tp) = (os, z1)" by fastforce
+      obtain outs2 where r: "vitemsb cf xs z1 [] [] = (outs2, z')" and outs: "outs = os @ outs2"
+        using Cons.prems vitemsb_acc[of cf xs z1 "[]" "rev os"] False by (auto simp: Inr f split: prod.splits)
+      show ?thesis
+        unfolding outs using vordered_append[OF vflush_ordered[OF f] Cons.IH[OF r]] by simp
+    qed
   qed
 qed
 
