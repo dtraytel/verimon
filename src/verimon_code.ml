@@ -9414,6 +9414,8 @@ type tysym = TAny of nat | TNum of nat | TCst of ty;;
 type ('a, 'b) pact = PShift of nat |
   PReduce of ('a * (('a, 'b) sym * irel) list) * nat;;
 
+type sq = SQ_SKIP | SQ_F1 | SQ_AFTER | SQ_FN;;
+
 type ('a, 'b) dact = DShift | DReduce of ('a * (('a, 'b) sym * irel) list);;
 
 type ('a, 'b) ptabs =
@@ -74871,6 +74873,12 @@ s j
                          p acc))
             else (acc, (l, (p, sp))))));;
 
+let rec sq_st
+  x0 ts evs = match x0, ts, evs with SQ_SKIP, ts, evs -> F_SKIP (ts, evs)
+    | SQ_F1, ts, evs -> F_SFIELD1 (ts, evs)
+    | SQ_AFTER, ts, evs -> F_SAFTER (ts, evs)
+    | SQ_FN, ts, evs -> F_SFIELDN (ts, evs);;
+
 let rec ed_cmp x = the ccompare_event_dataa x;;
 
 let rec ed_out
@@ -75129,12 +75137,31 @@ let rec iunsigned
              (if idx_less r Z.zero then None else Some r))
       else (let (a, b) = ibbase_of s n i in inat_of_digits s n a b));;
 
+let wide_words : bool
+  = less_eq_nat (Nat (Z.of_int 61)) (len_of_dflt_size Type);;
+
 let uint_half : Uint.t = power power_uint (uint (Z.of_int 2)) wivs_index;;
 
 let rec integer_of_uint
   n = (if Uint.less n uint_half then Z.of_int n
         else Z.add (Z.of_int (Stdlib.(-) n uint_half))
                (power power_integer (Z.of_int 2) wivs_index));;
+
+let uint_48 : Uint.t = uint (Z.of_int 48);;
+
+let uint_10 : Uint.t = uint (Z.of_int 10);;
+
+let rec ddigits_w
+  s n i acc =
+    (if Uint.less i n
+      then (let c = String.get s i in
+             (if (('\048' : char) <= c) && ((c : char) <= '\057')
+               then ddigits_w s n (Stdlib.(+) i 1)
+                      (Stdlib.(+) (Stdlib.( * ) acc uint_10)
+                        (Stdlib.(-) (Char.code c) uint_48))
+               else (if ((c : char) = '\095')
+                      then ddigits_w s n (Stdlib.(+) i 1) acc else None)))
+      else Some acc);;
 
 let rec ddigits_u
   s n i acc =
@@ -75149,13 +75176,17 @@ let rec ddigits_u
                       else (Z.neg (Z.of_int 1)))))
       else acc);;
 
+let uint_18 : Uint.t = uint (Z.of_int 18);;
+
 let rec iunsigned_u
   s n i =
     (if Uint.less i n &&
           ((('\049' : char) <= (String.get s i)) &&
             (((String.get s i) : char) <= '\057'))
-      then (let r = ddigits_u s n i Z.zero in
-             (if Z.lt r Z.zero then None else Some r))
+      then (if wide_words && Uint.less_eq (Stdlib.(-) n i) uint_18
+             then map_option integer_of_uint (ddigits_w s n i 0)
+             else (let r = ddigits_u s n i Z.zero in
+                    (if Z.lt r Z.zero then None else Some r)))
       else (let (a, b) = ibbase_of s (integer_of_uint n) (integer_of_uint i) in
              inat_of_digits s (integer_of_uint n) a b));;
 
@@ -75461,14 +75492,121 @@ let rec eskip_u
       | E_QUOTED (_, _, _) -> skip_quoted_u s n i | E_ESCAPE (_, _, _) -> i
       | E_COMMENT -> skip_comment_u s n i);;
 
+let rec equal_sq x0 x1 = match x0, x1 with SQ_AFTER, SQ_FN -> false
+                   | SQ_FN, SQ_AFTER -> false
+                   | SQ_F1, SQ_FN -> false
+                   | SQ_FN, SQ_F1 -> false
+                   | SQ_F1, SQ_AFTER -> false
+                   | SQ_AFTER, SQ_F1 -> false
+                   | SQ_SKIP, SQ_FN -> false
+                   | SQ_FN, SQ_SKIP -> false
+                   | SQ_SKIP, SQ_AFTER -> false
+                   | SQ_AFTER, SQ_SKIP -> false
+                   | SQ_SKIP, SQ_F1 -> false
+                   | SQ_F1, SQ_SKIP -> false
+                   | SQ_FN, SQ_FN -> true
+                   | SQ_AFTER, SQ_AFTER -> true
+                   | SQ_F1, SQ_F1 -> true
+                   | SQ_SKIP, SQ_SKIP -> true;;
+
+let rec fskip_u
+  s n i q =
+    (let ia = skip_white_u s n i in
+      (if Uint.less ia n
+        then (let c = String.get s ia in
+               (match q
+                 with SQ_SKIP ->
+                   (if ((c : char) = '\040')
+                     then fskip_u s n (Stdlib.(+) ia 1) SQ_F1 else (ia, q))
+                 | SQ_F1 ->
+                   (if ((c : char) = '\041') && equal_sq q SQ_F1
+                     then fskip_u s n (Stdlib.(+) ia 1) SQ_SKIP
+                     else (if (('\048' : char) <= c) &&
+                                ((c : char) <= '\057') ||
+                                ((('\097' : char) <= c) &&
+                                   ((c : char) <= '\122') ||
+                                  ((('\065' : char) <= c) &&
+                                     ((c : char) <= '\090') ||
+                                    (((c : char) = '\095') ||
+                                      (((c : char) = '\091') ||
+(((c : char) = '\093') ||
+  (((c : char) = '\047') ||
+    (((c : char) = '\058') ||
+      (((c : char) = '\045') ||
+        (((c : char) = '\046') || ((c : char) = '\033'))))))))))
+                            then (let j = skip_simple_u s n (Stdlib.(+) ia 1) in
+                                   (if Uint.less j n
+                                     then (let d = String.get s j in
+    (if ((d : char) = '\044') then fskip_u s n (Stdlib.(+) j 1) SQ_FN
+      else (if ((d : char) = '\041') then fskip_u s n (Stdlib.(+) j 1) SQ_SKIP
+             else (if ((d : char) = '\032') ||
+                        (((d : char) = '\009') ||
+                          (((d : char) = '\010') || ((d : char) = '\013')))
+                    then fskip_u s n (Stdlib.(+) j 1) SQ_AFTER else (ia, q)))))
+                                     else (ia, q)))
+                            else (ia, q)))
+                 | SQ_AFTER ->
+                   (if ((c : char) = '\044')
+                     then fskip_u s n (Stdlib.(+) ia 1) SQ_FN
+                     else (if ((c : char) = '\041')
+                            then fskip_u s n (Stdlib.(+) ia 1) SQ_SKIP
+                            else (ia, q)))
+                 | SQ_FN ->
+                   (if ((c : char) = '\041') && equal_sq q SQ_F1
+                     then fskip_u s n (Stdlib.(+) ia 1) SQ_SKIP
+                     else (if (('\048' : char) <= c) &&
+                                ((c : char) <= '\057') ||
+                                ((('\097' : char) <= c) &&
+                                   ((c : char) <= '\122') ||
+                                  ((('\065' : char) <= c) &&
+                                     ((c : char) <= '\090') ||
+                                    (((c : char) = '\095') ||
+                                      (((c : char) = '\091') ||
+(((c : char) = '\093') ||
+  (((c : char) = '\047') ||
+    (((c : char) = '\058') ||
+      (((c : char) = '\045') ||
+        (((c : char) = '\046') || ((c : char) = '\033'))))))))))
+                            then (let j = skip_simple_u s n (Stdlib.(+) ia 1) in
+                                   (if Uint.less j n
+                                     then (let d = String.get s j in
+    (if ((d : char) = '\044') then fskip_u s n (Stdlib.(+) j 1) SQ_FN
+      else (if ((d : char) = '\041') then fskip_u s n (Stdlib.(+) j 1) SQ_SKIP
+             else (if ((d : char) = '\032') ||
+                        (((d : char) = '\009') ||
+                          (((d : char) = '\010') || ((d : char) = '\013')))
+                    then fskip_u s n (Stdlib.(+) j 1) SQ_AFTER else (ia, q)))))
+                                     else (ia, q)))
+                            else (ia, q)))))
+        else (ia, q)));;
+
+let rec fskip_st
+  s n i q ts evs =
+    (let (j, qa) = fskip_u s n i q in (j, Some (sq_st qa ts evs)));;
+
+let rec skip_prefix
+  s n i p =
+    (match p with None -> (i, p) | Some F_INIT -> (i, p) | Some F_TS -> (i, p)
+      | Some (F_DB (_, _)) -> (i, p) | Some (F_NAME (_, _, _)) -> (i, p)
+      | Some (F_TUPLES (_, _, _)) -> (i, p)
+      | Some (F_FIELD1 (_, _, _)) -> (i, p)
+      | Some (F_AFTER (_, _, _, _)) -> (i, p)
+      | Some (F_FIELDN (_, _, _, _)) -> (i, p)
+      | Some (F_SKIP (a, b)) -> fskip_st s n i SQ_SKIP a b
+      | Some (F_SFIELD1 (a, b)) -> fskip_st s n i SQ_F1 a b
+      | Some (F_SAFTER (a, b)) -> fskip_st s n i SQ_AFTER a b
+      | Some (F_SFIELDN (a, b)) -> fskip_st s n i SQ_FN a b
+      | Some F_CMD -> (i, p) | Some (F_ARGS (_, _)) -> (i, p));;
+
 let rec floop_u
   k s n b i l p sp acc =
     (match l
       with E_INIT ->
-        (let ia = eskip_u E_INIT s n i in
-          (if Uint.less ia n
-            then (let c = String.get s ia in
-                  let ii = integer_of_uint ia in
+        (let (ia, pa) = skip_prefix s n i p in
+         let ib = eskip_u E_INIT s n ia in
+          (if Uint.less ib n
+            then (let c = String.get s ib in
+                  let ii = integer_of_uint ib in
                    (if (('\048' : char) <= c) && ((c : char) <= '\057') ||
                          ((('\097' : char) <= c) && ((c : char) <= '\122') ||
                            ((('\065' : char) <= c) && ((c : char) <= '\090') ||
@@ -75482,7 +75620,7 @@ let rec floop_u
                      then (let tp = idx_add b ii in
                            let j =
                              eskip_u (E_SIMPLE ([], ii, tp)) s n
-                               (Stdlib.(+) ia 1)
+                               (Stdlib.(+) ib 1)
                              in
                            let jj = integer_of_uint j in
                             (if Uint.less j n
@@ -75490,60 +75628,60 @@ let rec floop_u
                                      (if ((ca : char) = '\034') &&
    is_r [] s ii jj
                                        then floop_u k s n b (Stdlib.(+) j 1)
-      (E_QUOTED ([], idx_succ jj, tp)) p sp acc
+      (E_QUOTED ([], idx_succ jj, tp)) pa sp acc
                                        else (let t =
        T_STR ((fun s i j -> let n = String.length s in
     if i < 0 || i >= n then ""
     else let e = if j < 0 || j > n then n else j in
       if e <= i then "" else String.sub s i (e - i))
-               s ia j)
+               s ib j)
        in
       (match elex_init (idx_add b jj) jj ca
         with R_SAME ->
-          (let (acca, pa) = efeed k t tp p sp acc in
+          (let (acca, pb) = efeed k t tp pa sp acc in
             floop_u k s n b (Stdlib.(+) j 1) E_INIT None sp
-              (echar_err (idx_add b jj) ca pa acca))
+              (echar_err (idx_add b jj) ca pb acca))
         | R_NEXT la ->
-          (let (acca, pa) = efeed k t tp p sp acc in
-            floop_u k s n b (Stdlib.(+) j 1) la pa (start tp pa sp) acca)
+          (let (acca, pb) = efeed k t tp pa sp acc in
+            floop_u k s n b (Stdlib.(+) j 1) la pb (start tp pb sp) acca)
         | R_TOK (ta, tpa, la) ->
-          (let (acca, pa) = efeed k t tp p sp acc in
-           let (accb, paa) = efeed k ta tpa pa (start tp pa sp) acca in
+          (let (acca, pb) = efeed k t tp pa sp acc in
+           let (accb, paa) = efeed k ta tpa pb (start tp pb sp) acca in
             floop_u k s n b (Stdlib.(+) j 1) la paa
-              (start tpa paa (start tp pa sp)) accb)
+              (start tpa paa (start tp pb sp)) accb)
         | R_TOK2 (_, _, _, _, _) ->
-          (let (acca, pa) = efeed k t tp p sp acc in
+          (let (acca, pb) = efeed k t tp pa sp acc in
             floop_u k s n b (Stdlib.(+) j 1) E_INIT None sp
-              (echar_err (idx_add b jj) ca pa acca))
+              (echar_err (idx_add b jj) ca pb acca))
         | R_TOK_ERR (_, _) ->
-          (let (acca, pa) = efeed k t tp p sp acc in
+          (let (acca, pb) = efeed k t tp pa sp acc in
             floop_u k s n b (Stdlib.(+) j 1) E_INIT None sp
-              (echar_err (idx_add b jj) ca pa acca))
+              (echar_err (idx_add b jj) ca pb acca))
         | R_ERR ->
-          (let (acca, pa) = efeed k t tp p sp acc in
+          (let (acca, pb) = efeed k t tp pa sp acc in
             floop_u k s n b (Stdlib.(+) j 1) E_INIT None sp
-              (echar_err (idx_add b jj) ca pa acca))))))
-                              else (acc, (E_SIMPLE ([], ii, tp), (p, sp)))))
+              (echar_err (idx_add b jj) ca pb acca))))))
+                              else (acc, (E_SIMPLE ([], ii, tp), (pa, sp)))))
                      else (match elex_init (idx_add b ii) ii c
                             with R_SAME ->
-                              floop_u k s n b (Stdlib.(+) ia 1) E_INIT None sp
-                                (echar_err (idx_add b ii) c p acc)
+                              floop_u k s n b (Stdlib.(+) ib 1) E_INIT None sp
+                                (echar_err (idx_add b ii) c pa acc)
                             | R_NEXT la ->
-                              floop_u k s n b (Stdlib.(+) ia 1) la p sp acc
+                              floop_u k s n b (Stdlib.(+) ib 1) la pa sp acc
                             | R_TOK (t, tp, la) ->
-                              (let (acca, pa) = efeed k t tp p sp acc in
-                                floop_u k s n b (Stdlib.(+) ia 1) la pa
-                                  (start tp pa sp) acca)
+                              (let (acca, pb) = efeed k t tp pa sp acc in
+                                floop_u k s n b (Stdlib.(+) ib 1) la pb
+                                  (start tp pb sp) acca)
                             | R_TOK2 (_, _, _, _, _) ->
-                              floop_u k s n b (Stdlib.(+) ia 1) E_INIT None sp
-                                (echar_err (idx_add b ii) c p acc)
+                              floop_u k s n b (Stdlib.(+) ib 1) E_INIT None sp
+                                (echar_err (idx_add b ii) c pa acc)
                             | R_TOK_ERR (_, _) ->
-                              floop_u k s n b (Stdlib.(+) ia 1) E_INIT None sp
-                                (echar_err (idx_add b ii) c p acc)
+                              floop_u k s n b (Stdlib.(+) ib 1) E_INIT None sp
+                                (echar_err (idx_add b ii) c pa acc)
                             | R_ERR ->
-                              floop_u k s n b (Stdlib.(+) ia 1) E_INIT None sp
-                                (echar_err (idx_add b ii) c p acc))))
-            else (acc, (E_INIT, (p, sp)))))
+                              floop_u k s n b (Stdlib.(+) ib 1) E_INIT None sp
+                                (echar_err (idx_add b ii) c pa acc))))
+            else (acc, (E_INIT, (pa, sp)))))
       | E_SIMPLE (_, _, _) ->
         (let ia = eskip_u l s n i in
           (if Uint.less ia n
