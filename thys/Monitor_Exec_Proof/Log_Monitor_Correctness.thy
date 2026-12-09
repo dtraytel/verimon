@@ -255,12 +255,24 @@ proof (rule mapping_eqI)
   fix k :: "Formula.name \<times> nat"
   obtain p n where k: "k = (p, n)"
     by (cases k)
-  have tab: "(case Mapping.lookup (build_db xs) k of Some (X # _) \<Rightarrow> X | _ \<Rightarrow> {}) =
-      {ts. (p, ts) \<in> set xs \<and> n = length ts}" for xs
-    by (auto simp: build_db_mk_db Mapping.lookup.rep_eq mk_db.rep_eq k)
+  define T where "T xs = {ts. (p, ts) \<in> set xs \<and> n = length ts}" for xs :: "Formula.event list"
+  define B where "B = (\<exists>X \<in> set xss. \<exists>ts. (p, ts) \<in> set X \<and> n = length ts)"
+  have tab: "(\<lambda>d. case Mapping.lookup d (p, n) of Some (X # _) \<Rightarrow> X | _ \<Rightarrow> {}) \<circ> build_db = T"
+    by (auto simp: build_db_mk_db Mapping.lookup.rep_eq mk_db.rep_eq T_def fun_eq_iff)
+  have ks: "(p, n) \<in> set (remdups (concat (map (\<lambda>xs. map fst (group_evs xs)) xss))) \<longleftrightarrow> B"
+  proof -
+    have kg: "(p, n) \<in> fst ` set (group_evs X) \<longleftrightarrow> (\<exists>ts. (p, ts) \<in> set X \<and> n = length ts)" for X
+      using key_group_evs[of "(p, n)" X] by simp
+    show ?thesis
+      by (simp add: B_def kg)
+  qed
+  have L: "Mapping.lookup (build_dbs xss) (p, n) = (if B then Some (map T xss) else None)"
+    unfolding build_dbs_def Let_def
+    by (simp only: lookup_fold_update ks map_map tab) (simp add: uempty_db_def)
+  have R: "Mapping.lookup (mk_dbs (map set xss)) (p, n) = (if B then Some (map T xss) else None)"
+    by (simp add: Mapping.lookup.rep_eq mk_dbs.rep_eq B_def T_def comp_def)
   show "Mapping.lookup (build_dbs xss) k = Mapping.lookup (mk_dbs (map set xss)) k"
-    by (auto simp: build_dbs_def lookup_fold_update tab uempty_db_def key_group_evs k
-        Mapping.lookup.rep_eq mk_dbs.rep_eq comp_def)
+    unfolding k L R ..
 qed
 
 lemma vskip_fun: "vskip_fun xs q \<longleftrightarrow> q \<in> set xs"
@@ -396,13 +408,13 @@ next
   show ?case
   proof (cases "vconv cf x (snd z)")
     case (Inl v)
-    obtain os z1 where f: "vflush (rev pend) z = (os, z1)" by fastforce
+    obtain os z1 where f: "vflush (rev pend) z = (os, z1)" by (rule prod.exhaust)
     show ?thesis
       using Cons.IH[of z1 "[]" "v # rev os @ acc"] Cons.IH[of z1 "[]" "v # rev os"]
       by (simp add: Inl f split: prod.splits)
   next
     case (Inr tp)
-    obtain os z1 where f: "vflush (rev (tp # pend)) (fst z, snd tp) = (os, z1)" by fastforce
+    obtain os z1 where f: "vflush (rev pend @ [tp]) (fst z, snd tp) = (os, z1)" by (rule prod.exhaust)
     show ?thesis
       using Cons.IH[of "(fst z, snd tp)" "tp # pend" acc] Cons.IH[of z1 "[]" "rev os @ acc"]
         Cons.IH[of z1 "[]" "rev os"]
@@ -451,8 +463,15 @@ next
         (os, z') \<Rightarrow> (VO_VERDICTS vs1 # os, z'))"
       using vitemsb_acc[of cf xs "(ust1, t)" "[]" "[VO_VERDICTS vs1]"] v False f p
       by (simp split: prod.splits)
+    have us: "usteps (rev pend @ tps) ust = (vs1 @ fst (usteps tps' ust1), snd (usteps tps' ust1))"
+      using u p tps(2) by (simp split: prod.splits)
+    have l: "last (lt # map snd tps) = last (t # map snd tps')"
+      using tps(2) by simp
+    obtain os2 z2 where v2: "vitemsb cf xs (ust1, t) [] [] = (os2, z2)"
+      by (rule prod.exhaust)
     show ?thesis
-      using IH False r u p tps by (simp add: vrunb_def split: prod.splits)
+      unfolding r l
+      using IH False us v2 by (simp add: vrunb_def)
   qed
 qed
 
@@ -468,7 +487,7 @@ next
   show ?case
   proof (cases "vconv cf x (snd z)")
     case (Inl v)
-    obtain os z1 where f: "vflush (rev pend) z = (os, z1)" by fastforce
+    obtain os z1 where f: "vflush (rev pend) z = (os, z1)" by (rule prod.exhaust)
     obtain pos e where ve: "v = VO_ERROR pos e"
       using vconv_Inl[OF Inl] by blast
     show ?thesis
@@ -487,11 +506,11 @@ next
         by blast
       then have "oks (x # xs) = Some (e # es) \<and> those (map (conv_item cf) (e # es)) = Some ((ys, t) # tps) \<and>
           sorted (snd z # map snd ((ys, t) # tps))"
-        using c le x by simp
+        using c le x by simp (meson le_trans)
       with Cons.prems show False
         by blast
     qed
-    obtain os z1 where f: "vflush (rev (tp # pend)) (fst z, t) = (os, z1)" by fastforce
+    obtain os z1 where f: "vflush (rev pend @ [(ys, t)]) (fst z, t) = (os, z1)" by (rule prod.exhaust)
     have s1: "snd z1 = t"
       using f by (auto simp: vflush_def split: if_splits prod.splits)
     show ?thesis
@@ -508,7 +527,7 @@ next
 qed
 
 lemma vitems_has_err: "has_err xs \<Longrightarrow> has_verror (fst (vitems cf xs z))"
-  unfolding vitems_def by (rule vitemsb_err) (simp add: oks_None_iff)
+  unfolding vitems_def by (rule vitemsb_err) (simp add: oks_None_iff[symmetric])
 
 subsection \<open>Well-typed finite prefix of a log\<close>
 

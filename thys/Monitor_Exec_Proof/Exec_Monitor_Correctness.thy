@@ -275,11 +275,11 @@ definition emout :: "Formula.trace \<Rightarrow> ty Formula.formula \<Rightarrow
      Formula.sat \<sigma> Map.empty (val (Formula.nfv \<phi>) (Formula.fv_list \<phi>) v) i \<phi>})) [a..<b]"
 
 lemma emout_append: "a \<le> b \<Longrightarrow> b \<le> c \<Longrightarrow> emout \<sigma> \<phi> cs a b @ emout \<sigma> \<phi> cs b c = emout \<sigma> \<phi> cs a c"
-  unfolding emout_def by (simp add: upt_add_eq_append'[symmetric])
+  by (simp add: emout_def upt_add_eq_append'[of a b c])
 
 lemma last_ts_le_append: "Rep_prefix \<pi>' = Rep_prefix \<pi> @ b \<Longrightarrow> \<forall>t \<in> set (map snd b). last_ts \<pi> \<le> t"
   using Rep_prefix[of \<pi>']
-  by (cases "Rep_prefix \<pi>" rule: rev_cases) (auto simp: last_ts.rep_eq sorted_append)
+  by (cases "Rep_prefix \<pi>" rule: rev_cases) (auto simp: last_ts.rep_eq sorted_append list.case_eq_if)
 
 lemma enext_last_ts: "Rep_prefix \<pi>' = Rep_prefix \<pi> @ b \<Longrightarrow> enext (last_ts \<pi>) (map snd b) = last_ts \<pi>'"
   by (cases b rule: rev_cases) (auto simp: enext_def last_ts.rep_eq list.case_eq_if)
@@ -401,7 +401,7 @@ proof -
   have R1: "Rep_prefix \<pi>1 = Rep_prefix \<pi> @ b1"
     unfolding \<pi>1_def using s1 by (simp add: Abs_prefix_inverse)
   show thesis
-    by (rule that[OF R1]) (use assms R1 in \<open>simp_all add: wty_prefix.rep_eq pfinite.rep_eq\<close>)
+    by (rule that[OF R1]) (use assms R1 in \<open>auto simp: wty_prefix.rep_eq pfinite.rep_eq\<close>)
 qed
 
 lemma emgood_split:
