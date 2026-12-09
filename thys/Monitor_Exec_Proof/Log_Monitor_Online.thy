@@ -11,19 +11,6 @@ text \<open>The invariant @{text wf_vstate} relates the state to the bytes read 
 
 subsection \<open>Monitor state after a prefix\<close>
 
-primrec emsteps0_state :: "(Formula.database \<times> nat) list \<Rightarrow> emstate \<Rightarrow> emstate" where
-  "emsteps0_state [] ds = ds"
-| "emsteps0_state (tdb # \<pi>) ds = emsteps0_state \<pi> (snd (emstep (apfst mk_db tdb) ds))"
-
-lift_definition emsteps_state :: "Formula.prefix \<Rightarrow> emstate \<Rightarrow> emstate" is emsteps0_state .
-
-lemma emsteps0_stateless_append: "emsteps0_stateless (\<pi> @ \<pi>') ds =
-  emsteps0_stateless \<pi> ds @ emsteps0_stateless \<pi>' (emsteps0_state \<pi> ds)"
-  by (induction \<pi> arbitrary: ds) (simp_all add: split_beta)
-
-lemma emsteps0_state_append: "emsteps0_state (\<pi> @ \<pi>') ds = emsteps0_state \<pi>' (emsteps0_state \<pi> ds)"
-  by (induction \<pi> arbitrary: ds) simp_all
-
 lemma emstep_indices:
   assumes "emstep tdb ds = (vs, ds')"
   shows "emstate_i ds \<le> emstate_i ds'" and "(k, t, X) \<in> set vs \<Longrightarrow> emstate_i ds \<le> k \<and> k < emstate_i ds'"
@@ -95,35 +82,25 @@ qed
 
 subsection \<open>Feeding the parsed items\<close>
 
-lemma usteps_state:
-  "(snd (usteps tps ust)) = emsteps0_state (map (apfst set) tps) (ust)"
-proof (induction tps arbitrary: ust)
-  case (Cons tp tps)
-  obtain xs t where tp: "tp = (xs, t)"
-    by (cases tp)
-  obtain vs1 ust1 where u: "emstep (build_db xs, t) ust = (vs1, ust1)"
-    by fastforce
-  have "emstep (mk_db (set xs), t) ust = (vs1, ust1)"
-    using u by (simp add: build_db_mk_db)
-  then show ?case
-    using Cons.IH[of ust1] u by (cases "usteps tps ust1") (simp add: tp)
-qed simp
-
 lemma vitems_from:
   assumes oks: "oks xs = Some es" and v: "vitems cf xs (ust, lt) = (vs, z')"
   shows "those (map (conv_item cf) es) = None \<Longrightarrow> has_verror vs"
     and "those (map (conv_item cf) es) = Some tps \<Longrightarrow> \<not> has_verror vs \<longleftrightarrow> sorted (lt # map snd tps)"
     and "those (map (conv_item cf) es) = Some tps \<Longrightarrow> \<not> has_verror vs \<Longrightarrow>
-      vverdicts vs = fst (usteps tps ust) \<and> z' = (snd (usteps tps ust), last (lt # map snd tps))"
+      vverdicts vs = fst (ubatch tps ust) \<and> z' = (snd (ubatch tps ust), last (lt # map snd tps))"
 proof -
-  note ok = vitems_ok[OF oks v]
   show "those (map (conv_item cf) es) = None \<Longrightarrow> has_verror vs"
-    using ok by force
+    using vitemsb_err[of xs cf "(ust, lt)" "[]" "[]"] oks v by (auto simp: vitems_def)
   assume tps: "those (map (conv_item cf) es) = Some tps"
+  have ok: "vitems cf xs (ust, lt) = vflush tps (ust, last (lt # map snd tps))"
+    if "sorted (lt # map snd tps)"
+    unfolding vitems_def using vitemsb_ok[OF oks tps that, of ust "[]"] by simp
+  have err: "has_verror vs" if "\<not> sorted (lt # map snd tps)"
+    using vitemsb_err[of xs cf "(ust, lt)" "[]" "[]"] oks tps that v by (auto simp: vitems_def)
   show "\<not> has_verror vs \<longleftrightarrow> sorted (lt # map snd tps)"
-    using ok vitems_noerr[OF oks tps, of lt ust] v tps by fastforce
-  show "\<not> has_verror vs \<Longrightarrow> vverdicts vs = fst (usteps tps ust) \<and> z' = (snd (usteps tps ust), last (lt # map snd tps))"
-    using ok tps by fastforce
+    using ok err v by (auto simp: vflush_ubatch)
+  show "\<not> has_verror vs \<Longrightarrow> vverdicts vs = fst (ubatch tps ust) \<and> z' = (snd (ubatch tps ust), last (lt # map snd tps))"
+    using ok err v by (auto simp: vflush_ubatch ubatch_def)
 qed
 
 subsection \<open>Prefix denoted by the items\<close>
@@ -205,7 +182,8 @@ lemma vitems_fin:
   shows "those (map (conv_item cf) es) = None \<Longrightarrow> has_verror V"
     and "those (map (conv_item cf) es) = Some tps \<Longrightarrow> \<not> has_verror V \<longleftrightarrow> sorted (lt # map snd (tps @ fin_tps fin))"
     and "those (map (conv_item cf) es) = Some tps \<Longrightarrow> \<not> has_verror V \<Longrightarrow>
-      vverdicts V = fst (usteps (tps @ fin_tps fin) ust)"
+      vverdicts V = fst (ubatch tps ust) @ (case fin of None \<Rightarrow> []
+        | Some t \<Rightarrow> fst (emstep (build_db [], t) (snd (ubatch tps ust))))"
 proof -
   note F = vitems_from[OF oks v]
   show "those (map (conv_item cf) es) = None \<Longrightarrow> has_verror V"
@@ -213,27 +191,29 @@ proof -
   assume tps: "those (map (conv_item cf) es) = Some tps"
   have A: "\<not> has_verror vs \<longleftrightarrow> sorted (lt # map snd tps)"
     using F(2)[OF tps] .
-  have B: "\<not> has_verror vs \<Longrightarrow> vverdicts vs = fst (usteps tps ust) \<and> z' = (snd (usteps tps ust), last (lt # map snd tps))"
+  have B: "\<not> has_verror vs \<Longrightarrow> vverdicts vs = fst (ubatch tps ust) \<and> z' = (snd (ubatch tps ust), last (lt # map snd tps))"
     using F(3)[OF tps] .
   have E: "(\<not> has_verror V \<longleftrightarrow> sorted (lt # map snd (tps @ fin_tps fin))) \<and>
-    (\<not> has_verror V \<longrightarrow> vverdicts V = fst (usteps (tps @ fin_tps fin) ust))"
+    (\<not> has_verror V \<longrightarrow> vverdicts V = fst (ubatch tps ust) @ (case fin of None \<Rightarrow> []
+        | Some t \<Rightarrow> fst (emstep (build_db [], t) (snd (ubatch tps ust)))))"
   proof (cases fin)
     case None
     then show ?thesis
       using A B by (auto simp: V_def fin_tps_def)
   next
     case (Some t)
-    obtain vs1 ust1 where u: "emstep (build_db [], t) (snd (usteps tps ust)) = (vs1, ust1)"
+    obtain vs1 ust1 where u: "emstep (build_db [], t) (snd (ubatch tps ust)) = (vs1, ust1)"
       by (metis prod.exhaust)
     have S1: "sorted (lt # map snd tps) \<Longrightarrow> sorted (lt # map snd (tps @ fin_tps fin)) \<longleftrightarrow> \<not> t < last (lt # map snd tps)"
       using sorted_snoc_last[of lt "map snd tps" t] by (auto simp: Some fin_tps_def not_less)
     have S2: "\<not> sorted (lt # map snd tps) \<Longrightarrow> \<not> sorted (lt # map snd (tps @ fin_tps fin))"
       by (auto simp: sorted_append)
     show ?thesis
-      using A B u S1 S2 by (auto simp: V_def Some vtp_def usteps_append fin_tps_def split: prod.splits)
+      using A B u S1 S2 by (auto simp: V_def Some vtp_def fin_tps_def split: prod.splits)
   qed
   then show "\<not> has_verror V \<longleftrightarrow> sorted (lt # map snd (tps @ fin_tps fin))"
-    and "\<not> has_verror V \<Longrightarrow> vverdicts V = fst (usteps (tps @ fin_tps fin) ust)"
+    and "\<not> has_verror V \<Longrightarrow> vverdicts V = fst (ubatch tps ust) @ (case fin of None \<Rightarrow> []
+        | Some t \<Rightarrow> fst (emstep (build_db [], t) (snd (ubatch tps ust))))"
     by auto
 qed
 
@@ -360,8 +340,16 @@ context
   fixes ix :: ipolicy and mw :: bool
 begin
 
+text \<open>A monitor state is good after a prefix if it simulates a valid kernel state for the prepared
+  formula after the prefix (@{const emgood}): then the verdicts it outputs do not depend on how the
+  time points were grouped into steps.\<close>
+
+definition egood :: "Formula.prefix \<Rightarrow> emstate \<Rightarrow> bool" where
+  "egood \<pi> ust \<longleftrightarrow> emgood (lsig_lookup S) (convert_tysym o check_subst o TAny) (eprep (\<psi>_mw mw))
+     (Formula.nfv (eprep (\<psi>_mw mw))) (ecols (Formula.fv_list (eprep (\<psi>_mw mw)))) \<pi> ust"
+
 text \<open>The parser state of @{text z} is the streaming parser's after the bytes @{text s}, and its
-  monitor state the executable monitor's after the prefix @{text \<pi>} of the kept events.\<close>
+  monitor state is good after the prefix @{text \<pi>} of the kept events.\<close>
 
 definition wf_vstate :: "bool \<Rightarrow> (bytes \<Rightarrow> double option) \<Rightarrow> vconf \<Rightarrow> string \<Rightarrow> Formula.prefix \<Rightarrow> vstate \<Rightarrow> bool" where
   "wf_vstate filt pf cf s \<pi> z \<longleftrightarrow> (\<exists>ust0 b l ps sp ust es.
@@ -369,7 +357,7 @@ definition wf_vstate :: "bool \<Rightarrow> (bytes \<Rightarrow> double option) 
      z = ((b, l, Some ps, sp), (ust, last_ts \<pi>)) \<and> wf0 l \<and>
      fstream_run (keep_spec filt \<phi> S) s fstream_init = Some (es, abs_l0 l, map_fpstate Rep_bytes ps) \<and>
      prefix_of_items (sf pf) S None es = Some \<pi> \<and>
-     ust = emsteps_state \<pi> (ust0))"
+     egood \<pi> ust)"
 
 lemma emonitor_verdict_spec:
   assumes init: "vinit ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
@@ -396,25 +384,68 @@ proof -
     by (auto simp: emonitor_Rep R emsteps0_stateless_append)
 qed
 
+lemma egood_init:
+  assumes "vinit ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
+  shows "egood pnil ust0"
+  using eminit_verimon_emgood[OF vinit_Inr_state(4,5)[OF assms]] by (simp add: egood_def map_sig_lsig)
+
+lemma egood_ubatch:
+  assumes g: "egood \<pi> ust" and R: "Rep_prefix \<pi>' = Rep_prefix \<pi> @ map (apfst set) (tps1 @ tps2)"
+    and wty: "wty_prefix (lsig_lookup S) \<pi>'" and fin: "pfinite \<pi>'"
+  shows "fst (ubatch tps1 ust) @ emsteps0_stateless (map (apfst set) tps2) (snd (ubatch tps1 ust)) =
+      emsteps0_stateless (map (apfst set) (tps1 @ tps2)) ust"
+    and "egood \<pi>' (emsteps0_state (map (apfst set) tps2) (snd (ubatch tps1 ust)))"
+proof -
+  have db: "build_dbs (map fst tps1) = mk_dbs (map fst (map (apfst set) tps1))"
+    by (simp add: build_dbs_mk_dbs comp_def)
+  have ts: "map snd tps1 = map snd (map (apfst set) tps1)"
+    by simp
+  show "fst (ubatch tps1 ust) @ emsteps0_stateless (map (apfst set) tps2) (snd (ubatch tps1 ust)) =
+      emsteps0_stateless (map (apfst set) (tps1 @ tps2)) ust"
+    and "egood \<pi>' (emsteps0_state (map (apfst set) tps2) (snd (ubatch tps1 ust)))"
+  proof (cases "tps1 = []")
+    case True
+    have R': "Rep_prefix \<pi>' = Rep_prefix \<pi> @ map (apfst set) tps2"
+      using R True by simp
+    show "fst (ubatch tps1 ust) @ emsteps0_stateless (map (apfst set) tps2) (snd (ubatch tps1 ust)) =
+        emsteps0_stateless (map (apfst set) (tps1 @ tps2)) ust"
+      and "egood \<pi>' (emsteps0_state (map (apfst set) tps2) (snd (ubatch tps1 ust)))"
+      using emgood_emsteps0[OF g[unfolded egood_def] R' wty fin] True by (simp_all add: ubatch_def egood_def)
+  next
+    case False
+    note S = emgood_split[OF g[unfolded egood_def], of \<pi>' "map (apfst set) tps1" "map (apfst set) tps2"]
+    show "fst (ubatch tps1 ust) @ emsteps0_stateless (map (apfst set) tps2) (snd (ubatch tps1 ust)) =
+        emsteps0_stateless (map (apfst set) (tps1 @ tps2)) ust"
+      and "egood \<pi>' (emsteps0_state (map (apfst set) tps2) (snd (ubatch tps1 ust)))"
+      using S R wty fin False by (simp_all add: ubatch_def egood_def db)
+  qed
+qed
+
 lemma usteps_mverdicts:
   assumes init: "vinit ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
     and p: "prefix_of_items (sf pf) S None es = Some \<pi>"
     and p': "prefix_of_items (sf pf) S fin es' = Some \<pi>'"
     and R: "Rep_prefix \<pi>' = Rep_prefix \<pi> @ map (apfst set) tps"
-    and D: "ust = emsteps_state \<pi> (ust0)"
-  shows "flatten_verdicts (fst (usteps tps ust)) = verdict_spec S typed_\<phi> \<pi>' - verdict_spec S typed_\<phi> \<pi>"
+    and g: "egood \<pi> ust"
+  shows "flatten_verdicts (emsteps0_stateless (map (apfst set) tps) ust) =
+    verdict_spec S typed_\<phi> \<pi>' - verdict_spec S typed_\<phi> \<pi>"
 proof -
   note M = emonitor_verdict_spec[OF init]
-  have V: "fst (usteps tps ust) =
-    emsteps0_stateless (map (apfst set) tps) (emsteps0_state (Rep_prefix \<pi>) ust0)"
-    by (simp add: usteps_dmsteps0 D emsteps_state_Rep)
+  note w = prefix_of_items_wty[OF p] and w' = prefix_of_items_wty[OF p']
+  have R0: "Rep_prefix \<pi> = Rep_prefix pnil @ Rep_prefix \<pi>"
+    by (simp add: pnil.rep_eq)
+  have g0: "egood \<pi> (emsteps0_state (Rep_prefix \<pi>) ust0)"
+    using emgood_emsteps0[OF egood_init[OF init, unfolded egood_def] R0 w] by (simp add: egood_def)
+  have E: "emsteps0_stateless (map (apfst set) tps) ust =
+      emsteps0_stateless (map (apfst set) tps) (emsteps0_state (Rep_prefix \<pi>) ust0)"
+    by (rule emgood_emsteps0_eq[OF g[unfolded egood_def] g0[unfolded egood_def] R w'])
   have A: "flatten_verdicts (emsteps0_stateless (Rep_prefix \<pi>) ust0) = verdict_spec S typed_\<phi> \<pi>"
     using M[OF p] by (simp only: emonitor_Rep)
   have B: "flatten_verdicts (emsteps0_stateless (Rep_prefix \<pi> @ map (apfst set) tps) ust0) =
     verdict_spec S typed_\<phi> \<pi>'"
     using M[OF p'] by (simp only: emonitor_Rep R)
   show ?thesis
-    unfolding V flatten_verdicts_dmsteps0_append A B ..
+    unfolding E flatten_verdicts_dmsteps0_append A B ..
 qed
 
 subsection \<open>Preservation of the invariant\<close>
@@ -433,7 +464,7 @@ proof -
     unfolding wf_vstate_def
     by (rule exI[of _ ust], rule exI[of _ 0], rule exI[of _ E_INIT], rule exI[of _ F_INIT], rule exI[of _ 0],
         rule exI[of _ ust], rule exI[of _ "[]"])
-      (simp add: init' Z fstream_init_def abs_l0_def prefix_of_items_Nil emsteps_state_Rep pnil.rep_eq)
+      (simp add: init' Z fstream_init_def abs_l0_def prefix_of_items_Nil egood_init[OF init'])
 qed
 
 text \<open>A chunk reports an error once the bytes read denote no prefix; otherwise it preserves the
@@ -450,7 +481,7 @@ proof -
     and z: "z = ((b, l, Some ps, sp), (ust, last_ts \<pi>))" and w0: "wf0 l"
     and R: "fstream_run (keep_spec filt \<phi> S) s fstream_init = Some (es, abs_l0 l, map_fpstate Rep_bytes ps)"
     and p: "prefix_of_items (sf pf) S None es = Some \<pi>"
-    and D: "ust = emsteps_state \<pi> (ust0)"
+    and D: "egood \<pi> ust"
     using wf unfolding wf_vstate_def by blast
   note cf = vinit_Inr_state(1)[OF init]
   let ?K = "keep_spec filt \<phi> S" and ?k = "vkeep cf"
@@ -528,20 +559,22 @@ proof -
           by (simp add: Rep_prefix_of_list)
         have ok: "\<not> has_verror vs"
           using vitems_from(2)[OF oks v Some] True by simp
-        have vv: "vverdicts vs = fst (usteps tps ust)"
-          and mst: "mst = (snd (usteps tps ust), last (last_ts \<pi> # map snd tps))"
+        have vv: "vverdicts vs = fst (ubatch tps ust)"
+          and mst: "mst = (snd (ubatch tps ust), last (last_ts \<pi> # map snd tps))"
           using vitems_from(3)[OF oks v Some ok] by auto
-        have D': "(snd (usteps tps ust)) = emsteps_state ?\<pi>' (ust0)"
-          by (simp add: usteps_state D emsteps_state_Rep Rep' emsteps0_state_append)
-        have mst': "mst = (snd (usteps tps ust), last_ts ?\<pi>')"
+        note w' = prefix_of_items_wty[OF P']
+        note U = egood_ubatch[where tps1 = tps and tps2 = "[]", OF D _ w', simplified, OF Rep']
+        have D': "egood ?\<pi>' (snd (ubatch tps ust))"
+          using U(2) by simp
+        have mst': "mst = (snd (ubatch tps ust), last_ts ?\<pi>')"
           using mst last_ts_append[OF Rep'] by simp
         have wf': "wf_vstate filt pf cf (s @ Rep_bytes c) ?\<pi>' z'"
           unfolding wf_vstate_def
           by (rule exI[of _ ust0], rule exI[of _ "b + bytes_length c"], rule exI[of _ l'], rule exI[of _ ps'],
-              rule exI[of _ sp'], rule exI[of _ "snd (usteps tps ust)"], rule exI[of _ "es @ abs_items es2'"])
+              rule exI[of _ sp'], rule exI[of _ "snd (ubatch tps ust)"], rule exI[of _ "es @ abs_items es2'"])
             (simp add: init z' est mst' w0' R' P' D')
         have V: "flatten_verdicts (vverdicts vs) = verdict_spec S typed_\<phi> ?\<pi>' - verdict_spec S typed_\<phi> \<pi>"
-          using usteps_mverdicts[OF init p P' Rep' D] by (simp add: vv)
+          using usteps_mverdicts[OF init p P' Rep' D] U(1) by (simp add: vv)
         show ?thesis
           using ok wf' V less_eq_prefix_append[OF Rep'] by (simp add: SP' P' outs)
       qed
@@ -568,7 +601,7 @@ proof -
     and z: "z = ((b, l, Some ps, sp), (ust, last_ts \<pi>))" and w0: "wf0 l"
     and R: "fstream_run (keep_spec filt \<phi> S) s fstream_init = Some (es, abs_l0 l, map_fpstate Rep_bytes ps)"
     and p: "prefix_of_items (sf pf) S None es = Some \<pi>"
-    and D: "ust = emsteps_state \<pi> (ust0)"
+    and D: "egood \<pi> ust"
     using wf unfolding wf_vstate_def by blast
   note cf = vinit_Inr_state(1)[OF init]
   let ?K = "keep_spec filt \<phi> S" and ?k = "vkeep cf"
@@ -635,8 +668,13 @@ proof -
           by (simp add: Rep_prefix_of_list)
         have ok: "\<not> has_verror V"
           using VF(2)[OF Some] True by simp
-        have vv: "vverdicts V = fst (usteps (tps @ fin_tps fin) ust)"
-          using VF(3)[OF Some ok] .
+        note w' = prefix_of_items_wty[OF P']
+        note U = egood_ubatch[where tps1 = tps and tps2 = "fin_tps fin", OF D Rep' w']
+        have F1: "emsteps0_stateless (map (apfst set) (fin_tps fin)) (snd (ubatch tps ust)) =
+            (case fin of None \<Rightarrow> [] | Some t \<Rightarrow> fst (emstep (build_db [], t) (snd (ubatch tps ust))))"
+          by (simp add: fin_tps_def build_db_mk_db split: option.splits prod.splits)
+        have vv: "vverdicts V = emsteps0_stateless (map (apfst set) (tps @ fin_tps fin)) ust"
+          using VF(3)[OF Some ok] U(1) F1 by simp
         have "flatten_verdicts (vverdicts V) = verdict_spec S typed_\<phi> ?\<pi>' - verdict_spec S typed_\<phi> \<pi>"
           using usteps_mverdicts[OF init p P' Rep' D] by (simp add: vv)
         then show ?thesis
@@ -1012,38 +1050,60 @@ lemma vordered_error[simp]: "vordered a [VO_ERROR pos e] a"
 lemma vordered_append: "vordered a xs b \<Longrightarrow> vordered b ys c \<Longrightarrow> vordered a (xs @ ys) c"
   by (fastforce simp: vordered_def sorted_wrt_append)
 
-lemma emstep_ordered:
-  assumes "emstep tdb ds = (vs, ds')"
+lemma emstepn_ordered:
+  assumes "emstepn dbts ds = (vs, ds')"
   shows "vordered (emstate_i ds) [VO_VERDICTS vs] (emstate_i ds')"
 proof -
-  obtain xs m where d: "ieval [] (emstate_j ds + 1) [snd tdb] (demb (fst tdb)) (emstate_m ds) = (xs, m)"
+  obtain xs m where d: "ieval [] (emstate_j ds + length (snd dbts)) (snd dbts) (demb (fst dbts)) (emstate_m ds) = (xs, m)"
     by fastforce
-  obtain i' tq vs' where a: "eannotate (emstate_i ds) (emstate_t ds @@ [snd tdb]) (map iset xs) [] = (i', tq, vs')"
+  obtain i' tq vs' where a: "eannotate (emstate_i ds) (emstate_t ds @@ snd dbts) (map iset xs) [] = (i', tq, vs')"
     by (metis prod.exhaust)
-  have "fst (emstep tdb ds) = vs'" "emstate_i (snd (emstep tdb ds)) = i'"
-    using d a by (simp_all add: emstep_def)
+  have "fst (emstepn dbts ds) = vs'" "emstate_i (snd (emstepn dbts ds)) = i'"
+    using d a by (simp_all add: emstepn_def)
   then have vs: "vs = vs'" and i': "emstate_i ds' = i'"
     by (simp_all add: assms)
   show ?thesis
     using eannotate_eq[OF a] by (auto simp: vordered_def vs i' List.in_set_indexed_from_eq)
 qed
 
+lemma emstep_ordered:
+  assumes "emstep tdb ds = (vs, ds')"
+  shows "vordered (emstate_i ds) [VO_VERDICTS vs] (emstate_i ds')"
+  using emstepn_ordered assms by (simp add: emstep_emstepn)
+
 lemma vtp_ordered: "vtp sp xs t z = (out, z') \<Longrightarrow> vordered (emstate_i (fst z)) [out] (emstate_i (fst z'))"
   by (auto simp: vtp_def emstep_ordered split: if_splits prod.splits)
 
-lemma vitem_ordered: "vitem cf x z = (out, z') \<Longrightarrow> vordered (emstate_i (fst z)) [out] (emstate_i (fst z'))"
-  by (auto simp: vitem_def vtp_ordered split: out.splits item.splits option.splits sum.splits)
+lemma vflush_ordered: "vflush tps z = (os, z') \<Longrightarrow> vordered (emstate_i (fst z)) os (emstate_i (fst z'))"
+  by (auto simp: vflush_def emstepn_ordered split: if_splits prod.splits)
+
+lemma vitemsb_ordered: "vitemsb cf xs z pend [] = (outs, z') \<Longrightarrow> vordered (emstate_i (fst z)) outs (emstate_i (fst z'))"
+proof (induction xs arbitrary: z pend outs z')
+  case Nil
+  then show ?case
+    by (auto split: prod.splits dest: vflush_ordered)
+next
+  case (Cons x xs)
+  show ?case
+  proof (cases "vconv cf x (snd z)")
+    case (Inl v)
+    obtain os z1 where f: "vflush (rev pend) z = (os, z1)" by fastforce
+    obtain outs2 where r: "vitemsb cf xs z1 [] [] = (outs2, z')" and outs: "outs = os @ [v] @ outs2"
+      using Cons.prems vitemsb_acc[of cf xs z1 "[]" "v # rev os"] by (auto simp: Inl f split: prod.splits)
+    obtain pos e where ve: "v = VO_ERROR pos e"
+      using vconv_Inl[OF Inl] by blast
+    show ?thesis
+      unfolding outs
+      by (rule vordered_append[OF vflush_ordered[OF f] vordered_append[OF _ Cons.IH[OF r]]]) (simp add: ve)
+  next
+    case (Inr tp)
+    then show ?thesis
+      using Cons.IH[of "(fst z, snd tp)" "tp # pend" outs z'] Cons.prems by simp
+  qed
+qed
 
 lemma vitems_ordered: "vitems cf xs z = (outs, z') \<Longrightarrow> vordered (emstate_i (fst z)) outs (emstate_i (fst z'))"
-proof (induction cf xs z arbitrary: outs z' rule: vitems.induct)
-  case (2 cf x xs z)
-  obtain v z1 where v: "vitem cf x z = (v, z1)"
-    by (metis prod.exhaust)
-  obtain vs where vs: "vitems cf xs z1 = (vs, z')" and outs: "outs = [v] @ vs"
-    using "2.prems" v by (auto split: prod.splits)
-  show ?case
-    unfolding outs by (rule vordered_append[OF vitem_ordered[OF v] "2.IH"[OF v[symmetric] vs]])
-qed simp
+  unfolding vitems_def by (rule vitemsb_ordered)
 
 lemma vfeed_chunk_ordered:
   "vfeed_chunk cf s z = (outs, z') \<Longrightarrow> vordered (emstate_i (fst (snd z))) outs (emstate_i (fst (snd z')))"

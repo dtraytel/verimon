@@ -29,6 +29,8 @@ lemmas kmaux_wf_mstate_def = maux.wf_mstate_def[OF default_maux.maux_axioms]
 lemmas kmaux_wf_mstate_minit_safe =
   maux.wf_mstate_minit_safe[OF default_maux.maux_axioms, folded minit_safe_def]
 lemmas kmaux_wf_mstate_mstep = maux.wf_mstate_mstep[OF default_maux.maux_axioms, folded mstep_def]
+lemmas kmaux_wf_mstate_mstepn = maux.wf_mstate_mstepn[OF default_maux.maux_axioms, folded mstepn_def]
+lemmas kmaux_mstepn_output = maux.mstepn_output[OF default_maux.maux_axioms, folded mstepn_def]
 lemmas kmaux_letpast_meval_invar_def = maux.letpast_meval_invar_def[OF default_maux.maux_axioms]
 lemmas kmaux_letpast_meval_invar_init = maux.letpast_meval_invar_init[OF default_maux.maux_axioms]
 lemmas kmaux_letpast_meval_invar_post =
@@ -1917,6 +1919,26 @@ proof -
     using wf_envs_mk_db[OF wtys fins, of "plen \<pi>"] G by simp
   show ?thesis
     by (rule kgoodI[OF _ _ wfm _ wty\<phi> refl]) (use envs T j in simp_all)
+qed
+
+lemma kgood_mstepn:
+  assumes wf: "kwf_mstate S E \<phi> \<pi> R st" and R: "Rep_prefix \<pi>' = Rep_prefix \<pi> @ b"
+    and wty: "wty_prefix S \<pi>'" and fin: "pfinite \<pi>'"
+  shows "kgood (mstate_n st) (Formula.fv_list \<phi>) (mstate_j st + length (map snd b)) (map snd b)
+    (mk_dbs (map fst b)) (mstate_m st)"
+proof -
+  from wf have wty\<phi>: "S, E \<turnstile> \<phi>" and j: "mstate_j st = plen \<pi>"
+    unfolding kmaux_wf_mstate_def by auto
+  obtain \<sigma> where p: "prefix_of \<pi>' \<sigma>" and wtys: "wty_trace S \<sigma>"
+    and fins: "\<forall>k. finite (\<Gamma> \<sigma> k)"
+    using ex_prefix_of_wty_finite[OF wty fin] by blast
+  note F = prefix_of_append_facts[OF p R]
+  from wf F(1) wtys fins have wfm: "kwf_mformula \<sigma> (plen \<pi>) Map.empty Map.empty (mstate_n st) R (mstate_m st) \<phi>"
+    unfolding kmaux_wf_mstate_def by auto
+  have envs: "wf_envs S \<sigma> (plen \<pi>) (length b) Map.empty Map.empty Map.empty (mk_dbs (map fst b))"
+    using wf_envs_mk_dbs[OF wtys fins, of "plen \<pi>" "length b"] F(3) by simp
+  show ?thesis
+    by (rule kgoodI[OF _ _ wfm _ wty\<phi> refl]) (use envs F(4) j in simp_all)
 qed
 
 (*<*)

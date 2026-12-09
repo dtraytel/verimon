@@ -8,45 +8,133 @@ section \<open>Correctness of the preparation\<close>
 
 subsection \<open>Moving comparisons inward\<close>
 
+lemma is_cmp_cases:
+  assumes "is_cmp c"
+  obtains t1 t2 where "c = Formula.Less t1 t2" | t1 t2 where "c = Formula.LessEq t1 t2"
+  using assms by (cases c) (simp_all add: is_cmp_def)
+
+lemma cstr_into_cases:
+  assumes "cstr_into c e = Some e'"
+  obtains "e' = Formula.And e c" "safe_formula e" "Formula.fv c \<subseteq> Formula.fv e"
+  | \<alpha> I \<beta> where "e = Formula.Since \<alpha> I \<beta>" "e' = Formula.Since \<alpha> I (Formula.And \<beta> c)"
+      "safe_formula e" "Formula.fv c \<subseteq> Formula.fv \<beta>"
+  | \<alpha> I \<beta> where "e = Formula.Until \<alpha> I \<beta>" "e' = Formula.Until \<alpha> I (Formula.And \<beta> c)"
+      "safe_formula e" "Formula.fv c \<subseteq> Formula.fv \<beta>"
+  using assms unfolding cstr_into_def
+  by (auto split: if_splits Formula.formula.splits)
+
+lemma safe_And_cmp: "is_cmp c \<Longrightarrow> safe_formula (Formula.And X c) = (safe_formula X \<and> Formula.fv c \<subseteq> Formula.fv X)"
+  by (erule is_cmp_cases) (simp_all add: safe_assignment_def)
+
+lemma sat_cmp_time: "is_cmp c \<Longrightarrow> Formula.sat \<sigma> V v i c = Formula.sat \<sigma> V v k c"
+  by (erule is_cmp_cases) simp_all
+
+lemma progress_And_cmp:
+  "is_cmp c \<Longrightarrow> pred_mapping (\<lambda>x. x \<le> j) P \<Longrightarrow> progress \<sigma> P (Formula.And \<beta> c) j = progress \<sigma> P \<beta> j"
+  using progress_le_gen[of j P \<sigma> \<beta>] by (erule is_cmp_cases) (simp_all add: min_absorb1)
+
+lemma cstr_into_Some:
+  assumes s: "cstr_into c e = Some e'" and c: "is_cmp c"
+  shows "safe_formula e" "Formula.fv c \<subseteq> Formula.fv e"
+    "Formula.fvi b e' = Formula.fvi b (Formula.And e c)"
+    "Formula.sat \<sigma> V v i e' = Formula.sat \<sigma> V v i (Formula.And e c)"
+    "safe_formula e'"
+    "Safety.future_bounded e' = Safety.future_bounded (Formula.And e c)"
+    "Safety.matches v e' ev = Safety.matches v (Formula.And e c) ev"
+    "pred_mapping (\<lambda>x. x \<le> j) P \<Longrightarrow> progress \<sigma> P e' j = progress \<sigma> P (Formula.And e c) j"
+    "S, E \<turnstile> Formula.And e c \<Longrightarrow> S, E \<turnstile> e'"
+    "(\<exists>a b. e' = Formula.And a b) \<or> (\<exists>a I b. e' = Formula.Since a I b) \<or> (\<exists>a I b. e' = Formula.Until a I b)"
+proof -
+  note t = sat_cmp_time[OF c]
+  have m: "\<not> Safety.matches v c ev" for v ev
+    using c by (cases rule: is_cmp_cases) simp_all
+  have pc: "progress \<sigma> P c j = j" for P
+    using c by (cases rule: is_cmp_cases) simp_all
+  from s show "safe_formula e" "Formula.fv c \<subseteq> Formula.fv e"
+    by (cases rule: cstr_into_cases; auto)+
+  from s show "Formula.fvi b e' = Formula.fvi b (Formula.And e c)"
+    by (cases rule: cstr_into_cases) auto
+  from s show "Formula.sat \<sigma> V v i e' = Formula.sat \<sigma> V v i (Formula.And e c)"
+    by (cases rule: cstr_into_cases) (auto 0 4 simp: t[of _ _ _ i])
+  from s show "safe_formula e'"
+    by (cases rule: cstr_into_cases) (use c in \<open>auto simp: safe_And_cmp\<close>)
+  from s show "Safety.future_bounded e' = Safety.future_bounded (Formula.And e c)"
+    by (cases rule: cstr_into_cases) (use c in \<open>auto elim: is_cmp_cases\<close>)
+  from s show "Safety.matches v e' ev = Safety.matches v (Formula.And e c) ev"
+    by (cases rule: cstr_into_cases) (auto simp: m)
+  show "progress \<sigma> P e' j = progress \<sigma> P (Formula.And e c) j" if pm: "pred_mapping (\<lambda>x. x \<le> j) P"
+  proof -
+    have pe: "progress \<sigma> P (Formula.And e c) j = progress \<sigma> P e j"
+      by (rule progress_And_cmp[OF c pm])
+    from s show ?thesis
+      unfolding pe by (cases rule: cstr_into_cases) (simp_all add: progress_And_cmp[OF c pm])
+  qed
+  show "S, E \<turnstile> e'" if w: "S, E \<turnstile> Formula.And e c"
+  proof -
+    have we: "S, E \<turnstile> e" and wc: "S, E \<turnstile> c"
+      using wty_formula_AndD[OF w] by simp_all
+    from s show ?thesis
+      by (cases rule: cstr_into_cases)
+        (use w we wc in \<open>auto intro!: wty_formula.intros elim: wty_formula.cases\<close>)
+  qed
+  from s show "(\<exists>a b. e' = Formula.And a b) \<or> (\<exists>a I b. e' = Formula.Since a I b) \<or> (\<exists>a I b. e' = Formula.Until a I b)"
+    by (cases rule: cstr_into_cases) auto
+qed
+
 lemma ands_cstr_Some:
-  "ands_cstr c l = Some l' \<Longrightarrow> \<exists>xs e ys. l = xs @ e # ys \<and> l' = xs @ Formula.And e c # ys \<and>
-     safe_formula e \<and> Formula.fv c \<subseteq> Formula.fv e"
+  "ands_cstr c l = Some l' \<Longrightarrow> \<exists>xs e ys e'. l = xs @ e # ys \<and> l' = xs @ e' # ys \<and> cstr_into c e = Some e'"
 proof (induct l arbitrary: l')
   case (Cons e es)
   show ?case
-  proof (cases "is_wagg e \<and> safe_formula e \<and> Formula.fv c \<subseteq> Formula.fv e")
-    case True
+  proof (cases "cstr_into c e")
+    case (Some e')
     with Cons.prems show ?thesis by (intro exI[of _ "[]"]) auto
   next
-    case False
+    case None
     with Cons.prems obtain l'' where l'': "ands_cstr c es = Some l''" "l' = e # l''" by auto
-    from Cons.hyps[OF l''(1)] obtain xs e' ys where
-      "es = xs @ e' # ys" "l'' = xs @ Formula.And e' c # ys" "safe_formula e'" "Formula.fv c \<subseteq> Formula.fv e'"
+    from Cons.hyps[OF l''(1)] obtain xs e' ys e'' where
+      "es = xs @ e' # ys" "l'' = xs @ e'' # ys" "cstr_into c e' = Some e''"
       by blast
     with l''(2) show ?thesis by (intro exI[of _ "e # xs"]) auto
   qed
 qed simp
 
 lemma and_cstr_cases:
-  obtains "and_cstr X c = Formula.And X c"
-  | xs e ys where "X = Formula.Ands (xs @ e # ys)" "is_cmp c" "safe_formula e"
-    "Formula.fv c \<subseteq> Formula.fv e" "and_cstr X c = Formula.Ands (xs @ Formula.And e c # ys)"
-proof (cases "\<exists>l l'. X = Formula.Ands l \<and> is_cmp c \<and> ands_cstr c l = Some l'")
+  obtains (Same) "and_cstr X c = Formula.And X c"
+  | (Ands) xs e ys e' where "X = Formula.Ands (xs @ e # ys)" "is_cmp c" "cstr_into c e = Some e'"
+    "and_cstr X c = Formula.Ands (xs @ e' # ys)"
+  | (Into) X' where "is_cmp c" "cstr_into c X = Some X'" "and_cstr X c = X'"
+proof (cases "is_cmp c")
   case True
-  then obtain l l' where s: "X = Formula.Ands l" "is_cmp c" "ands_cstr c l = Some l'" by blast
-  from ands_cstr_Some[OF s(3)] obtain xs e ys where
-    t: "l = xs @ e # ys" "l' = xs @ Formula.And e c # ys" "safe_formula e" "Formula.fv c \<subseteq> Formula.fv e"
-    by blast
-  show thesis by (rule that(2)[of xs e ys]) (simp_all add: and_cstr_def s(1,2) t s(3)[unfolded t])
+  show thesis
+  proof (cases "\<exists>l. X = Formula.Ands l")
+    case True
+    then obtain l where l: "X = Formula.Ands l" by blast
+    show thesis
+    proof (cases "ands_cstr c l")
+      case None
+      then show thesis using that(1) \<open>is_cmp c\<close> by (simp add: and_cstr_def l)
+    next
+      case (Some l')
+      from ands_cstr_Some[OF Some] obtain xs e ys e' where
+        t: "l = xs @ e # ys" "l' = xs @ e' # ys" "cstr_into c e = Some e'" by blast
+      show thesis by (rule that(2)[of xs e ys e']) (use Some \<open>is_cmp c\<close> t in \<open>simp_all add: and_cstr_def l\<close>)
+    qed
+  next
+    case False
+    then have a: "and_cstr X c = (case cstr_into c X of Some X' \<Rightarrow> X' | None \<Rightarrow> Formula.And X c)"
+      using \<open>is_cmp c\<close> by (auto simp: and_cstr_def split: Formula.formula.splits)
+    show thesis
+      using a that(1) that(3)[OF \<open>is_cmp c\<close>] by (cases "cstr_into c X") simp_all
+  qed
 next
   case False
-  then have "and_cstr X c = Formula.And X c"
-    unfolding and_cstr_def by (auto split: Formula.formula.split option.split)
-  then show thesis by (rule that(1))
+  then show thesis using that(1) by (simp add: and_cstr_def)
 qed
 
-lemma and_cstr_shape: "(\<exists>a b. and_cstr X c = Formula.And a b) \<or> (\<exists>l. and_cstr X c = Formula.Ands l)"
-  by (cases rule: and_cstr_cases[of X c]) auto
+lemma and_cstr_shape: "(\<exists>a b. and_cstr X c = Formula.And a b) \<or> (\<exists>l. and_cstr X c = Formula.Ands l) \<or>
+  (\<exists>a I b. and_cstr X c = Formula.Since a I b) \<or> (\<exists>a I b. and_cstr X c = Formula.Until a I b)"
+  by (cases rule: and_cstr_cases[of X c]) (use cstr_into_Some(10) in blast)+
 
 lemma and_cstr_shapes[simp]:
   "\<not> is_constraint (and_cstr X c)"
@@ -60,37 +148,36 @@ lemma and_cstr_shapes[simp]:
   "and_cstr X c \<noteq> Formula.LessEq t1 t2"
   using and_cstr_shape[of X c] by (elim disjE exE; simp add: safe_assignment_def)+
 
-lemma is_cmp_cases:
-  assumes "is_cmp c"
-  obtains t1 t2 where "c = Formula.Less t1 t2" | t1 t2 where "c = Formula.LessEq t1 t2"
-  using assms by (cases c) (simp_all add: is_cmp_def)
-
 lemma fvi_and_cstr[simp]: "Formula.fvi b (and_cstr X c) = Formula.fvi b (Formula.And X c)"
-  by (cases rule: and_cstr_cases[of X c]) auto
+  by (cases rule: and_cstr_cases[of X c]) (auto simp: cstr_into_Some(3))
 
 lemma sat_and_cstr[simp]:
   "Formula.sat \<sigma> V v i (and_cstr X c) = Formula.sat \<sigma> V v i (Formula.And X c)"
-  by (cases rule: and_cstr_cases[of X c]) auto
+  by (cases rule: and_cstr_cases[of X c]) (auto simp: cstr_into_Some(4))
 
 lemma future_bounded_and_cstr[simp]:
   "Safety.future_bounded (and_cstr X c) = Safety.future_bounded (Formula.And X c)"
-  by (cases rule: and_cstr_cases[of X c]) auto
+  by (cases rule: and_cstr_cases[of X c]) (auto simp: cstr_into_Some(6))
 
 lemma matches_and_cstr[simp]: "Safety.matches v (and_cstr X c) e = Safety.matches v (Formula.And X c) e"
-  by (cases rule: and_cstr_cases[of X c]) auto
+  by (cases rule: and_cstr_cases[of X c]) (auto simp: cstr_into_Some(7))
 
-lemma progress_and_cstr[simp]: "progress \<sigma> P (and_cstr X c) j = progress \<sigma> P (Formula.And X c) j"
+lemma progress_and_cstr:
+  assumes pm: "pred_mapping (\<lambda>x. x \<le> j) P"
+  shows "progress \<sigma> P (and_cstr X c) j = progress \<sigma> P (Formula.And X c) j"
 proof (cases rule: and_cstr_cases[of X c])
-  case (2 xs e ys)
-  from 2(2) have pc: "progress \<sigma> P c j = j" by (cases rule: is_cmp_cases) simp_all
+  case (Ands xs e ys e')
+  from Ands(2) have pc: "progress \<sigma> P c j = j" by (cases rule: is_cmp_cases) simp_all
+  have pe: "progress \<sigma> P e' j = min (progress \<sigma> P e j) j"
+    using cstr_into_Some(8)[OF Ands(3,2) pm] pc by simp
   show ?thesis
-    using 2 pc
+    using Ands pc pe
     by (cases "set (map (\<lambda>\<phi>. progress \<sigma> P \<phi> j) xs) \<union> set (map (\<lambda>\<phi>. progress \<sigma> P \<phi> j) ys) = {}")
       (auto simp: min.assoc min.commute min.left_commute)
+next
+  case (Into X')
+  then show ?thesis using cstr_into_Some(8)[OF Into(2,1) pm] by simp
 qed simp
-
-lemma safe_And_cmp: "is_cmp c \<Longrightarrow> safe_formula (Formula.And X c) = (safe_formula X \<and> Formula.fv c \<subseteq> Formula.fv X)"
-  by (erule is_cmp_cases) (simp_all add: safe_assignment_def)
 
 lemma safe_Ands_replace:
   assumes "safe_formula e" "safe_formula e'" "Formula.fv e' = Formula.fv e"
@@ -99,28 +186,41 @@ lemma safe_Ands_replace:
 
 lemma safe_and_cstr[simp]: "safe_formula (and_cstr X c) = safe_formula (Formula.And X c)"
 proof (cases rule: and_cstr_cases[of X c])
-  case (2 xs e ys)
-  have l: "safe_formula (Formula.Ands (xs @ Formula.And e c # ys)) = safe_formula (Formula.Ands (xs @ e # ys))"
-    by (rule safe_Ands_replace) (use 2 safe_And_cmp[OF 2(2)] in auto)
+  case (Ands xs e ys e')
+  note e = cstr_into_Some[OF Ands(3,2)]
+  have fe: "Formula.fv e' = Formula.fv e"
+    using e(2) e(3)[of 0] by auto
+  have l: "safe_formula (Formula.Ands (xs @ e' # ys)) = safe_formula (Formula.Ands (xs @ e # ys))"
+    by (rule safe_Ands_replace[OF e(1) e(5) fe])
   have "Formula.fv c \<subseteq> Formula.fv (Formula.Ands (xs @ e # ys))"
-    using 2(4) by auto
+    using e(2) by auto
   then have r: "safe_formula (Formula.And X c) = safe_formula (Formula.Ands (xs @ e # ys))"
-    unfolding safe_And_cmp[OF 2(2)] 2(1) by blast
+    unfolding safe_And_cmp[OF Ands(2)] Ands(1) by blast
   show ?thesis
-    by (simp only: 2(5) l r)
+    by (simp only: Ands(4) l r)
+next
+  case (Into X')
+  note e = cstr_into_Some[OF Into(2,1)]
+  show ?thesis
+    using e(1,2,5) by (simp add: Into(3) safe_And_cmp[OF Into(1)])
 qed simp
 
 lemma wty_and_cstr:
   assumes "S, E \<turnstile> Formula.And X c"
   shows "S, E \<turnstile> and_cstr X c"
 proof (cases rule: and_cstr_cases[of X c])
-  case (2 xs e ys)
+  case (Ands xs e ys e')
   from assms have a: "S, E \<turnstile> Formula.Ands (xs @ e # ys)" "S, E \<turnstile> c"
-    unfolding 2(1) by (auto dest: wty_formula_AndD)
-  have "\<forall>\<phi> \<in> set (xs @ Formula.And e c # ys). S, E \<turnstile> \<phi>"
-    using wty_formula_AndsD[OF a(1)] a(2) by (auto intro: wty_formula.And)
+    unfolding Ands(1) by (auto dest: wty_formula_AndD)
+  have "S, E \<turnstile> e'"
+    using wty_formula_AndsD[OF a(1)] a(2) by (auto intro!: cstr_into_Some(9)[OF Ands(3,2)] wty_formula.And)
+  then have "\<forall>\<phi> \<in> set (xs @ e' # ys). S, E \<turnstile> \<phi>"
+    using wty_formula_AndsD[OF a(1)] by auto
   then show ?thesis
-    unfolding 2(5) by (rule wty_formula.Ands)
+    unfolding Ands(4) by (rule wty_formula.Ands)
+next
+  case (Into X')
+  then show ?thesis using cstr_into_Some(9)[OF Into(2,1) assms] by simp
 qed (use assms in simp)
 
 subsection \<open>Moving quantifiers inward\<close>
@@ -270,11 +370,17 @@ lemma matches_push_ex[simp]: "Safety.matches v (push_ex \<phi>) e = Safety.match
 lemma progress_ex_into[simp]: "progress \<sigma> P (ex_into t \<phi>) j = progress \<sigma> P \<phi> j"
   by (induct t \<phi> arbitrary: P rule: ex_into.induct) (simp_all add: Formula.TT_def)
 
-lemma progress_push_ex[simp]: "progress \<sigma> P (push_ex \<phi>) j = progress \<sigma> P \<phi> j"
-  by (induct \<phi> arbitrary: P) (auto simp: push_ex_And o_def cong: map_cong)
+lemma progress_push_ex: "pred_mapping (\<lambda>x. x \<le> j) P \<Longrightarrow> progress \<sigma> P (push_ex \<phi>) j = progress \<sigma> P \<phi> j"
+proof (induct \<phi> arbitrary: P)
+  case (Let p \<phi> \<psi>)
+  have "pred_mapping (\<lambda>x. x \<le> j) (P((p, Formula.nfv \<phi>) \<mapsto> progress \<sigma> P \<phi> j))"
+    using Let.prems progress_le_gen[OF Let.prems] by simp
+  then show ?case
+    using Let by simp
+qed (auto simp: push_ex_And progress_and_cstr o_def cong: map_cong)
 
 lemma pprogress_push_ex[simp]: "pprogress (push_ex \<phi>) = pprogress \<phi>"
-  by (simp add: pprogress_def fun_eq_iff)
+  by (simp add: pprogress_def fun_eq_iff progress_push_ex)
 
 lemma wty_ex_into: "S, case_nat t E \<turnstile> \<phi> \<Longrightarrow> S, E \<turnstile> ex_into t \<phi>"
 proof (induct t \<phi> arbitrary: E rule: ex_into.induct)
@@ -497,6 +603,39 @@ interpretation monitor_\<phi>: future_bounded_mfodl "Formula.formula.map_formula
 text \<open>Started from the state of @{const eminit_verimon}, the executable monitor outputs the verdicts
   the input formula prescribes, with the columns in ascending order, provided no node failed to
   compile.\<close>
+
+text \<open>The state of @{const eminit_verimon} simulates the kernel's initial state for the prepared
+  formula, so it is good after the empty prefix.\<close>
+
+theorem eminit_verimon_emgood:
+  assumes init: "eminit_verimon ix mw rw sig \<phi> = Inr ust"
+    and zf: "efail_nodes (eabs (emstate_m ust)) = 0"
+  shows "emgood (map_sig (convert_tysym o check_subst) sig) (convert_tysym o check_subst o TAny)
+    (eprep (\<psi>_mw mw)) (Formula.nfv (eprep (\<psi>_mw mw))) (ecols (Formula.fv_list (eprep (\<psi>_mw mw)))) pnil ust"
+proof -
+  let ?\<psi> = "\<psi>_mw mw"
+  let ?\<chi> = "eprep ?\<psi>"
+  interpret p: verimon_spec ?\<chi> "map_sig (convert_tysym o check_subst) sig" "convert_tysym o check_subst o TAny"
+    by unfold_locales
+      (simp_all add: wty_eprep[OF verimon_mw.well_typed] mmonitorable_eprep[OF verimon_mw.monitorable])
+  have ust: "ust = eindex ix (eminit_push ?\<psi>)"
+    using init by (simp add: eminit_verimon_\<psi>_mw)
+  have n: "Formula.nfv ?\<psi> = Formula.nfv ?\<chi>"
+    by simp
+  have R: "eminit_push ?\<psi> = eof_state (Formula.nfv ?\<chi>) (Formula.fv_list ?\<chi>)
+      (ecols (Formula.fv_list ?\<chi>)) (minit_safe ?\<chi>)"
+    unfolding n[symmetric] by (rule eminit_push_eq)
+  have zf': "efail_nodes (eabs (emstate_m (eof_state (Formula.nfv ?\<chi>) (Formula.fv_list ?\<chi>)
+      (ecols (Formula.fv_list ?\<chi>)) (minit_safe ?\<chi>)))) = 0"
+    using zf by (simp only: ust eabs_eindex R)
+  have e: "emsim_state (Formula.nfv ?\<chi>) (Formula.fv_list ?\<chi>) (ecols (Formula.fv_list ?\<chi>)) 0 (minit_safe ?\<chi>) ust"
+    using p.emsim_state_dof[OF zf'] unfolding ust R by (simp add: emsim_state_def eindex_def)
+  have w: "kwf_mstate (map_sig (convert_tysym o check_subst) sig) (convert_tysym o check_subst o TAny)
+      ?\<chi> pnil UNIV (minit_safe ?\<chi>)"
+    by (rule kmaux_wf_mstate_minit_safe[OF p.well_typed p.monitorable])
+  show ?thesis
+    unfolding emgood_def using e w by (auto simp: last_ts.rep_eq pnil.rep_eq)
+qed
 
 theorem eminit_verimon_mverdicts:
   assumes init: "eminit_verimon ix mw rw sig \<phi> = Inr ust"

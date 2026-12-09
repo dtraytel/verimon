@@ -81,7 +81,7 @@ The main options are:
 -ignore_parse_errors   skip ill-formed entries of the log instead of stopping
 -stop_at_first_viol    stop at the first verdict
 -no_rw                 do not rewrite a formula that is not monitorable as it stands
--mem                   print the peak memory usage on standard error
+-mem                   print the peak resident set size (VmHWM, kB) on standard error
 -gc_minor_heap <n>     the OCaml GC's minor heap size in words
 -gc_space_overhead <n> the OCaml GC's space overhead in percent
 ```

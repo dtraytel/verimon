@@ -10,22 +10,28 @@ Systems: verimon is this repository's program (--bin).  monpoly and monpoly-veri
 external MonPoly (https://bitbucket.org/jshs/monpoly), which is not part of this repository:
 --monpoly names its binary (default: $MONPOLY, else `monpoly` on the PATH); monpoly runs it
 without flags (MonPoly's own algorithm), monpoly-verified with -verified (the VeriMon 1 that
-MonPoly ships).  The first system is the reference of the report's ratios; --systems verimon
-runs VeriMon alone.
+MonPoly ships).  A system NAME:ARGS runs NAME with the extra arguments ARGS, so that one binary
+can be compared under different flags: --systems 'verimon,verimon:-index all'.  The first
+system is the reference of the report's ratios; --systems verimon runs VeriMon alone.
+
+Each run records its wall time and, from wait4, the child's CPU time (user+sys) and peak RSS.
+A log NAME.log is monitored with the signature NAME.sig where there is one, else perf.sig.
 
 A run that exceeds the timeout is recorded as such and not repeated.  A non-zero exit is
-classified as `refused` (outside the verified executable fragment), `unmonitorable` (the front end
+classified as `refused` (outside the verified dense fragment), `unmonitorable` (the front end
 rejected the formula, or MonPoly does not support an operator in it: TRIGGER, RELEASE, LETPAST)
-or `error`.  MonPoly runs a formula with FRZ with `-nofilteremptytp`, since its filter of empty
-time points rejects FRZ.  The verdicts of the systems are compared (a hash of the
+or `error`; MonPoly is not run on a formula with LETREC, which it cannot parse (recorded as
+`unmonitorable`).  MonPoly runs a formula with FRZ with `-nofilteremptytp`, since its filter of
+empty time points rejects FRZ.  The verdicts of the systems are compared (a hash of the
 output) and disagreements are reported.  Repetitions are interleaved across systems, and
 formulas are handed to the workers in the suite's order.  When the projected wall time
 exceeds the budget, the remaining formulas run with one repetition; when even that would
 exceed it, the remaining formulas are skipped -- the report says so.
 
-Writes <out>/results.json, <out>/results.csv and <out>/report.md.
+Writes <out>/results.json, <out>/results.csv (the CPU time and peak RSS columns last) and
+<out>/report.md.
 """
-import argparse, concurrent.futures, csv, hashlib, json, math, os, shutil, statistics, subprocess, sys, threading, time
+import argparse, concurrent.futures, csv, hashlib, json, math, os, shlex, shutil, statistics, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SYSTEMS = {"verimon": [], "monpoly": [], "monpoly-verified": ["-verified"]}
@@ -54,49 +60,85 @@ def read_suite(path):
 
 
 def run_once(binary, flags, sig, formula, log, timeout):
-    """One monitor run: (status, seconds, output hash)."""
+    """One monitor run: (status, seconds, output hash or error, CPU seconds, peak RSS in kB).
+    The child is waited for with wait4, which gives its own user+sys time and peak RSS (also
+    with several workers); a timer kills it at the timeout."""
     cmd = [binary] + flags + ["-sig", sig, "-formula", formula, "-log", log]
-    t0 = time.perf_counter()
-    try:
-        p = subprocess.run(cmd, capture_output=True, timeout=timeout)
-    except subprocess.TimeoutExpired:
-        return "timeout", timeout, None
-    dt = time.perf_counter() - t0
+    with tempfile.TemporaryFile() as fo, tempfile.TemporaryFile() as fe:
+        t0 = time.perf_counter()
+        p = subprocess.Popen(cmd, stdout=fo, stderr=fe)
+        lk, state = threading.Lock(), {"exited": False, "killed": False}
+
+        def kill():
+            with lk:
+                if not state["exited"]:
+                    state["killed"] = True
+                    os.kill(p.pid, 9)
+        timer = threading.Timer(timeout, kill)
+        timer.start()
+        os.waitid(os.P_PID, p.pid, os.WEXITED | os.WNOWAIT)  # exited, not yet reaped: kill is safe
+        with lk:
+            state["exited"] = True
+        timer.cancel()
+        _, status, ru = os.wait4(p.pid, 0)
+        dt = time.perf_counter() - t0
+        p.returncode = os.waitstatus_to_exitcode(status)
+        cpu, rss = ru.ru_utime + ru.ru_stime, ru.ru_maxrss
+        if state["killed"]:
+            return "timeout", timeout, None, cpu, rss
+        fo.seek(0)
+        out = fo.read()
+        fe.seek(0)
+        errb = fe.read()
     if p.returncode != 0:
-        err = (p.stderr or b"").decode("utf-8", "replace") + (p.stdout or b"").decode("utf-8", "replace")
-        if "outside the verified executable fragment" in err:
-            return "refused", dt, None
+        err = errb.decode("utf-8", "replace") + out.decode("utf-8", "replace")
+        if "outside the verified dense fragment" in err or "outside the verified executable fragment" in err:
+            return "refused", dt, None, cpu, rss
         if "monitorable" in err.lower() or "not supported" in err.lower():
-            return "unmonitorable", dt, None
-        return "error", dt, err.strip().splitlines()[-1][:200] if err.strip() else "exit %d" % p.returncode
-    if b"NOT monitorable" in p.stdout[:200] or b"NOT monitorable" in (p.stderr or b"")[:2000]:
-        return "unmonitorable", dt, None
-    return "ok", dt, hashlib.md5(p.stdout).hexdigest()[:12]
+            return "unmonitorable", dt, None, cpu, rss
+        return "error", dt, err.strip().splitlines()[-1][:200] if err.strip() else "exit %d" % p.returncode, cpu, rss
+    if b"NOT monitorable" in out[:200] or b"NOT monitorable" in errb[:2000]:
+        return "unmonitorable", dt, None, cpu, rss
+    return "ok", dt, hashlib.md5(out).hexdigest()[:12], cpu, rss
+
+
+def base_of(system):
+    """A system is NAME or NAME:ARGS, e.g. 'verimon:-index all': NAME's program with the extra
+    arguments ARGS (split as by a shell)."""
+    return system.split(":", 1)[0]
 
 
 def flags_for(system, entry):
     """MonPoly's filter of empty time points rejects FRZ, so a formula with FRZ runs without it."""
-    flags = list(SYSTEMS[system])
-    if system.startswith("monpoly") and "FRZ" in entry["formula"]:
+    name, _, extra = system.partition(":")
+    flags = list(SYSTEMS[name]) + shlex.split(extra)
+    if name.startswith("monpoly") and "FRZ" in entry["formula"]:
         flags.append("-nofilteremptytp")
     return flags
 
 
 def run_formula(entry, args, systems, reps_for):
     """All systems and repetitions of one formula, interleaved."""
-    sig = os.path.join(args.logs, "perf.sig")
+    sig = os.path.join(args.logs, entry["log"] + ".sig")  # a log's own signature, else perf.sig
+    if not os.path.exists(sig):
+        sig = os.path.join(args.logs, "perf.sig")
     log = os.path.join(args.logs, entry["log"] + ".log")
     formula = os.path.join(args.out, "mfotl", entry["name"] + ".mfotl")
-    res = {s: {"times": [], "status": None, "hash": None, "detail": None} for s in systems}
+    res = {s: {"times": [], "cpus": [], "rsss": [], "status": None, "hash": None, "detail": None} for s in systems}
     reps = reps_for()
     for r in range(reps):
         for s in systems:
             if r > 0 and res[s]["status"] != "ok":
                 continue
-            binary = args.bin if s == "verimon" else args.monpoly
-            st, dt, h = run_once(binary, flags_for(s, entry), sig, formula, log, args.timeout)
+            if base_of(s).startswith("monpoly") and "LETREC" in entry["formula"]:
+                res[s]["status"] = "unmonitorable"  # not in MonPoly's grammar
+                continue
+            binary = args.bin if base_of(s) == "verimon" else args.monpoly
+            st, dt, h, cpu, rss = run_once(binary, flags_for(s, entry), sig, formula, log, args.timeout)
             if st == "ok":
                 res[s]["times"].append(dt)
+                res[s]["cpus"].append(cpu)
+                res[s]["rsss"].append(rss)
                 res[s]["status"] = "ok"
                 res[s]["hash"] = h
             else:
@@ -132,11 +174,13 @@ def main():
     args.reps = max(1, min(3, args.reps))
     systems = args.systems.split(",")
     for s in systems:
-        if s not in SYSTEMS:
-            sys.exit("unknown system %s (known: %s)" % (s, ", ".join(SYSTEMS)))
+        if base_of(s) not in SYSTEMS:
+            sys.exit("unknown system %s (known: %s, each optionally with :ARGS)" % (s, ", ".join(SYSTEMS)))
+    if len(set(systems)) < len(systems):
+        sys.exit("a system is listed twice")
     if not os.path.exists(args.bin):
         sys.exit("no verimon binary at %s: run `dune build` first, or pass --bin" % args.bin)
-    if any(s.startswith("monpoly") for s in systems) and not (args.monpoly and os.path.exists(args.monpoly)):
+    if any(base_of(s).startswith("monpoly") for s in systems) and not (args.monpoly and os.path.exists(args.monpoly)):
         sys.exit("no MonPoly binary: install MonPoly (https://bitbucket.org/jshs/monpoly) and pass "
                  "--monpoly PATH or set $MONPOLY, or run --systems verimon")
     suite = read_suite(args.suite)
@@ -211,7 +255,9 @@ def main():
         rec = {"family": e["family"], "log": e["log"], "formula": e["formula"], "note": e["note"]}
         for s in systems:
             rec[s] = {"status": r[s]["status"], "min": min(r[s]["times"]) if r[s]["times"] else None,
-                      "times": r[s]["times"], "hash": r[s]["hash"], "detail": r[s]["detail"]}
+                      "times": r[s]["times"], "hash": r[s]["hash"], "detail": r[s]["detail"],
+                      "cpu": min(r[s]["cpus"]) if r[s]["cpus"] else None, "cpus": r[s]["cpus"],
+                      "rss_kb": max(r[s]["rsss"]) if r[s]["rsss"] else None, "rsss_kb": r[s]["rsss"]}
         hs = {r[s]["hash"] for s in systems if r[s]["status"] == "ok"}
         rec["agree"] = len(hs) <= 1
         out["results"][e["name"]] = rec
@@ -219,11 +265,15 @@ def main():
         for s in systems:
             row += [rec[s]["status"], "%.3f" % rec[s]["min"] if rec[s]["min"] is not None else ""]
         row.append("yes" if rec["agree"] else "NO")
+        for s in systems:
+            row += ["%.3f" % rec[s]["cpu"] if rec[s]["cpu"] is not None else "",
+                    rec[s]["rss_kb"] if rec[s]["rss_kb"] is not None else ""]
         rows.append(row)
     json.dump(out, open(os.path.join(args.out, "results.json"), "w"), indent=1)
     with open(os.path.join(args.out, "results.csv"), "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["name", "family", "log", "formula"] + sum([[s + "_status", s + "_min_s"] for s in systems], []) + ["agree"])
+        w.writerow(["name", "family", "log", "formula"] + sum([[s + "_status", s + "_min_s"] for s in systems], []) + ["agree"]
+                   + sum([[s + "_cpu_s", s + "_rss_kb"] for s in systems], []))
         w.writerows(rows)
     write_report(out, suite, systems, args, os.path.join(args.out, "report.md"))
     print("wall %.0f s; report in %s" % (wall, os.path.join(args.out, "report.md")))
@@ -262,12 +312,20 @@ def write_report(out, suite, systems, args, path):
                          len(ratios), s, ref, geomean(ratios), statistics.median(ratios),
                          sum(1 for x in ratios if x < 1), s, sum(1 for x in ratios if 0.9 <= x <= 1.1),
                          sum(1 for x in ratios if x > 2), s, sum(1 for x in ratios if x > 4)))
+        cpu = [r[s]["cpu"] / r[ref]["cpu"] for _, r in both if r[s]["cpu"] and r[ref]["cpu"]]
+        rss = [r[s]["rss_kb"] / r[ref]["rss_kb"] for _, r in both if r[s]["rss_kb"] and r[ref]["rss_kb"]]
+        if cpu:
+            L.append("CPU time (user+sys, best of): geometric mean of %s/%s = **%.2f**, median %.2f. "
+                     "Peak RSS: geometric mean of %s/%s = **%.2f**, median %.2f, %d formulas where %s needs "
+                     "more than 2x the memory.\n" % (
+                         s, ref, geomean(cpu), statistics.median(cpu), s, ref, geomean(rss),
+                         statistics.median(rss), sum(1 for x in rss if x > 2), s))
         dis = [n for n, r in both if not r["agree"]]
         L.append("Verdict disagreements: %s\n" % (", ".join(dis) if dis else "none"))
         # per family
         L.append("### By family\n")
-        L.append("| family | n | both ok | geomean %s/%s | min | max | %s timeouts | %s timeouts | refused |" % (s, ref, ref, s))
-        L.append("|---|---|---|---|---|---|---|---|---|")
+        L.append("| family | n | both ok | geomean %s/%s | min | max | CPU | RSS | %s timeouts | %s timeouts | refused |" % (s, ref, ref, s))
+        L.append("|---|---|---|---|---|---|---|---|---|---|---|")
         fams = []
         for e in suite:
             if e["family"] not in fams:
@@ -276,10 +334,14 @@ def write_report(out, suite, systems, args, path):
             rs = [r for n, r in R.items() if r["family"] == fam]
             if not rs:
                 continue
-            rat = [r[s]["min"] / r[ref]["min"] for r in rs if r[ref]["status"] == "ok" and r[s]["status"] == "ok"]
-            L.append("| %s | %d | %d | %s | %s | %s | %d | %d | %d |" % (
+            ok2 = [r for r in rs if r[ref]["status"] == "ok" and r[s]["status"] == "ok"]
+            rat = [r[s]["min"] / r[ref]["min"] for r in ok2]
+            crat = [r[s]["cpu"] / r[ref]["cpu"] for r in ok2 if r[s]["cpu"] and r[ref]["cpu"]]
+            mrat = [r[s]["rss_kb"] / r[ref]["rss_kb"] for r in ok2 if r[s]["rss_kb"] and r[ref]["rss_kb"]]
+            L.append("| %s | %d | %d | %s | %s | %s | %s | %s | %d | %d | %d |" % (
                 fam, len(rs), len(rat), "%.2f" % geomean(rat) if rat else "-",
                 "%.2f" % min(rat) if rat else "-", "%.2f" % max(rat) if rat else "-",
+                "%.2f" % geomean(crat) if crat else "-", "%.2f" % geomean(mrat) if mrat else "-",
                 sum(1 for r in rs if r[ref]["status"] == "timeout"),
                 sum(1 for r in rs if r[s]["status"] == "timeout"),
                 sum(1 for r in rs if r[s]["status"] == "refused")))
@@ -306,15 +368,22 @@ def write_report(out, suite, systems, args, path):
             L.append("")
     # full table
     L.append("## All formulas\n")
-    L.append("| name | log | formula | " + " | ".join("%s s" % s for s in systems) + " | ratio | agree | why |")
-    L.append("|---|---|---|" + "---|" * len(systems) + "---|---|---|")
+    L.append("Per system: the wall time and the CPU time (user+sys), the best of the repetitions, and the "
+             "peak RSS, the largest; ratio is that of the wall times.\n")
+    L.append("| name | log | formula | " + " | ".join("%s s | %s CPU s | %s MB" % (s, s, s) for s in systems) + " | ratio | agree | why |")
+    L.append("|---|---|---|" + "---|" * (3 * len(systems)) + "---|---|---|")
     for e in suite:
         r = R.get(e["name"])
         if r is None:
             continue
         cells = []
         for s in systems:
-            cells.append("%.2f" % r[s]["min"] if r[s]["status"] == "ok" else r[s]["status"])
+            x = r[s]
+            if x["status"] == "ok":
+                cells += ["%.2f" % x["min"], "%.2f" % x["cpu"] if x.get("cpu") is not None else "-",
+                          "%.0f" % (x["rss_kb"] / 1024) if x.get("rss_kb") is not None else "-"]
+            else:
+                cells += [x["status"], "-", "-"]
         ratio = ("%.2f" % (r[sysx[0]]["min"] / r[ref]["min"])) if sysx and r[ref]["status"] == "ok" and r[sysx[0]]["status"] == "ok" else "-"
         L.append("| %s | %s | `%s` | %s | %s | %s | %s |" % (e["name"], e["log"], e["formula"], " | ".join(cells), ratio, "yes" if r["agree"] else "NO", e["note"]))
     open(path, "w").write("\n".join(L) + "\n")

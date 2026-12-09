@@ -648,35 +648,44 @@ definition vtp :: "integer \<Rightarrow> Formula.event list \<Rightarrow> nat \<
   "vtp sp xs t z = (if t < snd z then (VO_ERROR sp (VE_ORDER t (snd z)), z)
      else (case emstep (build_db xs, t) (fst z) of (vs, ust) \<Rightarrow> (VO_VERDICTS vs, (ust, t))))"
 
-text \<open>An item that is not a time point is reported and leaves the state unchanged.\<close>
+text \<open>The database of several time points: per predicate that occurs at one of them, its table at
+  each.\<close>
 
-definition vitem :: "vconf \<Rightarrow> out \<Rightarrow> vmstate \<Rightarrow> vout \<times> vmstate" where
-  "vitem cf x z = (case x of
-     O_ERROR pos e \<Rightarrow> (VO_ERROR pos (VE_PARSE e), z)
-   | O_ITEM sp (Command c args) \<Rightarrow> (VO_ERROR sp (VE_COMMAND c), z)
+definition build_dbs :: "Formula.event list list \<Rightarrow> udatabase" where
+  "build_dbs xss = (let dbs = map build_db xss;
+     ks = remdups (concat (map (\<lambda>xs. map fst (group_evs xs)) xss)) in
+     fold (\<lambda>k db. Mapping.update k (map (\<lambda>d. case Mapping.lookup d k of Some (X # _) \<Rightarrow> X | _ \<Rightarrow> {}) dbs) db)
+       ks uempty_db)"
+
+text \<open>The time points of a chunk are processed together: an item that is not a time point first
+  flushes the pending time points, whose verdicts precede its error.\<close>
+
+definition vconv :: "vconf \<Rightarrow> out \<Rightarrow> nat \<Rightarrow> vout + Formula.event list \<times> nat" where
+  "vconv cf x lt = (case x of
+     O_ERROR pos e \<Rightarrow> Inl (VO_ERROR pos (VE_PARSE e))
+   | O_ITEM sp (Command c args) \<Rightarrow> Inl (VO_ERROR sp (VE_COMMAND c))
    | O_ITEM sp (Entry ts evs) \<Rightarrow> (case bnat_of ts of
-       None \<Rightarrow> (VO_ERROR sp (VE_TIMESTAMP ts), z)
+       None \<Rightarrow> Inl (VO_ERROR sp (VE_TIMESTAMP ts))
      | Some t \<Rightarrow> (case conv_events (vc_pf cf) (vc_lookup cf) evs of
-         Inl e \<Rightarrow> (VO_ERROR sp (case pred_error (vc_lsig cf) evs of
+         Inl e \<Rightarrow> Inl (VO_ERROR sp (case pred_error (vc_lsig cf) evs of
              Some e' \<Rightarrow> e'
-           | None \<Rightarrow> if t < snd z then VE_ORDER t (snd z)
-             else (case conv_error (vc_pf cf) (vc_lookup cf) (vc_lsig cf) evs of Some e' \<Rightarrow> e' | None \<Rightarrow> e)), z)
-       | Inr xs \<Rightarrow> vtp sp xs t z)))"
+           | None \<Rightarrow> if t < lt then VE_ORDER t lt
+             else (case conv_error (vc_pf cf) (vc_lookup cf) (vc_lsig cf) evs of Some e' \<Rightarrow> e' | None \<Rightarrow> e)))
+       | Inr xs \<Rightarrow> if t < lt then Inl (VO_ERROR sp (VE_ORDER t lt)) else Inr (xs, t))))"
 
-fun vitems :: "vconf \<Rightarrow> out list \<Rightarrow> vmstate \<Rightarrow> vout list \<times> vmstate" where
-  "vitems cf [] z = ([], z)"
-| "vitems cf (x # xs) z = (case vitem cf x z of (v, st1) \<Rightarrow>
-     (case vitems cf xs st1 of (vs, st2) \<Rightarrow> (v # vs, st2)))"
+definition vflush :: "(Formula.event list \<times> nat) list \<Rightarrow> vmstate \<Rightarrow> vout list \<times> vmstate" where
+  "vflush tps z = (if tps = [] then ([], z)
+     else (case emstepn (build_dbs (map fst tps), map snd tps) (fst z) of (vs, ust) \<Rightarrow> ([VO_VERDICTS vs], (ust, snd z))))"
 
-fun vitems_acc :: "vconf \<Rightarrow> out list \<Rightarrow> vmstate \<Rightarrow> vout list \<Rightarrow> vout list \<times> vmstate" where
-  "vitems_acc cf [] z acc = (rev acc, z)"
-| "vitems_acc cf (x # xs) z acc = (case vitem cf x z of (v, st1) \<Rightarrow> vitems_acc cf xs st1 (v # acc))"
+fun vitemsb :: "vconf \<Rightarrow> out list \<Rightarrow> vmstate \<Rightarrow> (Formula.event list \<times> nat) list \<Rightarrow> vout list \<Rightarrow>
+    vout list \<times> vmstate" where
+  "vitemsb cf [] z pend acc = (case vflush (rev pend) z of (os, z') \<Rightarrow> (rev acc @ os, z'))"
+| "vitemsb cf (x # xs) z pend acc = (case vconv cf x (snd z) of
+     Inl v \<Rightarrow> (case vflush (rev pend) z of (os, z1) \<Rightarrow> vitemsb cf xs z1 [] (v # rev os @ acc))
+   | Inr tp \<Rightarrow> vitemsb cf xs (fst z, snd tp) (tp # pend) acc)"
 
-lemma vitems_acc: "vitems_acc cf xs z acc = (case vitems cf xs z of (vs, z') \<Rightarrow> (rev acc @ vs, z'))"
-  by (induction cf xs z acc rule: vitems_acc.induct) (auto split: prod.splits)
-
-lemma vitems_code[code]: "vitems cf xs z = vitems_acc cf xs z []"
-  by (simp add: vitems_acc split: prod.splits)
+definition vitems :: "vconf \<Rightarrow> out list \<Rightarrow> vmstate \<Rightarrow> vout list \<times> vmstate" where
+  "vitems cf xs z = vitemsb cf xs z [] []"
 
 definition vfeed_chunk :: "vconf \<Rightarrow> bytes \<Rightarrow> vstate \<Rightarrow> vout list \<times> vstate" where
   "vfeed_chunk cf s z = (case efeed_chunk (vkeep cf) s (fst z) of

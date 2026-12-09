@@ -135,6 +135,53 @@ proof -
         set_zip)
 qed
 
+lemma emstepn_mstepn:
+  assumes r: "emsim_state n ks cs tw st dst" and le: "\<forall>t \<in> set ts. tw \<le> t"
+    and kg: "kgood n ks (mstate_j st + length ts) ts db (mstate_m st)"
+  shows "fst (emstepn (db, ts) dst)
+       = map (\<lambda>(i, t, X). (i, t, etabc ks cs X)) (fst (mstepn (db, ts) st))
+     \<and> emsim_state n ks cs (enext tw ts) (snd (mstepn (db, ts) st)) (snd (emstepn (db, ts) dst))
+     \<and> (\<forall>(i, t, X) \<in> set (fst (mstepn (db, ts) st)). table ks X)"
+proof -
+  have i: "emstate_i dst = mstate_i st" and j: "emstate_j dst = mstate_j st"
+    and t: "Rep_mbuf_t (emstate_t dst) = mstate_t st" and mn: "mstate_n st = n"
+    and dn: "emstate_n dst = n"
+    and dcs: "emstate_cs dst = cs" and sim: "esim n ks cs tw (eabs (emstate_m dst)) (mstate_m st)"
+    using r unfolding emsim_state_def by auto
+  obtain xs m where e: "meval (mstate_j st + length ts) n ts db (mstate_m st) = (xs, m)"
+    by (cases "meval (mstate_j st + length ts) n ts db (mstate_m st)")
+  obtain dm where d: "eeval (mstate_j st + length ts) ts db (eabs (emstate_m dst))
+      = (map (etabc ks cs) xs, dm)"
+    and sim': "esim n ks cs (enext tw ts) dm m"
+    using esim_deval[OF sim le e kg] by auto
+  obtain ixs im where iev: "ieval [] (mstate_j st + length ts) ts (demb db) (emstate_m dst) = (ixs, im)"
+    by (cases "ieval [] (mstate_j st + length ts) ts (demb db) (emstate_m dst)")
+  have ixs: "map iset ixs = map (etabc ks cs) xs" and dm: "dm = eabs im"
+    using ieval_eeval[OF iev] d by simp_all
+  have tb: "list_all (ftable ks) xs"
+    by (rule kgood_tables[OF kg e])
+  have E: "mstepn (db, ts) st = (List.indexed_from (mstate_i st) (zip (mstate_t st @ ts) xs),
+      \<lparr> mstate_i = mstate_i st + length xs, mstate_j = mstate_j st + length ts, mstate_m = m,
+        mstate_n = n, mstate_t = drop (length xs) (mstate_t st @ ts) \<rparr>)"
+    unfolding default_maux.mstepn_def using e mn by (simp del: drop_append)
+  obtain i' tq vs where A: "eannotate (mstate_i st) (emstate_t dst @@ ts)
+      (map (etabc ks cs) xs) [] = (i', tq, vs)"
+    by (cases "eannotate (mstate_i st) (emstate_t dst @@ ts) (map (etabc ks cs) xs) []")
+  have ie: "i' = mstate_i st + length xs"
+    and te: "Rep_mbuf_t tq = drop (length xs) (mstate_t st @ ts)"
+    and ve: "vs = List.indexed_from (mstate_i st) (zip (mstate_t st @ ts) (map (etabc ks cs) xs))"
+    using eannotate_eq[OF A] by (simp_all add: mbuf_t_append.rep_eq t)
+  have D: "emstepn (db, ts) dst = (vs,
+      \<lparr> emstate_i = i', emstate_j = mstate_j st + length ts, emstate_m = im,
+        emstate_n = n, emstate_cs = cs, emstate_t = tq \<rparr>)"
+    using iev ixs A unfolding emstepn_def i j dn dcs by simp
+  show ?thesis
+    unfolding E D fst_conv snd_conv ie ve
+    using sim'[unfolded dm] tb te
+    by (auto simp: emsim_state_def enumerate_zip_map List.in_set_indexed_from_eq list_all_iff
+        set_zip)
+qed
+
 lemma emsim_state_dframe: "emsim_state n ks cs tw st dst \<Longrightarrow> eframe ks cs"
   unfolding emsim_state_def by (auto dest: esim_dframe)
 
@@ -196,6 +243,186 @@ proof -
   show ?thesis
     unfolding emsteps_stateless.rep_eq default_maux.msteps_stateless.rep_eq
     by (rule emsteps0_stateless_rel[OF _ wfm srt _ fin]) (use r in \<open>simp_all add: last_ts.rep_eq pnil.rep_eq\<close>)
+qed
+
+subsection \<open>Several time points at once\<close>
+
+text \<open>A state is good after a prefix if it simulates a kernel state valid after the prefix, with
+  verdict tables unrestricted.  The verdicts output from a good state are determined by the prefix,
+  so processing several time points at once outputs what processing them one by one does.\<close>
+
+primrec emsteps0_state :: "(Formula.database \<times> nat) list \<Rightarrow> emstate \<Rightarrow> emstate" where
+  "emsteps0_state [] ds = ds"
+| "emsteps0_state (tdb # \<pi>) ds = emsteps0_state \<pi> (snd (emstep (apfst mk_db tdb) ds))"
+
+lift_definition emsteps_state :: "Formula.prefix \<Rightarrow> emstate \<Rightarrow> emstate" is emsteps0_state .
+
+lemma emsteps0_stateless_append: "emsteps0_stateless (\<pi> @ \<pi>') ds =
+  emsteps0_stateless \<pi> ds @ emsteps0_stateless \<pi>' (emsteps0_state \<pi> ds)"
+  by (induction \<pi> arbitrary: ds) (simp_all add: split_beta)
+
+lemma emsteps0_state_append: "emsteps0_state (\<pi> @ \<pi>') ds = emsteps0_state \<pi>' (emsteps0_state \<pi> ds)"
+  by (induction \<pi> arbitrary: ds) simp_all
+
+definition emgood :: "sig \<Rightarrow> tyenv \<Rightarrow> ty Formula.formula \<Rightarrow> nat \<Rightarrow> cols \<Rightarrow> Formula.prefix \<Rightarrow>
+    emstate \<Rightarrow> bool" where
+  "emgood S E \<phi> n cs \<pi> dst \<longleftrightarrow> (\<exists>st. emsim_state n (Formula.fv_list \<phi>) cs (last_ts \<pi>) st dst \<and>
+     kwf_mstate S E \<phi> \<pi> UNIV st)"
+
+definition emout :: "Formula.trace \<Rightarrow> ty Formula.formula \<Rightarrow> cols \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow>
+    (nat \<times> ts \<times> event_data table) list" where
+  "emout \<sigma> \<phi> cs a b = map (\<lambda>i. (i, \<tau> \<sigma> i, etabc (Formula.fv_list \<phi>) cs {v. wf_tuple (Formula.fv_list \<phi>) v \<and>
+     Formula.sat \<sigma> Map.empty (val (Formula.nfv \<phi>) (Formula.fv_list \<phi>) v) i \<phi>})) [a..<b]"
+
+lemma emout_append: "a \<le> b \<Longrightarrow> b \<le> c \<Longrightarrow> emout \<sigma> \<phi> cs a b @ emout \<sigma> \<phi> cs b c = emout \<sigma> \<phi> cs a c"
+  unfolding emout_def by (simp add: upt_add_eq_append'[symmetric])
+
+lemma last_ts_le_append: "Rep_prefix \<pi>' = Rep_prefix \<pi> @ b \<Longrightarrow> \<forall>t \<in> set (map snd b). last_ts \<pi> \<le> t"
+  using Rep_prefix[of \<pi>']
+  by (cases "Rep_prefix \<pi>" rule: rev_cases) (auto simp: last_ts.rep_eq sorted_append)
+
+lemma enext_last_ts: "Rep_prefix \<pi>' = Rep_prefix \<pi> @ b \<Longrightarrow> enext (last_ts \<pi>) (map snd b) = last_ts \<pi>'"
+  by (cases b rule: rev_cases) (auto simp: enext_def last_ts.rep_eq list.case_eq_if)
+
+lemma emgood_emstepn:
+  assumes g: "emgood S E \<phi> n cs \<pi> dst" and R: "Rep_prefix \<pi>' = Rep_prefix \<pi> @ b"
+    and wty: "wty_prefix S \<pi>'" and fin: "pfinite \<pi>'"
+  shows "emgood S E \<phi> n cs \<pi>' (snd (emstepn (mk_dbs (map fst b), map snd b) dst))"
+    and "prefix_of \<pi>' \<sigma> \<Longrightarrow> wty_trace S \<sigma> \<Longrightarrow> \<forall>k. finite (\<Gamma> \<sigma> k) \<Longrightarrow>
+      fst (emstepn (mk_dbs (map fst b), map snd b) dst) =
+        emout \<sigma> \<phi> cs (progress \<sigma> Map.empty \<phi> (plen \<pi>)) (progress \<sigma> Map.empty \<phi> (plen \<pi>'))"
+proof -
+  obtain st where r: "emsim_state n (Formula.fv_list \<phi>) cs (last_ts \<pi>) st dst"
+    and wf: "kwf_mstate S E \<phi> \<pi> UNIV st"
+    using g unfolding emgood_def by blast
+  have mn: "mstate_n st = n"
+    using r by (simp add: emsim_state_def)
+  have kg: "kgood n (Formula.fv_list \<phi>) (mstate_j st + length (map snd b)) (map snd b)
+      (mk_dbs (map fst b)) (mstate_m st)"
+    using kgood_mstepn[OF wf R wty fin] by (simp add: mn)
+  note E = emstepn_mstepn[OF r last_ts_le_append[OF R] kg]
+  have wf': "kwf_mstate S E \<phi> \<pi>' UNIV (snd (mstepn (mk_dbs (map fst b), map snd b) st))"
+    by (rule kmaux_wf_mstate_mstepn[OF wf R wty fin])
+  show "emgood S E \<phi> n cs \<pi>' (snd (emstepn (mk_dbs (map fst b), map snd b) dst))"
+    unfolding emgood_def using E wf' enext_last_ts[OF R] by auto
+  show "fst (emstepn (mk_dbs (map fst b), map snd b) dst) =
+      emout \<sigma> \<phi> cs (progress \<sigma> Map.empty \<phi> (plen \<pi>)) (progress \<sigma> Map.empty \<phi> (plen \<pi>'))"
+    if p: "prefix_of \<pi>' \<sigma>" "wty_trace S \<sigma>" "\<forall>k. finite (\<Gamma> \<sigma> k)"
+    using E kmaux_mstepn_output[OF wf R p] by (simp add: emout_def)
+qed
+
+lemma emgood_emsteps0:
+  assumes "emgood S E \<phi> n cs \<pi> dst" and "Rep_prefix \<pi>' = Rep_prefix \<pi> @ b"
+    and "wty_prefix S \<pi>'" and "pfinite \<pi>'"
+  shows "emgood S E \<phi> n cs \<pi>' (emsteps0_state b dst) \<and>
+    (\<forall>\<sigma>. prefix_of \<pi>' \<sigma> \<and> wty_trace S \<sigma> \<and> (\<forall>k. finite (\<Gamma> \<sigma> k)) \<longrightarrow>
+      emsteps0_stateless b dst =
+        emout \<sigma> \<phi> cs (progress \<sigma> Map.empty \<phi> (plen \<pi>)) (progress \<sigma> Map.empty \<phi> (plen \<pi>')))"
+  using assms
+proof (induction b arbitrary: \<pi> dst)
+  case Nil
+  have "\<pi>' = \<pi>"
+    using Nil.prems(2) by (simp add: Rep_prefix_inject[symmetric])
+  then show ?case
+    using Nil.prems(1) by (simp add: emout_def)
+next
+  case (Cons x b)
+  have s1: "sorted (map snd (Rep_prefix \<pi> @ [x]))"
+    using Rep_prefix[of \<pi>'] Cons.prems(2) by (simp add: sorted_append)
+  define \<pi>1 where "\<pi>1 = Abs_prefix (Rep_prefix \<pi> @ [x])"
+  have R1: "Rep_prefix \<pi>1 = Rep_prefix \<pi> @ [x]"
+    unfolding \<pi>1_def using s1 by (simp add: Abs_prefix_inverse)
+  have R2: "Rep_prefix \<pi>' = Rep_prefix \<pi>1 @ b"
+    using Cons.prems(2) R1 by simp
+  have wty1: "wty_prefix S \<pi>1" and fin1: "pfinite \<pi>1"
+    using Cons.prems(3,4) R1 R2 by (simp_all add: wty_prefix.rep_eq pfinite.rep_eq)
+  have st: "emstep (apfst mk_db x) dst = emstepn (mk_dbs (map fst [x]), map snd [x]) dst"
+    by (simp add: emstep_emstepn mk_dbs_single)
+  note G1 = emgood_emstepn[OF Cons.prems(1) R1 wty1 fin1, folded st]
+  note IH = Cons.IH[OF G1(1) R2 Cons.prems(3,4)]
+  show ?case
+  proof (intro conjI allI impI)
+    show "emgood S E \<phi> n cs \<pi>' (emsteps0_state (x # b) dst)"
+      using IH by simp
+    fix \<sigma>
+    assume p: "prefix_of \<pi>' \<sigma> \<and> wty_trace S \<sigma> \<and> (\<forall>k. finite (\<Gamma> \<sigma> k))"
+    have le1: "\<pi>1 \<le> \<pi>'"
+      using R2 by (auto simp: less_eq_prefix.rep_eq)
+    have p1: "prefix_of \<pi>1 \<sigma>"
+      using prefix_of_antimono[OF le1] p by blast
+    have l1: "plen \<pi>1 = Suc (plen \<pi>)" and l2: "plen \<pi>' = plen \<pi>1 + length b"
+      using R1 R2 by (simp_all add: plen.rep_eq)
+    have m1: "progress \<sigma> Map.empty \<phi> (plen \<pi>) \<le> progress \<sigma> Map.empty \<phi> (plen \<pi>1)"
+      using progress_mono[of "plen \<pi>" "plen \<pi>1" Map.empty \<sigma> \<phi>] l1 by simp
+    have m2: "progress \<sigma> Map.empty \<phi> (plen \<pi>1) \<le> progress \<sigma> Map.empty \<phi> (plen \<pi>')"
+      using progress_mono[of "plen \<pi>1" "plen \<pi>'" Map.empty \<sigma> \<phi>] l2 by simp
+    show "emsteps0_stateless (x # b) dst =
+        emout \<sigma> \<phi> cs (progress \<sigma> Map.empty \<phi> (plen \<pi>)) (progress \<sigma> Map.empty \<phi> (plen \<pi>'))"
+      using G1(2)[OF p1 conjunct1[OF conjunct2[OF p]] conjunct2[OF conjunct2[OF p]]] p IH emout_append[OF m1 m2]
+      by (simp add: split_beta)
+  qed
+qed
+
+text \<open>From a good state, the verdicts of several time points processed at once are those of the
+  time points processed one by one.\<close>
+
+lemma emgood_emstepn_emsteps0:
+  assumes "emgood S E \<phi> n cs \<pi> dst" and R: "Rep_prefix \<pi>' = Rep_prefix \<pi> @ b"
+    and wty: "wty_prefix S \<pi>'" and fin: "pfinite \<pi>'"
+  shows "fst (emstepn (mk_dbs (map fst b), map snd b) dst) = emsteps0_stateless b dst"
+proof -
+  obtain \<sigma> where p: "prefix_of \<pi>' \<sigma>" "wty_trace S \<sigma>" "\<forall>k. finite (\<Gamma> \<sigma> k)"
+    using ex_prefix_of_wty_finite[OF wty fin] by blast
+  show ?thesis
+    using emgood_emstepn(2)[OF assms p] emgood_emsteps0[OF assms] p by simp
+qed
+
+text \<open>The verdicts output from two good states after the same prefix agree.\<close>
+
+lemma emgood_emsteps0_eq:
+  assumes "emgood S E \<phi> n cs \<pi> dst" "emgood S E \<phi> n cs \<pi> dst'" and R: "Rep_prefix \<pi>' = Rep_prefix \<pi> @ b"
+    and wty: "wty_prefix S \<pi>'" and fin: "pfinite \<pi>'"
+  shows "emsteps0_stateless b dst = emsteps0_stateless b dst'"
+proof -
+  obtain \<sigma> where p: "prefix_of \<pi>' \<sigma>" "wty_trace S \<sigma>" "\<forall>k. finite (\<Gamma> \<sigma> k)"
+    using ex_prefix_of_wty_finite[OF wty fin] by blast
+  show ?thesis
+    using emgood_emsteps0[OF assms(1) R wty fin] emgood_emsteps0[OF assms(2) R wty fin] p by simp
+qed
+
+lemma prefix_split:
+  assumes "Rep_prefix \<pi>' = Rep_prefix \<pi> @ b1 @ b2" "wty_prefix S \<pi>'" "pfinite \<pi>'"
+  obtains \<pi>1 where "Rep_prefix \<pi>1 = Rep_prefix \<pi> @ b1" "Rep_prefix \<pi>' = Rep_prefix \<pi>1 @ b2"
+    "wty_prefix S \<pi>1" "pfinite \<pi>1"
+proof -
+  have s1: "sorted (map snd (Rep_prefix \<pi> @ b1))"
+    using Rep_prefix[of \<pi>'] assms(1) by (simp add: sorted_append)
+  define \<pi>1 where "\<pi>1 = Abs_prefix (Rep_prefix \<pi> @ b1)"
+  have R1: "Rep_prefix \<pi>1 = Rep_prefix \<pi> @ b1"
+    unfolding \<pi>1_def using s1 by (simp add: Abs_prefix_inverse)
+  show thesis
+    by (rule that[OF R1]) (use assms R1 in \<open>simp_all add: wty_prefix.rep_eq pfinite.rep_eq\<close>)
+qed
+
+lemma emgood_split:
+  assumes g: "emgood S E \<phi> n cs \<pi> dst" and R: "Rep_prefix \<pi>' = Rep_prefix \<pi> @ b1 @ b2"
+    and wty: "wty_prefix S \<pi>'" and fin: "pfinite \<pi>'"
+  shows "fst (emstepn (mk_dbs (map fst b1), map snd b1) dst) @
+      emsteps0_stateless b2 (snd (emstepn (mk_dbs (map fst b1), map snd b1) dst)) = emsteps0_stateless (b1 @ b2) dst"
+    and "emgood S E \<phi> n cs \<pi>' (emsteps0_state b2 (snd (emstepn (mk_dbs (map fst b1), map snd b1) dst)))"
+proof -
+  obtain \<pi>1 where R1: "Rep_prefix \<pi>1 = Rep_prefix \<pi> @ b1" and R2: "Rep_prefix \<pi>' = Rep_prefix \<pi>1 @ b2"
+    and wty1: "wty_prefix S \<pi>1" and fin1: "pfinite \<pi>1"
+    using prefix_split[OF R wty fin] .
+  note G = emgood_emstepn[OF g R1 wty1 fin1]
+  have g2: "emgood S E \<phi> n cs \<pi>1 (emsteps0_state b1 dst)"
+    using emgood_emsteps0[OF g R1 wty1 fin1] by blast
+  show "fst (emstepn (mk_dbs (map fst b1), map snd b1) dst) @
+      emsteps0_stateless b2 (snd (emstepn (mk_dbs (map fst b1), map snd b1) dst)) = emsteps0_stateless (b1 @ b2) dst"
+    unfolding emsteps0_stateless_append emgood_emstepn_emsteps0[OF g R1 wty1 fin1]
+    using emgood_emsteps0_eq[OF G(1) g2 R2 wty fin] by simp
+  show "emgood S E \<phi> n cs \<pi>' (emsteps0_state b2 (snd (emstepn (mk_dbs (map fst b1), map snd b1) dst)))"
+    using emgood_emsteps0[OF G(1) R2 wty fin] by blast
 qed
 
 subsection \<open>Transfer of the kernel's theorems\<close>

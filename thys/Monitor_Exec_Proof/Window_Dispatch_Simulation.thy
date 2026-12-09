@@ -212,8 +212,8 @@ proof (cases daux)
         (fix_res d)"
     by (rule gadd_new_dq_eq(1)[OF _ sh a1]) simp
   show ?thesis
-    using euaux'_add_new[OF vd fR fL sub aL aR t1 t2 f2 nt] unfolding EUX_gen
-    by (simp add: euxaux'_def g)
+    using euaux'_prune[OF euaux'_add_new[OF vd fR fL sub aL aR t1 t2 f2 nt]] unfolding EUX_gen
+    by (simp add: euxaux'_def g fix_res_prune_a1_dq)
 next
   case (EUX_win w)
   have c: "cL = []" and inz: "memL (args_ivl args) 0"

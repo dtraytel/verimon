@@ -121,7 +121,7 @@ definition eux_init :: "args \<Rightarrow> euaux_x" where
 
 fun eux_add_new :: "args \<Rightarrow> bool list \<Rightarrow> event_data table \<Rightarrow> event_data table \<Rightarrow> ts \<Rightarrow>
     euaux_x \<Rightarrow> euaux_x" where
-  "eux_add_new args msk rel1 rel2 nt (EUX_gen d) = EUX_gen (gadd_new_dq args msk rel1 rel2 nt d)"
+  "eux_add_new args msk rel1 rel2 nt (EUX_gen d) = EUX_gen (prune_a1_dq args (gadd_new_dq args msk rel1 rel2 nt d))"
 | "eux_add_new args msk rel1 rel2 nt (EUX_win w) = EUX_win (uw_add_new args rel1 rel2 nt w)"
 | "eux_add_new args msk rel1 rel2 nt (EUX_wagg p a) =
      EUX_wagg p (ua_add_new args p (args_n args) rel1 rel2 nt a)"
@@ -260,7 +260,7 @@ definition udux_init_agg :: "args \<Rightarrow> eaggp \<Rightarrow> uduaux_x" wh
   "udux_init_agg args p = UDUX_wagg p (uua_init args p)"
 
 fun udux_add_new :: "args \<Rightarrow> bool list \<Rightarrow> utable \<Rightarrow> utable \<Rightarrow> ts \<Rightarrow> uduaux_x \<Rightarrow> uduaux_x" where
-  "udux_add_new args msk rel1 rel2 nt (UDUX_gen d) = UDUX_gen (gadd_new_dq args msk rel1 rel2 nt d)"
+  "udux_add_new args msk rel1 rel2 nt (UDUX_gen d) = UDUX_gen (prune_a1_dq args (gadd_new_dq args msk rel1 rel2 nt d))"
 | "udux_add_new args msk rel1 rel2 nt (UDUX_win w) = UDUX_win (uw_add_new args rel1 rel2 nt w)"
 | "udux_add_new args msk rel1 rel2 nt (UDUX_wagg p a) =
      UDUX_wagg p (uua_add_new args p (args_n args) rel1 rel2 nt a)"

@@ -85,10 +85,10 @@ let channel_reader ~size ic =
    the same on the short ones), and 8M words is slower again. *)
 let default_minor_heap = if Sys.ocaml_release.major >= 5 then 4194304 else 786432
 
-(* The peak virtual memory of the process in kB (VmPeak in /proc/self/status), for -mem; the
-   empty string where there is no such file. *)
+(* The peak resident set size of the process (VmHWM in /proc/self/status), for -mem, as
+   "VmHWM: <n> kB"; the empty string where there is no such file. *)
 let mem_max () =
-  let prefix = "VmPeak:" in
+  let prefix = "VmHWM:" in
   match open_in "/proc/self/status" with
   | exception Sys_error _ -> ""
   | ic ->
@@ -98,6 +98,6 @@ let mem_max () =
         | l when String.length l > String.length prefix
                  && String.sub l 0 (String.length prefix) = prefix ->
             let digits = String.to_seq l |> Seq.filter (fun c -> c >= '0' && c <= '9') in
-            String.of_seq digits
+            "VmHWM: " ^ String.of_seq digits ^ " kB"
         | _ -> find () in
       Fun.protect ~finally:(fun () -> close_in_noerr ic) find

@@ -56,7 +56,7 @@ lemma minit_safe_state:
     and "mstate_m (minit_safe \<phi>) = minit0 (Formula.nfv \<phi>) \<phi>"
     and "mstate_i (minit_safe \<phi>) = 0" and "mstate_j (minit_safe \<phi>) = 0"
     and "mstate_t (minit_safe \<phi>) = []"
-  using assms[unfolded monitorable_formula_code]
+  using assms
   by (simp_all add: default_maux.minit_safe_def default_maux.minit_def Let_def)
 
 lemma esim_dof_minit0_rel:
@@ -1155,6 +1155,28 @@ lemma emsim_state_eof_state:
 
 context verimon_spec
 begin
+
+lemma emsim_state_dof:
+  assumes zf: "efail_nodes (eabs (emstate_m (eof_state (Formula.nfv \<phi>) (Formula.fv_list \<phi>)
+      (ecols (Formula.fv_list \<phi>)) (minit_safe \<phi>)))) = 0"
+  shows "emsim_state (Formula.nfv \<phi>) (Formula.fv_list \<phi>) (ecols (Formula.fv_list \<phi>)) 0 (minit_safe \<phi>)
+    (eof_state (Formula.nfv \<phi>) (Formula.fv_list \<phi>) (ecols (Formula.fv_list \<phi>)) (minit_safe \<phi>))"
+proof -
+  have mm: "mmonitorable \<phi>" by (rule monitorable)
+  then have s: "safe_formula \<phi>" by (simp add: mmonitorable_def)
+  have b: "\<forall>x \<in> Formula.fv \<phi>. x < Formula.nfv \<phi>" by (rule fvi_less_nfv)
+  have ni: "mstate_n (minit_safe \<phi>) = Formula.nfv \<phi>" by (rule minit_safe_state(1)[OF mm])
+  have mm0: "mstate_m (minit_safe \<phi>) = minit0 (Formula.nfv \<phi>) \<phi>"
+    by (rule minit_safe_state(2)[OF mm])
+  have zf': "eofz (Formula.nfv \<phi>) \<phi>"
+    using zf unfolding eof_state_def mm0 by simp
+  have p: "esim (Formula.nfv \<phi>) (Formula.fv_list \<phi>) (ecols (Formula.fv_list \<phi>)) 0
+      (eof (Formula.nfv \<phi>) (Formula.fv_list \<phi>) (ecols (Formula.fv_list \<phi>)) (mstate_m (minit_safe \<phi>)))
+      (mstate_m (minit_safe \<phi>))"
+    unfolding mm0 by (rule esim_dof_minit0[OF s b zf'])
+  show ?thesis
+    by (rule emsim_state_eof_state[OF ni p])
+qed
 
 theorem emonitor_mverdicts_dof:
   assumes zf: "efail_nodes (eabs (emstate_m (eof_state (Formula.nfv \<phi>) (Formula.fv_list \<phi>)

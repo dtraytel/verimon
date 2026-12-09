@@ -353,7 +353,7 @@ lemma wty_share_opt: "S, E \<turnstile> \<phi> \<Longrightarrow> S, E \<turnstil
   by (simp add: share_opt_def Let_def wty_share_rw)
 
 lemma mmonitorable_share_opt: "mmonitorable \<phi> \<Longrightarrow> mmonitorable (share_opt \<phi>)"
-  by (simp add: share_opt_def Let_def mmonitorable_exec_mmonitorable)
+  by (simp add: share_opt_def Let_def)
 
 (*<*)
 end
