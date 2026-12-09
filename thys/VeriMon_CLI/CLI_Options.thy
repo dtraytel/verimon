@@ -36,7 +36,7 @@ definition opt_table :: "(string \<times> okind \<times> string) list" where
     (''-no_trigger'', OFlag, tab @ ''Accepted and ignored by the verified monitor''),
     (''-sigout'', OFlag, tab @ ''Show the output signature (and exit)''),
     (''-unix'', OFlag, tab @ ''Timestamps represent Unix time''),
-    (''-mem'', OFlag, tab @ tab @ ''Show maximum memory usage on stderr''),
+    (''-mem'', OFlag, tab @ tab @ ''Show the peak resident set size on stderr''),
     (''-nonewlastts'', OFlag, tab @ ''Do not add a last maximal timestamp''),
     (''-nofilterrel'', OFlag, tab @ ''Disable filter_rel module''),
     (''-nofilteremptytp'', OFlag, tab @ ''Accepted and ignored by the verified monitor''),

@@ -121,7 +121,7 @@ The command line:
     -no_trigger 	Accepted and ignored by the verified monitor
     -sigout 	Show the output signature (and exit)
     -unix 	Timestamps represent Unix time
-    -mem 		Show maximum memory usage on stderr
+    -mem 		Show the peak resident set size on stderr
     -nonewlastts 	Do not add a last maximal timestamp
     -nofilterrel 	Disable filter_rel module
     -nofilteremptytp 	Accepted and ignored by the verified monitor
