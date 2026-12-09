@@ -119,6 +119,9 @@ partial_function (tailrec) skip_comment_u :: "bytes \<Rightarrow> uint \<Rightar
   "skip_comment_u s n i = (if i < n \<and> (let c = bytes_at_u s i in c \<noteq> CHR 0x0A \<and> c \<noteq> CHR 0x0D)
      then skip_comment_u s n (i + 1) else i)"
 
+declare skip_white_u.simps[code] skip_simple_u.simps[code] skip_quoted_u.simps[code]
+  skip_comment_u.simps[code]
+
 definition eskip_u :: "elstate \<Rightarrow> bytes \<Rightarrow> uint \<Rightarrow> uint \<Rightarrow> uint" where
   "eskip_u l s n i = (case l of
      E_INIT \<Rightarrow> skip_white_u s n i
