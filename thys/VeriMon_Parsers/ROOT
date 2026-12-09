@@ -8,13 +8,15 @@ session VeriMon_Parsers = MFODL_Parser_Code +
      the library session Containers.  The formula parser, by far the slowest of them, is the
      parent, so that a build of all sessions checks it only once; Containers and the log parser
      are checked here again.  The monitor's sessions build on this heap, so that a change to the
-     monitor does not check the parsers again."
+     monitor does not check the parsers again.  Theory Log_Native runs the log lexer's loops with
+     machine-word indices (AFP entry Native_Word)."
   options [timeout = 0]
   sessions
     Deriving
     Containers
     MFODL_Syntax
     Log_Parser
+    Native_Word
   theories
     "Deriving.Derive"
     "Deriving.Comparator"
@@ -24,3 +26,4 @@ session VeriMon_Parsers = MFODL_Parser_Code +
     "MFODL_Syntax.String_Escape"
     "MFODL_Syntax.Byte_String"
     "Log_Parser.Log_OCaml"
+    Log_Native

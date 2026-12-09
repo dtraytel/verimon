@@ -36,8 +36,8 @@ setup \<open>
 subsection \<open>Byte strings and indices\<close>
 
 text \<open>The printings agree with the definitions, but @{const bytes_at} raises an exception beyond the
-  string, where it is unspecified. The index operations rely on Zarith representing
-  each integer that fits into a machine integer as that machine integer.\<close>
+  string, where it is unspecified.  The index operations are those of @{typ integer}; the loops
+  that scan a chunk also exist with machine-word indices (theory @{text Log_Native}).\<close>
 
 definition idx_less :: "integer \<Rightarrow> integer \<Rightarrow> bool" where
   "idx_less i j \<longleftrightarrow> i < j"
@@ -48,32 +48,21 @@ definition idx_succ :: "integer \<Rightarrow> integer" where
 definition idx_add :: "integer \<Rightarrow> integer \<Rightarrow> integer" where
   "idx_add i j = i + j"
 
-declare [[code drop: bytes_length bytes_at bytes_sub bytes_concat bytes_empty bytes_null idx_less idx_succ idx_add]]
+declare [[code drop: bytes_length bytes_at bytes_sub bytes_concat bytes_empty bytes_null]]
 
 code_printing
   type_constructor bytes \<rightharpoonup> (OCaml) "string"
 | constant bytes_length \<rightharpoonup> (OCaml) "(Z.of'_int (String.length _))"
 | constant bytes_null \<rightharpoonup> (OCaml) "(String.length _ = 0)"
-| constant bytes_at \<rightharpoonup> (OCaml)
-    "(fun s i -> String.get s (if Obj.is'_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to'_int i))"
+| constant bytes_at \<rightharpoonup> (OCaml) "(fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to'_int i))"
 | constant bytes_sub \<rightharpoonup> (OCaml)
     "(fun s i j -> let n = String.length s in
-      if Obj.is'_int (Obj.repr i) && Obj.is'_int (Obj.repr j) && 0 <= (Obj.magic i : Stdlib.Int.t)
-        && (Obj.magic i : Stdlib.Int.t) <= (Obj.magic j : Stdlib.Int.t) && (Obj.magic j : Stdlib.Int.t) <= n
-      then String.sub s (Obj.magic i : Stdlib.Int.t) ((Obj.magic j : Stdlib.Int.t) - (Obj.magic i : Stdlib.Int.t))
-      else (let a = if Z.sign i <= 0 then 0 else if Z.lt i (Z.of'_int n) then Z.to'_int i else n in
-        let l = Z.sub j i in
-        if Z.sign l <= 0 || a >= n then \"\"
-        else String.sub s a (if Z.lt l (Z.of'_int (n - a)) then Z.to'_int l else n - a)))"
+      let a = if Z.sign i <= 0 then 0 else if Z.lt i (Z.of'_int n) then Z.to'_int i else n in
+      let l = Z.sub j i in
+      if Z.sign l <= 0 || a >= n then \"\"
+      else String.sub s a (if Z.lt l (Z.of'_int (n - a)) then Z.to'_int l else n - a))"
 | constant bytes_concat \<rightharpoonup> (OCaml) "(String.concat \"\" _)"
 | constant bytes_empty \<rightharpoonup> (OCaml) "\"\""
-| constant idx_less \<rightharpoonup> (OCaml)
-    "(fun i j -> if Obj.is'_int (Obj.repr i) && Obj.is'_int (Obj.repr j) then (Obj.magic i : Stdlib.Int.t) < (Obj.magic j : Stdlib.Int.t) else Z.lt i j)"
-| constant idx_succ \<rightharpoonup> (OCaml)
-    "(fun i -> if Obj.is'_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max'_int then Z.of'_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)"
-| constant idx_add \<rightharpoonup> (OCaml)
-    "(fun i j -> if Obj.is'_int (Obj.repr i) && Obj.is'_int (Obj.repr j) && (let a = (Obj.magic i : Stdlib.Int.t) and b = (Obj.magic j : Stdlib.Int.t) in let c = a + b in (c lxor a) land (c lxor b) >= 0) then Z.of'_int ((Obj.magic i : Stdlib.Int.t) + (Obj.magic j : Stdlib.Int.t)) else Z.add i j)"
 
 subsection \<open>Scanning lexemes\<close>
 

@@ -79,14 +79,13 @@ lemma compare_integer_code[code]: "compare (x :: integer) y = (if x < y then Lt 
 lemma compare_string8_code[code]: "compare (x :: string8) y = cmp_string8 x y"
   by (simp add: compare_string8_def comparator_of_def cmp_string8_def)
 
-text \<open>Integers are compared once, not twice. The trusted OCaml printing compares two Zarith
-  immediates as machine integers, relying on Zarith storing small integers as immediates.\<close>
+text \<open>Integers are compared once, not twice: the trusted OCaml printing is Zarith's comparison.\<close>
 
 definition cmp_integer :: "integer \<Rightarrow> integer \<Rightarrow> order" where
   "cmp_integer x y = (if x < y then Lt else if x = y then Eq else Gt)"
 
 code_printing constant cmp_integer \<rightharpoonup> (OCaml)
-  "(fun x y -> if Obj.is'_int (Obj.repr x) && Obj.is'_int (Obj.repr y) then (let a = (Obj.magic x : int) and b = (Obj.magic y : int) in if a < b then Lt else if a = b then Eqa else Gt) else (let c = Z.compare x y in if c < 0 then Lt else if c = 0 then Eqa else Gt))"
+  "(fun x y -> let c = Z.compare x y in if c < 0 then Lt else if c = 0 then Eqa else Gt)"
 
 lemma comparator_event_data_code[code]:
   "comparator_event_data (EInt x) (EInt y) = cmp_integer x y"
