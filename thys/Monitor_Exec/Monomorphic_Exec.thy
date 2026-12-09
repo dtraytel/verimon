@@ -282,7 +282,7 @@ lemma umok_Nil[simp]: "umok [] x \<longleftrightarrow> x = []"
   by (simp add: umok_def)
 
 lemma umok_Cons_Const: "umok (Formula.Const c # ts) (y # ys) \<longleftrightarrow> y = c \<and> umok ts ys"
-  by (auto simp: umok_def all_less_Suc_split nth_Cons' split: trm.splits)
+  by (auto simp: umok_def All_less_Suc2 nth_Cons' split: trm.splits)
 
 lemma umok_Cons_Var: "umok (Formula.Var w # ts) (y # ys) \<longleftrightarrow>
     umok ts ys \<and> (Formula.Var w \<in> set ts \<longrightarrow> y = ys ! upos ts w)"
@@ -291,7 +291,7 @@ proof
   then have l: "length ys = length ts"
     and B: "\<forall>k < length ts. case ts ! k of Formula.Const c \<Rightarrow> ys ! k = c
       | Formula.Var v \<Rightarrow> ys ! k = (if v = w then y else ys ! upos ts v) | _ \<Rightarrow> False"
-    by (auto simp: umok_def all_less_Suc_split split: trm.splits)
+    by (auto simp: umok_def All_less_Suc2 split: trm.splits)
   have yw: "y = ys ! upos ts w" if "Formula.Var w \<in> set ts"
     using B[rule_format, of "upos ts w"] upos_in[OF that] by simp
   have "umok ts ys"
@@ -327,8 +327,17 @@ next
     with B[rule_format, OF k] Var A show ?thesis
       by auto
   qed (use B[rule_format, OF k] in auto)
+  have C': "\<forall>k < length ts. case ts ! k of Formula.Const c \<Rightarrow> ys ! k = c
+      | Formula.Var v \<Rightarrow> ys ! k = (y # ys) ! upos (Formula.Var w # ts) v | _ \<Rightarrow> False"
+  proof (intro allI impI)
+    fix k
+    assume k: "k < length ts"
+    show "case ts ! k of Formula.Const c \<Rightarrow> ys ! k = c
+      | Formula.Var v \<Rightarrow> ys ! k = (y # ys) ! upos (Formula.Var w # ts) v | _ \<Rightarrow> False"
+      using C[OF k] by (cases "ts ! k") auto
+  qed
   show "umok (Formula.Var w # ts) (y # ys)"
-    using l C by (auto simp: umok_def all_less_Suc_split split: trm.splits)
+    using l C' by (simp add: umok_def All_less_Suc2 cong: trm.case_cong)
 qed
 
 lemma umatch_umok: "umatch tms x = (if umok tms x
@@ -352,18 +361,27 @@ proof (induct ts arbitrary: n ys)
     by (cases ys) simp_all
 next
   case (Cons t ts)
+  note IH = Cons.hyps
   show ?case
   proof (cases ys)
+    case Nil
+    then show ?thesis
+      by (cases t) (simp_all add: uins_at_def)
+  next
     case (Cons y ys')
+    have step: "urun x (map (uins_at tms) (List.indexed_from n (t # ts))) (y # ys') \<longleftrightarrow>
+        (case t of Formula.Const c \<Rightarrow> y = c | Formula.Var v \<Rightarrow> upos tms v = n \<or> y = x ! upos tms v
+          | _ \<Rightarrow> False) \<and>
+        urun x (map (uins_at tms) (List.indexed_from (Suc n) ts)) ys'"
+      by (cases t) (auto simp: uins_at_def)
     show ?thesis
-      using Cons.hyps[of "Suc n" ys']
-      by (cases t) (auto simp: Cons uins_at_def all_less_Suc_split)
-  qed simp
+      unfolding Cons step IH[of "Suc n" ys'] by (auto simp: All_less_Suc2 cong: trm.case_cong)
+  qed
 qed
 
 lemma urun_umok: "urun x (map (uins_at tms) (List.indexed_from 0 tms)) x \<longleftrightarrow> umok tms x"
   unfolding urun_enumerate umok_def
-  by (auto split: trm.splits) (metis trm.simps)+
+  by (auto split: trm.splits)
 
 lemma umatch_table_rbt_staged[code]:
   "umatch_table tms cs (RBT_set rbt) = (if list_all (\<lambda>c. Formula.Var c \<in> set tms) cs
