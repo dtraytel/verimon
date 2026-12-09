@@ -625,6 +625,7 @@ subsection \<open>Monitor on the log\<close>
 
 datatype vconf = VConf (vc_skip: "Formula.name \<Rightarrow> bool") (vc_lsig: lsig)
   (vc_lookup: "Formula.name \<times> nat \<Rightarrow> ty list option") (vc_pf: "bytes \<Rightarrow> double option")
+  (vc_batch: bool)
 
 text \<open>The parser keeps the events of free and of undeclared predicates; the others are neither
   converted nor checked.\<close>
@@ -657,8 +658,9 @@ definition build_dbs :: "Formula.event list list \<Rightarrow> udatabase" where
      fold (\<lambda>k db. Mapping.update k (map (\<lambda>d. case Mapping.lookup d k of Some (X # _) \<Rightarrow> X | _ \<Rightarrow> {}) dbs) db)
        ks uempty_db)"
 
-text \<open>The time points of a chunk are processed together: an item that is not a time point first
-  flushes the pending time points, whose verdicts precede its error.\<close>
+text \<open>The time points of a chunk are processed together if @{const vc_batch} holds (one at a time
+  otherwise, as for @{text "-verbose"}, which reports each): an item that is not a time point
+  first flushes the pending time points, whose verdicts precede its error.\<close>
 
 definition vconv :: "vconf \<Rightarrow> out \<Rightarrow> nat \<Rightarrow> vout + Formula.event list \<times> nat" where
   "vconv cf x lt = (case x of
@@ -682,7 +684,8 @@ fun vitemsb :: "vconf \<Rightarrow> out list \<Rightarrow> vmstate \<Rightarrow>
   "vitemsb cf [] z pend acc = (case vflush (rev pend) z of (os, z') \<Rightarrow> (rev acc @ os, z'))"
 | "vitemsb cf (x # xs) z pend acc = (case vconv cf x (snd z) of
      Inl v \<Rightarrow> (case vflush (rev pend) z of (os, z1) \<Rightarrow> vitemsb cf xs z1 [] (v # rev os @ acc))
-   | Inr tp \<Rightarrow> vitemsb cf xs (fst z, snd tp) (tp # pend) acc)"
+   | Inr tp \<Rightarrow> if vc_batch cf then vitemsb cf xs (fst z, snd tp) (tp # pend) acc
+       else (case vflush (rev (tp # pend)) (fst z, snd tp) of (os, z1) \<Rightarrow> vitemsb cf xs z1 [] (rev os @ acc)))"
 
 definition vitems :: "vconf \<Rightarrow> out list \<Rightarrow> vmstate \<Rightarrow> vout list \<times> vmstate" where
   "vitems cf xs z = vitemsb cf xs z [] []"
@@ -700,13 +703,13 @@ text \<open>The initial state requires a well-formed formula whose preparation s
 
 datatype vinit_error = VI_WF | VI_PREPARE String.literal | VI_FRAGMENT nat
 
-definition vinit :: "ipolicy \<Rightarrow> bool \<Rightarrow> bool \<Rightarrow> bool \<Rightarrow> lsig \<Rightarrow> (bytes \<Rightarrow> double option) \<Rightarrow> tysym Formula.formula \<Rightarrow>
-    vinit_error + vconf \<times> vstate" where
-  "vinit ix mw rw filt S pf \<phi> = (if \<not> wf_formula \<phi> then Inl VI_WF else
+definition vinit :: "bool \<Rightarrow> ipolicy \<Rightarrow> bool \<Rightarrow> bool \<Rightarrow> bool \<Rightarrow> lsig \<Rightarrow> (bytes \<Rightarrow> double option) \<Rightarrow>
+    tysym Formula.formula \<Rightarrow> vinit_error + vconf \<times> vstate" where
+  "vinit bt ix mw rw filt S pf \<phi> = (if \<not> wf_formula \<phi> then Inl VI_WF else
      (case eminit_verimon ix mw rw (lsig_tsig S) \<phi> of
        Inl e \<Rightarrow> Inl (VI_PREPARE e)
      | Inr ust \<Rightarrow> (let n = efail_nodes (eabs (emstate_m ust)) in
-         if n = 0 then Inr (VConf (vskip_fun (vskip filt \<phi> S)) S (lsig_lookup_fun S) pf, (einit, ust, 0))
+         if n = 0 then Inr (VConf (vskip_fun (vskip filt \<phi> S)) S (lsig_lookup_fun S) pf bt, (einit, ust, 0))
          else Inl (VI_FRAGMENT n))))"
 
 text \<open>For the driver: the least input offset that later outputs may report, apart from the pending

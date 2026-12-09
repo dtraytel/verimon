@@ -680,8 +680,19 @@ proof -
     using lk by (auto simp: keys_dom_lookup)
   have f: "filter_a1_map (args_pos args) tp' a1' = filter_a1_map (args_pos args) tp' a1"
     if "tp - len \<le> tp'" for tp'
-    using that by (auto simp: a1'_def filter_a1_map_def Mapping.lookup_filter keys_dom_lookup
-        split: option.splits if_splits)
+  proof (cases "\<not> args_pos args \<and> tp mod max 64 len = 0")
+    case False
+    show ?thesis
+      unfolding a1'_def if_not_P[OF False] by (rule refl)
+  next
+    case True
+    have "xs \<in> filter_a1_map False tp' (Mapping.filter (\<lambda>_ t. tp - len \<le> t) a1) \<longleftrightarrow>
+        xs \<in> filter_a1_map False tp' a1" for xs
+      using that by (cases "Mapping.lookup a1 xs")
+        (auto simp: filter_a1_map_def Mapping.lookup_filter keys_dom_lookup)
+    then show ?thesis
+      using True by (auto simp: a1'_def)
+  qed
   have L: "list_all2 (\<lambda>x y. triple_eq_pair x y (\<lambda>tp'. filter_a1_map (args_pos args) tp' a1') g) xs
       (zip ts [tp - len..<tp])"
     if "list_all2 (\<lambda>x y. triple_eq_pair x y (\<lambda>tp'. filter_a1_map (args_pos args) tp' a1) g) xs
@@ -699,15 +710,39 @@ proof -
     then show "triple_eq_pair x y (\<lambda>tp'. filter_a1_map (args_pos args) tp' a1') g"
       using t by (simp add: x yy f)
   qed
+  have v': "valid_mmuaux' args cur cur (tp, tss, tables, len, result, a1, a2, tm, dn) auxlist"
+    using v by (simp add: a valid_mmuaux_def)
+  have k1: "table (args_L args) (Mapping.keys a1')"
+    using v' ks unfolding valid_mmuaux'.simps table_def by blast
+  have k2: "\<forall>xs \<in> Mapping.keys a1'. case Mapping.lookup a1' xs of Some tp' \<Rightarrow> tp' < tp"
+  proof
+    fix xs
+    assume "xs \<in> Mapping.keys a1'"
+    then obtain t where t: "Mapping.lookup a1' xs = Some t"
+      by (auto simp: keys_dom_lookup)
+    then have "xs \<in> Mapping.keys a1" "Mapping.lookup a1 xs = Some t"
+      using lk[OF t] by (auto simp: keys_dom_lookup)
+    then show "case Mapping.lookup a1' xs of Some tp' \<Rightarrow> tp' < tp"
+      using v' t unfolding valid_mmuaux'.simps by fastforce
+  qed
+  have k3: "list_all2 (\<lambda>x y. triple_eq_pair x y (\<lambda>tp'. filter_a1_map (args_pos args) tp' a1')
+      (\<lambda>ts' tp'. filter_a2_map (args_ivl args) ts' tp' a2)) (drop (length dn) auxlist)
+      (zip (linearize tss) [tp - len..<tp])"
+    by (rule L) (use v' in \<open>simp only: valid_mmuaux'.simps\<close>)
   show ?thesis
-    using v unfolding a p valid_mmuaux_def valid_mmuaux'.simps
-    by (elim conjE, intro conjI; (assumption | rule L)?)
-      (auto simp: table_def dest: lk subsetD[OF ks] split: option.splits)
+    unfolding p valid_mmuaux_def valid_mmuaux'.simps
+    using v'[unfolded valid_mmuaux'.simps] k1 k2 k3 by (elim conjE) (intro conjI; assumption)
 qed
 
 lemma valid_muaux_dq_prune:
-  "valid_muaux_dq args cur (MU_dq d) auxlist \<Longrightarrow> valid_muaux_dq args cur (MU_dq (prune_a1_dq args d)) auxlist"
-  using rel_uaux_prune valid_prune_mmuaux by fastforce
+  assumes "valid_muaux_dq args cur (MU_dq d) auxlist"
+  shows "valid_muaux_dq args cur (MU_dq (prune_a1_dq args d)) auxlist"
+proof -
+  obtain a where "rel_uaux d a" "valid_mmuaux args cur a auxlist"
+    using assms by auto
+  then show ?thesis
+    unfolding valid_muaux_dq.simps by (blast intro: rel_uaux_prune valid_prune_mmuaux)
+qed
 
 lemma valid_length_muaux_dq:
   assumes "valid_muaux_dq args cur aux auxlist"

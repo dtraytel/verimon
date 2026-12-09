@@ -52,7 +52,7 @@ lemma cli_start_vinit:
   assumes "cli_start prog args pf ftext stext = Run msg conf cf z fin n L"
   obtains \<phi>0 \<phi> where "monitored conf pf ftext stext = Some (L, \<phi>)"
     and "verimon_log (c_rw conf) L \<phi>0"
-    and "vinit (c_index conf) (c_mw conf) (c_rw conf) (c_filter conf) L pf \<phi>0 = Inr (cf, z)"
+    and "vinit (\<not> c_verbose conf) (c_index conf) (c_mw conf) (c_rw conf) (c_filter conf) L pf \<phi>0 = Inr (cf, z)"
     and "\<phi> = Formula.formula.map_formula (convert_tysym \<circ> verimon_prepare.check_subst (lsig_tsig L) \<phi>0) \<phi>0"
 proof -
   obtain \<psi> S \<phi>0 f where P: "parse_formula (Rep_bytes ftext) = Some \<psi>"
@@ -60,7 +60,7 @@ proof -
     and C: "conv_formula pf (c_rw conf) (input_formula conf \<psi>) = Inr \<phi>0"
     and Ls: "lsig_of S \<phi>0 = Inr L"
     and ch: "check (lsig_tsig L) TAny \<phi>0 = Inr f"
-    and init: "vinit (c_index conf) (c_mw conf) (c_rw conf) (c_filter conf) L pf \<phi>0 = Inr (cf, z)"
+    and init: "vinit (\<not> c_verbose conf) (c_index conf) (c_mw conf) (c_rw conf) (c_filter conf) L pf \<phi>0 = Inr (cf, z)"
     using assms unfolding cli_start_def cli_main_def start_monitor_def Let_def
     by (auto split: command.splits if_splits option.splits sum.splits vinit_error.splits prod.splits
         step.splits)
@@ -87,9 +87,9 @@ context verimon_log
 begin
 
 context
-  fixes ix :: ipolicy and mw :: bool and filt :: bool and pf :: "bytes \<Rightarrow> double option"
+  fixes bt :: bool and ix :: ipolicy and mw :: bool and filt :: bool and pf :: "bytes \<Rightarrow> double option"
     and cf :: vconf and z :: vstate
-  assumes init: "vinit ix mw rw filt S pf \<phi> = Inr (cf, z)"
+  assumes init: "vinit bt ix mw rw filt S pf \<phi> = Inr (cf, z)"
 begin
 
 lemma vrun_result:
@@ -172,7 +172,7 @@ theorem verimon_correct:
 proof -
   obtain \<phi>0 \<phi> where mon: "monitored conf pf ftext stext = Some (L, \<phi>)"
     and vl: "verimon_log (c_rw conf) L \<phi>0"
-    and init: "vinit (c_index conf) (c_mw conf) (c_rw conf) (c_filter conf) L pf \<phi>0 = Inr (cf, z)"
+    and init: "vinit (\<not> c_verbose conf) (c_index conf) (c_mw conf) (c_rw conf) (c_filter conf) L pf \<phi>0 = Inr (cf, z)"
     and \<phi>: "\<phi> = Formula.formula.map_formula (convert_tysym \<circ> verimon_prepare.check_subst (lsig_tsig L) \<phi>0) \<phi>0"
     using cli_start_vinit[OF assms] .
   show thesis
@@ -196,7 +196,7 @@ corollary verimon_correct_log:
 proof -
   obtain \<phi>0 \<phi>' where mon: "monitored conf pf ftext stext = Some (L, \<phi>')"
     and vl: "verimon_log (c_rw conf) L \<phi>0"
-    and init: "vinit (c_index conf) (c_mw conf) (c_rw conf) (c_filter conf) L pf \<phi>0 = Inr (cf, z)"
+    and init: "vinit (\<not> c_verbose conf) (c_index conf) (c_mw conf) (c_rw conf) (c_filter conf) L pf \<phi>0 = Inr (cf, z)"
     and \<phi>': "\<phi>' = Formula.formula.map_formula (convert_tysym \<circ> verimon_prepare.check_subst (lsig_tsig L) \<phi>0) \<phi>0"
     using cli_start_vinit[OF assms(1)] .
   show ?thesis
@@ -215,7 +215,7 @@ theorem verimon_correct_online:
 proof -
   obtain \<phi>0 \<phi> where mon: "monitored conf pf ftext stext = Some (L, \<phi>)"
     and vl: "verimon_log (c_rw conf) L \<phi>0"
-    and init: "vinit (c_index conf) (c_mw conf) (c_rw conf) (c_filter conf) L pf \<phi>0 = Inr (cf, z)"
+    and init: "vinit (\<not> c_verbose conf) (c_index conf) (c_mw conf) (c_rw conf) (c_filter conf) L pf \<phi>0 = Inr (cf, z)"
     and \<phi>: "\<phi> = Formula.formula.map_formula (convert_tysym \<circ> verimon_prepare.check_subst (lsig_tsig L) \<phi>0) \<phi>0"
     using cli_start_vinit[OF assms] .
   show thesis
@@ -236,7 +236,7 @@ corollary verimon_correct_chunk:
 proof -
   obtain \<phi>0 \<phi>' where mon: "monitored conf pf ftext stext = Some (L, \<phi>')"
     and vl: "verimon_log (c_rw conf) L \<phi>0"
-    and init: "vinit (c_index conf) (c_mw conf) (c_rw conf) (c_filter conf) L pf \<phi>0 = Inr (cf, z)"
+    and init: "vinit (\<not> c_verbose conf) (c_index conf) (c_mw conf) (c_rw conf) (c_filter conf) L pf \<phi>0 = Inr (cf, z)"
     and \<phi>': "\<phi>' = Formula.formula.map_formula (convert_tysym \<circ> verimon_prepare.check_subst (lsig_tsig L) \<phi>0) \<phi>0"
     using cli_start_vinit[OF assms(1)] .
   show ?thesis
@@ -253,7 +253,7 @@ corollary verimon_correct_end:
 proof -
   obtain \<phi>0 \<phi>' where mon: "monitored conf pf ftext stext = Some (L, \<phi>')"
     and vl: "verimon_log (c_rw conf) L \<phi>0"
-    and init: "vinit (c_index conf) (c_mw conf) (c_rw conf) (c_filter conf) L pf \<phi>0 = Inr (cf, z)"
+    and init: "vinit (\<not> c_verbose conf) (c_index conf) (c_mw conf) (c_rw conf) (c_filter conf) L pf \<phi>0 = Inr (cf, z)"
     and \<phi>': "\<phi>' = Formula.formula.map_formula (convert_tysym \<circ> verimon_prepare.check_subst (lsig_tsig L) \<phi>0) \<phi>0"
     using cli_start_vinit[OF assms(1)] .
   show ?thesis

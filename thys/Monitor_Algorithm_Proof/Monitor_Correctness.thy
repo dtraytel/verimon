@@ -6737,7 +6737,12 @@ proof -
   have s: "stake (length (Rep_prefix \<pi>')) (Rep_trace \<sigma>) = Rep_prefix \<pi>'"
     using p by (simp add: prefix_of.rep_eq)
   have nth: "\<Gamma> \<sigma> i = fst (Rep_prefix \<pi>' ! i) \<and> \<tau> \<sigma> i = snd (Rep_prefix \<pi>' ! i)" if "i < plen \<pi>'" for i
-    using that s[symmetric] by (auto simp: \<Gamma>.rep_eq \<tau>.rep_eq plen.rep_eq stake_nth)
+  proof -
+    have "Rep_prefix \<pi>' ! i = Rep_trace \<sigma> !! i"
+      using that s by (metis plen.rep_eq stake_nth)
+    then show ?thesis
+      by (simp add: \<Gamma>.rep_eq \<tau>.rep_eq)
+  qed
   show "map (\<Gamma> \<sigma>) [plen \<pi>..<plen \<pi> + length b] = map fst b"
     by (rule nth_equalityI) (auto simp: nth[unfolded l] R nth_append plen.rep_eq)
   show "map (\<tau> \<sigma>) [plen \<pi>..<plen \<pi> + length b] = map snd b"
@@ -6813,8 +6818,17 @@ proof -
     show ?thesis
       using wfm mono e by (simp add: mstepn_def lx i t n d dd)
   qed
+  obtain \<sigma>0 where p0: "prefix_of \<pi>' \<sigma>0" "wty_trace S \<sigma>0" "\<forall>k. finite (\<Gamma> \<sigma>0 k)"
+    using ex_prefix_of_wty_finite[OF wty fin] by blast
+  have ile: "mstate_i st \<le> length (pts \<pi>)"
+    using wf prefix_of_append_facts(1)[OF p0(1) R] p0(2,3)
+    by (auto simp: wf_mstate_def length_pts_eq_plen intro: progress_le)
+  have pts': "pts \<pi>' = pts \<pi> @ map snd b"
+    by (simp add: pts.rep_eq R)
+  have ar: "k - (length (pts \<pi>) - mstate_i st) = mstate_i st + k - length (pts \<pi>)" for k
+    using ile by simp
   show ?thesis
-    using wf wty fin main by (auto simp: wf_mstate_def mstepn_def l split: prod.splits)
+    using wf wty fin main by (auto simp: wf_mstate_def mstepn_def l pts' ar add.commute split: prod.splits)
 qed
 
 lemma (in maux) mstepn_output:
@@ -6826,7 +6840,7 @@ lemma (in maux) mstepn_output:
 proof -
   let ?p = "progress \<sigma> Map.empty \<phi> (plen \<pi>)" and ?p' = "progress \<sigma> Map.empty \<phi> (plen \<pi>')"
   note F = prefix_of_append_facts[OF p(1) R]
-  obtain xs m where e: "meval (mstate_j st + length (map snd b)) (mstate_n st) (map snd b)
+  obtain xs m where e: "meval (mstate_j st + length b) (mstate_n st) (map snd b)
       (mk_dbs (map fst b)) (mstate_m st) = (xs, m)"
     and xs: "list_all2 (\<lambda>i. sat_table \<sigma> Map.empty (Formula.nfv \<phi>) UNIV (Formula.fv_list \<phi>) i \<phi>)
       [?p..<?p'] xs"
@@ -6842,23 +6856,47 @@ proof -
   proof -
     have q: "sat_table \<sigma> Map.empty (Formula.nfv \<phi>) UNIV (Formula.fv_list \<phi>) (?p + k) \<phi> (xs ! k)"
       using xs that by (auto simp: list_all2_conv_all_nth)
+    have d: "distinct (Formula.fv_list \<phi>)"
+      by simp
+    have w: "wf_tuple (Formula.fv_list \<phi>) v" if "v \<in> xs ! k" for v
+      using q that unfolding qtable_def table_def by blast
     show ?thesis
-      using q by (auto simp: mem_restr_wf_tuple elim!: in_qtableE intro: in_qtableI)
+    proof (intro set_eqI iffI)
+      fix v
+      assume v: "v \<in> xs ! k"
+      show "v \<in> {v. wf_tuple (Formula.fv_list \<phi>) v \<and>
+          Formula.sat \<sigma> Map.empty (val (Formula.nfv \<phi>) (Formula.fv_list \<phi>) v) (?p + k) \<phi>}"
+        using in_qtableE[OF q v mem_restr_UNIV[OF d w[OF v]]] w[OF v] by blast
+    next
+      fix v
+      assume "v \<in> {v. wf_tuple (Formula.fv_list \<phi>) v \<and>
+          Formula.sat \<sigma> Map.empty (val (Formula.nfv \<phi>) (Formula.fv_list \<phi>) v) (?p + k) \<phi>}"
+      then show "v \<in> xs ! k"
+        using in_qtableI[OF q _ mem_restr_UNIV[OF d]] by blast
+    qed
   qed
   have le: "?p' \<le> plen \<pi>'"
     by (rule progress_le)
   have T: "(drop ?p (pts \<pi>) @ map snd b) ! k = \<tau> \<sigma> (?p + k)" if "k < ?p' - ?p" for k
   proof -
-    have "?p \<le> length (pts \<pi>)"
+    have p0: "?p \<le> length (pts \<pi>)"
       by (simp add: length_pts_eq_plen progress_le)
-    then have "(drop ?p (pts \<pi>) @ map snd b) ! k = pts \<pi>' ! (?p + k)"
-      by (simp add: F(5) nth_append)
+    then have "drop ?p (pts \<pi>) @ map snd b = drop ?p (pts \<pi>')"
+      by (simp add: F(5))
+    moreover have "?p \<le> length (pts \<pi>')"
+      using p0 by (simp add: F(5))
+    ultimately have "(drop ?p (pts \<pi>) @ map snd b) ! k = pts \<pi>' ! (?p + k)"
+      by (simp add: nth_drop)
     also have "\<dots> = \<tau> \<sigma> (?p + k)"
-      by (rule nth_pts_eq_\<tau>[OF p(1)]) (use that le in simp)
+      by (rule nth_pts_eq_\<tau>[OF p(1)]) (use that le in linarith)
     finally show ?thesis .
   qed
+  have le': "?p' \<le> plen \<pi> + length b"
+    using le by (simp add: F(2))
+  have pp: "?p \<le> plen \<pi>"
+    by (rule progress_le)
   have lt: "length (drop ?p (pts \<pi>) @ map snd b) \<ge> ?p' - ?p"
-    using le by (simp add: length_pts_eq_plen F(2))
+    using le' pp by (simp add: length_pts_eq_plen; linarith)
   show ?thesis
   proof (rule nth_equalityI)
     show "length (fst (mstepn (mk_dbs (map fst b), map snd b) st)) = length (map (\<lambda>i. (i, \<tau> \<sigma> i,
