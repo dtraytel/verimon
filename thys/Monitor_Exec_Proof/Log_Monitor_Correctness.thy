@@ -319,10 +319,6 @@ fun usteps :: "(Formula.event list \<times> nat) list \<Rightarrow> emstate \<Ri
 | "usteps ((xs, t) # tps) ust = (case emstep (build_db xs, t) ust of (vs1, ust1) \<Rightarrow>
      (case usteps tps ust1 of (vs2, ust2) \<Rightarrow> (vs1 @ vs2, ust2)))"
 
-lemma usteps_append: "usteps (tps1 @ tps2) ust = (case usteps tps1 ust of (vs1, ust1) \<Rightarrow>
-  (case usteps tps2 ust1 of (vs2, ust2) \<Rightarrow> (vs1 @ vs2, ust2)))"
-  by (induction tps1 ust rule: usteps.induct) (auto split: prod.splits)
-
 lemma usteps_dmsteps0:
   "fst (usteps tps ust) = emsteps0_stateless (map (apfst set) tps) (ust)"
 proof (induction tps arbitrary: ust)
@@ -387,9 +383,23 @@ text \<open>The pending time points of a chunk, processed at once.\<close>
 definition ubatch :: "(Formula.event list \<times> nat) list \<Rightarrow> emstate \<Rightarrow> (nat \<times> ts \<times> utable) list \<times> emstate" where
   "ubatch tps ust = (if tps = [] then ([], ust) else emstepn (build_dbs (map fst tps), map snd tps) ust)"
 
+lemma vflush_eq: "vflush tps z = (if tps = [] then ([], z)
+    else (case emstepn (build_dbs (map fst tps), map snd tps) (fst z) of (vs, ust) \<Rightarrow> ([VO_VERDICTS vs], (ust, snd z))))"
+proof (cases tps)
+  case (Cons p ps)
+  then show ?thesis
+  proof (cases ps)
+    case Nil
+    obtain xs t where "p = (xs, t)"
+      by (cases p)
+    then show ?thesis
+      using Cons Nil by (simp add: vflush_def emstep_emstepn build_dbs_mk_dbs build_db_mk_db mk_dbs_single)
+  qed (simp add: vflush_def)
+qed (simp add: vflush_def)
+
 lemma vflush_ubatch: "vflush tps (ust, lt) =
     ((if tps = [] then [] else [VO_VERDICTS (fst (ubatch tps ust))]), (snd (ubatch tps ust), lt))"
-  by (simp add: vflush_def ubatch_def split: prod.splits)
+  by (simp add: vflush_eq ubatch_def split: prod.splits)
 
 text \<open>What the loop does with the time points of a chunk: one step for all of them, or one each.\<close>
 
@@ -512,7 +522,7 @@ next
     qed
     obtain os z1 where f: "vflush (rev pend @ [(ys, t)]) (fst z, t) = (os, z1)" by (rule prod.exhaust)
     have s1: "snd z1 = t"
-      using f by (auto simp: vflush_def split: if_splits prod.splits)
+      using f by (auto simp: vflush_eq split: if_splits prod.splits)
     show ?thesis
     proof (cases "vc_batch cf")
       case True

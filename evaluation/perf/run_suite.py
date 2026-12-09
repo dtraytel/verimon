@@ -75,16 +75,26 @@ def run_once(binary, flags, sig, formula, log, timeout):
                 if not state["exited"]:
                     state["killed"] = True
                     os.kill(p.pid, 9)
-        timer = threading.Timer(timeout, kill)
-        timer.start()
-        os.waitid(os.P_PID, p.pid, os.WEXITED | os.WNOWAIT)  # exited, not yet reaped: kill is safe
-        with lk:
-            state["exited"] = True
-        timer.cancel()
-        _, status, ru = os.wait4(p.pid, 0)
-        dt = time.perf_counter() - t0
-        p.returncode = os.waitstatus_to_exitcode(status)
-        cpu = ru.ru_utime + ru.ru_stime
+        if hasattr(os, "waitid"):
+            timer = threading.Timer(timeout, kill)
+            timer.start()
+            os.waitid(os.P_PID, p.pid, os.WEXITED | os.WNOWAIT)  # exited, not yet reaped: kill is safe
+            with lk:
+                state["exited"] = True
+            timer.cancel()
+            _, status, ru = os.wait4(p.pid, 0)
+            dt = time.perf_counter() - t0
+            p.returncode = os.waitstatus_to_exitcode(status)
+            cpu = ru.ru_utime + ru.ru_stime
+        else:  # no waitid (e.g. macOS): no CPU time of the child
+            try:
+                p.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                p.wait()
+                state["killed"] = True
+            dt = time.perf_counter() - t0
+            cpu = None
         # wait4's ru_maxrss is not usable: the child is started by vfork, so its high-water mark
         # starts at this Python process's own.  VeriMon reports its peak RSS itself (-mem).
         rss = None
@@ -147,8 +157,10 @@ def run_formula(entry, args, systems, reps_for):
             st, dt, h, cpu, rss = run_once(binary, flags_for(s, entry), sig, formula, log, args.timeout)
             if st == "ok":
                 res[s]["times"].append(dt)
-                res[s]["cpus"].append(cpu)
-                res[s]["rsss"].append(rss)
+                if cpu is not None:
+                    res[s]["cpus"].append(cpu)
+                if rss is not None:
+                    res[s]["rsss"].append(rss)
                 res[s]["status"] = "ok"
                 res[s]["hash"] = h
             else:
@@ -267,7 +279,7 @@ def main():
             rec[s] = {"status": r[s]["status"], "min": min(r[s]["times"]) if r[s]["times"] else None,
                       "times": r[s]["times"], "hash": r[s]["hash"], "detail": r[s]["detail"],
                       "cpu": min(r[s]["cpus"]) if r[s]["cpus"] else None, "cpus": r[s]["cpus"],
-                      "rss_kb": max(r[s]["rsss"]) if r[s]["rsss"] else None, "rsss_kb": r[s]["rsss"]}
+                      "rss_kb": max((x for x in r[s]["rsss"] if x is not None), default=None), "rsss_kb": r[s]["rsss"]}
         hs = {r[s]["hash"] for s in systems if r[s]["status"] == "ok"}
         rec["agree"] = len(hs) <= 1
         out["results"][e["name"]] = rec
@@ -325,11 +337,14 @@ def write_report(out, suite, systems, args, path):
         cpu = [r[s]["cpu"] / r[ref]["cpu"] for _, r in both if r[s]["cpu"] and r[ref]["cpu"]]
         rss = [r[s]["rss_kb"] / r[ref]["rss_kb"] for _, r in both if r[s]["rss_kb"] and r[ref]["rss_kb"]]
         if cpu:
-            L.append("CPU time (user+sys, best of): geometric mean of %s/%s = **%.2f**, median %.2f. "
-                     "Peak RSS: geometric mean of %s/%s = **%.2f**, median %.2f, %d formulas where %s needs "
+            L.append("CPU time (user+sys, best of): geometric mean of %s/%s = **%.2f**, median %.2f." % (
+                s, ref, geomean(cpu), statistics.median(cpu)))
+        if rss:
+            L.append("Peak RSS: geometric mean of %s/%s = **%.2f**, median %.2f, %d formulas where %s needs "
                      "more than 2x the memory.\n" % (
-                         s, ref, geomean(cpu), statistics.median(cpu), s, ref, geomean(rss),
-                         statistics.median(rss), sum(1 for x in rss if x > 2), s))
+                         s, ref, geomean(rss), statistics.median(rss), sum(1 for x in rss if x > 2), s))
+        elif cpu:
+            L.append("Peak RSS: n/a (only VeriMon reports its peak RSS).\n")
         dis = [n for n, r in both if not r["agree"]]
         L.append("Verdict disagreements: %s\n" % (", ".join(dis) if dis else "none"))
         # per family

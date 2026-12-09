@@ -257,7 +257,7 @@ monitoring algorithm, the proofs below and the syntax are new.
 | `MFODL_Logic/Safety` | The boundedness analysis (`bst`, `letrec_bounded`, below). A `LetRec` is safe if the body refers to `p` positively at the current time point and not in the future, has the parameters of `p` as its free variables, passes the analysis, and body and rest are safe |
 | `MFODL_Logic/Safe_Finite` | Soundness of the analysis (`bst_sound`): on a trace with finite databases and finite relations for the other predicates, the fixpoint is finite at every time point (`letrec_bounded_finite`), so safe formulas keep finite sets of satisfying valuations (`safe_formula_finite`) |
 | `MFODL_Logic/Letrec_Linear` | The linearity check (`letrec_linear`, below) and its soundness: the body of a linear definition distributes over unions of the predicate's table at the current time point (`letrec_linear_union`) |
-| `MFODL_Logic/Monitorable`, `Multiway`, `Typing` | The executable check, the multiway conversion, the typing rule, type inference (sound and complete) and type soundness |
+| `MFODL_Logic/Multiway`, `Typing` | The multiway conversion, the typing rule, type inference (sound and complete) and type soundness |
 | `Monitor_Algorithm/Monitor` | `MLetRec`: the tables of `p` at a time point are computed from the empty table by evaluating the body on the tuples found so far, until nothing is added (`letrec_iter`, `letrec_meval0`); each round starts from the state the body had before. For a linear body, each round evaluates it on the tuples added by the previous one only (`letrec_iter_lin`, `letrec_fix`) |
 | `Monitor_Algorithm_Proof/Progress` | The tables of `p` are known up to the first time point at which the body's is not, given `p` up to that time point (`letrec_progress`); bounds, monotonicity, eventual progress and independence of the trace's unread part |
 | `Monitor_Algorithm_Proof/Monitor_Correctness` | The invariant of `MLetRec` (rule `LetRec` of `wf_mformula`): the body's state is valid for every relation below the fixpoint (`letrec_below`). The loop (`letrec_meval0_correct`) terminates because the tuples found so far lie in the finite fixpoint; for a linear body, the tables found from the added tuples only cover what the whole table gives; the case of `meval_correct` |
@@ -329,10 +329,10 @@ and 4.5 s for 200.
 Performance
 -----------
 
-`evaluation/perf` is a suite of 285 formulas on synthetic logs, each chosen to exercise one
-operator or one shape of formula. It times VeriMon, and, for comparison, an installed MonPoly
-(`--monpoly`), and compares their verdicts; see `evaluation/perf/README.md`. On its latest run,
-VeriMon 2.0 took 0.81 times the time of MonPoly's own algorithm (geometric mean over the 264
+`evaluation/perf` is a suite of 310 formulas in 33 groups on synthetic logs, each chosen to
+exercise one operator or one shape of formula. It times VeriMon, and, for comparison, an installed MonPoly
+(`--monpoly`), and compares their verdicts; see `evaluation/perf/README.md`. On its latest recorded run
+against MonPoly, with the 285 formulas the suite had then, VeriMon 2.0 took 0.81 times the time of MonPoly's own algorithm (geometric mean over the 264
 formulas both finish; faster on 236, none more than 2x slower), with the same verdicts
 everywhere; the other 21 formulas are ones MonPoly does not monitor. Against VeriMon 1
 (`monpoly -verified`) the geometric mean was 0.98, on an earlier run.

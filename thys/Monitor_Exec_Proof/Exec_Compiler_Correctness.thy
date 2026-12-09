@@ -1185,22 +1185,7 @@ theorem emonitor_mverdicts_dof:
   shows "flatten_verdicts (emonitor (eof_state (Formula.nfv \<phi>) (Formula.fv_list \<phi>)
       (ecols (Formula.fv_list \<phi>)) (minit_safe \<phi>)) \<pi>) =
     (\<lambda>(i, t, v). (i, t, restrict (ecols (Formula.fv_list \<phi>)) (Formula.fv_list \<phi>) v)) ` Mt \<pi>"
-proof -
-  have mm: "mmonitorable \<phi>" by (rule monitorable)
-  then have s: "safe_formula \<phi>" by (simp add: mmonitorable_def)
-  have b: "\<forall>x \<in> Formula.fv \<phi>. x < Formula.nfv \<phi>" by (rule fvi_less_nfv)
-  have ni: "mstate_n (minit_safe \<phi>) = Formula.nfv \<phi>" by (rule minit_safe_state(1)[OF mm])
-  have mm0: "mstate_m (minit_safe \<phi>) = minit0 (Formula.nfv \<phi>) \<phi>"
-    by (rule minit_safe_state(2)[OF mm])
-  have zf': "eofz (Formula.nfv \<phi>) \<phi>"
-    using zf unfolding eof_state_def mm0 by simp
-  have p: "esim (Formula.nfv \<phi>) (Formula.fv_list \<phi>) (ecols (Formula.fv_list \<phi>)) 0
-      (eof (Formula.nfv \<phi>) (Formula.fv_list \<phi>) (ecols (Formula.fv_list \<phi>)) (mstate_m (minit_safe \<phi>)))
-      (mstate_m (minit_safe \<phi>))"
-    unfolding mm0 by (rule esim_dof_minit0[OF s b zf'])
-  show ?thesis
-    by (rule emonitor_mverdicts[OF emsim_state_eof_state[OF ni p] f wty])
-qed
+  by (rule emonitor_mverdicts[OF emsim_state_dof[OF zf] f wty])
 
 end
 

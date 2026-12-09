@@ -649,7 +649,7 @@ subsection \<open>Pruning the left operand's map\<close>
 fun prune_a1_mmuaux :: "args \<Rightarrow> 'a mmuaux \<Rightarrow> 'a mmuaux" where
   "prune_a1_mmuaux args (tp, tss, tables, len, result, a1_map, a2_map, tstp_map, done) =
      (tp, tss, tables, len, result,
-      if \<not> args_pos args \<and> tp mod max 64 len = 0 then Mapping.filter (\<lambda>_ t. tp - len \<le> t) a1_map
+      if \<not> args_pos args \<and> tp mod prune_period len = 0 then Mapping.filter (\<lambda>_ t. tp - len \<le> t) a1_map
       else a1_map, a2_map, tstp_map, done)"
 
 lemma rel_uaux_prune: "rel_uaux d a \<Longrightarrow> rel_uaux (prune_a1_dq args d) (prune_a1_mmuaux args a)"
@@ -670,7 +670,7 @@ lemma valid_prune_mmuaux:
 proof -
   obtain tp tss tables len result a1 a2 tm dn where a: "a = (tp, tss, tables, len, result, a1, a2, tm, dn)"
     by (metis prod.exhaust)
-  define a1' where "a1' = (if \<not> args_pos args \<and> tp mod max 64 len = 0
+  define a1' where "a1' = (if \<not> args_pos args \<and> tp mod prune_period len = 0
     then Mapping.filter (\<lambda>_ t. tp - len \<le> t) a1 else a1)"
   have p: "prune_a1_mmuaux args a = (tp, tss, tables, len, result, a1', a2, tm, dn)"
     by (simp add: a a1'_def)
@@ -680,7 +680,7 @@ proof -
     using lk by (auto simp: keys_dom_lookup)
   have f: "filter_a1_map (args_pos args) tp' a1' = filter_a1_map (args_pos args) tp' a1"
     if "tp - len \<le> tp'" for tp'
-  proof (cases "\<not> args_pos args \<and> tp mod max 64 len = 0")
+  proof (cases "\<not> args_pos args \<and> tp mod prune_period len = 0")
     case False
     show ?thesis
       unfolding a1'_def if_not_P[OF False] by (rule refl)

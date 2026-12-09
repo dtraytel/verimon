@@ -660,7 +660,8 @@ definition build_dbs :: "Formula.event list list \<Rightarrow> udatabase" where
 
 text \<open>The time points of a chunk are processed together if @{const vc_batch} holds (one at a time
   otherwise, as for @{text "-verbose"}, which reports each): an item that is not a time point
-  first flushes the pending time points, whose verdicts precede its error.\<close>
+  first flushes the pending time points, whose verdicts precede its error.  A single pending time
+  point takes the step for one time point, which builds its database directly.\<close>
 
 definition vconv :: "vconf \<Rightarrow> out \<Rightarrow> nat \<Rightarrow> vout + Formula.event list \<times> nat" where
   "vconv cf x lt = (case x of
@@ -676,8 +677,9 @@ definition vconv :: "vconf \<Rightarrow> out \<Rightarrow> nat \<Rightarrow> vou
        | Inr xs \<Rightarrow> if t < lt then Inl (VO_ERROR sp (VE_ORDER t lt)) else Inr (xs, t))))"
 
 definition vflush :: "(Formula.event list \<times> nat) list \<Rightarrow> vmstate \<Rightarrow> vout list \<times> vmstate" where
-  "vflush tps z = (if tps = [] then ([], z)
-     else (case emstepn (build_dbs (map fst tps), map snd tps) (fst z) of (vs, ust) \<Rightarrow> ([VO_VERDICTS vs], (ust, snd z))))"
+  "vflush tps z = (case tps of [] \<Rightarrow> ([], z)
+     | [(xs, t)] \<Rightarrow> (case emstep (build_db xs, t) (fst z) of (vs, ust) \<Rightarrow> ([VO_VERDICTS vs], (ust, snd z)))
+     | _ \<Rightarrow> (case emstepn (build_dbs (map fst tps), map snd tps) (fst z) of (vs, ust) \<Rightarrow> ([VO_VERDICTS vs], (ust, snd z))))"
 
 fun vitemsb :: "vconf \<Rightarrow> out list \<Rightarrow> vmstate \<Rightarrow> (Formula.event list \<times> nat) list \<Rightarrow> vout list \<Rightarrow>
     vout list \<times> vmstate" where

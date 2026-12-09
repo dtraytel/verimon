@@ -1,6 +1,6 @@
 # Performance suite
 
-304 hand-picked formulas in 32 groups, each there for a stated reason (`suite.txt`, one
+310 hand-picked formulas in 33 groups, each there for a stated reason (`suite.txt`, one
 annotated line per formula), run on synthetic logs under VeriMon (`verimon`) and, for
 comparison, under an installed [MonPoly](https://bitbucket.org/jshs/monpoly), with a 5-second
 timeout per run and the best of three repetitions.
@@ -33,11 +33,13 @@ policy against `-index all`:
 python3 run_suite.py --systems 'verimon,verimon:-index all'
 ```
 
-Each run records the wall time, the child's CPU time (user+sys, from `wait4`) and, for VeriMon,
-its peak resident set size (`VmHWM`, which VeriMon prints with `-mem`; `wait4`'s figure would
-include the Python harness's own, as the child is started by `vfork`). `report.md` gives the geometric means of the CPU-time and peak-RSS ratios
-next to that of the wall times, per system and per family, and all three values per formula
-in the full table; `results.json` and `results.csv` have them too (`cpu`, `rss_kb`).
+Each run records the wall time, the child's CPU time (user+sys, from `wait4`; not recorded where
+Python has no `os.waitid`, e.g. on macOS) and, for VeriMon, its peak resident set size (`VmHWM`,
+which VeriMon prints with `-mem`; `wait4`'s figure would include the Python harness's own, as the
+child is started by `vfork`). `report.md` gives the geometric means of the CPU-time and peak-RSS
+ratios next to that of the wall times, per system and per family (the peak RSS only between
+systems that report it, i.e. VeriMon against VeriMon), and all three values per formula in the
+full table; `results.json` and `results.csv` have them too (`cpu`, `rss_kb`).
 
 `run_suite.py` also takes `--suite` (`suite.txt`), `--reps` (default 3, at most 3), `--timeout`
 (5 s), `--jobs` (2 workers), `--budget` (1800 s of wall time) and `--families`/`--names` to run a
@@ -69,6 +71,9 @@ each at one time point, and `grow`, 3 random edges over 600 nodes per time point
 points. It has the linear transitive closure and its left-recursive mirror (delta iteration),
 the non-linear closure `tc(x,z) AND tc(z,y)`, a constant query `tc(1, y)` and, on `grow`,
 reachability over all edges so far (`ONCE e` in the body).
+The `cstr` group conjoins a comparison to ONCE, SINCE and UNTIL whose right operand binds the
+comparison's variables; VeriMon's preparation moves the comparison into the right operand
+(`cstr-once50-in` writes it there by hand, as a control).
 
 ## Results
 
