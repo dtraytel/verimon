@@ -165,8 +165,12 @@ text \<open>With a negated left operand, @{text a1_map} keeps every tuple of the
   length in it (and at least 128 time points), which bounds the map by the window's tuples at a
   cost proportional to the input.\<close>
 
-fun prune_period :: "nat \<Rightarrow> nat" where
-  "prune_period n = (if n \<le> 64 then 64 else 2 * prune_period ((n + 1) div 2))"
+primrec prune_period_from :: "nat \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> nat" where
+  "prune_period_from n p 0 = p"
+| "prune_period_from n p (Suc k) = (if n \<le> p then p else prune_period_from n (2 * p) k)"
+
+definition prune_period :: "nat \<Rightarrow> nat" where
+  "prune_period n = prune_period_from n 64 n"
 
 fun prune_a1_dq :: "args \<Rightarrow> 'a mmuaux_dq \<Rightarrow> 'a mmuaux_dq" where
   "prune_a1_dq args (tp, tss, tables, len, result, a1_map, a2_dq, tstp_dq, done) =
