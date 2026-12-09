@@ -166,11 +166,14 @@ the bytes that determine it have been read (`verimon_correct_chunk`, `verimon_co
 The time points of the verdicts output strictly increase (`verimon_increasing`): each is output
 at most once, in order.
 
-The unverified parts are small: the OCaml driver (`src/verimon.ml`, `src/verimon_io.ml`),
-which reads the files and the log, prints the texts and verdicts the generated code gives it,
-and locates errors in the log by line and column; four functions implemented in OCaml
-(`src/verimon_runtime.ml`); and the code generator of Isabelle, the OCaml compiler and the
-libraries used. `thys/VeriMon_CLI/README.md` describes the theorems in detail.
+The unverified parts are small: the OCaml driver (`src/verimon.ml`, `src/verimon_io.ml`), which
+reads the files and the log, prints the texts and verdicts the generated code gives it, and
+locates errors in the log by line and column; four functions implemented in OCaml
+(`src/verimon_runtime.ml`); the code printings, which map a few types and operations of the
+logic to OCaml's (characters, byte strings, the machine words of the AFP entry Native_Word,
+floating-point numbers, Zarith's integer comparison) and none of which relies on how Zarith
+represents integers; and the code generator of Isabelle, the OCaml compiler and the libraries
+used. `thys/VeriMon_CLI/README.md` describes the theorems in detail.
 
 
 The formalization
@@ -184,7 +187,7 @@ The formalization
 | `thys/MFODL_Frontend` | `MFODL_Frontend` | From parse trees to typed formulas, independent of the parsers |
 | `thys/Log_Parser` | `Log_Parser` | The log and signature formats and their verified parsers |
 | `thys/MFODL_Parser` | `MFODL_Grammar`, `MFODL_Parser`, `MFODL_Parser_Code` | The lexer and the grammar of MonPoly's formula syntax and the verified lexer and parser generated from them by the AFP entry [TIGER_Lexer_Parser](https://www.isa-afp.org/entries/TIGER_Lexer_Parser.html) |
-| `thys/VeriMon_Parsers` | `VeriMon_Parsers` | Both parsers and Containers in one heap, the parent of the monitor's sessions |
+| `thys/VeriMon_Parsers` | `VeriMon_Parsers` | Both parsers and Containers in one heap, the parent of the monitor's sessions; the loops of the log lexer with machine-word indices (`Log_Native`) |
 | `thys/Monitor_Algorithm` | `Monitor_Algorithm` | The monitoring algorithm, in a locale over its auxiliary structures and joins |
 | `thys/Monitor_Algorithm_Proof` | `Monitor_Algorithm_Proof` | Progress, the algorithm's invariant and correctness |
 | `thys/Monitor_Data_Structures` | `Monitor_Data_Structures` | Generic data structures: queues, deques, order-statistic trees, clusters, facts on mappings, sliding-window aggregation |
