@@ -1,6 +1,7 @@
 (*<*)
 theory Log_Monitor
   imports Exec_Preparation Monomorphic_Exec "Log_Parser.Log_Integers" "Log_Parser.Log_OCaml"
+    "VeriMon_Parsers.Log_Native"
 begin
 (*>*)
 

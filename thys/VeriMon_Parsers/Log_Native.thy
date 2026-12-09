@@ -1,0 +1,315 @@
+(*<*)
+theory Log_Native
+  imports "Log_Parser.Log_OCaml" "Native_Word.Uint"
+begin
+(*>*)
+
+section \<open>Machine-word indices for the log lexer\<close>
+
+text \<open>The loops that scan a chunk of the log run with indices of the type @{typ uint} of machine
+  words (AFP entry Native_Word), which are OCaml's integers, instead of @{typ integer}, which
+  are Zarith's.  They compute the same as the loops with indices of type @{typ integer}, which
+  they replace when the chunk's length fits into a machine word.\<close>
+
+subsection \<open>OCaml setup of machine words\<close>
+
+text \<open>Native_Word prints the operations on @{typ uint} with OCaml's module @{text Pervasives},
+  which OCaml 5 no longer has; @{text Stdlib} has the same operations.\<close>
+
+code_printing
+  constant "plus :: uint \<Rightarrow> _" \<rightharpoonup> (OCaml) "Stdlib.(+)"
+| constant "uminus :: uint \<Rightarrow> _" \<rightharpoonup> (OCaml) "Stdlib.(~-)"
+| constant "minus :: uint \<Rightarrow> _" \<rightharpoonup> (OCaml) "Stdlib.(-)"
+| constant "times :: uint \<Rightarrow> _ \<Rightarrow> _" \<rightharpoonup> (OCaml) "Stdlib.( * )"
+| constant "HOL.equal :: uint \<Rightarrow> _ \<Rightarrow> bool" \<rightharpoonup> (OCaml) "(Stdlib.(=):Uint.t -> Uint.t -> bool)"
+| constant "Bit_Operations.not :: uint \<Rightarrow> _" \<rightharpoonup> (OCaml) "Stdlib.lnot"
+| constant "Bit_Operations.and :: uint \<Rightarrow> _" \<rightharpoonup> (OCaml) "Stdlib.(land)"
+| constant "Bit_Operations.or :: uint \<Rightarrow> _" \<rightharpoonup> (OCaml) "Stdlib.(lor)"
+| constant "Bit_Operations.xor :: uint \<Rightarrow> _" \<rightharpoonup> (OCaml) "Stdlib.(lxor)"
+| constant uint_sdiv \<rightharpoonup> (OCaml) "Stdlib.('/)"
+
+subsection \<open>Indices\<close>
+
+abbreviation (input) I :: "uint \<Rightarrow> integer" where
+  "I \<equiv> integer_of_uint"
+
+lemma I_less_iff: "I i < I n \<longleftrightarrow> i < n"
+  including integer.lifting by transfer (simp add: word_less_def)
+
+lemma I_le_iff: "I i \<le> I n \<longleftrightarrow> i \<le> n"
+  including integer.lifting by transfer (simp add: word_le_def)
+
+lemma I_succ: "i < n \<Longrightarrow> I (i + 1) = I i + 1"
+  including integer.lifting by transfer
+    (metis add.commute less_is_non_zero_p1 lt1_neq0 uint_plus_simple_iff unsigned_1)
+
+lemma I_minus: "m \<le> n \<Longrightarrow> I (n - m) = I n - I m"
+  including integer.lifting by transfer (simp add: uint_minus_simple_alt)
+
+lemma I_pow: "k < dflt_size \<Longrightarrow> I (2 ^ k) = 2 ^ k"
+  unfolding integer_eq_iff integer_of_uint.rep_eq uint.word_of_power
+  including integer.lifting by (simp add: uint_2p_alt, transfer, simp)
+
+lemma I_Uint: "0 \<le> x \<Longrightarrow> x < 2 ^ dflt_size \<Longrightarrow> I (Uint x) = x"
+  including integer.lifting by transfer (simp add: word_of_int_inverse)
+
+lemma I_nonneg: "0 \<le> I i"
+  including integer.lifting by transfer simp
+
+lemma I_bound: "I i < 2 ^ dflt_size"
+  including integer.lifting by transfer (simp add: uint_bounded)
+
+text \<open>The value of a machine word as an integer, as Native_Word provides it for 64-bit words: a
+  word below half the words' range is OCaml's integer of the same value.\<close>
+
+definition uint_half :: uint where
+  "uint_half = 2 ^ wivs_index"
+
+definition integer_of_uint_signed :: "uint \<Rightarrow> integer" where
+  "integer_of_uint_signed n = (if n < uint_half then I n else undefined I n)"
+
+code_printing constant integer_of_uint_signed \<rightharpoonup> (OCaml) "Z.of'_int"
+
+lemma I_uint_half: "I uint_half = 2 ^ wivs_index"
+  unfolding uint_half_def wivs_index_def by (rule I_pow) simp
+
+lemma integer_of_uint_code[code]: "integer_of_uint n = (if n < uint_half then integer_of_uint_signed n
+    else integer_of_uint_signed (n - uint_half) + 2 ^ wivs_index)"
+proof (cases "n < uint_half")
+  case False
+  then have le: "uint_half \<le> n"
+    by simp
+  have p: "(2 :: integer) ^ dflt_size = 2 * 2 ^ wivs_index"
+    unfolding wivs_index_def by (cases dflt_size) simp_all
+  have "I (n - uint_half) < I uint_half"
+    using I_bound[of n] unfolding I_minus[OF le] I_uint_half p by simp
+  then have lt: "n - uint_half < uint_half"
+    by (simp only: I_less_iff)
+  show ?thesis
+    using False lt I_minus[OF le] by (simp add: integer_of_uint_signed_def I_uint_half)
+qed (simp add: integer_of_uint_signed_def)
+
+subsection \<open>Bytes\<close>
+
+definition bytes_at_u :: "bytes \<Rightarrow> uint \<Rightarrow> char" where
+  "bytes_at_u s i = bytes_at s (integer_of_uint i)"
+
+code_printing constant bytes_at_u \<rightharpoonup> (OCaml) "String.get"
+
+subsection \<open>Scanning lexemes\<close>
+
+partial_function (tailrec) skip_white_u :: "bytes \<Rightarrow> uint \<Rightarrow> uint \<Rightarrow> uint" where
+  "skip_white_u s n i = (if i < n \<and>
+     (let c = bytes_at_u s i in c = CHR '' '' \<or> c = CHR 0x09 \<or> c = CHR 0x0A \<or> c = CHR 0x0D)
+     then skip_white_u s n (i + 1) else i)"
+
+partial_function (tailrec) skip_simple_u :: "bytes \<Rightarrow> uint \<Rightarrow> uint \<Rightarrow> uint" where
+  "skip_simple_u s n i = (if i < n \<and>
+     (let c = bytes_at_u s i in
+       CHR ''0'' \<le> c \<and> c \<le> CHR ''9'' \<or> CHR ''a'' \<le> c \<and> c \<le> CHR ''z'' \<or> CHR ''A'' \<le> c \<and> c \<le> CHR ''Z'' \<or>
+       c = CHR ''_'' \<or> c = CHR ''['' \<or> c = CHR '']'' \<or> c = CHR ''/'' \<or> c = CHR '':'' \<or> c = CHR ''-'' \<or>
+       c = CHR ''.'' \<or> c = CHR ''!'')
+     then skip_simple_u s n (i + 1) else i)"
+
+partial_function (tailrec) skip_quoted_u :: "bytes \<Rightarrow> uint \<Rightarrow> uint \<Rightarrow> uint" where
+  "skip_quoted_u s n i = (if i < n \<and> (let c = bytes_at_u s i in c \<noteq> CHR 0x22 \<and> c \<noteq> CHR 0x5C)
+     then skip_quoted_u s n (i + 1) else i)"
+
+partial_function (tailrec) skip_comment_u :: "bytes \<Rightarrow> uint \<Rightarrow> uint \<Rightarrow> uint" where
+  "skip_comment_u s n i = (if i < n \<and> (let c = bytes_at_u s i in c \<noteq> CHR 0x0A \<and> c \<noteq> CHR 0x0D)
+     then skip_comment_u s n (i + 1) else i)"
+
+definition eskip_u :: "elstate \<Rightarrow> bytes \<Rightarrow> uint \<Rightarrow> uint \<Rightarrow> uint" where
+  "eskip_u l s n i = (case l of
+     E_INIT \<Rightarrow> skip_white_u s n i
+   | E_SIMPLE _ _ _ \<Rightarrow> skip_simple_u s n i
+   | E_QUOTED _ _ _ \<Rightarrow> skip_quoted_u s n i
+   | E_ESCAPE _ _ _ \<Rightarrow> i
+   | E_COMMENT \<Rightarrow> skip_comment_u s n i)"
+
+lemma measure_I_succ: "i < n \<Longrightarrow> nat_of_integer (I n - I (i + 1)) < nat_of_integer (I n - I i)"
+  by (simp add: I_succ integer_simps I_less_iff[symmetric])
+
+lemma skip_white_u: "I (skip_white_u s n i) = skip_white s (I n) (I i)"
+proof (induction "nat_of_integer (I n - I i)" arbitrary: i rule: less_induct)
+  case less
+  show ?case
+    by (subst skip_white_u.simps, subst skip_white.simps)
+      (auto simp: Let_def idx_less_def idx_succ_def I_less_iff bytes_at_u_def I_succ[symmetric]
+        less measure_I_succ)
+qed
+
+lemma skip_simple_u: "I (skip_simple_u s n i) = skip_simple s (I n) (I i)"
+proof (induction "nat_of_integer (I n - I i)" arbitrary: i rule: less_induct)
+  case less
+  show ?case
+    by (subst skip_simple_u.simps, subst skip_simple.simps)
+      (auto simp: Let_def idx_less_def idx_succ_def I_less_iff bytes_at_u_def I_succ[symmetric]
+        less measure_I_succ)
+qed
+
+lemma skip_quoted_u: "I (skip_quoted_u s n i) = skip_quoted s (I n) (I i)"
+proof (induction "nat_of_integer (I n - I i)" arbitrary: i rule: less_induct)
+  case less
+  show ?case
+    by (subst skip_quoted_u.simps, subst skip_quoted.simps)
+      (auto simp: Let_def idx_less_def idx_succ_def I_less_iff bytes_at_u_def I_succ[symmetric]
+        less measure_I_succ)
+qed
+
+lemma skip_comment_u: "I (skip_comment_u s n i) = skip_comment s (I n) (I i)"
+proof (induction "nat_of_integer (I n - I i)" arbitrary: i rule: less_induct)
+  case less
+  show ?case
+    by (subst skip_comment_u.simps, subst skip_comment.simps)
+      (auto simp: Let_def idx_less_def idx_succ_def I_less_iff bytes_at_u_def I_succ[symmetric]
+        less measure_I_succ)
+qed
+
+lemmas skip_u = skip_white_u skip_simple_u skip_quoted_u skip_comment_u
+
+lemma eskip_u: "I (eskip_u l s n i) = eskip l s (I n) (I i)"
+  by (cases l) (simp_all add: eskip_u_def eskip_code skip_u)
+
+subsection \<open>The loop over a chunk\<close>
+
+text \<open>The loop of @{const floop} with machine-word indices; indices are converted to integers only
+  where a token or a state records them.\<close>
+
+lemma eskip_u_ge: "I i \<le> I (eskip_u l s n i)"
+  unfolding eskip_u by (rule eskip_ge)
+
+lemma measure_eskip_u:
+  "eskip_u l s n i < n \<Longrightarrow> nat_of_integer (I n - I (eskip_u l s n i + 1)) < nat_of_integer (I n - I i)"
+  "eskip_u l s n i < n \<Longrightarrow> eskip_u l' s n (eskip_u l s n i + 1) < n \<Longrightarrow>
+    nat_of_integer (I n - I (eskip_u l' s n (eskip_u l s n i + 1) + 1)) < nat_of_integer (I n - I i)"
+proof -
+  show "nat_of_integer (I n - I (eskip_u l s n i + 1)) < nat_of_integer (I n - I i)" if "eskip_u l s n i < n"
+    using measure_succ_less(1)[OF eskip_u_ge[of i l s n]] that
+    by (simp add: I_succ I_less_iff)
+  show "nat_of_integer (I n - I (eskip_u l' s n (eskip_u l s n i + 1) + 1)) < nat_of_integer (I n - I i)"
+    if x: "eskip_u l s n i < n" and j: "eskip_u l' s n (eskip_u l s n i + 1) < n"
+  proof -
+    show ?thesis
+      using measure_succ_less(2)[OF eskip_u_ge[of i l s n], of "I (eskip_u l' s n (eskip_u l s n i + 1))" "I n"]
+        eskip_u_ge[of "eskip_u l s n i + 1" l' s n] j x
+      by (simp add: I_succ I_less_iff)
+  qed
+qed
+
+function floop_u :: "(bytes \<Rightarrow> bool) \<Rightarrow> bytes \<Rightarrow> uint \<Rightarrow> integer \<Rightarrow> uint \<Rightarrow> elstate \<Rightarrow>
+  bytes fpstate option \<Rightarrow> integer \<Rightarrow> out list \<Rightarrow> out list \<times> elstate \<times> bytes fpstate option \<times> integer" where
+  "floop_u k s n b i l p sp acc = (case l of
+     E_INIT \<Rightarrow> (let i = eskip_u E_INIT s n i in
+       if i < n then (let c = bytes_at_u s i; ii = I i in
+         if simple_c c then (let tp = idx_add b ii; j = eskip_u (E_SIMPLE [] ii tp) s n (i + 1); jj = I j in
+           if j < n then (let c' = bytes_at_u s j in
+             if c' = CHR 0x22 \<and> is_r [] s ii jj then floop_u k s n b (j + 1) (E_QUOTED [] (idx_succ jj) tp) p sp acc
+             else (let t = T_STR (bytes_sub s ii jj) in case elex_init (idx_add b jj) jj c' of
+                 R_NEXT l' \<Rightarrow> (case efeed k t tp p sp acc of (acc', p') \<Rightarrow>
+                   floop_u k s n b (j + 1) l' p' (start tp p' sp) acc')
+               | R_TOK t' tp' l' \<Rightarrow> (case efeed k t tp p sp acc of (acc', p') \<Rightarrow>
+                   case efeed k t' tp' p' (start tp p' sp) acc' of (acc'', p'') \<Rightarrow>
+                     floop_u k s n b (j + 1) l' p'' (start tp' p'' (start tp p' sp)) acc'')
+               | _ \<Rightarrow> (case efeed k t tp p sp acc of (acc', p') \<Rightarrow>
+                   floop_u k s n b (j + 1) E_INIT None sp (echar_err (idx_add b jj) c' p' acc'))))
+           else (acc, E_SIMPLE [] ii tp, p, sp))
+         else (case elex_init (idx_add b ii) ii c of
+             R_NEXT l' \<Rightarrow> floop_u k s n b (i + 1) l' p sp acc
+           | R_TOK t tp l' \<Rightarrow> (case efeed k t tp p sp acc of (acc', p') \<Rightarrow>
+               floop_u k s n b (i + 1) l' p' (start tp p' sp) acc')
+           | _ \<Rightarrow> floop_u k s n b (i + 1) E_INIT None sp (echar_err (idx_add b ii) c p acc)))
+       else (acc, E_INIT, p, sp))
+   | _ \<Rightarrow> (let i = eskip_u l s n i in if i < n then (let ii = I i; c = bytes_at_u s i in case elex_step s b ii c l of
+       R_SAME \<Rightarrow> floop_u k s n b (i + 1) l p sp acc
+     | R_NEXT l' \<Rightarrow> floop_u k s n b (i + 1) l' p sp acc
+     | R_TOK t tp l' \<Rightarrow> (case efeed k t tp p sp acc of (acc', p') \<Rightarrow> floop_u k s n b (i + 1) l' p' (start tp p' sp) acc')
+     | R_TOK2 t tp t' tp' l' \<Rightarrow> (case efeed k t tp p sp acc of (acc', p') \<Rightarrow>
+         case efeed k t' tp' p' (start tp p' sp) acc' of (acc'', p'') \<Rightarrow>
+           floop_u k s n b (i + 1) l' p'' (start tp' p'' (start tp p' sp)) acc'')
+     | R_TOK_ERR t tp \<Rightarrow> (case efeed k t tp p sp acc of (acc', p') \<Rightarrow>
+         floop_u k s n b (i + 1) E_INIT None sp (echar_err (idx_add b ii) c p' acc'))
+     | R_ERR \<Rightarrow> floop_u k s n b (i + 1) E_INIT None sp (echar_err (idx_add b ii) c p acc))
+   else (acc, l, p, sp)))"
+  by pat_completeness auto
+termination
+  by (relation "measure (\<lambda>(k, s, n, b, i, l, p, sp, acc). nat_of_integer (I n - I i))")
+    (simp_all add: measure_eskip_u)
+
+declare floop_u.simps[simp del]
+
+lemma floop_u: "floop_u k s n b i l p sp acc = floop k s (I n) b (I i) l p sp acc"
+proof (induction "nat_of_integer (I n - I i)" arbitrary: i l p sp acc rule: less_induct)
+  case less
+  have IH: "floop_u k s n b (j + 1) l' p' sp' acc' = floop k s (I n) b (I j + 1) l' p' sp' acc'"
+    if "I i \<le> I j" "I j < I n" for j l' p' sp' acc'
+  proof -
+    have "j < n"
+      using that(2) by (simp only: I_less_iff)
+    then show ?thesis
+      using less[of "j + 1"] measure_succ_less(1)[OF that] by (simp add: I_succ)
+  qed
+  have other: "floop_u k s n b i l p sp acc = floop k s (I n) b (I i) l p sp acc" if "l \<noteq> E_INIT"
+  proof (cases "eskip_u l s n i < n")
+    case x: True
+    show ?thesis
+      apply (subst floop_u.simps, subst floop.simps)
+      using that x
+      by (cases l; simp only: elstate.case Let_def eskip_u[symmetric] idx_less_def I_less_iff
+          bytes_at_u_def[symmetric] idx_succ_def; simp add: IH eskip_u_ge I_less_iff split: eres.splits prod.splits)
+  next
+    case False
+    then show ?thesis
+      apply (subst floop_u.simps, subst floop.simps)
+      using that
+      by (cases l; simp only: elstate.case Let_def eskip_u[symmetric] idx_less_def I_less_iff; simp)
+  qed
+  show ?case
+  proof (cases "l = E_INIT")
+    case l: True
+    show ?thesis
+    proof (cases "eskip_u E_INIT s n i < n")
+      case False
+      then show ?thesis
+        unfolding l by (subst floop_u.simps, subst floop.simps)
+          (simp only: elstate.case Let_def eskip_u[symmetric] idx_less_def I_less_iff; simp)
+    next
+      case x: True
+      define xx where "xx = eskip_u E_INIT s n i"
+      have Ix: "I i \<le> I xx"
+        unfolding xx_def by (rule eskip_u_ge)
+      have succ: "idx_succ (I xx) = I (xx + 1)"
+        using x I_succ by (simp add: xx_def idx_succ_def)
+      define j where "j = eskip_u (E_SIMPLE [] (I xx) (idx_add b (I xx))) s n (xx + 1)"
+      have Ij: "I i \<le> I j"
+        using eskip_u_ge[of "xx + 1" "E_SIMPLE [] (I xx) (idx_add b (I xx))" s n] Ix succ
+        unfolding j_def idx_succ_def by simp
+      have E: "eskip E_INIT s (I n) (I i) = I xx" "eskip (E_SIMPLE [] (I xx) (idx_add b (I xx))) s (I n)
+          (idx_succ (I xx)) = I j"
+        unfolding succ by (simp_all add: xx_def j_def eskip_u)
+      show ?thesis
+        unfolding l
+        apply (subst floop_u.simps, subst floop.simps)
+        apply (simp only: elstate.case Let_def E xx_def[symmetric] j_def[symmetric] idx_less_def I_less_iff
+            bytes_at_u_def[symmetric])
+        using x Ix Ij unfolding xx_def[symmetric]
+        by (cases "j < n") (simp_all add: IH idx_succ_def I_less_iff split: eres.splits prod.splits)
+    qed
+  qed (rule other)
+qed
+
+text \<open>A chunk is scanned with machine-word indices if its length fits into a machine word, which
+  it does in practice; otherwise with integer indices.\<close>
+
+definition uint_bound :: integer where
+  "uint_bound = 2 ^ dflt_size"
+
+declare [[code drop: eloop]]
+
+lemma eloop_native[code]: "eloop k s n b i l p sp acc = (if 0 \<le> i \<and> i \<le> n \<and> n < uint_bound
+    then floop_u k s (Uint n) b (Uint i) l p sp acc else floop k s n b i l p sp acc)"
+  by (auto simp: floop_u I_Uint uint_bound_def floop_eloop)
+
+(*<*)
+end
+(*>*)
