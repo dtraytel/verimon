@@ -168,12 +168,14 @@ at most once, in order.
 
 The unverified parts are small: the OCaml driver (`src/verimon.ml`, `src/verimon_io.ml`), which
 reads the files and the log, prints the texts and verdicts the generated code gives it, and
-locates errors in the log by line and column; four functions implemented in OCaml
-(`src/verimon_runtime.ml`); the code printings, which map a few types and operations of the
-logic to OCaml's (characters, byte strings, the machine words of the AFP entry Native_Word,
-floating-point numbers, Zarith's integer comparison) and none of which relies on how Zarith
-represents integers; and the code generator of Isabelle, the OCaml compiler and the libraries
-used. `thys/VeriMon_CLI/README.md` describes the theorems in detail.
+locates errors in the log by line and column; the code printings, which map types and
+operations of the logic to OCaml's: characters, byte strings, the literals of natural numbers,
+the machine words of the AFP entry Native_Word, floating-point numbers, Zarith's integer
+comparison, the flag that selects the join algorithm, and four functions of `CLI_Export`
+(byte strings of character lists, the decimal representation of integers, implemented in
+`src/verimon_runtime.ml`, and the test whether a string is quoted), none of which relies on
+how Zarith represents integers; and the code generator of Isabelle, the OCaml compiler and the
+libraries used. `thys/VeriMon_CLI/README.md` describes the theorems in detail.
 
 
 The formalization
