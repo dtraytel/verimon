@@ -75124,19 +75124,64 @@ let rec iunsigned
              (if idx_less r Z.zero then None else Some r))
       else (let (a, b) = ibbase_of s n i in inat_of_digits s n a b));;
 
+let uint_bound : Z.t
+  = power power_integer (Z.of_int 2) (len_of_dflt_size Type);;
+
+let uint_half : Uint.t = power power_uint (uint (Z.of_int 2)) wivs_index;;
+
+let rec integer_of_uint
+  n = (if Uint.less n uint_half then Z.of_int n
+        else Z.add (Z.of_int (Stdlib.(-) n uint_half))
+               (power power_integer (Z.of_int 2) wivs_index));;
+
+let rec ddigits_u
+  s n i acc =
+    (if Uint.less i n
+      then (let c = String.get s i in
+             (if (('\048' : char) <= c) && ((c : char) <= '\057')
+               then ddigits_u s n (Stdlib.(+) i 1)
+                      (Z.add (Z.mul acc (Z.of_int 10))
+                        (Z.sub ((Z.of_int (Char.code c))) (Z.of_int 48)))
+               else (if ((c : char) = '\095')
+                      then ddigits_u s n (Stdlib.(+) i 1) acc
+                      else (Z.neg (Z.of_int 1)))))
+      else acc);;
+
+let rec iunsigned_u
+  s n i =
+    (if Uint.less i n &&
+          (Z.leq (Z.sub (integer_of_uint n) (integer_of_uint i))
+             (Z.of_int 256) &&
+            ((('\049' : char) <= (String.get s i)) &&
+              (((String.get s i) : char) <= '\057')))
+      then (let r = ddigits_u s n i Z.zero in
+             (if Z.lt r Z.zero then None else Some r))
+      else (let (a, b) = ibbase_of s (integer_of_uint n) (integer_of_uint i) in
+             inat_of_digits s (integer_of_uint n) a b));;
+
+let rec ibint_of_u
+  s n = (if Uint.less 0 n
+          then (let c = String.get s 0 in
+                 (if ((c : char) = '\045')
+                   then map_option Z.neg (iunsigned_u s n 1)
+                   else (if ((c : char) = '\043') then iunsigned_u s n 1
+                          else iunsigned_u s n 0)))
+          else None);;
+
 let rec ibint_of
   s = (let n = (Z.of_int (String.length s)) in
-        (if idx_less Z.zero n
-          then (let c =
-                  (fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
-                    s Z.zero
-                  in
-                 (if ((c : char) = '\045')
-                   then map_option Z.neg (iunsigned s n (Z.of_int 1))
-                   else (if ((c : char) = '\043')
-                          then iunsigned s n (Z.of_int 1)
-                          else iunsigned s n Z.zero)))
-          else None));;
+        (if Z.lt n uint_bound then ibint_of_u s (uint n)
+          else (if Z.lt Z.zero n
+                 then (let c =
+                         (fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
+                           s Z.zero
+                         in
+                        (if ((c : char) = '\045')
+                          then map_option Z.neg (iunsigned s n (Z.of_int 1))
+                          else (if ((c : char) = '\043')
+                                 then iunsigned s n (Z.of_int 1)
+                                 else iunsigned s n Z.zero)))
+                 else None)));;
 
 let rec conv_field
   pf t f =
@@ -75416,13 +75461,6 @@ let rec eskip_u
       | E_QUOTED (_, _, _) -> skip_quoted_u s n i | E_ESCAPE (_, _, _) -> i
       | E_COMMENT -> skip_comment_u s n i);;
 
-let uint_half : Uint.t = power power_uint (uint (Z.of_int 2)) wivs_index;;
-
-let rec integer_of_uint
-  n = (if Uint.less n uint_half then Z.of_int n
-        else Z.add (Z.of_int (Stdlib.(-) n uint_half))
-               (power power_integer (Z.of_int 2) wivs_index));;
-
 let rec floop_u
   k s n b i l p sp acc =
     (match l
@@ -75455,11 +75493,10 @@ let rec floop_u
       (E_QUOTED ([], idx_succ jj, tp)) p sp acc
                                        else (let t =
        T_STR ((fun s i j -> let n = String.length s in
-      let a = if Z.sign i <= 0 then 0 else if Z.lt i (Z.of_int n) then Z.to_int i else n in
-      let l = Z.sub j i in
-      if Z.sign l <= 0 || a >= n then ""
-      else String.sub s a (if Z.lt l (Z.of_int (n - a)) then Z.to_int l else n - a))
-               s ii jj)
+    if i < 0 || i >= n then ""
+    else let e = if j < 0 || j > n then n else j in
+      if e <= i then "" else String.sub s i (e - i))
+               s ia j)
        in
       (match elex_init (idx_add b jj) jj ca
         with R_SAME ->
@@ -75822,9 +75859,6 @@ let rec vpending
 let rec tuple_fold
   ff fi f t acc =
     f (id ")") (sep_fold (ed_fold ff fi f) (id ",") f t (f (id "(") acc));;
-
-let uint_bound : Z.t
-  = power power_integer (Z.of_int 2) (len_of_dflt_size Type);;
 
 let rec eloop
   k s n b i l p sp acc =
