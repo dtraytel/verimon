@@ -1,12 +1,15 @@
 ; The code generated from the Isabelle/HOL formalization (thys/VeriMon_CLI, theory CLI_Export):
 ; the formula parser, the signature reader, the log parser and the monitor in one module, with
 ; the few functions CLI_Export implements in OCaml (verimon_runtime.ml). It is not meant to be
-; edited, so its (many, harmless) compiler warnings are silenced.
+; edited, so its (many, harmless) compiler warnings are silenced. It is compiled with more inlining
+; than ocamlopt's default, so that the small functions of the generated code (such as the
+; comparisons of machine words) are inlined into the loops that call them.
 (library
   (name verimon_code)
   (wrapped false)
   (libraries zarith)
   (flags (:standard -w -a))
+  (ocamlopt_flags (:standard -inline 200))
   (modules verimon_code verimon_runtime))
 
 (executable

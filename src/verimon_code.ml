@@ -1,3 +1,54 @@
+module Uint : sig
+  type t = int
+  val dflt_size : Z.t
+  val less : t -> t -> bool
+  val less_eq : t -> t -> bool
+  val shiftl : t -> Z.t -> t
+  val shiftr : t -> Z.t -> t
+  val shiftr_signed : t -> Z.t -> t
+  val test_bit : t -> Z.t -> bool
+  val int_mask : int
+  val int32_mask : int32
+  val int64_mask : int64
+end = struct
+
+type t = int
+
+let dflt_size = Z.of_int Sys.int_size;;
+
+(* negative numbers have their highest bit set, 
+   so they are greater than positive ones *)
+let less x y =
+  if x<0 then
+    y<0 && x<y
+  else y < 0 || x < y;;
+
+let less_eq x y =
+  if x < 0 then
+    y < 0 &&  x <= y
+  else y < 0 || x <= y;;
+
+let shiftl x n = x lsl (Z.to_int n);;
+
+let shiftr x n = x lsr (Z.to_int n);;
+
+let shiftr_signed x n = x asr (Z.to_int n);;
+
+let test_bit x n = x land (1 lsl (Z.to_int n)) <> 0;;
+
+let int_mask =
+  if Sys.int_size < 32 then lnot 0 else 0xFFFFFFFF;;
+
+let int32_mask = 
+  if Sys.int_size < 32 then Int32.pred (Int32.shift_left Int32.one Sys.int_size)
+  else Int32.of_string "0xFFFFFFFF";;
+
+let int64_mask = 
+  if Sys.int_size < 64 then Int64.pred (Int64.shift_left Int64.one Sys.int_size)
+  else Int64.of_string "0xFFFFFFFFFFFFFFFF";;
+
+end;; (*struct Uint*)
+
 module Config : sig
   val generic_join : bool ref
 end = struct
@@ -2335,6 +2386,13 @@ let rec cproper_interval_list _A =
      cproper_interval = cproper_interval_lista _A}
     : ('a list) cproper_interval);;
 
+let one_uint = ({one = 1} : Uint.t one);;
+
+let times_uint = ({times = Stdlib.( * )} : Uint.t times);;
+
+let power_uint =
+  ({one_power = one_uint; times_power = times_uint} : Uint.t power);;
+
 type ty = TInt | TFloat | TString;;
 
 let rec equal_tya x0 x1 = match x0, x1 with TFloat, TString -> false
@@ -2500,7 +2558,7 @@ let rec comparator_double
 let rec comparator_event_data
   x0 x1 = match x0, x1 with
     EInt x, EInt y ->
-      (fun x y -> if Obj.is_int (Obj.repr x) && Obj.is_int (Obj.repr y) then (let a = (Obj.magic x : int) and b = (Obj.magic y : int) in if a < b then Lt else if a = b then Eqa else Gt) else (let c = Z.compare x y in if c < 0 then Lt else if c = 0 then Eqa else Gt))
+      (fun x y -> let c = Z.compare x y in if c < 0 then Lt else if c = 0 then Eqa else Gt)
         x y
     | EInt x, EFloat e -> Lt
     | EInt x, EString t -> Lt
@@ -8866,6 +8924,15 @@ let equal_mconstraint = ({equal = equal_mconstrainta} : mconstraint equal);;
 
 let equal_integer = ({equal = Z.equal} : Z.t equal);;
 
+let one_integera : Z.t = (Z.of_int 1);;
+
+let one_integer = ({one = one_integera} : Z.t one);;
+
+let times_integer = ({times = Z.mul} : Z.t times);;
+
+let power_integer =
+  ({one_power = one_integer; times_power = times_integer} : Z.t power);;
+
 let ord_integer = ({less_eq = Z.leq; less = Z.lt} : Z.t ord);;
 
 let preorder_integer = ({ord_preorder = ord_integer} : Z.t preorder);;
@@ -8950,8 +9017,7 @@ let rec hash_bytes
       then hash_bytes s n (Z.add i (Z.of_int 1))
              (Int32.add (Int32.mul h hc_mult)
                (Z.to_int32
-                 ((Z.of_int (Char.code ((fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+                 ((Z.of_int (Char.code ((fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
  s i))))))
       else h);;
 
@@ -9356,6 +9422,8 @@ type ('a, 'b) ptabs =
       (('a, 'b) pact list) ntab * nat ntab ntab * bool ntab;;
 
 type modality = Past | Futu;;
+
+type dflt_size = EMPTY__;;
 
 type lerr = LE_LOC of char list | LE_ORDER of char list | LE_CMD of char list;;
 
@@ -9840,6 +9908,22 @@ let rec map_of _A
 let rec tup_get cs x i = the (map_of equal_nat (zip cs x) i);;
 
 let rec vala n cs x = mapa (tup_get cs x) (upt zero_nata n);;
+
+let rec len_of_dflt_size Type = nat_of_integer Uint.dflt_size;;
+
+let wivs_shift_integer : Z.t
+  = power power_integer (Z.of_int 2) (len_of_dflt_size Type);;
+
+let wivs_mask_integer : Z.t
+  = Z.sub (power power_integer (Z.of_int 2) (len_of_dflt_size Type))
+      (Z.of_int 1);;
+
+let wivs_index : nat = minus_nata (len_of_dflt_size Type) one_nata;;
+
+let rec uint
+  i = (let ia = Z.logand i wivs_mask_integer in
+        (if bit_integer ia wivs_index
+          then Z.to_int (Z.sub ia wivs_shift_integer) else Z.to_int ia));;
 
 let rec less_eq_int k l = Z.leq (integer_of_int k) (integer_of_int l);;
 
@@ -10921,8 +11005,7 @@ let rec ek p = (let (_, (_, (_, (k, _)))) = p in k);;
 
 let rec string_of_bytes
   b = mapa (fun i ->
-             (fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+             (fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
                b (integer_of_nat i))
         (upt zero_nata (nat_of_integer ((Z.of_int (String.length b)))));;
 
@@ -57113,12 +57196,10 @@ let rec c_mw
       c_stop_first, c_version, c_gc_space_overhead, c_gc_minor_heap, more))
     = c_mw;;
 
-let rec ilen
-  acc x1 = match acc, x1 with acc, [] -> acc
-    | acc, x :: xs ->
-        ilen ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-               acc)
-          xs;;
+let rec idx_succ i = Z.add i (Z.of_int 1);;
+
+let rec ilen acc x1 = match acc, x1 with acc, [] -> acc
+               | acc, x :: xs -> ilen (idx_succ acc) xs;;
 
 let rec lsig_find
   x0 q n = match x0, q, n with [], q, n -> None
@@ -74073,28 +74154,23 @@ let rec vtp
       else (let (vs, ust) = emstep (build_db xs, t) (fst z) in
              (VO_VERDICTS vs, (ust, t))));;
 
+let rec idx_less i j = Z.lt i j;;
+
 let rec skip_comment
   s n i =
-    (if (fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) then (Obj.magic i : Stdlib.Int.t) < (Obj.magic j : Stdlib.Int.t) else Z.lt i j)
-          i n &&
+    (if idx_less i n &&
           (let c =
-             (fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+             (fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
                s i
              in
             not (((c : char) = '\010')) && not (((c : char) = '\013')))
-      then skip_comment s n
-             ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-               i)
-      else i);;
+      then skip_comment s n (idx_succ i) else i);;
 
 let rec skip_simple
   s n i =
-    (if (fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) then (Obj.magic i : Stdlib.Int.t) < (Obj.magic j : Stdlib.Int.t) else Z.lt i j)
-          i n &&
+    (if idx_less i n &&
           (let c =
-             (fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+             (fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
                s i
              in
             (('\048' : char) <= c) && ((c : char) <= '\057') ||
@@ -74108,42 +74184,29 @@ let rec skip_simple
                             (((c : char) = '\045') ||
                               (((c : char) = '\046') ||
                                 ((c : char) = '\033')))))))))))
-      then skip_simple s n
-             ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-               i)
-      else i);;
+      then skip_simple s n (idx_succ i) else i);;
 
 let rec skip_quoted
   s n i =
-    (if (fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) then (Obj.magic i : Stdlib.Int.t) < (Obj.magic j : Stdlib.Int.t) else Z.lt i j)
-          i n &&
+    (if idx_less i n &&
           (let c =
-             (fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+             (fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
                s i
              in
             not (((c : char) = '\034')) && not (((c : char) = '\092')))
-      then skip_quoted s n
-             ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-               i)
-      else i);;
+      then skip_quoted s n (idx_succ i) else i);;
 
 let rec skip_white
   s n i =
-    (if (fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) then (Obj.magic i : Stdlib.Int.t) < (Obj.magic j : Stdlib.Int.t) else Z.lt i j)
-          i n &&
+    (if idx_less i n &&
           (let c =
-             (fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+             (fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
                s i
              in
             ((c : char) = '\032') ||
               (((c : char) = '\009') ||
                 (((c : char) = '\010') || ((c : char) = '\013'))))
-      then skip_white s n
-             ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-               i)
-      else i);;
+      then skip_white s n (idx_succ i) else i);;
 
 let rec eskip
   l s n i =
@@ -74186,12 +74249,7 @@ let rec elex_init
                                     then R_TOK (T_SEMICOLON, pos, E_INIT)
                                     else (if ((c : char) = '\035')
    then R_NEXT E_COMMENT
-   else (if ((c : char) = '\034')
-          then R_NEXT
-                 (E_QUOTED
-                   ([], (fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                          i,
-                     pos))
+   else (if ((c : char) = '\034') then R_NEXT (E_QUOTED ([], idx_succ i, pos))
           else R_ERR)))))))))))));;
 
 let rec close_tok
@@ -74206,23 +74264,17 @@ let rec mk_str
     (match pre
       with [] ->
         (fun s i j -> let n = String.length s in
-      if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) && 0 <= (Obj.magic i : Stdlib.Int.t)
-        && (Obj.magic i : Stdlib.Int.t) <= (Obj.magic j : Stdlib.Int.t) && (Obj.magic j : Stdlib.Int.t) <= n
-      then String.sub s (Obj.magic i : Stdlib.Int.t) ((Obj.magic j : Stdlib.Int.t) - (Obj.magic i : Stdlib.Int.t))
-      else (let a = if Z.sign i <= 0 then 0 else if Z.lt i (Z.of_int n) then Z.to_int i else n in
-        let l = Z.sub j i in
-        if Z.sign l <= 0 || a >= n then ""
-        else String.sub s a (if Z.lt l (Z.of_int (n - a)) then Z.to_int l else n - a)))
+      let a = if Z.sign i <= 0 then 0 else if Z.lt i (Z.of_int n) then Z.to_int i else n in
+      let l = Z.sub j i in
+      if Z.sign l <= 0 || a >= n then ""
+      else String.sub s a (if Z.lt l (Z.of_int (n - a)) then Z.to_int l else n - a))
           s st i
       | _ :: _ ->
         (String.concat "" (rev ((fun s i j -> let n = String.length s in
-      if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) && 0 <= (Obj.magic i : Stdlib.Int.t)
-        && (Obj.magic i : Stdlib.Int.t) <= (Obj.magic j : Stdlib.Int.t) && (Obj.magic j : Stdlib.Int.t) <= n
-      then String.sub s (Obj.magic i : Stdlib.Int.t) ((Obj.magic j : Stdlib.Int.t) - (Obj.magic i : Stdlib.Int.t))
-      else (let a = if Z.sign i <= 0 then 0 else if Z.lt i (Z.of_int n) then Z.to_int i else n in
-        let l = Z.sub j i in
-        if Z.sign l <= 0 || a >= n then ""
-        else String.sub s a (if Z.lt l (Z.of_int (n - a)) then Z.to_int l else n - a)))
+      let a = if Z.sign i <= 0 then 0 else if Z.lt i (Z.of_int n) then Z.to_int i else n in
+      let l = Z.sub j i in
+      if Z.sign l <= 0 || a >= n then ""
+      else String.sub s a (if Z.lt l (Z.of_int (n - a)) then Z.to_int l else n - a))
                                   s st i ::
                                  pre))));;
 
@@ -74231,16 +74283,16 @@ let rec is_r
     (match filtera (fun x -> not ((String.length x = 0))) pre
       with [] ->
         Z.equal i (Z.add st (Z.of_int 1)) &&
-          ((((fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+          ((((fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
               s st) : char) = '\114')
       | [x] ->
         Z.equal ((Z.of_int (String.length x))) (Z.of_int 1) &&
           (Z.equal i st &&
-            ((((fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+            ((((fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
                 x Z.zero) : char) = '\114'))
       | _ :: _ :: _ -> false);;
+
+let rec idx_add i j = Z.add i j;;
 
 let rec elex_step
   s b i c l =
@@ -74249,11 +74301,7 @@ let rec elex_step
         (if ((c : char) = '\032') ||
               (((c : char) = '\009') ||
                 (((c : char) = '\010') || ((c : char) = '\013')))
-          then R_SAME
-          else elex_init
-                 ((fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) && (let a = (Obj.magic i : Stdlib.Int.t) and b = (Obj.magic j : Stdlib.Int.t) in let c = a + b in (c lxor a) land (c lxor b) >= 0) then Z.of_int ((Obj.magic i : Stdlib.Int.t) + (Obj.magic j : Stdlib.Int.t)) else Z.add i j)
-                   b i)
-                 i c)
+          then R_SAME else elex_init (idx_add b i) i c)
       | E_SIMPLE (pre, st, tp) ->
         (if (('\048' : char) <= c) && ((c : char) <= '\057') ||
               ((('\065' : char) <= c) && ((c : char) <= '\090') ||
@@ -74268,16 +74316,9 @@ let rec elex_step
                                 ((c : char) = '\033'))))))))))
           then R_SAME
           else (if ((c : char) = '\034') && is_r pre s st i
-                 then R_NEXT
-                        (E_QUOTED
-                          ([], (fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                                 i,
-                            tp))
+                 then R_NEXT (E_QUOTED ([], idx_succ i, tp))
                  else close_tok (T_STR (mk_str pre s st i)) tp
-                        (elex_init
-                          ((fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) && (let a = (Obj.magic i : Stdlib.Int.t) and b = (Obj.magic j : Stdlib.Int.t) in let c = a + b in (c lxor a) land (c lxor b) >= 0) then Z.of_int ((Obj.magic i : Stdlib.Int.t) + (Obj.magic j : Stdlib.Int.t)) else Z.add i j)
-                            b i)
-                          i c)))
+                        (elex_init (idx_add b i) i c)))
       | E_QUOTED (pre, st, tp) ->
         (if ((c : char) = '\034')
           then R_TOK (T_STR (mk_str pre s st i), tp, E_INIT)
@@ -74614,11 +74655,9 @@ let rec floop
     (match l
       with E_INIT ->
         (let ia = eskip E_INIT s n i in
-          (if (fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) then (Obj.magic i : Stdlib.Int.t) < (Obj.magic j : Stdlib.Int.t) else Z.lt i j)
-                ia n
+          (if idx_less ia n
             then (let c =
-                    (fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+                    (fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
                       s ia
                     in
                    (if (('\048' : char) <= c) && ((c : char) <= '\057') ||
@@ -74632,394 +74671,202 @@ let rec floop
                                        (((c : char) = '\045') ||
  (((c : char) = '\046') || ((c : char) = '\033'))))))))))
                      then (let j =
-                             eskip (E_SIMPLE
-                                     ([], ia,
-                                       (fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) && (let a = (Obj.magic i : Stdlib.Int.t) and b = (Obj.magic j : Stdlib.Int.t) in let c = a + b in (c lxor a) land (c lxor b) >= 0) then Z.of_int ((Obj.magic i : Stdlib.Int.t) + (Obj.magic j : Stdlib.Int.t)) else Z.add i j)
- b ia))
-                               s n ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                                     ia)
+                             eskip (E_SIMPLE ([], ia, idx_add b ia)) s n
+                               (idx_succ ia)
                              in
-                           let tp =
-                             (fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) && (let a = (Obj.magic i : Stdlib.Int.t) and b = (Obj.magic j : Stdlib.Int.t) in let c = a + b in (c lxor a) land (c lxor b) >= 0) then Z.of_int ((Obj.magic i : Stdlib.Int.t) + (Obj.magic j : Stdlib.Int.t)) else Z.add i j)
-                               b ia
-                             in
-                            (if (fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) then (Obj.magic i : Stdlib.Int.t) < (Obj.magic j : Stdlib.Int.t) else Z.lt i j)
-                                  j n
+                           let tp = idx_add b ia in
+                            (if idx_less j n
                               then (let ca =
-                                      (fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+                                      (fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
 s j
                                       in
                                      (if ((ca : char) = '\034') &&
    is_r [] s ia j
-                                       then floop k s n b
-      ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-        j)
-      (E_QUOTED
-        ([], (fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-               j,
-          tp))
-      p sp acc
+                                       then floop k s n b (idx_succ j)
+      (E_QUOTED ([], idx_succ j, tp)) p sp acc
                                        else (let t =
        T_STR ((fun s i j -> let n = String.length s in
-      if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) && 0 <= (Obj.magic i : Stdlib.Int.t)
-        && (Obj.magic i : Stdlib.Int.t) <= (Obj.magic j : Stdlib.Int.t) && (Obj.magic j : Stdlib.Int.t) <= n
-      then String.sub s (Obj.magic i : Stdlib.Int.t) ((Obj.magic j : Stdlib.Int.t) - (Obj.magic i : Stdlib.Int.t))
-      else (let a = if Z.sign i <= 0 then 0 else if Z.lt i (Z.of_int n) then Z.to_int i else n in
-        let l = Z.sub j i in
-        if Z.sign l <= 0 || a >= n then ""
-        else String.sub s a (if Z.lt l (Z.of_int (n - a)) then Z.to_int l else n - a)))
+      let a = if Z.sign i <= 0 then 0 else if Z.lt i (Z.of_int n) then Z.to_int i else n in
+      let l = Z.sub j i in
+      if Z.sign l <= 0 || a >= n then ""
+      else String.sub s a (if Z.lt l (Z.of_int (n - a)) then Z.to_int l else n - a))
                s ia j)
        in
-      (match
-        elex_init
-          ((fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) && (let a = (Obj.magic i : Stdlib.Int.t) and b = (Obj.magic j : Stdlib.Int.t) in let c = a + b in (c lxor a) land (c lxor b) >= 0) then Z.of_int ((Obj.magic i : Stdlib.Int.t) + (Obj.magic j : Stdlib.Int.t)) else Z.add i j)
-            b j)
-          j ca
+      (match elex_init (idx_add b j) j ca
         with R_SAME ->
           (let (acca, pa) = efeed k t tp p sp acc in
-            floop k s n b
-              ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                j)
-              E_INIT None sp
-              (echar_err
-                ((fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) && (let a = (Obj.magic i : Stdlib.Int.t) and b = (Obj.magic j : Stdlib.Int.t) in let c = a + b in (c lxor a) land (c lxor b) >= 0) then Z.of_int ((Obj.magic i : Stdlib.Int.t) + (Obj.magic j : Stdlib.Int.t)) else Z.add i j)
-                  b j)
-                ca pa acca))
+            floop k s n b (idx_succ j) E_INIT None sp
+              (echar_err (idx_add b j) ca pa acca))
         | R_NEXT la ->
           (let (acca, pa) = efeed k t tp p sp acc in
-            floop k s n b
-              ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                j)
-              la pa (start tp pa sp) acca)
+            floop k s n b (idx_succ j) la pa (start tp pa sp) acca)
         | R_TOK (ta, tpa, la) ->
           (let (acca, pa) = efeed k t tp p sp acc in
            let (accb, paa) = efeed k ta tpa pa (start tp pa sp) acca in
-            floop k s n b
-              ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                j)
-              la paa (start tpa paa (start tp pa sp)) accb)
+            floop k s n b (idx_succ j) la paa (start tpa paa (start tp pa sp))
+              accb)
         | R_TOK2 (_, _, _, _, _) ->
           (let (acca, pa) = efeed k t tp p sp acc in
-            floop k s n b
-              ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                j)
-              E_INIT None sp
-              (echar_err
-                ((fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) && (let a = (Obj.magic i : Stdlib.Int.t) and b = (Obj.magic j : Stdlib.Int.t) in let c = a + b in (c lxor a) land (c lxor b) >= 0) then Z.of_int ((Obj.magic i : Stdlib.Int.t) + (Obj.magic j : Stdlib.Int.t)) else Z.add i j)
-                  b j)
-                ca pa acca))
+            floop k s n b (idx_succ j) E_INIT None sp
+              (echar_err (idx_add b j) ca pa acca))
         | R_TOK_ERR (_, _) ->
           (let (acca, pa) = efeed k t tp p sp acc in
-            floop k s n b
-              ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                j)
-              E_INIT None sp
-              (echar_err
-                ((fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) && (let a = (Obj.magic i : Stdlib.Int.t) and b = (Obj.magic j : Stdlib.Int.t) in let c = a + b in (c lxor a) land (c lxor b) >= 0) then Z.of_int ((Obj.magic i : Stdlib.Int.t) + (Obj.magic j : Stdlib.Int.t)) else Z.add i j)
-                  b j)
-                ca pa acca))
+            floop k s n b (idx_succ j) E_INIT None sp
+              (echar_err (idx_add b j) ca pa acca))
         | R_ERR ->
           (let (acca, pa) = efeed k t tp p sp acc in
-            floop k s n b
-              ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                j)
-              E_INIT None sp
-              (echar_err
-                ((fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) && (let a = (Obj.magic i : Stdlib.Int.t) and b = (Obj.magic j : Stdlib.Int.t) in let c = a + b in (c lxor a) land (c lxor b) >= 0) then Z.of_int ((Obj.magic i : Stdlib.Int.t) + (Obj.magic j : Stdlib.Int.t)) else Z.add i j)
-                  b j)
-                ca pa acca))))))
+            floop k s n b (idx_succ j) E_INIT None sp
+              (echar_err (idx_add b j) ca pa acca))))))
                               else (acc, (E_SIMPLE ([], ia, tp), (p, sp)))))
-                     else (match
-                            elex_init
-                              ((fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) && (let a = (Obj.magic i : Stdlib.Int.t) and b = (Obj.magic j : Stdlib.Int.t) in let c = a + b in (c lxor a) land (c lxor b) >= 0) then Z.of_int ((Obj.magic i : Stdlib.Int.t) + (Obj.magic j : Stdlib.Int.t)) else Z.add i j)
-                                b ia)
-                              ia c
+                     else (match elex_init (idx_add b ia) ia c
                             with R_SAME ->
-                              floop k s n b
-                                ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                                  ia)
-                                E_INIT None sp
-                                (echar_err
-                                  ((fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) && (let a = (Obj.magic i : Stdlib.Int.t) and b = (Obj.magic j : Stdlib.Int.t) in let c = a + b in (c lxor a) land (c lxor b) >= 0) then Z.of_int ((Obj.magic i : Stdlib.Int.t) + (Obj.magic j : Stdlib.Int.t)) else Z.add i j)
-                                    b ia)
-                                  c p acc)
+                              floop k s n b (idx_succ ia) E_INIT None sp
+                                (echar_err (idx_add b ia) c p acc)
                             | R_NEXT la ->
-                              floop k s n b
-                                ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                                  ia)
-                                la p sp acc
+                              floop k s n b (idx_succ ia) la p sp acc
                             | R_TOK (t, tp, la) ->
                               (let (acca, pa) = efeed k t tp p sp acc in
-                                floop k s n b
-                                  ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                                    ia)
-                                  la pa (start tp pa sp) acca)
+                                floop k s n b (idx_succ ia) la pa
+                                  (start tp pa sp) acca)
                             | R_TOK2 (_, _, _, _, _) ->
-                              floop k s n b
-                                ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                                  ia)
-                                E_INIT None sp
-                                (echar_err
-                                  ((fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) && (let a = (Obj.magic i : Stdlib.Int.t) and b = (Obj.magic j : Stdlib.Int.t) in let c = a + b in (c lxor a) land (c lxor b) >= 0) then Z.of_int ((Obj.magic i : Stdlib.Int.t) + (Obj.magic j : Stdlib.Int.t)) else Z.add i j)
-                                    b ia)
-                                  c p acc)
+                              floop k s n b (idx_succ ia) E_INIT None sp
+                                (echar_err (idx_add b ia) c p acc)
                             | R_TOK_ERR (_, _) ->
-                              floop k s n b
-                                ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                                  ia)
-                                E_INIT None sp
-                                (echar_err
-                                  ((fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) && (let a = (Obj.magic i : Stdlib.Int.t) and b = (Obj.magic j : Stdlib.Int.t) in let c = a + b in (c lxor a) land (c lxor b) >= 0) then Z.of_int ((Obj.magic i : Stdlib.Int.t) + (Obj.magic j : Stdlib.Int.t)) else Z.add i j)
-                                    b ia)
-                                  c p acc)
+                              floop k s n b (idx_succ ia) E_INIT None sp
+                                (echar_err (idx_add b ia) c p acc)
                             | R_ERR ->
-                              floop k s n b
-                                ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                                  ia)
-                                E_INIT None sp
-                                (echar_err
-                                  ((fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) && (let a = (Obj.magic i : Stdlib.Int.t) and b = (Obj.magic j : Stdlib.Int.t) in let c = a + b in (c lxor a) land (c lxor b) >= 0) then Z.of_int ((Obj.magic i : Stdlib.Int.t) + (Obj.magic j : Stdlib.Int.t)) else Z.add i j)
-                                    b ia)
-                                  c p acc))))
+                              floop k s n b (idx_succ ia) E_INIT None sp
+                                (echar_err (idx_add b ia) c p acc))))
             else (acc, (E_INIT, (p, sp)))))
       | E_SIMPLE (_, _, _) ->
         (let ia = eskip l s n i in
-          (if (fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) then (Obj.magic i : Stdlib.Int.t) < (Obj.magic j : Stdlib.Int.t) else Z.lt i j)
-                ia n
+          (if idx_less ia n
             then (match
                    elex_step s b ia
-                     ((fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+                     ((fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
                        s ia)
                      l
-                   with R_SAME ->
-                     floop k s n b
-                       ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                         ia)
-                       l p sp acc
-                   | R_NEXT la ->
-                     floop k s n b
-                       ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                         ia)
-                       la p sp acc
+                   with R_SAME -> floop k s n b (idx_succ ia) l p sp acc
+                   | R_NEXT la -> floop k s n b (idx_succ ia) la p sp acc
                    | R_TOK (t, tp, la) ->
                      (let (acca, pa) = efeed k t tp p sp acc in
-                       floop k s n b
-                         ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                           ia)
-                         la pa (start tp pa sp) acca)
+                       floop k s n b (idx_succ ia) la pa (start tp pa sp) acca)
                    | R_TOK2 (t, tp, ta, tpa, la) ->
                      (let (acca, pa) = efeed k t tp p sp acc in
                       let (accb, paa) = efeed k ta tpa pa (start tp pa sp) acca
                         in
-                       floop k s n b
-                         ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                           ia)
-                         la paa (start tpa paa (start tp pa sp)) accb)
+                       floop k s n b (idx_succ ia) la paa
+                         (start tpa paa (start tp pa sp)) accb)
                    | R_TOK_ERR (t, tp) ->
                      (let (acca, pa) = efeed k t tp p sp acc in
-                       floop k s n b
-                         ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                           ia)
-                         E_INIT None sp
-                         (echar_err
-                           ((fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) && (let a = (Obj.magic i : Stdlib.Int.t) and b = (Obj.magic j : Stdlib.Int.t) in let c = a + b in (c lxor a) land (c lxor b) >= 0) then Z.of_int ((Obj.magic i : Stdlib.Int.t) + (Obj.magic j : Stdlib.Int.t)) else Z.add i j)
-                             b ia)
-                           ((fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+                       floop k s n b (idx_succ ia) E_INIT None sp
+                         (echar_err (idx_add b ia)
+                           ((fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
                              s ia)
                            pa acca))
                    | R_ERR ->
-                     floop k s n b
-                       ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                         ia)
-                       E_INIT None sp
-                       (echar_err
-                         ((fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) && (let a = (Obj.magic i : Stdlib.Int.t) and b = (Obj.magic j : Stdlib.Int.t) in let c = a + b in (c lxor a) land (c lxor b) >= 0) then Z.of_int ((Obj.magic i : Stdlib.Int.t) + (Obj.magic j : Stdlib.Int.t)) else Z.add i j)
-                           b ia)
-                         ((fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+                     floop k s n b (idx_succ ia) E_INIT None sp
+                       (echar_err (idx_add b ia)
+                         ((fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
                            s ia)
                          p acc))
             else (acc, (l, (p, sp)))))
       | E_QUOTED (_, _, _) ->
         (let ia = eskip l s n i in
-          (if (fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) then (Obj.magic i : Stdlib.Int.t) < (Obj.magic j : Stdlib.Int.t) else Z.lt i j)
-                ia n
+          (if idx_less ia n
             then (match
                    elex_step s b ia
-                     ((fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+                     ((fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
                        s ia)
                      l
-                   with R_SAME ->
-                     floop k s n b
-                       ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                         ia)
-                       l p sp acc
-                   | R_NEXT la ->
-                     floop k s n b
-                       ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                         ia)
-                       la p sp acc
+                   with R_SAME -> floop k s n b (idx_succ ia) l p sp acc
+                   | R_NEXT la -> floop k s n b (idx_succ ia) la p sp acc
                    | R_TOK (t, tp, la) ->
                      (let (acca, pa) = efeed k t tp p sp acc in
-                       floop k s n b
-                         ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                           ia)
-                         la pa (start tp pa sp) acca)
+                       floop k s n b (idx_succ ia) la pa (start tp pa sp) acca)
                    | R_TOK2 (t, tp, ta, tpa, la) ->
                      (let (acca, pa) = efeed k t tp p sp acc in
                       let (accb, paa) = efeed k ta tpa pa (start tp pa sp) acca
                         in
-                       floop k s n b
-                         ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                           ia)
-                         la paa (start tpa paa (start tp pa sp)) accb)
+                       floop k s n b (idx_succ ia) la paa
+                         (start tpa paa (start tp pa sp)) accb)
                    | R_TOK_ERR (t, tp) ->
                      (let (acca, pa) = efeed k t tp p sp acc in
-                       floop k s n b
-                         ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                           ia)
-                         E_INIT None sp
-                         (echar_err
-                           ((fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) && (let a = (Obj.magic i : Stdlib.Int.t) and b = (Obj.magic j : Stdlib.Int.t) in let c = a + b in (c lxor a) land (c lxor b) >= 0) then Z.of_int ((Obj.magic i : Stdlib.Int.t) + (Obj.magic j : Stdlib.Int.t)) else Z.add i j)
-                             b ia)
-                           ((fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+                       floop k s n b (idx_succ ia) E_INIT None sp
+                         (echar_err (idx_add b ia)
+                           ((fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
                              s ia)
                            pa acca))
                    | R_ERR ->
-                     floop k s n b
-                       ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                         ia)
-                       E_INIT None sp
-                       (echar_err
-                         ((fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) && (let a = (Obj.magic i : Stdlib.Int.t) and b = (Obj.magic j : Stdlib.Int.t) in let c = a + b in (c lxor a) land (c lxor b) >= 0) then Z.of_int ((Obj.magic i : Stdlib.Int.t) + (Obj.magic j : Stdlib.Int.t)) else Z.add i j)
-                           b ia)
-                         ((fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+                     floop k s n b (idx_succ ia) E_INIT None sp
+                       (echar_err (idx_add b ia)
+                         ((fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
                            s ia)
                          p acc))
             else (acc, (l, (p, sp)))))
       | E_ESCAPE (_, _, _) ->
         (let ia = eskip l s n i in
-          (if (fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) then (Obj.magic i : Stdlib.Int.t) < (Obj.magic j : Stdlib.Int.t) else Z.lt i j)
-                ia n
+          (if idx_less ia n
             then (match
                    elex_step s b ia
-                     ((fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+                     ((fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
                        s ia)
                      l
-                   with R_SAME ->
-                     floop k s n b
-                       ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                         ia)
-                       l p sp acc
-                   | R_NEXT la ->
-                     floop k s n b
-                       ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                         ia)
-                       la p sp acc
+                   with R_SAME -> floop k s n b (idx_succ ia) l p sp acc
+                   | R_NEXT la -> floop k s n b (idx_succ ia) la p sp acc
                    | R_TOK (t, tp, la) ->
                      (let (acca, pa) = efeed k t tp p sp acc in
-                       floop k s n b
-                         ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                           ia)
-                         la pa (start tp pa sp) acca)
+                       floop k s n b (idx_succ ia) la pa (start tp pa sp) acca)
                    | R_TOK2 (t, tp, ta, tpa, la) ->
                      (let (acca, pa) = efeed k t tp p sp acc in
                       let (accb, paa) = efeed k ta tpa pa (start tp pa sp) acca
                         in
-                       floop k s n b
-                         ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                           ia)
-                         la paa (start tpa paa (start tp pa sp)) accb)
+                       floop k s n b (idx_succ ia) la paa
+                         (start tpa paa (start tp pa sp)) accb)
                    | R_TOK_ERR (t, tp) ->
                      (let (acca, pa) = efeed k t tp p sp acc in
-                       floop k s n b
-                         ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                           ia)
-                         E_INIT None sp
-                         (echar_err
-                           ((fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) && (let a = (Obj.magic i : Stdlib.Int.t) and b = (Obj.magic j : Stdlib.Int.t) in let c = a + b in (c lxor a) land (c lxor b) >= 0) then Z.of_int ((Obj.magic i : Stdlib.Int.t) + (Obj.magic j : Stdlib.Int.t)) else Z.add i j)
-                             b ia)
-                           ((fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+                       floop k s n b (idx_succ ia) E_INIT None sp
+                         (echar_err (idx_add b ia)
+                           ((fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
                              s ia)
                            pa acca))
                    | R_ERR ->
-                     floop k s n b
-                       ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                         ia)
-                       E_INIT None sp
-                       (echar_err
-                         ((fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) && (let a = (Obj.magic i : Stdlib.Int.t) and b = (Obj.magic j : Stdlib.Int.t) in let c = a + b in (c lxor a) land (c lxor b) >= 0) then Z.of_int ((Obj.magic i : Stdlib.Int.t) + (Obj.magic j : Stdlib.Int.t)) else Z.add i j)
-                           b ia)
-                         ((fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+                     floop k s n b (idx_succ ia) E_INIT None sp
+                       (echar_err (idx_add b ia)
+                         ((fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
                            s ia)
                          p acc))
             else (acc, (l, (p, sp)))))
       | E_COMMENT ->
         (let ia = eskip l s n i in
-          (if (fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) then (Obj.magic i : Stdlib.Int.t) < (Obj.magic j : Stdlib.Int.t) else Z.lt i j)
-                ia n
+          (if idx_less ia n
             then (match
                    elex_step s b ia
-                     ((fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+                     ((fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
                        s ia)
                      l
-                   with R_SAME ->
-                     floop k s n b
-                       ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                         ia)
-                       l p sp acc
-                   | R_NEXT la ->
-                     floop k s n b
-                       ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                         ia)
-                       la p sp acc
+                   with R_SAME -> floop k s n b (idx_succ ia) l p sp acc
+                   | R_NEXT la -> floop k s n b (idx_succ ia) la p sp acc
                    | R_TOK (t, tp, la) ->
                      (let (acca, pa) = efeed k t tp p sp acc in
-                       floop k s n b
-                         ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                           ia)
-                         la pa (start tp pa sp) acca)
+                       floop k s n b (idx_succ ia) la pa (start tp pa sp) acca)
                    | R_TOK2 (t, tp, ta, tpa, la) ->
                      (let (acca, pa) = efeed k t tp p sp acc in
                       let (accb, paa) = efeed k ta tpa pa (start tp pa sp) acca
                         in
-                       floop k s n b
-                         ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                           ia)
-                         la paa (start tpa paa (start tp pa sp)) accb)
+                       floop k s n b (idx_succ ia) la paa
+                         (start tpa paa (start tp pa sp)) accb)
                    | R_TOK_ERR (t, tp) ->
                      (let (acca, pa) = efeed k t tp p sp acc in
-                       floop k s n b
-                         ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                           ia)
-                         E_INIT None sp
-                         (echar_err
-                           ((fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) && (let a = (Obj.magic i : Stdlib.Int.t) and b = (Obj.magic j : Stdlib.Int.t) in let c = a + b in (c lxor a) land (c lxor b) >= 0) then Z.of_int ((Obj.magic i : Stdlib.Int.t) + (Obj.magic j : Stdlib.Int.t)) else Z.add i j)
-                             b ia)
-                           ((fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+                       floop k s n b (idx_succ ia) E_INIT None sp
+                         (echar_err (idx_add b ia)
+                           ((fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
                              s ia)
                            pa acca))
                    | R_ERR ->
-                     floop k s n b
-                       ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                         ia)
-                       E_INIT None sp
-                       (echar_err
-                         ((fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) && (let a = (Obj.magic i : Stdlib.Int.t) and b = (Obj.magic j : Stdlib.Int.t) in let c = a + b in (c lxor a) land (c lxor b) >= 0) then Z.of_int ((Obj.magic i : Stdlib.Int.t) + (Obj.magic j : Stdlib.Int.t)) else Z.add i j)
-                           b ia)
-                         ((fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+                     floop k s n b (idx_succ ia) E_INIT None sp
+                       (echar_err (idx_add b ia)
+                         ((fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
                            s ia)
                          p acc))
             else (acc, (l, (p, sp))))));;
@@ -75190,14 +75037,12 @@ let rec idigit
 let rec icollect
   s n b i acc =
     (if Z.lt i n
-      then (if ((((fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+      then (if ((((fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
                    s i) : char) = '\095')
              then icollect s n b (Z.add i (Z.of_int 1)) acc
              else (let d =
                      idigit b
-                       ((fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+                       ((fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
                          s i)
                      in
                     (if Z.lt d Z.zero then None
@@ -75206,31 +75051,22 @@ let rec icollect
 
 let rec idigits
   s n b i acc =
-    (if (fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) then (Obj.magic i : Stdlib.Int.t) < (Obj.magic j : Stdlib.Int.t) else Z.lt i j)
-          i n
+    (if idx_less i n
       then (let c =
-              (fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+              (fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
                 s i
               in
-             (if ((c : char) = '\095')
-               then idigits s n b
-                      ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                        i)
-                      acc
+             (if ((c : char) = '\095') then idigits s n b (idx_succ i) acc
                else (let d = idigit b c in
                       (if Z.lt d Z.zero then (Z.neg (Z.of_int 1))
-                        else idigits s n b
-                               ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                                 i)
+                        else idigits s n b (idx_succ i)
                                (Z.add (Z.mul b acc) d)))))
       else acc);;
 
 let rec inat_of_digits
   s n b i =
     (if Z.lt i n
-      then (if ((((fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+      then (if ((((fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
                    s i) : char) = '\095')
              then None
              else (if Z.leq (Z.sub n i) (Z.of_int 256)
@@ -75246,12 +75082,10 @@ let rec inat_of_digits
 let rec ibbase_of
   s n i =
     (if Z.lt (Z.add i (Z.of_int 1)) n &&
-          ((((fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+          ((((fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
               s i) : char) = '\048')
       then (let x =
-              (fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+              (fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
                 s (Z.add i (Z.of_int 1))
               in
              (if ((x : char) = '\120') || ((x : char) = '\088')
@@ -75265,53 +75099,36 @@ let rec ibbase_of
 
 let rec ddigits
   s n i acc =
-    (if (fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) then (Obj.magic i : Stdlib.Int.t) < (Obj.magic j : Stdlib.Int.t) else Z.lt i j)
-          i n
+    (if idx_less i n
       then (let c =
-              (fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+              (fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
                 s i
               in
              (if (('\048' : char) <= c) && ((c : char) <= '\057')
-               then ddigits s n
-                      ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                        i)
+               then ddigits s n (idx_succ i)
                       (Z.add (Z.mul acc (Z.of_int 10))
                         (Z.sub ((Z.of_int (Char.code c))) (Z.of_int 48)))
-               else (if ((c : char) = '\095')
-                      then ddigits s n
-                             ((fun i -> if Obj.is_int (Obj.repr i) && (Obj.magic i : Stdlib.Int.t) < max_int then Z.of_int ((Obj.magic i : Stdlib.Int.t) + 1) else Z.succ i)
-                               i)
-                             acc
+               else (if ((c : char) = '\095') then ddigits s n (idx_succ i) acc
                       else (Z.neg (Z.of_int 1)))))
       else acc);;
 
 let rec iunsigned
   s n i =
-    (if (fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) then (Obj.magic i : Stdlib.Int.t) < (Obj.magic j : Stdlib.Int.t) else Z.lt i j)
-          i n &&
-          ((fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) then (Obj.magic i : Stdlib.Int.t) < (Obj.magic j : Stdlib.Int.t) else Z.lt i j)
-             n ((fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) && (let a = (Obj.magic i : Stdlib.Int.t) and b = (Obj.magic j : Stdlib.Int.t) in let c = a + b in (c lxor a) land (c lxor b) >= 0) then Z.of_int ((Obj.magic i : Stdlib.Int.t) + (Obj.magic j : Stdlib.Int.t)) else Z.add i j)
-                 i (Z.of_int 257)) &&
-            ((('\049' : char) <= ((fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+    (if idx_less i n &&
+          (idx_less n (idx_add i (Z.of_int 257)) &&
+            ((('\049' : char) <= ((fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
                                    s i)) &&
-              ((((fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+              ((((fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
                   s i) : char) <= '\057')))
       then (let r = ddigits s n i Z.zero in
-             (if (fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) then (Obj.magic i : Stdlib.Int.t) < (Obj.magic j : Stdlib.Int.t) else Z.lt i j)
-                   r Z.zero
-               then None else Some r))
+             (if idx_less r Z.zero then None else Some r))
       else (let (a, b) = ibbase_of s n i in inat_of_digits s n a b));;
 
 let rec ibint_of
   s = (let n = (Z.of_int (String.length s)) in
-        (if (fun i j -> if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) then (Obj.magic i : Stdlib.Int.t) < (Obj.magic j : Stdlib.Int.t) else Z.lt i j)
-              Z.zero n
+        (if idx_less Z.zero n
           then (let c =
-                  (fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+                  (fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
                     s Z.zero
                   in
                  (if ((c : char) = '\045')
@@ -75387,8 +75204,7 @@ let rec conv_error
 let rec bnat_of_digits
   s n b i =
     (if Z.lt i n
-      then (if ((((fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+      then (if ((((fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
                    s i) : char) = '\095')
              then None
              else (if Z.leq (Z.sub n i) (Z.of_int 256)
@@ -75407,12 +75223,10 @@ let rec bnat_of_digits
 let rec bbase_of
   s n i =
     (if Z.lt (Z.add i (Z.of_int 1)) n &&
-          ((((fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+          ((((fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
               s i) : char) = '\048')
       then (let x =
-              (fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+              (fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
                 s (Z.add i (Z.of_int 1))
               in
              (if ((x : char) = '\120') || ((x : char) = '\088')
@@ -75431,8 +75245,7 @@ let rec bint_of
   s = (let n = (Z.of_int (String.length s)) in
         (if Z.lt Z.zero n
           then (let c =
-                  (fun s i -> String.get s (if Obj.is_int (Obj.repr i) then (let k = (Obj.magic i : Stdlib.Int.t) in if k < 0 then 0 else k)
-      else if Z.sign i < 0 then 0 else Z.to_int i))
+                  (fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
                     s Z.zero
                   in
                  (if ((c : char) = '\045')
@@ -75555,6 +75368,253 @@ let rec vitemsb
                      vitemsb cf xs z1 [] (rev os @ acc))));;
 
 let rec vitems cf xs z = vitemsb cf xs z [] [];;
+
+let rec skip_comment_u
+  s n i =
+    (if Uint.less i n &&
+          (let c = String.get s i in
+            not (((c : char) = '\010')) && not (((c : char) = '\013')))
+      then skip_comment_u s n (Stdlib.(+) i 1) else i);;
+
+let rec skip_simple_u
+  s n i =
+    (if Uint.less i n &&
+          (let c = String.get s i in
+            (('\048' : char) <= c) && ((c : char) <= '\057') ||
+              ((('\097' : char) <= c) && ((c : char) <= '\122') ||
+                ((('\065' : char) <= c) && ((c : char) <= '\090') ||
+                  (((c : char) = '\095') ||
+                    (((c : char) = '\091') ||
+                      (((c : char) = '\093') ||
+                        (((c : char) = '\047') ||
+                          (((c : char) = '\058') ||
+                            (((c : char) = '\045') ||
+                              (((c : char) = '\046') ||
+                                ((c : char) = '\033')))))))))))
+      then skip_simple_u s n (Stdlib.(+) i 1) else i);;
+
+let rec skip_quoted_u
+  s n i =
+    (if Uint.less i n &&
+          (let c = String.get s i in
+            not (((c : char) = '\034')) && not (((c : char) = '\092')))
+      then skip_quoted_u s n (Stdlib.(+) i 1) else i);;
+
+let rec skip_white_u
+  s n i =
+    (if Uint.less i n &&
+          (let c = String.get s i in
+            ((c : char) = '\032') ||
+              (((c : char) = '\009') ||
+                (((c : char) = '\010') || ((c : char) = '\013'))))
+      then skip_white_u s n (Stdlib.(+) i 1) else i);;
+
+let rec eskip_u
+  l s n i =
+    (match l with E_INIT -> skip_white_u s n i
+      | E_SIMPLE (_, _, _) -> skip_simple_u s n i
+      | E_QUOTED (_, _, _) -> skip_quoted_u s n i | E_ESCAPE (_, _, _) -> i
+      | E_COMMENT -> skip_comment_u s n i);;
+
+let uint_half : Uint.t = power power_uint (uint (Z.of_int 2)) wivs_index;;
+
+let rec integer_of_uint
+  n = (if Uint.less n uint_half then Z.of_int n
+        else Z.add (Z.of_int (Stdlib.(-) n uint_half))
+               (power power_integer (Z.of_int 2) wivs_index));;
+
+let rec floop_u
+  k s n b i l p sp acc =
+    (match l
+      with E_INIT ->
+        (let ia = eskip_u E_INIT s n i in
+          (if Uint.less ia n
+            then (let c = String.get s ia in
+                  let ii = integer_of_uint ia in
+                   (if (('\048' : char) <= c) && ((c : char) <= '\057') ||
+                         ((('\097' : char) <= c) && ((c : char) <= '\122') ||
+                           ((('\065' : char) <= c) && ((c : char) <= '\090') ||
+                             (((c : char) = '\095') ||
+                               (((c : char) = '\091') ||
+                                 (((c : char) = '\093') ||
+                                   (((c : char) = '\047') ||
+                                     (((c : char) = '\058') ||
+                                       (((c : char) = '\045') ||
+ (((c : char) = '\046') || ((c : char) = '\033'))))))))))
+                     then (let tp = idx_add b ii in
+                           let j =
+                             eskip_u (E_SIMPLE ([], ii, tp)) s n
+                               (Stdlib.(+) ia 1)
+                             in
+                           let jj = integer_of_uint j in
+                            (if Uint.less j n
+                              then (let ca = String.get s j in
+                                     (if ((ca : char) = '\034') &&
+   is_r [] s ii jj
+                                       then floop_u k s n b (Stdlib.(+) j 1)
+      (E_QUOTED ([], idx_succ jj, tp)) p sp acc
+                                       else (let t =
+       T_STR ((fun s i j -> let n = String.length s in
+      let a = if Z.sign i <= 0 then 0 else if Z.lt i (Z.of_int n) then Z.to_int i else n in
+      let l = Z.sub j i in
+      if Z.sign l <= 0 || a >= n then ""
+      else String.sub s a (if Z.lt l (Z.of_int (n - a)) then Z.to_int l else n - a))
+               s ii jj)
+       in
+      (match elex_init (idx_add b jj) jj ca
+        with R_SAME ->
+          (let (acca, pa) = efeed k t tp p sp acc in
+            floop_u k s n b (Stdlib.(+) j 1) E_INIT None sp
+              (echar_err (idx_add b jj) ca pa acca))
+        | R_NEXT la ->
+          (let (acca, pa) = efeed k t tp p sp acc in
+            floop_u k s n b (Stdlib.(+) j 1) la pa (start tp pa sp) acca)
+        | R_TOK (ta, tpa, la) ->
+          (let (acca, pa) = efeed k t tp p sp acc in
+           let (accb, paa) = efeed k ta tpa pa (start tp pa sp) acca in
+            floop_u k s n b (Stdlib.(+) j 1) la paa
+              (start tpa paa (start tp pa sp)) accb)
+        | R_TOK2 (_, _, _, _, _) ->
+          (let (acca, pa) = efeed k t tp p sp acc in
+            floop_u k s n b (Stdlib.(+) j 1) E_INIT None sp
+              (echar_err (idx_add b jj) ca pa acca))
+        | R_TOK_ERR (_, _) ->
+          (let (acca, pa) = efeed k t tp p sp acc in
+            floop_u k s n b (Stdlib.(+) j 1) E_INIT None sp
+              (echar_err (idx_add b jj) ca pa acca))
+        | R_ERR ->
+          (let (acca, pa) = efeed k t tp p sp acc in
+            floop_u k s n b (Stdlib.(+) j 1) E_INIT None sp
+              (echar_err (idx_add b jj) ca pa acca))))))
+                              else (acc, (E_SIMPLE ([], ii, tp), (p, sp)))))
+                     else (match elex_init (idx_add b ii) ii c
+                            with R_SAME ->
+                              floop_u k s n b (Stdlib.(+) ia 1) E_INIT None sp
+                                (echar_err (idx_add b ii) c p acc)
+                            | R_NEXT la ->
+                              floop_u k s n b (Stdlib.(+) ia 1) la p sp acc
+                            | R_TOK (t, tp, la) ->
+                              (let (acca, pa) = efeed k t tp p sp acc in
+                                floop_u k s n b (Stdlib.(+) ia 1) la pa
+                                  (start tp pa sp) acca)
+                            | R_TOK2 (_, _, _, _, _) ->
+                              floop_u k s n b (Stdlib.(+) ia 1) E_INIT None sp
+                                (echar_err (idx_add b ii) c p acc)
+                            | R_TOK_ERR (_, _) ->
+                              floop_u k s n b (Stdlib.(+) ia 1) E_INIT None sp
+                                (echar_err (idx_add b ii) c p acc)
+                            | R_ERR ->
+                              floop_u k s n b (Stdlib.(+) ia 1) E_INIT None sp
+                                (echar_err (idx_add b ii) c p acc))))
+            else (acc, (E_INIT, (p, sp)))))
+      | E_SIMPLE (_, _, _) ->
+        (let ia = eskip_u l s n i in
+          (if Uint.less ia n
+            then (let ii = integer_of_uint ia in
+                  let c = String.get s ia in
+                   (match elex_step s b ii c l
+                     with R_SAME -> floop_u k s n b (Stdlib.(+) ia 1) l p sp acc
+                     | R_NEXT la ->
+                       floop_u k s n b (Stdlib.(+) ia 1) la p sp acc
+                     | R_TOK (t, tp, la) ->
+                       (let (acca, pa) = efeed k t tp p sp acc in
+                         floop_u k s n b (Stdlib.(+) ia 1) la pa
+                           (start tp pa sp) acca)
+                     | R_TOK2 (t, tp, ta, tpa, la) ->
+                       (let (acca, pa) = efeed k t tp p sp acc in
+                        let (accb, paa) =
+                          efeed k ta tpa pa (start tp pa sp) acca in
+                         floop_u k s n b (Stdlib.(+) ia 1) la paa
+                           (start tpa paa (start tp pa sp)) accb)
+                     | R_TOK_ERR (t, tp) ->
+                       (let (acca, pa) = efeed k t tp p sp acc in
+                         floop_u k s n b (Stdlib.(+) ia 1) E_INIT None sp
+                           (echar_err (idx_add b ii) c pa acca))
+                     | R_ERR ->
+                       floop_u k s n b (Stdlib.(+) ia 1) E_INIT None sp
+                         (echar_err (idx_add b ii) c p acc)))
+            else (acc, (l, (p, sp)))))
+      | E_QUOTED (_, _, _) ->
+        (let ia = eskip_u l s n i in
+          (if Uint.less ia n
+            then (let ii = integer_of_uint ia in
+                  let c = String.get s ia in
+                   (match elex_step s b ii c l
+                     with R_SAME -> floop_u k s n b (Stdlib.(+) ia 1) l p sp acc
+                     | R_NEXT la ->
+                       floop_u k s n b (Stdlib.(+) ia 1) la p sp acc
+                     | R_TOK (t, tp, la) ->
+                       (let (acca, pa) = efeed k t tp p sp acc in
+                         floop_u k s n b (Stdlib.(+) ia 1) la pa
+                           (start tp pa sp) acca)
+                     | R_TOK2 (t, tp, ta, tpa, la) ->
+                       (let (acca, pa) = efeed k t tp p sp acc in
+                        let (accb, paa) =
+                          efeed k ta tpa pa (start tp pa sp) acca in
+                         floop_u k s n b (Stdlib.(+) ia 1) la paa
+                           (start tpa paa (start tp pa sp)) accb)
+                     | R_TOK_ERR (t, tp) ->
+                       (let (acca, pa) = efeed k t tp p sp acc in
+                         floop_u k s n b (Stdlib.(+) ia 1) E_INIT None sp
+                           (echar_err (idx_add b ii) c pa acca))
+                     | R_ERR ->
+                       floop_u k s n b (Stdlib.(+) ia 1) E_INIT None sp
+                         (echar_err (idx_add b ii) c p acc)))
+            else (acc, (l, (p, sp)))))
+      | E_ESCAPE (_, _, _) ->
+        (let ia = eskip_u l s n i in
+          (if Uint.less ia n
+            then (let ii = integer_of_uint ia in
+                  let c = String.get s ia in
+                   (match elex_step s b ii c l
+                     with R_SAME -> floop_u k s n b (Stdlib.(+) ia 1) l p sp acc
+                     | R_NEXT la ->
+                       floop_u k s n b (Stdlib.(+) ia 1) la p sp acc
+                     | R_TOK (t, tp, la) ->
+                       (let (acca, pa) = efeed k t tp p sp acc in
+                         floop_u k s n b (Stdlib.(+) ia 1) la pa
+                           (start tp pa sp) acca)
+                     | R_TOK2 (t, tp, ta, tpa, la) ->
+                       (let (acca, pa) = efeed k t tp p sp acc in
+                        let (accb, paa) =
+                          efeed k ta tpa pa (start tp pa sp) acca in
+                         floop_u k s n b (Stdlib.(+) ia 1) la paa
+                           (start tpa paa (start tp pa sp)) accb)
+                     | R_TOK_ERR (t, tp) ->
+                       (let (acca, pa) = efeed k t tp p sp acc in
+                         floop_u k s n b (Stdlib.(+) ia 1) E_INIT None sp
+                           (echar_err (idx_add b ii) c pa acca))
+                     | R_ERR ->
+                       floop_u k s n b (Stdlib.(+) ia 1) E_INIT None sp
+                         (echar_err (idx_add b ii) c p acc)))
+            else (acc, (l, (p, sp)))))
+      | E_COMMENT ->
+        (let ia = eskip_u l s n i in
+          (if Uint.less ia n
+            then (let ii = integer_of_uint ia in
+                  let c = String.get s ia in
+                   (match elex_step s b ii c l
+                     with R_SAME -> floop_u k s n b (Stdlib.(+) ia 1) l p sp acc
+                     | R_NEXT la ->
+                       floop_u k s n b (Stdlib.(+) ia 1) la p sp acc
+                     | R_TOK (t, tp, la) ->
+                       (let (acca, pa) = efeed k t tp p sp acc in
+                         floop_u k s n b (Stdlib.(+) ia 1) la pa
+                           (start tp pa sp) acca)
+                     | R_TOK2 (t, tp, ta, tpa, la) ->
+                       (let (acca, pa) = efeed k t tp p sp acc in
+                        let (accb, paa) =
+                          efeed k ta tpa pa (start tp pa sp) acca in
+                         floop_u k s n b (Stdlib.(+) ia 1) la paa
+                           (start tpa paa (start tp pa sp)) accb)
+                     | R_TOK_ERR (t, tp) ->
+                       (let (acca, pa) = efeed k t tp p sp acc in
+                         floop_u k s n b (Stdlib.(+) ia 1) E_INIT None sp
+                           (echar_err (idx_add b ii) c pa acca))
+                     | R_ERR ->
+                       floop_u k s n b (Stdlib.(+) ia 1) E_INIT None sp
+                         (echar_err (idx_add b ii) c p acc)))
+            else (acc, (l, (p, sp))))));;
 
 let rec sep_fold
   g d f x3 acc = match g, d, f, x3, acc with g, d, f, [], acc -> acc
@@ -75763,7 +75823,14 @@ let rec tuple_fold
   ff fi f t acc =
     f (id ")") (sep_fold (ed_fold ff fi f) (id ",") f t (f (id "(") acc));;
 
-let rec eloop k s n b i l p sp acc = floop k s n b i l p sp acc;;
+let uint_bound : Z.t
+  = power power_integer (Z.of_int 2) (len_of_dflt_size Type);;
+
+let rec eloop
+  k s n b i l p sp acc =
+    (if Z.leq Z.zero i && (Z.leq i n && Z.lt n uint_bound)
+      then floop_u k s (uint n) b (uint i) l p sp acc
+      else floop k s n b i l p sp acc);;
 
 let rec c_stop_first
   (Config_ext
@@ -75837,39 +75904,30 @@ let rec close_chunk
       | E_SIMPLE (pre, st, a) ->
         E_SIMPLE
           ((fun s i j -> let n = String.length s in
-      if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) && 0 <= (Obj.magic i : Stdlib.Int.t)
-        && (Obj.magic i : Stdlib.Int.t) <= (Obj.magic j : Stdlib.Int.t) && (Obj.magic j : Stdlib.Int.t) <= n
-      then String.sub s (Obj.magic i : Stdlib.Int.t) ((Obj.magic j : Stdlib.Int.t) - (Obj.magic i : Stdlib.Int.t))
-      else (let a = if Z.sign i <= 0 then 0 else if Z.lt i (Z.of_int n) then Z.to_int i else n in
-        let l = Z.sub j i in
-        if Z.sign l <= 0 || a >= n then ""
-        else String.sub s a (if Z.lt l (Z.of_int (n - a)) then Z.to_int l else n - a)))
+      let a = if Z.sign i <= 0 then 0 else if Z.lt i (Z.of_int n) then Z.to_int i else n in
+      let l = Z.sub j i in
+      if Z.sign l <= 0 || a >= n then ""
+      else String.sub s a (if Z.lt l (Z.of_int (n - a)) then Z.to_int l else n - a))
              s st n ::
              pre,
             Z.zero, a)
       | E_QUOTED (pre, st, a) ->
         E_QUOTED
           ((fun s i j -> let n = String.length s in
-      if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) && 0 <= (Obj.magic i : Stdlib.Int.t)
-        && (Obj.magic i : Stdlib.Int.t) <= (Obj.magic j : Stdlib.Int.t) && (Obj.magic j : Stdlib.Int.t) <= n
-      then String.sub s (Obj.magic i : Stdlib.Int.t) ((Obj.magic j : Stdlib.Int.t) - (Obj.magic i : Stdlib.Int.t))
-      else (let a = if Z.sign i <= 0 then 0 else if Z.lt i (Z.of_int n) then Z.to_int i else n in
-        let l = Z.sub j i in
-        if Z.sign l <= 0 || a >= n then ""
-        else String.sub s a (if Z.lt l (Z.of_int (n - a)) then Z.to_int l else n - a)))
+      let a = if Z.sign i <= 0 then 0 else if Z.lt i (Z.of_int n) then Z.to_int i else n in
+      let l = Z.sub j i in
+      if Z.sign l <= 0 || a >= n then ""
+      else String.sub s a (if Z.lt l (Z.of_int (n - a)) then Z.to_int l else n - a))
              s st n ::
              pre,
             Z.zero, a)
       | E_ESCAPE (pre, st, a) ->
         E_ESCAPE
           ((fun s i j -> let n = String.length s in
-      if Obj.is_int (Obj.repr i) && Obj.is_int (Obj.repr j) && 0 <= (Obj.magic i : Stdlib.Int.t)
-        && (Obj.magic i : Stdlib.Int.t) <= (Obj.magic j : Stdlib.Int.t) && (Obj.magic j : Stdlib.Int.t) <= n
-      then String.sub s (Obj.magic i : Stdlib.Int.t) ((Obj.magic j : Stdlib.Int.t) - (Obj.magic i : Stdlib.Int.t))
-      else (let a = if Z.sign i <= 0 then 0 else if Z.lt i (Z.of_int n) then Z.to_int i else n in
-        let l = Z.sub j i in
-        if Z.sign l <= 0 || a >= n then ""
-        else String.sub s a (if Z.lt l (Z.of_int (n - a)) then Z.to_int l else n - a)))
+      let a = if Z.sign i <= 0 then 0 else if Z.lt i (Z.of_int n) then Z.to_int i else n in
+      let l = Z.sub j i in
+      if Z.sign l <= 0 || a >= n then ""
+      else String.sub s a (if Z.lt l (Z.of_int (n - a)) then Z.to_int l else n - a))
              s st n ::
              pre,
             Z.zero, a)
