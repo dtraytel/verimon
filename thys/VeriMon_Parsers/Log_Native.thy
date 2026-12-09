@@ -310,6 +310,8 @@ lemma eloop_native[code]: "eloop k s n b i l p sp acc = (if 0 \<le> i \<and> i \
     then floop_u k s (Uint n) b (Uint i) l p sp acc else floop k s n b i l p sp acc)"
   by (auto simp: floop_u I_Uint uint_bound_def floop_eloop)
 
+hide_const (open) I
+
 (*<*)
 end
 (*>*)
