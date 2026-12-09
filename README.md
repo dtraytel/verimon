@@ -330,12 +330,28 @@ Performance
 -----------
 
 `evaluation/perf` is a suite of 310 formulas in 33 groups on synthetic logs, each chosen to
-exercise one operator or one shape of formula. It times VeriMon, and, for comparison, an installed MonPoly
-(`--monpoly`), and compares their verdicts; see `evaluation/perf/README.md`. On its latest recorded run
-against MonPoly, with the 285 formulas the suite had then, VeriMon 2.0 took 0.81 times the time of MonPoly's own algorithm (geometric mean over the 264
-formulas both finish; faster on 236, none more than 2x slower), with the same verdicts
-everywhere; the other 21 formulas are ones MonPoly does not monitor. Against VeriMon 1
-(`monpoly -verified`) the geometric mean was 0.98, on an earlier run.
+exercise one operator or one shape of formula. It times VeriMon, and, for comparison, an
+installed MonPoly (`--monpoly`), and compares their verdicts; see `evaluation/perf/README.md`.
+On its latest recorded run against MonPoly, with the 285 formulas the suite had then, VeriMon
+2.0 took 0.81 times the time of MonPoly's own algorithm (geometric mean over the 264 formulas
+both finish; faster on 236, none more than 2x slower), with the same verdicts everywhere; the
+other 21 formulas are ones MonPoly does not monitor. Against VeriMon 1 (`monpoly -verified`)
+the geometric mean was 0.98, on an earlier run.
+
+Since that run, VeriMon evaluates the time points of a chunk of the log in one step of the
+monitor (`mstepn` in `Monitor_Algorithm/Monitor`, one step per time point with `-verbose`);
+moves a comparison conjoined to ONCE, SINCE or UNTIL into their right operand when it binds the
+comparison's variables (`and_cstr` in `Monitor_Exec/Exec_Preparation`); drops the outdated
+entries of a negated UNTIL's left operand (`prune_a1_dq` in
+`Monitor_Impl/Optimized_Until_Deque`); matches the events of a predicate with a program
+compiled once for its arguments (`umatch_table_rbt_staged` in `Monitor_Exec/Monomorphic_Exec`);
+and computes the set of new tuples once per round of a LETREC. Measured against the version
+before these changes (CPU time, best of three, the two interleaved), the suite's geometric mean
+is 0.99: the `cstr` group, which conjoins comparisons to windows, takes 0.74 of the time (0.45
+for `(ONCE[0,50] A(x,y)) AND x < y`), and every other group between 0.97 and 1.02. All of the
+suite's logs but `grow` have 250 bytes or more per time point, so that a 512-byte chunk rarely
+holds more than one; on a log of one event per time point, about 34 per chunk, the single step
+takes 0.88 to 1.05 of the time.
 
 
 Repository layout
