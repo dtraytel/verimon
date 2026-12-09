@@ -79,6 +79,11 @@ prefix `π'` adds (`verimon_correct_chunk`), and so does the end of the log, for
 the whole log denotes (`verimon_correct_end`). Every verdict is thus output as soon as the
 bytes that determine it have been read, and not again by a later chunk.
 
+Within a chunk, the time points read are evaluated in one step of the monitor (`vitemsb`; one
+step per time point with `-verbose`, which reports each). The theorems hold for both: the
+verdicts are the same, only grouped differently (`vitemsb_ok` in `Log_Monitor_Correctness`,
+`egood_vrunb` in `Log_Monitor_Online` for the invariant between chunks).
+
 `CLI_Correctness.verimon_increasing` (`vrun_increasing` in `Log_Monitor_Online`): whatever the
 log, the time points of the verdicts output strictly increase, so each time point is output at
 most once, in order, also within a chunk.
