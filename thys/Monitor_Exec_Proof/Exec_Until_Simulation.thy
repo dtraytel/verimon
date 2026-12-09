@@ -465,7 +465,7 @@ proof -
 qed
 
 lemma fix_res_prune_a1_dq: "fix_res (prune_a1_dq args d) = prune_a1_dq args (fix_res d)"
-  by (cases d rule: mmuaux_dq_cases) simp
+  by (induct d rule: fix_res.induct) simp
 
 lemma euaux'_prune:
   assumes "euaux' kL cL kR cR args cur d auxlist"

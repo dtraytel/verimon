@@ -404,57 +404,64 @@ lemma egood_init:
   using eminit_verimon_emgood[OF vinit_Inr_state(4,5)[OF assms]] by (simp add: egood_def map_sig_lsig)
 
 lemma egood_ubatch:
-  assumes g: "egood \<pi> ust" and R: "Rep_prefix \<pi>' = Rep_prefix \<pi> @ map (apfst set) (tps1 @ tps2)"
+  assumes g: "egood \<pi> ust" and R: "Rep_prefix \<pi>' = Rep_prefix \<pi> @ map (apfst set) (tpa @ tpb)"
     and wty: "wty_prefix (lsig_lookup S) \<pi>'" and fin: "pfinite \<pi>'"
-  shows "fst (ubatch tps1 ust) @ emsteps0_stateless (map (apfst set) tps2) (snd (ubatch tps1 ust)) =
-      emsteps0_stateless (map (apfst set) (tps1 @ tps2)) ust"
-    and "egood \<pi>' (emsteps0_state (map (apfst set) tps2) (snd (ubatch tps1 ust)))"
+  shows "fst (ubatch tpa ust) @ emsteps0_stateless (map (apfst set) tpb) (snd (ubatch tpa ust)) =
+      emsteps0_stateless (map (apfst set) (tpa @ tpb)) ust"
+    and "egood \<pi>' (emsteps0_state (map (apfst set) tpb) (snd (ubatch tpa ust)))"
 proof -
-  have db: "build_dbs (map fst tps1) = mk_dbs (map fst (map (apfst set) tps1))"
+  have db: "build_dbs (map fst tpa) = mk_dbs (map fst (map (apfst set) tpa))"
     by (simp add: build_dbs_mk_dbs comp_def)
-  have ts: "map snd tps1 = map snd (map (apfst set) tps1)"
-    by simp
-  show "fst (ubatch tps1 ust) @ emsteps0_stateless (map (apfst set) tps2) (snd (ubatch tps1 ust)) =
-      emsteps0_stateless (map (apfst set) (tps1 @ tps2)) ust"
-    and "egood \<pi>' (emsteps0_state (map (apfst set) tps2) (snd (ubatch tps1 ust)))"
-  proof (cases "tps1 = []")
+  have "fst (ubatch tpa ust) @ emsteps0_stateless (map (apfst set) tpb) (snd (ubatch tpa ust)) =
+      emsteps0_stateless (map (apfst set) (tpa @ tpb)) ust \<and>
+    egood \<pi>' (emsteps0_state (map (apfst set) tpb) (snd (ubatch tpa ust)))"
+  proof (cases "tpa = []")
     case True
-    have R': "Rep_prefix \<pi>' = Rep_prefix \<pi> @ map (apfst set) tps2"
+    have R': "Rep_prefix \<pi>' = Rep_prefix \<pi> @ map (apfst set) tpb"
       using R True by simp
-    show "fst (ubatch tps1 ust) @ emsteps0_stateless (map (apfst set) tps2) (snd (ubatch tps1 ust)) =
-        emsteps0_stateless (map (apfst set) (tps1 @ tps2)) ust"
-      and "egood \<pi>' (emsteps0_state (map (apfst set) tps2) (snd (ubatch tps1 ust)))"
-      using emgood_emsteps0[OF g[unfolded egood_def] R' wty fin] True by (simp_all add: ubatch_def egood_def)
+    show ?thesis
+      using emgood_emsteps0[OF g[unfolded egood_def] R' wty fin] True by (simp add: ubatch_def egood_def)
   next
     case False
-    note S = emgood_split[OF g[unfolded egood_def], of \<pi>' "map (apfst set) tps1" "map (apfst set) tps2"]
-    show "fst (ubatch tps1 ust) @ emsteps0_stateless (map (apfst set) tps2) (snd (ubatch tps1 ust)) =
-        emsteps0_stateless (map (apfst set) (tps1 @ tps2)) ust"
-      and "egood \<pi>' (emsteps0_state (map (apfst set) tps2) (snd (ubatch tps1 ust)))"
-      using S R wty fin False by (simp_all add: ubatch_def egood_def db)
+    note S = emgood_split[OF g[unfolded egood_def], of \<pi>' "map (apfst set) tpa" "map (apfst set) tpb"]
+    show ?thesis
+      using S R wty fin False by (simp add: ubatch_def egood_def db)
   qed
+  then show "fst (ubatch tpa ust) @ emsteps0_stateless (map (apfst set) tpb) (snd (ubatch tpa ust)) =
+      emsteps0_stateless (map (apfst set) (tpa @ tpb)) ust"
+    and "egood \<pi>' (emsteps0_state (map (apfst set) tpb) (snd (ubatch tpa ust)))"
+    by simp_all
 qed
 
 lemma egood_vrunb:
-  assumes g: "egood \<pi> ust" and R: "Rep_prefix \<pi>' = Rep_prefix \<pi> @ map (apfst set) (tps1 @ tps2)"
+  assumes g: "egood \<pi> ust" and R: "Rep_prefix \<pi>' = Rep_prefix \<pi> @ map (apfst set) (tpa @ tpb)"
     and wty: "wty_prefix (lsig_lookup S) \<pi>'" and fin: "pfinite \<pi>'"
-  shows "fst (vrunb cf tps1 ust) @ emsteps0_stateless (map (apfst set) tps2) (snd (vrunb cf tps1 ust)) =
-      emsteps0_stateless (map (apfst set) (tps1 @ tps2)) ust"
-    and "egood \<pi>' (emsteps0_state (map (apfst set) tps2) (snd (vrunb cf tps1 ust)))"
-proof (cases "vc_batch cf")
-  case True
-  then show "fst (vrunb cf tps1 ust) @ emsteps0_stateless (map (apfst set) tps2) (snd (vrunb cf tps1 ust)) =
-      emsteps0_stateless (map (apfst set) (tps1 @ tps2)) ust"
-    and "egood \<pi>' (emsteps0_state (map (apfst set) tps2) (snd (vrunb cf tps1 ust)))"
-    using egood_ubatch[OF g R wty fin] by (simp_all add: vrunb_def)
-next
-  case False
-  show "fst (vrunb cf tps1 ust) @ emsteps0_stateless (map (apfst set) tps2) (snd (vrunb cf tps1 ust)) =
-      emsteps0_stateless (map (apfst set) (tps1 @ tps2)) ust"
-    using False by (simp add: vrunb_def usteps_dmsteps0 usteps_state emsteps0_stateless_append)
-  show "egood \<pi>' (emsteps0_state (map (apfst set) tps2) (snd (vrunb cf tps1 ust)))"
-    using False emgood_emsteps0[OF g[unfolded egood_def] R wty fin]
-    by (simp add: vrunb_def usteps_state emsteps0_state_append egood_def)
+  shows "fst (vrunb cf tpa ust) @ emsteps0_stateless (map (apfst set) tpb) (snd (vrunb cf tpa ust)) =
+      emsteps0_stateless (map (apfst set) (tpa @ tpb)) ust"
+    and "egood \<pi>' (emsteps0_state (map (apfst set) tpb) (snd (vrunb cf tpa ust)))"
+proof -
+  have "fst (vrunb cf tpa ust) @ emsteps0_stateless (map (apfst set) tpb) (snd (vrunb cf tpa ust)) =
+      emsteps0_stateless (map (apfst set) (tpa @ tpb)) ust \<and>
+    egood \<pi>' (emsteps0_state (map (apfst set) tpb) (snd (vrunb cf tpa ust)))"
+  proof (cases "vc_batch cf")
+    case True
+    then show ?thesis
+      using egood_ubatch[OF g R wty fin] by (simp add: vrunb_def)
+  next
+    case False
+    have a: "fst (vrunb cf tpa ust) @ emsteps0_stateless (map (apfst set) tpb) (snd (vrunb cf tpa ust)) =
+        emsteps0_stateless (map (apfst set) (tpa @ tpb)) ust"
+      using False by (simp add: vrunb_def usteps_dmsteps0 usteps_state emsteps0_stateless_append)
+    have b: "egood \<pi>' (emsteps0_state (map (apfst set) tpb) (snd (vrunb cf tpa ust)))"
+      using False emgood_emsteps0[OF g[unfolded egood_def] R wty fin]
+      by (simp add: vrunb_def usteps_state emsteps0_state_append egood_def)
+    show ?thesis
+      using a b ..
+  qed
+  then show "fst (vrunb cf tpa ust) @ emsteps0_stateless (map (apfst set) tpb) (snd (vrunb cf tpa ust)) =
+      emsteps0_stateless (map (apfst set) (tpa @ tpb)) ust"
+    and "egood \<pi>' (emsteps0_state (map (apfst set) tpb) (snd (vrunb cf tpa ust)))"
+    by simp_all
 qed
 
 lemma usteps_mverdicts:
@@ -599,7 +606,7 @@ proof -
           and mst: "mst = (snd (vrunb cf tps ust), last (last_ts \<pi> # map snd tps))"
           using vitems_from(3)[OF oks v Some ok] by auto
         note w' = prefix_of_items_wty[OF P']
-        note U = egood_vrunb[where cf = cf and tps1 = tps and tps2 = "[]", OF D _ w', simplified, OF Rep']
+        note U = egood_vrunb[where cf = cf and tpa = tps and tpb = "[]", OF D _ w', simplified, OF Rep']
         have D': "egood ?\<pi>' (snd (vrunb cf tps ust))"
           using U(2) by simp
         have mst': "mst = (snd (vrunb cf tps ust), last_ts ?\<pi>')"
@@ -705,7 +712,7 @@ proof -
         have ok: "\<not> has_verror V"
           using VF(2)[OF Some] True by simp
         note w' = prefix_of_items_wty[OF P']
-        note U = egood_vrunb[where cf = cf and tps1 = tps and tps2 = "fin_tps fin", OF D Rep' w']
+        note U = egood_vrunb[where cf = cf and tpa = tps and tpb = "fin_tps fin", OF D Rep' w']
         have F1: "emsteps0_stateless (map (apfst set) (fin_tps fin)) (snd (vrunb cf tps ust)) =
             (case fin of None \<Rightarrow> [] | Some t \<Rightarrow> fst (emstep (build_db [], t) (snd (vrunb cf tps ust))))"
           by (simp add: fin_tps_def build_db_mk_db split: option.splits prod.splits)
@@ -1123,7 +1130,7 @@ next
   show ?case
   proof (cases "vconv cf x (snd z)")
     case (Inl v)
-    obtain os z1 where f: "vflush (rev pend) z = (os, z1)" by fastforce
+    obtain os z1 where f: "vflush (rev pend) z = (os, z1)" by (rule prod.exhaust)
     obtain outs2 where r: "vitemsb cf xs z1 [] [] = (outs2, z')" and outs: "outs = os @ [v] @ outs2"
       using Cons.prems vitemsb_acc[of cf xs z1 "[]" "v # rev os"] by (auto simp: Inl f split: prod.splits)
     obtain pos e where ve: "v = VO_ERROR pos e"
@@ -1140,7 +1147,7 @@ next
         using Cons.IH[of "(fst z, snd tp)" "tp # pend" outs z'] Cons.prems Inr by simp
     next
       case False
-      obtain os z1 where f: "vflush (rev (tp # pend)) (fst z, snd tp) = (os, z1)" by fastforce
+      obtain os z1 where f: "vflush (rev pend @ [tp]) (fst z, snd tp) = (os, z1)" by (rule prod.exhaust)
       obtain outs2 where r: "vitemsb cf xs z1 [] [] = (outs2, z')" and outs: "outs = os @ outs2"
         using Cons.prems vitemsb_acc[of cf xs z1 "[]" "rev os"] False by (auto simp: Inr f split: prod.splits)
       show ?thesis
