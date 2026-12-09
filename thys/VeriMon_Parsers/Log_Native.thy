@@ -36,9 +36,6 @@ abbreviation (input) I :: "uint \<Rightarrow> integer" where
 lemma I_less_iff: "I i < I n \<longleftrightarrow> i < n"
   including integer.lifting by transfer (simp add: word_less_def)
 
-lemma I_le_iff: "I i \<le> I n \<longleftrightarrow> i \<le> n"
-  including integer.lifting by transfer (simp add: word_le_def)
-
 lemma I_succ: "i < n \<Longrightarrow> I (i + 1) = I i + 1"
   including integer.lifting by transfer
     (metis add.commute less_is_non_zero_p1 lt1_neq0 uint_plus_simple_iff unsigned_1)
@@ -93,6 +90,10 @@ subsection \<open>Bytes\<close>
 
 definition bytes_at_u :: "bytes \<Rightarrow> uint \<Rightarrow> char" where
   "bytes_at_u s i = bytes_at s (integer_of_uint i)"
+
+text \<open>The printing agrees with the definition within the string and, like that of @{const bytes_at},
+  raises an exception beyond it, where @{const bytes_at} is unspecified: a word at or above half the
+  words' range is a negative OCaml integer, which @{text String.get} rejects.\<close>
 
 code_printing constant bytes_at_u \<rightharpoonup> (OCaml) "String.get"
 

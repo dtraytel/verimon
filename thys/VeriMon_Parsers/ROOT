@@ -8,8 +8,10 @@ session VeriMon_Parsers = MFODL_Parser_Code +
      the library session Containers.  The formula parser, by far the slowest of them, is the
      parent, so that a build of all sessions checks it only once; Containers and the log parser
      are checked here again.  The monitor's sessions build on this heap, so that a change to the
-     monitor does not check the parsers again.  Theory Log_Native runs the log lexer's loops with
-     machine-word indices (AFP entry Native_Word)."
+     monitor does not check the parsers again.  Theory Log_Native sets up the machine words of
+     the AFP entry Native_Word for OCaml (Stdlib instead of Pervasives, integer_of_uint via
+     Z.of_int) and runs the log lexer's loops and the parsing of integer fields with machine-word
+     indices."
   options [timeout = 0]
   sessions
     Deriving

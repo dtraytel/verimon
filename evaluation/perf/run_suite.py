@@ -31,7 +31,8 @@ exceed it, the remaining formulas are skipped -- the report says so.
 
 Floors: each formula is also charged with the floor of its log and of the predicates it uses,
 the CPU time of a formula that reads the same events and outputs nothing (for the predicates
-P1..Pk, `(EXISTS v. P1(v) AND NOT (v0 = v0)) OR ...`; for none, `FALSE`).  The floor is what
+P1..Pk, `(EXISTS fv0, ..., fvn. P1(fv0, ..., fvn) AND NOT (fv0 = fv0)) OR ...`,
+`(Pi() AND FALSE)` for a nullary Pi; for none, `FALSE`).  The floor is what
 reading the log costs (lexing, skipping the events of other predicates, parsing and
 converting the events, building each time point's tables); net = CPU time - floor is what the
 formula's operators cost.  The floors run as formulas of their own (--no-floors skips them).
