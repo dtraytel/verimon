@@ -14,7 +14,8 @@ MonPoly ships).  A system NAME:ARGS runs NAME with the extra arguments ARGS, so 
 can be compared under different flags: --systems 'verimon,verimon:-index all'.  The first
 system is the reference of the report's ratios; --systems verimon runs VeriMon alone.
 
-Each run records its wall time and, from wait4, the child's CPU time (user+sys) and peak RSS.
+Each run records its wall time, the child's CPU time (user+sys, from wait4) and, for VeriMon, its
+peak RSS (VmHWM, which VeriMon prints with -mem).
 A log NAME.log is monitored with the signature NAME.sig where there is one, else perf.sig.
 
 A run that exceeds the timeout is recorded as such and not repeated.  A non-zero exit is
@@ -31,7 +32,7 @@ exceed it, the remaining formulas are skipped -- the report says so.
 Writes <out>/results.json, <out>/results.csv (the CPU time and peak RSS columns last) and
 <out>/report.md.
 """
-import argparse, concurrent.futures, csv, hashlib, json, math, os, shlex, shutil, statistics, subprocess, sys, tempfile, threading, time
+import argparse, concurrent.futures, csv, hashlib, json, math, os, re, shlex, shutil, statistics, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SYSTEMS = {"verimon": [], "monpoly": [], "monpoly-verified": ["-verified"]}
@@ -61,8 +62,8 @@ def read_suite(path):
 
 def run_once(binary, flags, sig, formula, log, timeout):
     """One monitor run: (status, seconds, output hash or error, CPU seconds, peak RSS in kB).
-    The child is waited for with wait4, which gives its own user+sys time and peak RSS (also
-    with several workers); a timer kills it at the timeout."""
+    The child is waited for with wait4, which gives its own user+sys time (also with several
+    workers); VeriMon's peak RSS comes from its -mem output; a timer kills it at the timeout."""
     cmd = [binary] + flags + ["-sig", sig, "-formula", formula, "-log", log]
     with tempfile.TemporaryFile() as fo, tempfile.TemporaryFile() as fe:
         t0 = time.perf_counter()
@@ -83,13 +84,20 @@ def run_once(binary, flags, sig, formula, log, timeout):
         _, status, ru = os.wait4(p.pid, 0)
         dt = time.perf_counter() - t0
         p.returncode = os.waitstatus_to_exitcode(status)
-        cpu, rss = ru.ru_utime + ru.ru_stime, ru.ru_maxrss
+        cpu = ru.ru_utime + ru.ru_stime
+        # wait4's ru_maxrss is not usable: the child is started by vfork, so its high-water mark
+        # starts at this Python process's own.  VeriMon reports its peak RSS itself (-mem).
+        rss = None
         if state["killed"]:
             return "timeout", timeout, None, cpu, rss
         fo.seek(0)
         out = fo.read()
         fe.seek(0)
         errb = fe.read()
+        m = re.search(rb"VmHWM:\s*(\d+)", errb)
+        if m:
+            rss = int(m.group(1))
+            errb = re.sub(rb"VmHWM:[^\n]*\n?", b"", errb)
     if p.returncode != 0:
         err = errb.decode("utf-8", "replace") + out.decode("utf-8", "replace")
         if "outside the verified dense fragment" in err or "outside the verified executable fragment" in err:
@@ -112,6 +120,8 @@ def flags_for(system, entry):
     """MonPoly's filter of empty time points rejects FRZ, so a formula with FRZ runs without it."""
     name, _, extra = system.partition(":")
     flags = list(SYSTEMS[name]) + shlex.split(extra)
+    if name == "verimon":
+        flags.append("-mem")
     if name.startswith("monpoly") and "FRZ" in entry["formula"]:
         flags.append("-nofilteremptytp")
     return flags

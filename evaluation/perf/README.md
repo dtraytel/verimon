@@ -33,8 +33,9 @@ policy against `-index all`:
 python3 run_suite.py --systems 'verimon,verimon:-index all'
 ```
 
-Each run records the wall time and, from `wait4`, the child's CPU time (user+sys) and peak
-resident set size. `report.md` gives the geometric means of the CPU-time and peak-RSS ratios
+Each run records the wall time, the child's CPU time (user+sys, from `wait4`) and, for VeriMon,
+its peak resident set size (`VmHWM`, which VeriMon prints with `-mem`; `wait4`'s figure would
+include the Python harness's own, as the child is started by `vfork`). `report.md` gives the geometric means of the CPU-time and peak-RSS ratios
 next to that of the wall times, per system and per family, and all three values per formula
 in the full table; `results.json` and `results.csv` have them too (`cpu`, `rss_kb`).
 
