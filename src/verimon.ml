@@ -60,9 +60,7 @@ let run cfg cf st fin n lsig =
   let logfile = string_of_chars (V.c_log cfg) in
   let ff f = Printf.sprintf "%g" f in
   let ln = Verimon_io.init_lines logfile in
-  let item_off = ref (-1) and item_pos = ref Lexing.dummy_pos in
-  let position off =
-    if off = !item_off then !item_pos else Verimon_io.position ln off in
+  let position off = Verimon_io.position ln off in
   let cur_tp = ref 0 in
   let error off msg =
     prerr_endline "ERROR while parsing log:";
@@ -86,18 +84,15 @@ let run cfg cf st fin n lsig =
          | V.LE_LOC msg -> error off (string_of_chars msg)
          | V.LE_ORDER msg -> prerr_endline (string_of_chars msg); exit 1
          | V.LE_CMD msg -> prerr_endline (string_of_chars msg); if not ignore_errors then exit 1) in
-  let last_pending = ref (-1) in
+  (* The chunks are kept from the least offset that later outputs may report: that of the
+     pending item's first token or [vpending].  Positions are computed only for errors. *)
+  let last_kept = ref (-1) in
   let forget st =
     let (_, (_, (_, sp))) = fst st in
-    let sp = Verimon_io.int_of_z sp in
-    if sp <> !item_off then begin
-      item_off := sp;
-      item_pos := Verimon_io.position ln sp
-    end;
-    let pending = Verimon_io.int_of_z (V.vpending st) in
-    if pending <> !last_pending then begin
-      last_pending := pending;
-      Verimon_io.forget ln pending
+    let keep = min (Verimon_io.int_of_z sp) (Verimon_io.int_of_z (V.vpending st)) in
+    if keep <> !last_kept then begin
+      last_kept := keep;
+      Verimon_io.forget ln keep
     end in
   (* The outputs up to the first error: those of the
      longest prefix of the chunk whose outputs have no error, then the outputs of the whole
