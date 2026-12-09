@@ -9320,7 +9320,7 @@ type 'a fpstate = F_INIT | F_TS | F_DB of 'a * ('a * 'a list) list |
 type vconf =
   VConf of
     (string -> bool) * (string * ty list) list *
-      (string * nat -> (ty list) option) * (string -> float option);;
+      (string * nat -> (ty list) option) * (string -> float option) * bool;;
 
 type step = Done of string list * string list * nat | Version |
   NeedFile of string * (string -> step) |
@@ -63619,7 +63619,7 @@ let rec vskip
       else []);;
 
 let rec vinit
-  ix mw rw filt s pf phi =
+  bt ix mw rw filt s pf phi =
     (if not (wf_formula phi) then Inl VI_WF
       else (match eminit_verimon ix mw rw (lsig_tsig s) phi
              with Inl e -> Inl (VI_PREPARE e)
@@ -63627,7 +63627,7 @@ let rec vinit
                (let n = efail_nodes (eabs (emstate_m ust)) in
                  (if equal_nata n zero_nata
                    then Inr (VConf (vskip_fun (vskip filt phi s), s,
-                                     lsig_lookup_fun s, pf),
+                                     lsig_lookup_fun s, pf, bt),
                               (einit, (ust, zero_nata)))
                    else Inl (VI_FRAGMENT n)))));;
 
@@ -63883,8 +63883,8 @@ let rec start_monitor
                     with Inl e -> Done ([], prep_msg e, Nat (Z.of_int 2))
                     | Inr f ->
                       (match
-                        vinit (c_index conf) (c_mw conf) (c_rw conf)
-                          (c_filter conf) l pf phi
+                        vinit (not (c_verbose conf)) (c_index conf) (c_mw conf)
+                          (c_rw conf) (c_filter conf) l pf phi
                         with Inl VI_WF ->
                           Done ([], prep_msg "the formula is not well-formed",
                                  Nat (Z.of_int 2))
@@ -75149,11 +75149,11 @@ let rec unix_str
 
 let rec ts_str unix t = (if unix then unix_str t else dec_nat t);;
 
-let rec vc_lookup (VConf (x1, x2, x3, x4)) = x3;;
+let rec vc_lookup (VConf (x1, x2, x3, x4, x5)) = x3;;
 
-let rec vc_lsig (VConf (x1, x2, x3, x4)) = x2;;
+let rec vc_lsig (VConf (x1, x2, x3, x4, x5)) = x2;;
 
-let rec vc_pf (VConf (x1, x2, x3, x4)) = x4;;
+let rec vc_pf (VConf (x1, x2, x3, x4, x5)) = x4;;
 
 let rec istep
   x0 acc = match x0, acc with
@@ -75463,7 +75463,7 @@ conv_error (vc_pf cf) (vc_lookup cf) (vc_lsig cf) evs with None -> e
       | O_ITEM (sp, Command (c, _)) -> Inl (VO_ERROR (sp, VE_COMMAND c))
       | O_ERROR (pos, e) -> Inl (VO_ERROR (pos, VE_PARSE e)));;
 
-let rec vc_skip (VConf (x1, x2, x3, x4)) = x1;;
+let rec vc_skip (VConf (x1, x2, x3, x4, x5)) = x1;;
 
 let rec vkeep cf b = not (vc_skip cf ((fun x -> x) b));;
 
@@ -75527,6 +75527,8 @@ let rec vflush
               emstepn (build_dbs (mapa fst tps), mapa snd tps) (fst z) in
              ([VO_VERDICTS vs], (ust, snd z))));;
 
+let rec vc_batch (VConf (x1, x2, x3, x4, x5)) = x5;;
+
 let rec vitemsb
   cf x1 z pend acc = match cf, x1, z, pend, acc with
     cf, [], z, pend, acc ->
@@ -75536,7 +75538,10 @@ let rec vitemsb
           with Inl v ->
             (let (os, z1) = vflush (rev pend) z in
               vitemsb cf xs z1 [] (v :: rev os @ acc))
-          | Inr tp -> vitemsb cf xs (fst z, snd tp) (tp :: pend) acc);;
+          | Inr tp ->
+            (if vc_batch cf then vitemsb cf xs (fst z, snd tp) (tp :: pend) acc
+              else (let (os, z1) = vflush (rev (tp :: pend)) (fst z, snd tp) in
+                     vitemsb cf xs z1 [] (rev os @ acc))));;
 
 let rec vitems cf xs z = vitemsb cf xs z [] [];;
 
