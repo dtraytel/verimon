@@ -43,6 +43,25 @@ definition emstep :: "database \<times> ts \<Rightarrow> emstate \<Rightarrow>
           emstate_cs = emstate_cs st,
           emstate_t = tq \<rparr>)))"
 
+text \<open>Several time points at once, with a database that has a table per time point.\<close>
+
+definition emstepn :: "database \<times> ts list \<Rightarrow> emstate \<Rightarrow>
+    (nat \<times> ts \<times> event_data table) list \<times> emstate" where
+  "emstepn dbts st =
+    (case ieval [] (emstate_j st + length (snd dbts)) (snd dbts) (demb (fst dbts)) (emstate_m st) of
+      (xs, m) \<Rightarrow>
+      (case eannotate (emstate_i st) (emstate_t st @@ snd dbts) (map iset xs) [] of
+        (i', tq, vs) \<Rightarrow> (vs,
+        \<lparr> emstate_i = i',
+          emstate_j = emstate_j st + length (snd dbts),
+          emstate_m = m,
+          emstate_n = emstate_n st,
+          emstate_cs = emstate_cs st,
+          emstate_t = tq \<rparr>)))"
+
+lemma emstep_emstepn: "emstep tdb st = emstepn (fst tdb, [snd tdb]) st"
+  by (simp add: emstep_def emstepn_def)
+
 primrec emsteps0_stateless where
   "emsteps0_stateless [] st = []"
 | "emsteps0_stateless (tdb # \<pi>) st =

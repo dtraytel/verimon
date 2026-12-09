@@ -644,6 +644,71 @@ next
     unfolding MU_agg a by simp
 qed
 
+subsection \<open>Pruning the left operand's map\<close>
+
+fun prune_a1_mmuaux :: "args \<Rightarrow> 'a mmuaux \<Rightarrow> 'a mmuaux" where
+  "prune_a1_mmuaux args (tp, tss, tables, len, result, a1_map, a2_map, tstp_map, done) =
+     (tp, tss, tables, len, result,
+      if \<not> args_pos args \<and> tp mod max 64 len = 0 then Mapping.filter (\<lambda>_ t. tp - len \<le> t) a1_map
+      else a1_map, a2_map, tstp_map, done)"
+
+lemma rel_uaux_prune: "rel_uaux d a \<Longrightarrow> rel_uaux (prune_a1_dq args d) (prune_a1_mmuaux args a)"
+proof -
+  assume r: "rel_uaux d a"
+  obtain tp tss tables len result a1 a2 tm dn where d: "d = (tp, tss, tables, len, result, a1, a2, tm, dn)"
+    by (metis prod.exhaust)
+  obtain tp' tss' tables' len' result' a1' a2' tm' dn' where
+    a: "a = (tp', tss', tables', len', result', a1', a2', tm', dn')"
+    by (metis prod.exhaust)
+  show ?thesis
+    using r by (simp add: d a)
+qed
+
+lemma valid_prune_mmuaux:
+  assumes v: "valid_mmuaux args cur a auxlist"
+  shows "valid_mmuaux args cur (prune_a1_mmuaux args a) auxlist"
+proof -
+  obtain tp tss tables len result a1 a2 tm dn where a: "a = (tp, tss, tables, len, result, a1, a2, tm, dn)"
+    by (metis prod.exhaust)
+  define a1' where "a1' = (if \<not> args_pos args \<and> tp mod max 64 len = 0
+    then Mapping.filter (\<lambda>_ t. tp - len \<le> t) a1 else a1)"
+  have p: "prune_a1_mmuaux args a = (tp, tss, tables, len, result, a1', a2, tm, dn)"
+    by (simp add: a a1'_def)
+  have lk: "Mapping.lookup a1' xs = Some t \<Longrightarrow> Mapping.lookup a1 xs = Some t" for xs t
+    by (auto simp: a1'_def Mapping.lookup_filter split: if_splits option.splits)
+  have ks: "Mapping.keys a1' \<subseteq> Mapping.keys a1"
+    using lk by (auto simp: keys_dom_lookup)
+  have f: "filter_a1_map (args_pos args) tp' a1' = filter_a1_map (args_pos args) tp' a1"
+    if "tp - len \<le> tp'" for tp'
+    using that by (auto simp: a1'_def filter_a1_map_def Mapping.lookup_filter keys_dom_lookup
+        split: option.splits if_splits)
+  have L: "list_all2 (\<lambda>x y. triple_eq_pair x y (\<lambda>tp'. filter_a1_map (args_pos args) tp' a1') g) xs
+      (zip ts [tp - len..<tp])"
+    if "list_all2 (\<lambda>x y. triple_eq_pair x y (\<lambda>tp'. filter_a1_map (args_pos args) tp' a1) g) xs
+      (zip ts [tp - len..<tp])" for xs ts and g :: "ts \<Rightarrow> nat \<Rightarrow> event_data table"
+  proof (rule list.rel_mono_strong[OF that])
+    fix x y
+    assume y: "y \<in> set (zip ts [tp - len..<tp])"
+      and t: "triple_eq_pair x y (\<lambda>tp'. filter_a1_map (args_pos args) tp' a1) g"
+    obtain u b c where x: "x = (u, b, c)"
+      by (cases x rule: prod_cases3)
+    obtain s q where yy: "y = (s, q)"
+      by (cases y)
+    have "tp - len \<le> q"
+      using set_zip_rightD[OF y[unfolded yy]] by simp
+    then show "triple_eq_pair x y (\<lambda>tp'. filter_a1_map (args_pos args) tp' a1') g"
+      using t by (simp add: x yy f)
+  qed
+  show ?thesis
+    using v unfolding a p valid_mmuaux_def valid_mmuaux'.simps
+    by (elim conjE, intro conjI; (assumption | rule L)?)
+      (auto simp: table_def dest: lk subsetD[OF ks] split: option.splits)
+qed
+
+lemma valid_muaux_dq_prune:
+  "valid_muaux_dq args cur (MU_dq d) auxlist \<Longrightarrow> valid_muaux_dq args cur (MU_dq (prune_a1_dq args d)) auxlist"
+  using rel_uaux_prune valid_prune_mmuaux by fastforce
+
 lemma valid_length_muaux_dq:
   assumes "valid_muaux_dq args cur aux auxlist"
   shows "length_muaux_dq args aux = length auxlist"

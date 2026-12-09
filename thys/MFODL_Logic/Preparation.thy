@@ -165,14 +165,14 @@ and rewriting are tried in turn. The duals come first, as the rewriting would fr
 definition "prepare_verimon rw sig \<phi> =
   (case type_check sig \<phi> of Inl err \<Rightarrow> Inl err
     | Inr \<phi> \<Rightarrow>
-      (if mmonitorable_exec \<phi> then Inr \<phi> else
+      (if mmonitorable \<phi> then Inr \<phi> else
         (if rw then
           let n\<phi> = normalize \<phi> in
-            if mmonitorable_exec n\<phi> then Inr n\<phi> else
+            if mmonitorable n\<phi> then Inr n\<phi> else
               let d\<phi> = dual_since n\<phi> in
-                if mmonitorable_exec d\<phi> then Inr d\<phi> else
+                if mmonitorable d\<phi> then Inr d\<phi> else
                   let r\<phi> = rrewrite n\<phi> in
-                    if mmonitorable_exec r\<phi> then Inr r\<phi> else Inl STR ''not monitorable''
+                    if mmonitorable r\<phi> then Inr r\<phi> else Inl STR ''not monitorable''
          else Inl STR ''not monitorable'')))"
 
 subsection \<open>Preservation of typing\<close>
@@ -1191,13 +1191,11 @@ lemma prepare_\<psi>: "prepare_verimon rw sig \<phi> = Inr \<psi>"
 
 lemma safe_\<psi>: "safe_formula \<psi>"
   using prepare_\<psi> unfolding prepare_verimon_def
-  by (auto split: sum.splits if_splits simp: Let_def mmonitorable_def
-    simp flip: monitorable_formula_code)
+  by (auto split: sum.splits if_splits simp: Let_def mmonitorable_def)
 
 lemma future_bounded_\<psi>: "Safety.future_bounded \<psi>"
   using prepare_\<psi> unfolding prepare_verimon_def
-  by (auto split: sum.splits if_splits simp: Let_def mmonitorable_def
-    simp flip: monitorable_formula_code)
+  by (auto split: sum.splits if_splits simp: Let_def mmonitorable_def)
 
 lemma wf_f_check_subst[simp]: "wf_f (TCst \<circ> (convert_tysym o check_subst))"
   using wf_f_comp[OF wf_f_TCst_convert_tysym check_sound_proven[OF check_check_subst wf, unfolded wty_result_fX_def, THEN conjunct1]]
@@ -1217,8 +1215,7 @@ proof -
   have \<psi>_cases: "\<psi> = ?\<phi> \<or> \<psi> = normalize ?\<phi> \<or> \<psi> = dual_since (normalize ?\<phi>) \<or> \<psi> = rrewrite (normalize ?\<phi>)"
     using prepare_\<psi> by (auto simp: prepare_verimon_def type_check Let_def split: if_splits)
   have "mmonitorable \<psi>"
-    using prepare_\<psi> by (auto simp: prepare_verimon_def type_check Let_def monitorable_formula_code
-      split: if_splits)
+    using prepare_\<psi> by (auto simp: prepare_verimon_def type_check Let_def split: if_splits)
   moreover have "map_sig ?f sig, ?f o TAny \<turnstile> \<psi>"
     using \<psi>_cases by (elim disjE) (simp_all add: wty wty_normalize wty_dual_since wty_rrewrite)
   ultimately show ?thesis

@@ -5,7 +5,9 @@
 # dom50/dom1000 the range, burst has sixty time points per timestamp, long has 30000 thin time
 # points, tp250/tp500/tp1000 are base's shape with 250, 500 and 1000 time points.  miss is
 # tp1000's shape with B, C and D's values shifted out of A's range.  A window bound
-# b on base covers about 40(b+1) A tuples.
+# b on base covers about 40(b+1) A tuples.  The graph logs of the letrec group have e(x,y) alone
+# (their own signatures): chainN a chain of N edges at one time point, rand200 300 random edges
+# over 200 nodes at one time point, grow 3 random edges over 600 nodes per time point for 200.
 
 ## join: what a conjunction costs by its shape, at one time point
 join-both     | base | A(x,y) AND B(x,y)                            | equi-join on both columns: a set intersection
@@ -360,3 +362,17 @@ probe-once-eq   | miss | A(x,y) AND ONCE A(x,y)                      | control: 
 probe-since-c   | miss | C(x) AND ((NOT B(x,y)) SINCE A(x,y))        | unary guard, unbounded SINCE
 probe-ev50-c    | miss | C(x) AND EVENTUALLY[0,50] A(x,y)            | unary guard, bounded future window
 probe-let-c     | miss | LET P(x,y) = ONCE A(x,y) IN C(x) AND P(x,y) | the window bound by LET
+
+## letrec: LETREC, recursion within a time point, on the graph logs over e(x,y) (chain100/200/400, rand200, grow); MonPoly has no LETREC, so the verified monitor's times alone
+lr-tc-c100     | chain100 | LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND e(z, y)) IN tc(x, y)  | linear transitive closure, a chain of 100 edges: 100 rounds, 5050 pairs
+lr-tc-c200     | chain200 | LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND e(z, y)) IN tc(x, y)  | 200 edges
+lr-tc-c400     | chain400 | LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND e(z, y)) IN tc(x, y)  | 400 edges, 80200 pairs
+lr-tc-rand     | rand200  | LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND e(z, y)) IN tc(x, y)  | a random graph, 300 edges over 200 nodes
+lr-tcl-c400    | chain400 | LETREC tc(x, y) = e(x, y) OR (EXISTS z. e(x, z) AND tc(z, y)) IN tc(x, y)  | the left-recursive mirror, also linear
+lr-tcl-rand    | rand200  | LETREC tc(x, y) = e(x, y) OR (EXISTS z. e(x, z) AND tc(z, y)) IN tc(x, y)  | on the random graph
+lr-tc2-c100    | chain100 | LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND tc(z, y)) IN tc(x, y) | non-linear: no delta iteration, each round joins the closure with itself
+lr-tc2-rand    | rand200  | LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND tc(z, y)) IN tc(x, y) | on the random graph
+lr-const-c400  | chain400 | LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND e(z, y)) IN tc(1, y)  | a constant query: the whole closure is computed, then filtered
+lr-const-rand  | rand200  | LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND e(z, y)) IN tc(1, y)  | on the random graph
+lr-tc-grow     | grow     | LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND e(z, y)) IN tc(x, y)  | control: 3 edges per time point, the closure of each time point's own edges
+lr-reach-grow  | grow     | LETREC r(x, y) = (ONCE e(x, y)) OR (EXISTS z. r(x, z) AND (ONCE e(z, y))) IN r(x, y) | reachability over all edges so far (600 by the end, over 600 nodes), recomputed at every time point

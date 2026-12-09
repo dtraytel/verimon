@@ -233,6 +233,36 @@ proof (rule mapping_eqI)
   qed
 qed
 
+lemma lookup_fold_update:
+  "Mapping.lookup (fold (\<lambda>k m. Mapping.update k (f k) m) ks m0) k' =
+    (if k' \<in> set ks then Some (f k') else Mapping.lookup m0 k')"
+  by (induction ks arbitrary: m0) (auto simp: lookup_update')
+
+lemma key_group_evs: "k \<in> set (map fst (group_evs evs)) \<longleftrightarrow>
+    (\<exists>ts. (fst k, ts) \<in> set evs \<and> snd k = length ts)"
+proof -
+  have "k \<in> set (map fst (group_evs evs)) \<longleftrightarrow> map_of (group_evs evs) k \<noteq> None"
+    by (simp add: map_of_eq_None_iff)
+  also have "\<dots> \<longleftrightarrow> filter (\<lambda>e. (fst e, length (snd e)) = k) evs \<noteq> []"
+    by (simp add: map_of_group_evs split: list.splits)
+  also have "\<dots> \<longleftrightarrow> (\<exists>ts. (fst k, ts) \<in> set evs \<and> snd k = length ts)"
+    by (cases k) (force simp: filter_empty_conv)
+  finally show ?thesis .
+qed
+
+theorem build_dbs_mk_dbs: "build_dbs xss = mk_dbs (map set xss)"
+proof (rule mapping_eqI)
+  fix k :: "Formula.name \<times> nat"
+  obtain p n where k: "k = (p, n)"
+    by (cases k)
+  have tab: "(case Mapping.lookup (build_db xs) k of Some (X # _) \<Rightarrow> X | _ \<Rightarrow> {}) =
+      {ts. (p, ts) \<in> set xs \<and> n = length ts}" for xs
+    by (auto simp: build_db_mk_db Mapping.lookup.rep_eq mk_db.rep_eq k)
+  show "Mapping.lookup (build_dbs xss) k = Mapping.lookup (mk_dbs (map set xss)) k"
+    by (auto simp: build_dbs_def lookup_fold_update tab uempty_db_def key_group_evs k
+        Mapping.lookup.rep_eq mk_dbs.rep_eq comp_def)
+qed
+
 lemma vskip_fun: "vskip_fun xs q \<longleftrightarrow> q \<in> set xs"
   by (auto simp: vskip_fun_def str8_eq_def list_ex_iff)
 
@@ -313,12 +343,12 @@ proof (cases x)
       split: option.splits sum.splits)
 qed (simp add: conv_item_def tp_of_item_def)
 
-lemma vitem_None: "conv_item cf e = None \<Longrightarrow> \<exists>err. vitem cf (O_ITEM sp e) z = (VO_ERROR sp err, z)"
-  by (auto simp: vitem_def conv_item_def conv_entry_def opt_of_sum_def split: item.splits sum.splits option.splits)
+lemma vconv_None: "conv_item cf e = None \<Longrightarrow> \<exists>err. vconv cf (O_ITEM sp e) lt = Inl (VO_ERROR sp err)"
+  by (auto simp: vconv_def conv_item_def conv_entry_def opt_of_sum_def split: item.splits sum.splits option.splits)
 
-lemma vitem_Some:
+lemma vconv_Some:
   assumes "conv_item cf e = Some (xs, t)"
-  shows "vitem cf (O_ITEM sp e) z = vtp sp xs t z"
+  shows "vconv cf (O_ITEM sp e) lt = (if t < lt then Inl (VO_ERROR sp (VE_ORDER t lt)) else Inr (xs, t))"
 proof -
   obtain ts evs where e: "e = Entry ts evs"
     using assms by (cases e) (auto simp: conv_item_def)
@@ -329,61 +359,54 @@ proof -
   have "ys = xs" "t' = t"
     using assms by (simp_all add: e t c conv_item_def conv_entry_def)
   then show ?thesis
-    by (simp add: vitem_def e t c)
+    by (simp add: vconv_def e t c)
 qed
 
-lemma vitems_has_err: "has_err xs \<Longrightarrow> has_verror (fst (vitems cf xs z))"
-proof (induction cf xs z rule: vitems.induct)
-  case (2 cf x xs z)
-  obtain v z1 where v: "vitem cf x z = (v, z1)"
-    by (metis prod.exhaust)
-  show ?case
-  proof (cases x)
-    case (O_ITEM sp e)
-    with "2.prems" have "has_err xs"
-      by simp
-    with "2.IH"[OF v[symmetric]] v show ?thesis
-      by (auto split: prod.splits vout.splits)
-  qed (use v in \<open>auto simp: vitem_def split: prod.splits\<close>)
-qed simp
+lemma vconv_Inl: "vconv cf x lt = Inl v \<Longrightarrow> \<exists>pos e. v = VO_ERROR pos e"
+  by (auto simp: vconv_def split: out.splits item.splits option.splits sum.splits if_splits)
 
-lemma vitems_ok:
-  assumes "oks xs = Some es" "vitems cf xs (ust, lt) = (vs, z')" "\<not> has_verror vs"
-  shows "\<exists>tps. those (map (conv_item cf) es) = Some tps \<and> sorted (lt # map snd tps) \<and>
-    vverdicts vs = fst (usteps tps ust) \<and> z' = (snd (usteps tps ust), last (lt # map snd tps))"
-  using assms
-proof (induction xs arbitrary: es ust lt vs z')
+lemma vconv_Inr: "vconv cf x lt = Inr (ys, t) \<Longrightarrow>
+    \<exists>sp e. x = O_ITEM sp e \<and> conv_item cf e = Some (ys, t) \<and> lt \<le> t"
+  by (auto simp: vconv_def conv_item_def conv_entry_def opt_of_sum_def
+      split: out.splits item.splits option.splits sum.splits if_splits)
+
+text \<open>The pending time points of a chunk, processed at once.\<close>
+
+definition ubatch :: "(Formula.event list \<times> nat) list \<Rightarrow> emstate \<Rightarrow> (nat \<times> ts \<times> utable) list \<times> emstate" where
+  "ubatch tps ust = (if tps = [] then ([], ust) else emstepn (build_dbs (map fst tps), map snd tps) ust)"
+
+lemma vflush_ubatch: "vflush tps (ust, lt) =
+    ((if tps = [] then [] else [VO_VERDICTS (fst (ubatch tps ust))]), (snd (ubatch tps ust), lt))"
+  by (simp add: vflush_def ubatch_def split: prod.splits)
+
+lemma vitemsb_acc: "vitemsb cf xs z pend acc = (case vitemsb cf xs z pend [] of (os, z') \<Rightarrow> (rev acc @ os, z'))"
+proof (induction xs arbitrary: z pend acc)
+  case Nil
+  then show ?case by (simp split: prod.splits)
+next
   case (Cons x xs)
-  from Cons.prems(1) obtain sp e es' where x: "x = O_ITEM sp e" and es: "es = e # es'"
-    and oks: "oks xs = Some es'"
-    by (cases x) auto
-  obtain v z1 where v: "vitem cf x (ust, lt) = (v, z1)"
-    by (metis prod.exhaust)
-  obtain vs' where vs': "vitems cf xs z1 = (vs', z')" and vs: "vs = v # vs'"
-    using Cons.prems(2) v by (auto split: prod.splits)
-  have ok: "\<not> has_verror (v # vs')"
-    using Cons.prems(3) vs by simp
-  obtain ys t where c: "conv_item cf e = Some (ys, t)"
-    using vitem_None[of cf e sp "(ust, lt)"] v ok x by (cases "conv_item cf e") auto
-  obtain vs1 ust1 where u: "emstep (build_db ys, t) ust = (vs1, ust1)"
-    by fastforce
-  have t: "\<not> t < lt" and v1: "v = VO_VERDICTS vs1" and z1: "z1 = (ust1, t)"
-    using v ok vitem_Some[OF c, of sp "(ust, lt)"] u x by (auto simp: vtp_def split: if_splits)
-  have "\<not> has_verror vs'"
-    using ok by (auto split: vout.splits)
-  then obtain tps where "those (map (conv_item cf) es') = Some tps" "sorted (t # map snd tps)"
-    "vverdicts vs' = fst (usteps tps ust1)" "z' = (snd (usteps tps ust1), last (t # map snd tps))"
-    using Cons.IH[OF oks vs'[unfolded z1]] by blast
-  then show ?case
-    using c t u es vs v1
-    by (intro exI[of _ "(ys, t) # tps"]) (auto split: prod.splits)
-qed simp
+  show ?case
+  proof (cases "vconv cf x (snd z)")
+    case (Inl v)
+    obtain os z1 where f: "vflush (rev pend) z = (os, z1)" by fastforce
+    show ?thesis
+      using Cons.IH[of z1 "[]" "v # rev os @ acc"] Cons.IH[of z1 "[]" "v # rev os"]
+      by (simp add: Inl f split: prod.splits)
+  next
+    case (Inr tp)
+    then show ?thesis
+      using Cons.IH[of "(fst z, snd tp)" "tp # pend" acc] by simp
+  qed
+qed
 
-lemma vitems_noerr:
+lemma vitemsb_ok:
   assumes "oks xs = Some es" "those (map (conv_item cf) es) = Some tps" "sorted (lt # map snd tps)"
-  shows "\<not> has_verror (fst (vitems cf xs (ust, lt)))"
+  shows "vitemsb cf xs (ust, lt) pend [] = vflush (rev pend @ tps) (ust, last (lt # map snd tps))"
   using assms
-proof (induction xs arbitrary: es tps ust lt)
+proof (induction xs arbitrary: es tps lt pend)
+  case Nil
+  then show ?case by (simp split: prod.splits)
+next
   case (Cons x xs)
   from Cons.prems(1) obtain sp e es' where x: "x = O_ITEM sp e" and es: "es = e # es'"
     and oks: "oks xs = Some es'"
@@ -391,13 +414,56 @@ proof (induction xs arbitrary: es tps ust lt)
   from Cons.prems(2) es obtain ys t tps' where c: "conv_item cf e = Some (ys, t)"
     and tps: "those (map (conv_item cf) es') = Some tps'" "tps = (ys, t) # tps'"
     by (auto split: option.splits)
-  obtain vs1 ust1 where u: "emstep (build_db ys, t) ust = (vs1, ust1)"
-    by fastforce
-  from Cons.prems(3) tps have "lt \<le> t" "sorted (t # map snd tps')"
+  from Cons.prems(3) tps have lt: "lt \<le> t" "sorted (t # map snd tps')"
     by auto
-  with Cons.IH[OF oks tps(1), of t ust1] vitem_Some[OF c, of sp "(ust, lt)"] u x show ?case
-    by (auto simp: vtp_def split: prod.splits)
-qed simp
+  have v: "vconv cf x lt = Inr (ys, t)"
+    using vconv_Some[OF c, of sp lt] lt x by simp
+  show ?case
+    using Cons.IH[OF oks tps(1) lt(2), of "(ys, t) # pend"] v tps by simp
+qed
+
+lemma vitemsb_err:
+  assumes "\<not> (\<exists>es tps. oks xs = Some es \<and> those (map (conv_item cf) es) = Some tps \<and> sorted (snd z # map snd tps))"
+  shows "has_verror (fst (vitemsb cf xs z pend acc))"
+  using assms
+proof (induction xs arbitrary: z pend acc)
+  case Nil
+  then show ?case by simp
+next
+  case (Cons x xs)
+  show ?case
+  proof (cases "vconv cf x (snd z)")
+    case (Inl v)
+    obtain os z1 where f: "vflush (rev pend) z = (os, z1)" by fastforce
+    obtain pos e where ve: "v = VO_ERROR pos e"
+      using vconv_Inl[OF Inl] by blast
+    show ?thesis
+      using vitemsb_acc[of cf xs z1 "[]" "v # rev os @ acc"]
+      by (simp add: Inl f ve split: prod.splits)
+  next
+    case (Inr tp)
+    obtain ys t where tp: "tp = (ys, t)" by (cases tp)
+    obtain sp e where x: "x = O_ITEM sp e" and c: "conv_item cf e = Some (ys, t)" and le: "snd z \<le> t"
+      using vconv_Inr[OF Inr[unfolded tp]] by blast
+    have "\<not> (\<exists>es tps. oks xs = Some es \<and> those (map (conv_item cf) es) = Some tps \<and> sorted (t # map snd tps))"
+    proof
+      assume "\<exists>es tps. oks xs = Some es \<and> those (map (conv_item cf) es) = Some tps \<and> sorted (t # map snd tps)"
+      then obtain es tps where "oks xs = Some es" "those (map (conv_item cf) es) = Some tps"
+        "sorted (t # map snd tps)"
+        by blast
+      then have "oks (x # xs) = Some (e # es) \<and> those (map (conv_item cf) (e # es)) = Some ((ys, t) # tps) \<and>
+          sorted (snd z # map snd ((ys, t) # tps))"
+        using c le x by simp
+      with Cons.prems show False
+        by blast
+    qed
+    then show ?thesis
+      using Cons.IH[of "(fst z, t)" "tp # pend" acc] by (simp add: Inr tp)
+  qed
+qed
+
+lemma vitems_has_err: "has_err xs \<Longrightarrow> has_verror (fst (vitems cf xs z))"
+  unfolding vitems_def by (rule vitemsb_err) (simp add: oks_None_iff)
 
 subsection \<open>Well-typed finite prefix of a log\<close>
 

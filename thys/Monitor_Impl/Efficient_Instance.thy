@@ -59,6 +59,15 @@ subsection \<open>Direct comparators\<close>
 text \<open>The comparators of the base types compare directly instead of through two
   dictionary-dispatched comparisons in @{const comparator_of}.\<close>
 
+text \<open>Strings are compared once, not twice: the trusted OCaml printing uses @{text String.compare},
+  which orders bytes lexicographically as @{text "Stdlib.(<)"} does.\<close>
+
+definition cmp_string8 :: "string8 \<Rightarrow> string8 \<Rightarrow> order" where
+  "cmp_string8 x y = (if x < y then Lt else if x = y then Eq else Gt)"
+
+code_printing constant cmp_string8 \<rightharpoonup> (OCaml)
+  "(fun x y -> let c = String.compare x y in if c < 0 then Lt else if c = 0 then Eqa else Gt)"
+
 declare [[code drop: "compare :: nat \<Rightarrow> _" "compare :: integer \<Rightarrow> _" "compare :: string8 \<Rightarrow> _" comparator_event_data]]
 
 lemma compare_nat_code[code]: "compare (x :: nat) y = (if x < y then Lt else if x = y then Eq else Gt)"
@@ -67,8 +76,8 @@ lemma compare_nat_code[code]: "compare (x :: nat) y = (if x < y then Lt else if 
 lemma compare_integer_code[code]: "compare (x :: integer) y = (if x < y then Lt else if x = y then Eq else Gt)"
   by (simp add: compare_integer_def comparator_of_def)
 
-lemma compare_string8_code[code]: "compare (x :: string8) y = (if x < y then Lt else if x = y then Eq else Gt)"
-  by (simp add: compare_string8_def comparator_of_def)
+lemma compare_string8_code[code]: "compare (x :: string8) y = cmp_string8 x y"
+  by (simp add: compare_string8_def comparator_of_def cmp_string8_def)
 
 text \<open>Integers are compared once, not twice. The trusted OCaml printing compares two Zarith
   immediates as machine integers, relying on Zarith storing small integers as immediates.\<close>
@@ -88,8 +97,8 @@ lemma comparator_event_data_code[code]:
   "comparator_event_data (EFloat d) (EString t) = Lt"
   "comparator_event_data (EString s) (EInt y) = Gt"
   "comparator_event_data (EString s) (EFloat e) = Gt"
-  "comparator_event_data (EString s) (EString t) = (if s < t then Lt else if s = t then Eq else Gt)"
-  by (simp_all add: comparator_of_def cmp_integer_def)
+  "comparator_event_data (EString s) (EString t) = cmp_string8 s t"
+  by (simp_all add: comparator_of_def cmp_integer_def cmp_string8_def)
 
 subsection \<open>Reversing a list\<close>
 

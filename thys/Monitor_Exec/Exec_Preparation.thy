@@ -36,8 +36,11 @@ fun ex_into :: "'t \<Rightarrow> 't Formula.formula \<Rightarrow> 't Formula.for
       else Formula.Exists t (Formula.Until \<phi> I \<psi>))"
 | "ex_into t \<phi> = Formula.Exists t \<phi>"
 
-text \<open>A comparison conjoined to a multiway conjunction moves onto the first safe window
-  aggregation binding its variables, where it filters the groups before they are built.\<close>
+text \<open>A comparison conjoined to a window aggregation, or to a multiway conjunction containing one,
+  filters the groups before they are built; conjoined to a Since or Until whose right operand binds
+  its variables, it moves into the right operand, as comparisons do not depend on the time point:
+  it then filters the tuples entering the window rather than the window's result at every time
+  point.\<close>
 
 definition is_cmp :: "'t Formula.formula \<Rightarrow> bool" where
   "is_cmp c = (case c of Formula.Less _ _ \<Rightarrow> True | Formula.LessEq _ _ \<Rightarrow> True | _ \<Rightarrow> False)"
@@ -46,16 +49,25 @@ definition is_wagg :: "'t Formula.formula \<Rightarrow> bool" where
   "is_wagg e = (case e of Formula.Agg _ _ _ _ (Formula.Since _ _ _) \<Rightarrow> True
      | Formula.Agg _ _ _ _ (Formula.Until _ _ _) \<Rightarrow> True | _ \<Rightarrow> False)"
 
+definition cstr_into :: "'t Formula.formula \<Rightarrow> 't Formula.formula \<Rightarrow> 't Formula.formula option" where
+  "cstr_into c e = (if is_wagg e \<and> safe_formula e \<and> Formula.fv c \<subseteq> Formula.fv e then Some (Formula.And e c)
+     else (case e of
+       Formula.Since \<alpha> I \<beta> \<Rightarrow> (if safe_formula e \<and> Formula.fv c \<subseteq> Formula.fv \<beta>
+         then Some (Formula.Since \<alpha> I (Formula.And \<beta> c)) else None)
+     | Formula.Until \<alpha> I \<beta> \<Rightarrow> (if safe_formula e \<and> Formula.fv c \<subseteq> Formula.fv \<beta>
+         then Some (Formula.Until \<alpha> I (Formula.And \<beta> c)) else None)
+     | _ \<Rightarrow> None))"
+
 fun ands_cstr :: "'t Formula.formula \<Rightarrow> 't Formula.formula list \<Rightarrow> 't Formula.formula list option" where
   "ands_cstr c [] = None"
-| "ands_cstr c (e # es) = (if is_wagg e \<and> safe_formula e \<and> Formula.fv c \<subseteq> Formula.fv e
-     then Some (Formula.And e c # es) else map_option ((#) e) (ands_cstr c es))"
+| "ands_cstr c (e # es) = (case cstr_into c e of Some e' \<Rightarrow> Some (e' # es)
+     | None \<Rightarrow> map_option ((#) e) (ands_cstr c es))"
 
 definition and_cstr :: "'t Formula.formula \<Rightarrow> 't Formula.formula \<Rightarrow> 't Formula.formula" where
-  "and_cstr X c = (case X of
-      Formula.Ands l \<Rightarrow> (if is_cmp c then (case ands_cstr c l of
-          Some l' \<Rightarrow> Formula.Ands l' | None \<Rightarrow> Formula.And X c) else Formula.And X c)
-    | _ \<Rightarrow> Formula.And X c)"
+  "and_cstr X c = (if is_cmp c then (case X of
+      Formula.Ands l \<Rightarrow> (case ands_cstr c l of Some l' \<Rightarrow> Formula.Ands l' | None \<Rightarrow> Formula.And X c)
+    | _ \<Rightarrow> (case cstr_into c X of Some X' \<Rightarrow> X' | None \<Rightarrow> Formula.And X c))
+    else Formula.And X c)"
 
 fun push_ex :: "'t Formula.formula \<Rightarrow> 't Formula.formula" where
   "push_ex (Formula.Exists t \<phi>) = ex_into t (push_ex \<phi>)"

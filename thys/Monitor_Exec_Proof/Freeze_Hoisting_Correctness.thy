@@ -839,7 +839,7 @@ lemma wty_frz_opt: "S, E \<turnstile> \<phi> \<Longrightarrow> S, E \<turnstile>
   by (simp add: frz_opt_def Let_def wty_frz_rw)
 
 lemma mmonitorable_frz_opt: "mmonitorable \<phi> \<Longrightarrow> mmonitorable (frz_opt \<phi>)"
-  by (simp add: frz_opt_def Let_def mmonitorable_exec_mmonitorable)
+  by (simp add: frz_opt_def Let_def)
 
 (*<*)
 end

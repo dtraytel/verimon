@@ -237,7 +237,7 @@ lemma these_image_fold:
    = A \<union> Option.these ((\<lambda>x. map_option h (u x)) ` set xs)"
   by (induct xs arbitrary: A) (auto split: option.splits)
 
-lemma umatch_table_rbt[code]:
+lemma umatch_table_rbt:
   "umatch_table tms cs (RBT_set rbt) = RBT_Set2.fold (\<lambda>x acc. case umatch tms x of None \<Rightarrow> acc
      | Some f \<Rightarrow> ed_insert (map (\<lambda>c. the (f c)) cs) acc) rbt {}"
 proof -
@@ -245,6 +245,140 @@ proof -
   show ?thesis
     unfolding umatch_table_def RBT_set_conv_keys[OF i] RBT_Set2.fold_conv_fold_keys' ed_insert_def
       these_image_fold RBT_Set2.keys.rep_eq by simp
+qed
+
+subsubsection \<open>Staged matching\<close>
+
+text \<open>A pattern is compiled once per table into one instruction per argument (check a constant,
+  bind, or compare with the first argument of the same variable) and the positions of the output
+  columns; each tuple is then matched in one walk, without building a binding.\<close>
+
+datatype uins = UConst event_data | UBind | UEq nat | UFail
+
+fun upos :: "Formula.trm list \<Rightarrow> nat \<Rightarrow> nat" where
+  "upos [] c = 0"
+| "upos (t # ts) c = (if t = Formula.Var c then 0 else Suc (upos ts c))"
+
+definition uins_at :: "Formula.trm list \<Rightarrow> nat \<times> Formula.trm \<Rightarrow> uins" where
+  "uins_at tms kt = (case kt of (k, Formula.Const c) \<Rightarrow> UConst c
+     | (k, Formula.Var v) \<Rightarrow> (if upos tms v = k then UBind else UEq (upos tms v))
+     | _ \<Rightarrow> UFail)"
+
+fun urun :: "event_data list \<Rightarrow> uins list \<Rightarrow> event_data list \<Rightarrow> bool" where
+  "urun x [] [] = True"
+| "urun x (UConst c # is) (y # ys) = (y = c \<and> urun x is ys)"
+| "urun x (UBind # is) (y # ys) = urun x is ys"
+| "urun x (UEq k # is) (y # ys) = (y = x ! k \<and> urun x is ys)"
+| "urun x _ _ = False"
+
+definition umok :: "Formula.trm list \<Rightarrow> event_data list \<Rightarrow> bool" where
+  "umok tms x \<longleftrightarrow> length x = length tms \<and> (\<forall>k < length tms. case tms ! k of
+     Formula.Const c \<Rightarrow> x ! k = c | Formula.Var v \<Rightarrow> x ! k = x ! upos tms v | _ \<Rightarrow> False)"
+
+lemma upos_in: "Formula.Var v \<in> set ts \<Longrightarrow> upos ts v < length ts \<and> ts ! upos ts v = Formula.Var v"
+  by (induct ts) auto
+
+lemma umok_Nil[simp]: "umok [] x \<longleftrightarrow> x = []"
+  by (simp add: umok_def)
+
+lemma umok_Cons_Const: "umok (Formula.Const c # ts) (y # ys) \<longleftrightarrow> y = c \<and> umok ts ys"
+  by (auto simp: umok_def all_less_Suc_split nth_Cons' split: trm.splits)
+
+lemma umok_Cons_Var: "umok (Formula.Var w # ts) (y # ys) \<longleftrightarrow>
+    umok ts ys \<and> (Formula.Var w \<in> set ts \<longrightarrow> y = ys ! upos ts w)"
+proof
+  assume A: "umok (Formula.Var w # ts) (y # ys)"
+  then have l: "length ys = length ts"
+    and B: "\<forall>k < length ts. case ts ! k of Formula.Const c \<Rightarrow> ys ! k = c
+      | Formula.Var v \<Rightarrow> ys ! k = (if v = w then y else ys ! upos ts v) | _ \<Rightarrow> False"
+    by (auto simp: umok_def all_less_Suc_split split: trm.splits)
+  have yw: "y = ys ! upos ts w" if "Formula.Var w \<in> set ts"
+    using B[rule_format, of "upos ts w"] upos_in[OF that] by simp
+  have "umok ts ys"
+    unfolding umok_def
+  proof (intro conjI allI impI)
+    fix k
+    assume k: "k < length ts"
+    show "case ts ! k of Formula.Const c \<Rightarrow> ys ! k = c | Formula.Var v \<Rightarrow> ys ! k = ys ! upos ts v
+      | _ \<Rightarrow> False"
+    proof (cases "ts ! k")
+      case (Var v)
+      then have "Formula.Var v \<in> set ts"
+        using k by (metis nth_mem)
+      with B[rule_format, OF k] Var yw show ?thesis
+        by (auto split: if_splits)
+    qed (use B[rule_format, OF k] in auto)
+  qed (rule l)
+  then show "umok ts ys \<and> (Formula.Var w \<in> set ts \<longrightarrow> y = ys ! upos ts w)"
+    using yw by blast
+next
+  assume A: "umok ts ys \<and> (Formula.Var w \<in> set ts \<longrightarrow> y = ys ! upos ts w)"
+  then have l: "length ys = length ts"
+    and B: "\<forall>k < length ts. case ts ! k of Formula.Const c \<Rightarrow> ys ! k = c
+      | Formula.Var v \<Rightarrow> ys ! k = ys ! upos ts v | _ \<Rightarrow> False"
+    by (auto simp: umok_def)
+  have C: "case ts ! k of Formula.Const c \<Rightarrow> ys ! k = c
+      | Formula.Var v \<Rightarrow> ys ! k = (if v = w then y else ys ! upos ts v) | _ \<Rightarrow> False"
+    if k: "k < length ts" for k
+  proof (cases "ts ! k")
+    case (Var v)
+    then have "Formula.Var v \<in> set ts"
+      using k by (metis nth_mem)
+    with B[rule_format, OF k] Var A show ?thesis
+      by auto
+  qed (use B[rule_format, OF k] in auto)
+  show "umok (Formula.Var w # ts) (y # ys)"
+    using l C by (auto simp: umok_def all_less_Suc_split split: trm.splits)
+qed
+
+lemma umatch_umok: "umatch tms x = (if umok tms x
+    then Some (\<lambda>v. if Formula.Var v \<in> set tms then Some (x ! upos tms v) else None) else None)"
+proof (induct tms x rule: umatch.induct)
+  case (2 c ts y ys)
+  then show ?case
+    by (auto simp: umok_Cons_Const fun_eq_iff)
+next
+  case (3 w ts y ys)
+  then show ?case
+    by (auto simp: umok_Cons_Var fun_eq_iff)
+qed (auto simp: umok_def)
+
+lemma urun_enumerate: "urun x (map (uins_at tms) (List.enumerate n ts)) ys \<longleftrightarrow>
+    length ys = length ts \<and> (\<forall>k < length ts. case ts ! k of Formula.Const c \<Rightarrow> ys ! k = c
+      | Formula.Var v \<Rightarrow> upos tms v = n + k \<or> ys ! k = x ! upos tms v | _ \<Rightarrow> False)"
+proof (induct ts arbitrary: n ys)
+  case Nil
+  then show ?case
+    by (cases ys) simp_all
+next
+  case (Cons t ts)
+  show ?case
+  proof (cases ys)
+    case (Cons y ys')
+    show ?thesis
+      using Cons.hyps[of "Suc n" ys']
+      by (cases t) (auto simp: Cons uins_at_def all_less_Suc_split)
+  qed simp
+qed
+
+lemma urun_umok: "urun x (map (uins_at tms) (List.enumerate 0 tms)) x \<longleftrightarrow> umok tms x"
+  unfolding urun_enumerate umok_def
+  by (auto split: trm.splits) (metis trm.simps)+
+
+lemma umatch_table_rbt_staged[code]:
+  "umatch_table tms cs (RBT_set rbt) = (if list_all (\<lambda>c. Formula.Var c \<in> set tms) cs
+     then (let is = map (uins_at tms) (List.enumerate 0 tms); ps = map (upos tms) cs in
+       RBT_Set2.fold (\<lambda>x acc. if urun x is x then ed_insert (map ((!) x) ps) acc else acc) rbt {})
+     else RBT_Set2.fold (\<lambda>x acc. case umatch tms x of None \<Rightarrow> acc
+       | Some f \<Rightarrow> ed_insert (map (\<lambda>c. the (f c)) cs) acc) rbt {})"
+proof -
+  have m: "(case umatch tms x of None \<Rightarrow> acc | Some f \<Rightarrow> ed_insert (map (\<lambda>c. the (f c)) cs) acc)
+      = (if urun x (map (uins_at tms) (List.enumerate 0 tms)) x
+         then ed_insert (map ((!) x) (map (upos tms) cs)) acc else acc)"
+    if "list_all (\<lambda>c. Formula.Var c \<in> set tms) cs" for x acc
+    using that by (auto simp: umatch_umok urun_umok list_all_iff intro!: arg_cong2[of _ _ _ _ ed_insert])
+  show ?thesis
+    using m by (simp add: umatch_table_rbt Let_def cong: if_cong)
 qed
 
 lemma umatch_table_other[code]:

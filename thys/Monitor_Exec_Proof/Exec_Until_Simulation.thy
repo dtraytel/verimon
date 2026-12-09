@@ -464,6 +464,14 @@ proof -
   from bspec[OF a1b mem] show "v < utp d" unfolding k d by simp
 qed
 
+lemma fix_res_prune_a1_dq: "fix_res (prune_a1_dq args d) = prune_a1_dq args (fix_res d)"
+  by (cases d rule: mmuaux_dq_cases) simp
+
+lemma euaux'_prune:
+  assumes "euaux' kL cL kR cR args cur d auxlist"
+  shows "euaux' kL cL kR cR args cur (prune_a1_dq (eargs cR cL args) d) auxlist"
+  using assms valid_muaux_dq_prune unfolding euaux'_def evalid_muaux_def by blast
+
 lemma euaux'_ushape:
   assumes "euaux' kL cL kR cR args cur d auxlist"
   shows "ushape d" and "\<And>k v. Mapping.lookup (ua1 d) k = Some v \<Longrightarrow> v < utp d"

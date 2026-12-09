@@ -6719,6 +6719,163 @@ proof -
       (use nth_mem[of "i - mstate_i st" Vs] in auto)
 qed
 
+subsection \<open>Several time points at once\<close>
+
+lemma prefix_of_append_facts:
+  assumes p: "prefix_of \<pi>' \<sigma>" and R: "Rep_prefix \<pi>' = Rep_prefix \<pi> @ b"
+  shows "prefix_of \<pi> \<sigma>" "plen \<pi>' = plen \<pi> + length b"
+    "map (\<Gamma> \<sigma>) [plen \<pi>..<plen \<pi> + length b] = map fst b"
+    "map (\<tau> \<sigma>) [plen \<pi>..<plen \<pi> + length b] = map snd b"
+    "pts \<pi>' = pts \<pi> @ map snd b"
+proof -
+  have le: "\<pi> \<le> \<pi>'"
+    using R by (auto simp: less_eq_prefix.rep_eq)
+  show "prefix_of \<pi> \<sigma>"
+    by (rule prefix_of_antimono[OF le p])
+  show l: "plen \<pi>' = plen \<pi> + length b"
+    by (simp add: plen.rep_eq R)
+  have s: "stake (length (Rep_prefix \<pi>')) (Rep_trace \<sigma>) = Rep_prefix \<pi>'"
+    using p by (simp add: prefix_of.rep_eq)
+  have nth: "\<Gamma> \<sigma> i = fst (Rep_prefix \<pi>' ! i) \<and> \<tau> \<sigma> i = snd (Rep_prefix \<pi>' ! i)" if "i < plen \<pi>'" for i
+    using that s[symmetric] by (auto simp: \<Gamma>.rep_eq \<tau>.rep_eq plen.rep_eq stake_nth)
+  show "map (\<Gamma> \<sigma>) [plen \<pi>..<plen \<pi> + length b] = map fst b"
+    by (rule nth_equalityI) (auto simp: nth[unfolded l] R nth_append plen.rep_eq)
+  show "map (\<tau> \<sigma>) [plen \<pi>..<plen \<pi> + length b] = map snd b"
+    by (rule nth_equalityI) (auto simp: nth[unfolded l] R nth_append plen.rep_eq)
+  show "pts \<pi>' = pts \<pi> @ map snd b"
+    by (simp add: pts.rep_eq R)
+qed
+
+lemma (in maux) mstepn_meval:
+  assumes wf: "wf_mstate S E \<phi> \<pi> R st" and R: "Rep_prefix \<pi>' = Rep_prefix \<pi> @ b"
+    and p: "prefix_of \<pi>' \<sigma>" "wty_trace S \<sigma>" "\<forall>k. finite (\<Gamma> \<sigma> k)"
+  obtains xs m where
+    "meval (mstate_j st + length b) (mstate_n st) (map snd b) (mk_dbs (map fst b)) (mstate_m st) = (xs, m)"
+    "wf_mformula \<sigma> (plen \<pi>') Map.empty Map.empty (Formula.nfv \<phi>) R m \<phi>"
+    "list_all2 (\<lambda>i. sat_table \<sigma> Map.empty (Formula.nfv \<phi>) R (Formula.fv_list \<phi>) i \<phi>)
+      [progress \<sigma> Map.empty \<phi> (plen \<pi>)..<progress \<sigma> Map.empty \<phi> (plen \<pi>')] xs"
+    "mstate_i st = progress \<sigma> Map.empty \<phi> (plen \<pi>)" "mstate_j st = plen \<pi>"
+    "mstate_n st = Formula.nfv \<phi>" "mstate_t st = drop (mstate_i st) (pts \<pi>)"
+proof -
+  note F = prefix_of_append_facts[OF p(1) R]
+  from wf p(2,3) F(1) have st: "mstate_n st = Formula.nfv \<phi>" "mstate_j st = plen \<pi>"
+    "mstate_i st = progress \<sigma> Map.empty \<phi> (plen \<pi>)" "mstate_t st = drop (mstate_i st) (pts \<pi>)"
+    and wfm: "wf_mformula \<sigma> (plen \<pi>) Map.empty Map.empty (Formula.nfv \<phi>) R (mstate_m st) \<phi>"
+    and wty: "S, E \<turnstile> \<phi>"
+    unfolding wf_mstate_def by auto
+  have "case meval (plen \<pi> + length b) (Formula.nfv \<phi>) (map (\<tau> \<sigma>) [plen \<pi>..<plen \<pi> + length b])
+      (mk_dbs (map (\<Gamma> \<sigma>) [plen \<pi>..<plen \<pi> + length b])) (mstate_m st) of
+    (xs, \<phi>\<^sub>n) \<Rightarrow> wf_mformula \<sigma> (plen \<pi> + length b) Map.empty Map.empty (Formula.nfv \<phi>) R \<phi>\<^sub>n \<phi> \<and>
+      list_all2 (\<lambda>i. sat_table \<sigma> Map.empty (Formula.nfv \<phi>) R (Formula.fv_list \<phi>) i \<phi>)
+        [progress \<sigma> Map.empty \<phi> (plen \<pi>)..<progress \<sigma> Map.empty \<phi> (plen \<pi> + length b)] xs"
+    by (rule meval_correct[OF wfm wf_envs_mk_dbs[OF p(2,3)] wty])
+  then show ?thesis
+    using that st by (auto simp: F(2-4) split: prod.splits)
+qed
+
+lemma (in maux) wf_mstate_mstepn:
+  assumes wf: "wf_mstate S E \<phi> \<pi> R st" and R: "Rep_prefix \<pi>' = Rep_prefix \<pi> @ b"
+    and wty: "wty_prefix S \<pi>'" and fin: "pfinite \<pi>'"
+  shows "wf_mstate S E \<phi> \<pi>' R (snd (mstepn (mk_dbs (map fst b), map snd b) st))"
+proof -
+  have n: "mstate_n st = Formula.nfv \<phi>" and j: "mstate_j st = plen \<pi>" and wt: "S, E \<turnstile> \<phi>"
+    using wf by (simp_all add: wf_mstate_def)
+  have l: "plen \<pi>' = plen \<pi> + length b"
+    by (simp add: plen.rep_eq R)
+  have main: "mstate_i (snd (mstepn (mk_dbs (map fst b), map snd b) st)) = progress \<sigma> Map.empty \<phi> (plen \<pi>') \<and>
+      wf_mformula \<sigma> (plen \<pi>') Map.empty Map.empty (mstate_n (snd (mstepn (mk_dbs (map fst b), map snd b) st))) R
+        (mstate_m (snd (mstepn (mk_dbs (map fst b), map snd b) st))) \<phi> \<and>
+      mstate_t (snd (mstepn (mk_dbs (map fst b), map snd b) st)) =
+        drop (mstate_i (snd (mstepn (mk_dbs (map fst b), map snd b) st))) (pts \<pi>')"
+    if p: "prefix_of \<pi>' \<sigma>" "wty_trace S \<sigma>" "\<forall>k. finite (\<Gamma> \<sigma> k)" for \<sigma>
+  proof -
+    note F = prefix_of_append_facts[OF p(1) R]
+    obtain xs m where e: "meval (mstate_j st + length b) (mstate_n st) (map snd b)
+        (mk_dbs (map fst b)) (mstate_m st) = (xs, m)"
+      and wfm: "wf_mformula \<sigma> (plen \<pi>') Map.empty Map.empty (Formula.nfv \<phi>) R m \<phi>"
+      and xs: "list_all2 (\<lambda>i. sat_table \<sigma> Map.empty (Formula.nfv \<phi>) R (Formula.fv_list \<phi>) i \<phi>)
+        [progress \<sigma> Map.empty \<phi> (plen \<pi>)..<progress \<sigma> Map.empty \<phi> (plen \<pi>')] xs"
+      and i: "mstate_i st = progress \<sigma> Map.empty \<phi> (plen \<pi>)"
+      and t: "mstate_t st = drop (mstate_i st) (pts \<pi>)"
+      by (rule mstepn_meval[OF wf R p])
+    have mono: "progress \<sigma> Map.empty \<phi> (plen \<pi>) \<le> progress \<sigma> Map.empty \<phi> (plen \<pi>')"
+      using progress_mono[of "plen \<pi>" "plen \<pi>'" Map.empty \<sigma> \<phi>] l by simp
+    have le: "progress \<sigma> Map.empty \<phi> (plen \<pi>) \<le> length (pts \<pi>)"
+      by (simp add: length_pts_eq_plen progress_le)
+    have lx: "length xs = progress \<sigma> Map.empty \<phi> (plen \<pi>') - progress \<sigma> Map.empty \<phi> (plen \<pi>)"
+      using list_all2_lengthD[OF xs] by simp
+    have d: "drop (progress \<sigma> Map.empty \<phi> (plen \<pi>)) (pts \<pi>) @ map snd b =
+        drop (progress \<sigma> Map.empty \<phi> (plen \<pi>)) (pts \<pi>')"
+      using le by (simp add: F(5))
+    have dd: "drop (length xs) (drop (progress \<sigma> Map.empty \<phi> (plen \<pi>)) (pts \<pi>')) =
+        drop (progress \<sigma> Map.empty \<phi> (plen \<pi>')) (pts \<pi>')"
+      using mono by (simp add: lx)
+    show ?thesis
+      using wfm mono e by (simp add: mstepn_def lx i t n d dd)
+  qed
+  show ?thesis
+    using wf wty fin main by (auto simp: wf_mstate_def mstepn_def l split: prod.splits)
+qed
+
+lemma (in maux) mstepn_output:
+  assumes wf: "wf_mstate S E \<phi> \<pi> UNIV st" and R: "Rep_prefix \<pi>' = Rep_prefix \<pi> @ b"
+    and p: "prefix_of \<pi>' \<sigma>" "wty_trace S \<sigma>" "\<forall>k. finite (\<Gamma> \<sigma> k)"
+  shows "fst (mstepn (mk_dbs (map fst b), map snd b) st) = map (\<lambda>i. (i, \<tau> \<sigma> i,
+      {v. wf_tuple (Formula.fv_list \<phi>) v \<and> Formula.sat \<sigma> Map.empty (val (Formula.nfv \<phi>) (Formula.fv_list \<phi>) v) i \<phi>}))
+    [progress \<sigma> Map.empty \<phi> (plen \<pi>)..<progress \<sigma> Map.empty \<phi> (plen \<pi>')]"
+proof -
+  let ?p = "progress \<sigma> Map.empty \<phi> (plen \<pi>)" and ?p' = "progress \<sigma> Map.empty \<phi> (plen \<pi>')"
+  note F = prefix_of_append_facts[OF p(1) R]
+  obtain xs m where e: "meval (mstate_j st + length (map snd b)) (mstate_n st) (map snd b)
+      (mk_dbs (map fst b)) (mstate_m st) = (xs, m)"
+    and xs: "list_all2 (\<lambda>i. sat_table \<sigma> Map.empty (Formula.nfv \<phi>) UNIV (Formula.fv_list \<phi>) i \<phi>)
+      [?p..<?p'] xs"
+    and i: "mstate_i st = ?p" and t: "mstate_t st = drop (mstate_i st) (pts \<pi>)"
+    by (rule mstepn_meval[OF wf R p])
+  have M: "fst (mstepn (mk_dbs (map fst b), map snd b) st) =
+      List.indexed_from ?p (zip (drop ?p (pts \<pi>) @ map snd b) xs)"
+    by (simp add: mstepn_def e i t)
+  have lx: "length xs = ?p' - ?p"
+    using list_all2_lengthD[OF xs] by simp
+  have X: "xs ! k = {v. wf_tuple (Formula.fv_list \<phi>) v \<and>
+      Formula.sat \<sigma> Map.empty (val (Formula.nfv \<phi>) (Formula.fv_list \<phi>) v) (?p + k) \<phi>}" if "k < ?p' - ?p" for k
+  proof -
+    have q: "sat_table \<sigma> Map.empty (Formula.nfv \<phi>) UNIV (Formula.fv_list \<phi>) (?p + k) \<phi> (xs ! k)"
+      using xs that by (auto simp: list_all2_conv_all_nth)
+    show ?thesis
+      using q by (auto simp: mem_restr_wf_tuple elim!: in_qtableE intro: in_qtableI)
+  qed
+  have le: "?p' \<le> plen \<pi>'"
+    by (rule progress_le)
+  have T: "(drop ?p (pts \<pi>) @ map snd b) ! k = \<tau> \<sigma> (?p + k)" if "k < ?p' - ?p" for k
+  proof -
+    have "?p \<le> length (pts \<pi>)"
+      by (simp add: length_pts_eq_plen progress_le)
+    then have "(drop ?p (pts \<pi>) @ map snd b) ! k = pts \<pi>' ! (?p + k)"
+      by (simp add: F(5) nth_append)
+    also have "\<dots> = \<tau> \<sigma> (?p + k)"
+      by (rule nth_pts_eq_\<tau>[OF p(1)]) (use that le in simp)
+    finally show ?thesis .
+  qed
+  have lt: "length (drop ?p (pts \<pi>) @ map snd b) \<ge> ?p' - ?p"
+    using le by (simp add: length_pts_eq_plen F(2))
+  show ?thesis
+  proof (rule nth_equalityI)
+    show "length (fst (mstepn (mk_dbs (map fst b), map snd b) st)) = length (map (\<lambda>i. (i, \<tau> \<sigma> i,
+      {v. wf_tuple (Formula.fv_list \<phi>) v \<and> Formula.sat \<sigma> Map.empty (val (Formula.nfv \<phi>) (Formula.fv_list \<phi>) v) i \<phi>}))
+      [?p..<?p'])"
+      using lx lt by (simp add: M List.indexed_from_eq_zip)
+    fix k
+    assume "k < length (fst (mstepn (mk_dbs (map fst b), map snd b) st))"
+    then have k: "k < ?p' - ?p"
+      using lx lt by (simp add: M List.indexed_from_eq_zip)
+    show "fst (mstepn (mk_dbs (map fst b), map snd b) st) ! k = map (\<lambda>i. (i, \<tau> \<sigma> i,
+      {v. wf_tuple (Formula.fv_list \<phi>) v \<and> Formula.sat \<sigma> Map.empty (val (Formula.nfv \<phi>) (Formula.fv_list \<phi>) v) i \<phi>}))
+      [?p..<?p'] ! k"
+      using k lx lt by (simp add: M List.indexed_from_eq_zip T[OF k] X[OF k])
+  qed
+qed
+
 context maux_ops
 begin
 
@@ -6753,7 +6910,7 @@ context maux
 begin
 
 lemma minit_safe_minit: "mmonitorable \<phi> \<Longrightarrow> minit_safe \<phi> = minit \<phi>"
-  unfolding minit_safe_def monitorable_formula_code by simp
+  unfolding minit_safe_def by simp
 
 lemma wf_mstate_minit_safe: "S, E \<turnstile> \<phi> \<Longrightarrow> mmonitorable \<phi> \<Longrightarrow> wf_mstate S E \<phi> pnil R (minit_safe \<phi>)"
   using wf_mstate_minit minit_safe_minit mmonitorable_def by metis

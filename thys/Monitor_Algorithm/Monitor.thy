@@ -1060,7 +1060,7 @@ definition (in maux_ops) minit :: "ty Formula.formula \<Rightarrow> ('msaux, 'mu
               in \<lparr>mstate_i = 0, mstate_j = 0, mstate_m = minit0 n \<phi>, mstate_n = n, mstate_t = []\<rparr>)"
 
 definition (in maux_ops) minit_safe where
-  "minit_safe \<phi> = (if mmonitorable_exec \<phi> then minit \<phi> else undefined)"
+  "minit_safe \<phi> = (if mmonitorable \<phi> then minit \<phi> else undefined)"
 
 
 subsection \<open>Step functions of the operators\<close>
@@ -1338,7 +1338,7 @@ partial_function (tailrec) letrec_iter :: "('a set \<Rightarrow> ('a set \<times
     ('a set \<times> 'r) option" where
   "letrec_iter step X = (case step X of
        None \<Rightarrow> None
-     | Some (Y, r) \<Rightarrow> if Y \<subseteq> X then Some (X, r) else letrec_iter step (X \<union> Y))"
+     | Some (Y, r) \<Rightarrow> (let N = Y - X in if N = {} then Some (X, r) else letrec_iter step (X \<union> N)))"
 
 declare letrec_iter.simps[code]
 
@@ -1350,7 +1350,7 @@ partial_function (tailrec) letrec_iter_lin :: "('a set \<Rightarrow> 'a set opti
     'a set option" where
   "letrec_iter_lin step X D = (case step D of
        None \<Rightarrow> None
-     | Some Y \<Rightarrow> if Y \<subseteq> X then Some X else letrec_iter_lin step (X \<union> Y) (Y - X))"
+     | Some Y \<Rightarrow> (let N = Y - X in if N = {} then Some X else letrec_iter_lin step (X \<union> N) N))"
 
 declare letrec_iter_lin.simps[code]
 
@@ -2285,6 +2285,31 @@ lift_definition mk_db :: "(Formula.name \<times> event_data list) set \<Rightarr
   "\<lambda>X (p, n). (if (\<exists>ts. (p, ts) \<in> X \<and> n = length ts) 
     then Some [{ts. (p, ts) \<in> X \<and> n = length ts}] 
     else None)" .
+
+text \<open>Several time points are processed by one evaluation: the database then has a table per time
+  point for every predicate that occurs at one of them.\<close>
+
+definition (in maux_ops) mstepn :: "database \<times> ts list \<Rightarrow> ('msaux, 'muaux, 'mtaux) mstate \<Rightarrow>
+    (nat \<times> ts \<times> event_data table) list \<times> ('msaux, 'muaux, 'mtaux) mstate" where
+  "mstepn dbts st =
+    (case meval (mstate_j st + length (snd dbts)) (mstate_n st) (snd dbts) (fst dbts) (mstate_m st) of
+      (xs, m) \<Rightarrow> (List.indexed_from (mstate_i st) (zip (mstate_t st @ snd dbts) xs),
+        \<lparr> mstate_i = mstate_i st + length xs,
+          mstate_j = mstate_j st + length (snd dbts),
+          mstate_m = m,
+          mstate_n = mstate_n st,
+          mstate_t = drop (length xs) (mstate_t st @ snd dbts) \<rparr>))"
+
+lemma (in maux_ops) mstep_mstepn: "mstep tdb st = mstepn (fst tdb, [snd tdb]) st"
+  by (simp add: mstep_def mstepn_def)
+
+lift_definition mk_dbs :: "(Formula.name \<times> event_data list) set list \<Rightarrow> database" is
+  "\<lambda>Xs (p, n). (if (\<exists>X \<in> set Xs. \<exists>ts. (p, ts) \<in> X \<and> n = length ts)
+    then Some (map (\<lambda>X. {ts. (p, ts) \<in> X \<and> n = length ts}) Xs)
+    else None)" .
+
+lemma mk_dbs_single: "mk_dbs [X] = mk_db X"
+  by transfer (simp add: fun_eq_iff)
 
 context maux_ops
 begin

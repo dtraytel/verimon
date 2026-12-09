@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Synthetic logs for the performance suite (see README.md).
 
-Every log has one signature, perf.sig:  A(int,int)  B(int,int)  C(int)  D(int,int,int).
+Every log but the graph logs has one signature, perf.sig:  A(int,int)  B(int,int)  C(int)
+D(int,int,int).  The graph logs (GRAPHS, for the LETREC group) have e(int,int), in <name>.sig.
 Each log is a point in a small design space: the number of time points, how many time points
 share a timestamp (burstiness), how many events of each predicate a time point carries (rate)
 and the range the values are drawn from (domain, which sets the selectivity of joins and the
@@ -38,6 +39,19 @@ MISS = {
 
 SIG = "A(int,int)\nB(int,int)\nC(int)\nD(int,int,int)\n"
 
+# graph logs over e(int,int) for the LETREC group, each with its own signature <name>.sig:
+# a chain of n edges 0->1->..->n at one time point, a random graph of m distinct edges over n
+# nodes at one time point, and a graph that grows by k random edges over n nodes per time point
+GRAPHS = {
+    #  name          kind     n    m/k  tps
+    "chain100":   ("chain",  100,   0,    1),
+    "chain200":   ("chain",  200,   0,    1),
+    "chain400":   ("chain",  400,   0,    1),
+    "rand200":    ("random", 200, 300,    1),
+    "grow":       ("grow",   600,   3,  200),
+}
+GSIG = "e(int,int)\n"
+
 
 def write_log(path, tps, per_ts, nA, nB, nC, nD, dom, shift=0):
     rnd = random.Random(hash((tps, per_ts, nA, nB, nC, nD, dom)) & 0xffffffff)
@@ -53,6 +67,22 @@ def write_log(path, tps, per_ts, nA, nB, nC, nD, dom, shift=0):
             f.write(" ".join(parts) + "\n")
 
 
+def write_graph(path, kind, n, m, tps):
+    rnd = random.Random("%s-%d-%d-%d" % (kind, n, m, tps))
+    with open(path, "w") as f:
+        if kind == "chain":
+            f.write("@0 " + " ".join("e(%d,%d)" % (i, i + 1) for i in range(n)) + "\n")
+        elif kind == "random":
+            edges = set()
+            while len(edges) < m:
+                edges.add((rnd.randrange(n), rnd.randrange(n)))
+            f.write("@0 " + " ".join("e(%d,%d)" % ed for ed in sorted(edges)) + "\n")
+        else:
+            for tp in range(tps):
+                f.write("@%d " % tp + " ".join("e(%d,%d)" % (rnd.randrange(n), rnd.randrange(n))
+                                                for _ in range(m)) + "\n")
+
+
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "logs"
     os.makedirs(out, exist_ok=True)
@@ -64,4 +94,12 @@ if __name__ == "__main__":
         if os.path.exists(path):
             continue
         write_log(path, *params, shift=shift)
+        print("wrote", path, "%.1f MB" % (os.path.getsize(path) / 1e6), flush=True)
+    for name, params in GRAPHS.items():
+        with open(os.path.join(out, name + ".sig"), "w") as f:
+            f.write(GSIG)
+        path = os.path.join(out, name + ".log")
+        if os.path.exists(path):
+            continue
+        write_graph(path, *params)
         print("wrote", path, "%.1f MB" % (os.path.getsize(path) / 1e6), flush=True)

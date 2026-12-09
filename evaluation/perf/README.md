@@ -1,12 +1,12 @@
 # Performance suite
 
-285 hand-picked formulas in 30 groups, each there for a stated reason (`suite.txt`, one
+304 hand-picked formulas in 32 groups, each there for a stated reason (`suite.txt`, one
 annotated line per formula), run on synthetic logs under VeriMon (`verimon`) and, for
 comparison, under an installed [MonPoly](https://bitbucket.org/jshs/monpoly), with a 5-second
 timeout per run and the best of three repetitions.
 
 ```
-python3 gen_logs.py                          # eleven synthetic logs (about 47 MB), a few seconds
+python3 gen_logs.py                          # seventeen synthetic logs (about 49 MB), a few seconds
 dune build                                   # in the repository's root: _build/default/src/verimon.exe
 python3 run_suite.py --monpoly PATH/monpoly  # results/{results.json,results.csv,report.md}
 python3 plot.py                              # results/ratios.svg, the ratios per group
@@ -24,6 +24,19 @@ MonPoly is not part of this repository. `--monpoly PATH` (default: `$MONPOLY`, e
 the PATH) names its binary; without one, `--systems verimon` runs VeriMon alone. The first system
 of `--systems` (default `monpoly,verimon`) is the reference of the report's ratios. The verdicts
 of the systems are hashed and compared, and disagreements are listed.
+
+A system `NAME:ARGS` runs `NAME` with the extra arguments `ARGS` (split as by a shell), so that
+one binary can be compared under different flags in one interleaved run, e.g. the default index
+policy against `-index all`:
+
+```
+python3 run_suite.py --systems 'verimon,verimon:-index all'
+```
+
+Each run records the wall time and, from `wait4`, the child's CPU time (user+sys) and peak
+resident set size. `report.md` gives the geometric means of the CPU-time and peak-RSS ratios
+next to that of the wall times, per system and per family, and all three values per formula
+in the full table; `results.json` and `results.csv` have them too (`cpu`, `rss_kb`).
 
 `run_suite.py` also takes `--suite` (`suite.txt`), `--reps` (default 3, at most 3), `--timeout`
 (5 s), `--jobs` (2 workers), `--budget` (1800 s of wall time) and `--families`/`--names` to run a
@@ -48,6 +61,13 @@ The `probe` group joins a guard with a large past, future or Let-bound window on
 (1000 time points of base's shape, with the values of B, C and D shifted out of A's range), so
 that the guard matches nothing and the join's cost is that of probing the window; its control
 `probe-once-eq` binds all of the window's columns.
+The `letrec` group runs LETREC, which MonPoly does not have (it is not run there), on graph
+logs over `e(int,int)` with their own signatures (`NAME.sig` next to `NAME.log`; the other logs
+use `perf.sig`): chains of 100, 200 and 400 edges and a random graph of 300 edges over 200 nodes,
+each at one time point, and `grow`, 3 random edges over 600 nodes per time point for 200 time
+points. It has the linear transitive closure and its left-recursive mirror (delta iteration),
+the non-linear closure `tc(x,z) AND tc(z,y)`, a constant query `tc(1, y)` and, on `grow`,
+reachability over all edges so far (`ONCE e` in the body).
 
 ## Results
 
