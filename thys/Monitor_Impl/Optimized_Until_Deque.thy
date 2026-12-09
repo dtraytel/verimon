@@ -159,13 +159,19 @@ subsection \<open>Combined Until structure\<close>
 
 text \<open>With a negated left operand, @{text a1_map} keeps every tuple of the left operand ever seen,
   although an entry older than the window's first time point acts as no entry.  Such entries are
-  dropped every @{term "max 64 len"} time points, which bounds the map by the window's tuples at a
+  dropped when the time point is a multiple of @{text "prune_period len"}, the least power of two
+  times 64 that is at least the window's length @{text len}.  As every such period divides the
+  larger ones, the map is pruned at least once in any interval of twice the largest window
+  length in it (and at least 128 time points), which bounds the map by the window's tuples at a
   cost proportional to the input.\<close>
+
+fun prune_period :: "nat \<Rightarrow> nat" where
+  "prune_period n = (if n \<le> 64 then 64 else 2 * prune_period ((n + 1) div 2))"
 
 fun prune_a1_dq :: "args \<Rightarrow> 'a mmuaux_dq \<Rightarrow> 'a mmuaux_dq" where
   "prune_a1_dq args (tp, tss, tables, len, result, a1_map, a2_dq, tstp_dq, done) =
      (tp, tss, tables, len, result,
-      if \<not> args_pos args \<and> tp mod max 64 len = 0 then Mapping.filter (\<lambda>_ t. tp - len \<le> t) a1_map
+      if \<not> args_pos args \<and> tp mod prune_period len = 0 then Mapping.filter (\<lambda>_ t. tp - len \<le> t) a1_map
       else a1_map, a2_dq, tstp_dq, done)"
 
 datatype muaux_dq = MU_agg mmauaux | MU_dq "event_data mmuaux_dq"

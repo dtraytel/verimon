@@ -49,23 +49,6 @@ proof -
     by (rule letrec_bounded_finite[OF _ lessI assms(2,3) wf_envs_fin(2)[OF assms(1)] assms(4)])
 qed
 
-lemma wf_envs_mk_db:
-  assumes "wty_trace S \<sigma>" "\<forall>k. finite (\<Gamma> \<sigma> k)"
-  shows "wf_envs S \<sigma> j 1 Map.empty Map.empty Map.empty (mk_db (\<Gamma> \<sigma> j))"
-proof -
-  have fin: "finite {ts. (p, ts) \<in> \<Gamma> \<sigma> j \<and> n = length ts}" for p n
-    by (rule finite_subset[OF _ finite_imageI[OF assms(2)[rule_format, of j], of snd]]) force
-  have F: "\<forall>p \<in> Mapping.keys (mk_db (\<Gamma> \<sigma> j)). \<forall>X \<in> set (the (Mapping.lookup (mk_db (\<Gamma> \<sigma> j)) p)). finite X"
-    using fin by (auto simp: keys_dom_lookup Mapping.lookup.rep_eq mk_db.rep_eq split: if_splits)
-  show ?thesis
-    unfolding wf_envs_def
-  proof (intro conjI)
-    show "\<forall>p \<in> Mapping.keys (mk_db (\<Gamma> \<sigma> j)). \<forall>X \<in> set (the (Mapping.lookup (mk_db (\<Gamma> \<sigma> j)) p)). finite X"
-      by (rule F)
-  qed (use assms in \<open>auto simp: keys_dom_lookup Mapping.lookup.rep_eq mk_db.rep_eq rel_mapping_alt
-    domIff split: if_splits\<close>)
-qed
-
 lemma wf_envs_mk_dbs:
   assumes "wty_trace S \<sigma>" "\<forall>k. finite (\<Gamma> \<sigma> k)"
   shows "wf_envs S \<sigma> j \<delta> Map.empty Map.empty Map.empty (mk_dbs (map (\<Gamma> \<sigma>) [j..<j + \<delta>]))"
@@ -87,6 +70,11 @@ proof -
   qed (use assms in \<open>auto simp: keys_dom_lookup Mapping.lookup.rep_eq mk_dbs.rep_eq rel_mapping_alt
     domIff split: if_splits\<close>)
 qed
+
+lemma wf_envs_mk_db:
+  assumes "wty_trace S \<sigma>" "\<forall>k. finite (\<Gamma> \<sigma> k)"
+  shows "wf_envs S \<sigma> j 1 Map.empty Map.empty Map.empty (mk_db (\<Gamma> \<sigma> j))"
+  using wf_envs_mk_dbs[OF assms, of j 1] by (simp add: mk_dbs_single)
 
 lemma wf_envs_empty: "wf_envs S \<sigma> j \<delta> P P' V db \<Longrightarrow>
   wf_envs S \<sigma> (j + \<delta>) 0 P' P' V (Mapping.map_values (\<lambda>_ _. []) db)"

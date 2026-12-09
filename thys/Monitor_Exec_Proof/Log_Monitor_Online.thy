@@ -245,9 +245,6 @@ lemma vinit_Inr_state:
     and "eminit_verimon ix mw rw (lsig_tsig S) \<phi> = Inr ust" and "efail_nodes (eabs (emstate_m ust)) = 0"
   using assms by (auto simp: vinit_def Let_def split: if_splits sum.splits)
 
-lemma emsteps_state_Rep: "emsteps_state \<pi> ds = emsteps0_state (Rep_prefix \<pi>) ds"
-  by (simp add: emsteps_state_def)
-
 lemma emonitor_Rep: "emonitor ds \<pi> = emsteps0_stateless (Rep_prefix \<pi>) ds"
   by (simp add: emonitor_def emsteps_stateless.rep_eq)
 
@@ -407,14 +404,12 @@ lemma egood_ubatch:
   assumes g: "egood \<pi> ust" and R: "Rep_prefix \<pi>' = Rep_prefix \<pi> @ map (apfst set) (tpa @ tpb)"
     and wty: "wty_prefix (lsig_lookup S) \<pi>'" and fin: "pfinite \<pi>'"
   shows "fst (ubatch tpa ust) @ emsteps0_stateless (map (apfst set) tpb) (snd (ubatch tpa ust)) =
-      emsteps0_stateless (map (apfst set) (tpa @ tpb)) ust"
-    and "egood \<pi>' (emsteps0_state (map (apfst set) tpb) (snd (ubatch tpa ust)))"
+      emsteps0_stateless (map (apfst set) (tpa @ tpb)) ust" (is ?eq)
+    and "egood \<pi>' (emsteps0_state (map (apfst set) tpb) (snd (ubatch tpa ust)))" (is ?good)
 proof -
   have db: "build_dbs (map fst tpa) = mk_dbs (map fst (map (apfst set) tpa))"
     by (simp add: build_dbs_mk_dbs comp_def)
-  have "fst (ubatch tpa ust) @ emsteps0_stateless (map (apfst set) tpb) (snd (ubatch tpa ust)) =
-      emsteps0_stateless (map (apfst set) (tpa @ tpb)) ust \<and>
-    egood \<pi>' (emsteps0_state (map (apfst set) tpb) (snd (ubatch tpa ust)))"
+  have "?eq \<and> ?good"
   proof (cases "tpa = []")
     case True
     have R': "Rep_prefix \<pi>' = Rep_prefix \<pi> @ map (apfst set) tpb"
@@ -427,9 +422,7 @@ proof -
     show ?thesis
       using S R wty fin False by (simp add: ubatch_def egood_def db)
   qed
-  then show "fst (ubatch tpa ust) @ emsteps0_stateless (map (apfst set) tpb) (snd (ubatch tpa ust)) =
-      emsteps0_stateless (map (apfst set) (tpa @ tpb)) ust"
-    and "egood \<pi>' (emsteps0_state (map (apfst set) tpb) (snd (ubatch tpa ust)))"
+  then show ?eq ?good
     by simp_all
 qed
 
@@ -437,34 +430,29 @@ lemma egood_vrunb:
   assumes g: "egood \<pi> ust" and R: "Rep_prefix \<pi>' = Rep_prefix \<pi> @ map (apfst set) (tpa @ tpb)"
     and wty: "wty_prefix (lsig_lookup S) \<pi>'" and fin: "pfinite \<pi>'"
   shows "fst (vrunb cf tpa ust) @ emsteps0_stateless (map (apfst set) tpb) (snd (vrunb cf tpa ust)) =
-      emsteps0_stateless (map (apfst set) (tpa @ tpb)) ust"
-    and "egood \<pi>' (emsteps0_state (map (apfst set) tpb) (snd (vrunb cf tpa ust)))"
+      emsteps0_stateless (map (apfst set) (tpa @ tpb)) ust" (is ?eq)
+    and "egood \<pi>' (emsteps0_state (map (apfst set) tpb) (snd (vrunb cf tpa ust)))" (is ?good)
 proof -
-  have "fst (vrunb cf tpa ust) @ emsteps0_stateless (map (apfst set) tpb) (snd (vrunb cf tpa ust)) =
-      emsteps0_stateless (map (apfst set) (tpa @ tpb)) ust \<and>
-    egood \<pi>' (emsteps0_state (map (apfst set) tpb) (snd (vrunb cf tpa ust)))"
+  have "?eq \<and> ?good"
   proof (cases "vc_batch cf")
     case True
     then show ?thesis
       using egood_ubatch[OF g R wty fin] by (simp add: vrunb_def)
   next
     case False
-    have a: "fst (vrunb cf tpa ust) @ emsteps0_stateless (map (apfst set) tpb) (snd (vrunb cf tpa ust)) =
-        emsteps0_stateless (map (apfst set) (tpa @ tpb)) ust"
+    have a: ?eq
       using False by (simp add: vrunb_def usteps_dmsteps0 usteps_state emsteps0_stateless_append)
-    have b: "egood \<pi>' (emsteps0_state (map (apfst set) tpb) (snd (vrunb cf tpa ust)))"
+    have b: ?good
       using False emgood_emsteps0[OF g[unfolded egood_def] R wty fin]
       by (simp add: vrunb_def usteps_state emsteps0_state_append egood_def)
     show ?thesis
       using a b ..
   qed
-  then show "fst (vrunb cf tpa ust) @ emsteps0_stateless (map (apfst set) tpb) (snd (vrunb cf tpa ust)) =
-      emsteps0_stateless (map (apfst set) (tpa @ tpb)) ust"
-    and "egood \<pi>' (emsteps0_state (map (apfst set) tpb) (snd (vrunb cf tpa ust)))"
+  then show ?eq ?good
     by simp_all
 qed
 
-lemma usteps_mverdicts:
+lemma egood_emsteps0_verdicts:
   assumes init: "vinit bt ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
     and p: "prefix_of_items (sf pf) S None es = Some \<pi>"
     and p': "prefix_of_items (sf pf) S fin es' = Some \<pi>'"
@@ -617,7 +605,7 @@ proof -
               rule exI[of _ sp'], rule exI[of _ "snd (vrunb cf tps ust)"], rule exI[of _ "es @ abs_items es2'"])
             (simp add: init z' est mst' w0' R' P' D')
         have V: "flatten_verdicts (vverdicts vs) = verdict_spec S typed_\<phi> ?\<pi>' - verdict_spec S typed_\<phi> \<pi>"
-          using usteps_mverdicts[OF init p P' Rep' D] U(1) by (simp add: vv)
+          using egood_emsteps0_verdicts[OF init p P' Rep' D] U(1) by (simp add: vv)
         show ?thesis
           using ok wf' V less_eq_prefix_append[OF Rep'] by (simp add: SP' P' outs)
       qed
@@ -719,7 +707,7 @@ proof -
         have vv: "vverdicts V = emsteps0_stateless (map (apfst set) (tps @ fin_tps fin)) ust"
           using VF(3)[OF Some ok] U(1) F1 by simp
         have "flatten_verdicts (vverdicts V) = verdict_spec S typed_\<phi> ?\<pi>' - verdict_spec S typed_\<phi> \<pi>"
-          using usteps_mverdicts[OF init p P' Rep' D] by (simp add: vv)
+          using egood_emsteps0_verdicts[OF init p P' Rep' D] by (simp add: vv)
         then show ?thesis
           using ok less_eq_prefix_append[OF Rep'] by (simp add: LP' P')
       qed
@@ -1118,7 +1106,7 @@ lemma vtp_ordered: "vtp sp xs t z = (out, z') \<Longrightarrow> vordered (emstat
   by (auto simp: vtp_def emstep_ordered split: if_splits prod.splits)
 
 lemma vflush_ordered: "vflush tps z = (os, z') \<Longrightarrow> vordered (emstate_i (fst z)) os (emstate_i (fst z'))"
-  by (auto simp: vflush_def emstepn_ordered split: if_splits prod.splits)
+  by (auto simp: vflush_eq emstepn_ordered split: if_splits prod.splits)
 
 lemma vitemsb_ordered: "vitemsb cf xs z pend [] = (outs, z') \<Longrightarrow> vordered (emstate_i (fst z)) outs (emstate_i (fst z'))"
 proof (induction xs arbitrary: z pend outs z')

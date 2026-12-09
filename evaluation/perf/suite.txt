@@ -376,3 +376,11 @@ lr-const-c400  | chain400 | LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND
 lr-const-rand  | rand200  | LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND e(z, y)) IN tc(1, y)  | on the random graph
 lr-tc-grow     | grow     | LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND e(z, y)) IN tc(x, y)  | control: 3 edges per time point, the closure of each time point's own edges
 lr-reach-grow  | grow     | LETREC r(x, y) = (ONCE e(x, y)) OR (EXISTS z. r(x, z) AND (ONCE e(z, y))) IN r(x, y) | reachability over all edges so far (600 by the end, over 600 nodes), recomputed at every time point
+
+## cstr: a comparison conjoined to a SINCE, UNTIL or ONCE whose right operand binds its variables, which the preparation moves into that operand
+cstr-once50    | base  | (ONCE[0,50] A(x,y)) AND x < y            | the filter runs on each new A table, not on the window at every time point
+cstr-once50-in | base  | ONCE[0,50] (A(x,y) AND x < y)            | control: the comparison written inside by hand
+cstr-gonce50   | base  | B(x,y) AND (ONCE[0,50] A(x,y)) AND x < y | in a multiway conjunction
+cstr-since20   | base  | (C(x) SINCE[0,20] A(x,y)) AND x < 100    | a unary left operand, a constant bound
+cstr-until20   | base  | (C(x) UNTIL[0,20] A(x,y)) AND y < x      | the future: filtered before it enters the Until's tables
+cstr-burst-u5  | burst | (A(x,y) UNTIL[0,5] B(x,y)) AND x < y     | Until over many time points per timestamp

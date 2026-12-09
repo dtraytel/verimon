@@ -85,56 +85,6 @@ lemma enumerate_zip_map:
      = map (\<lambda>(k, u, X). (k, u, f X)) (List.indexed_from i (zip us xs))"
   by (simp add: List.indexed_from_eq_zip zip_map2 case_prod_beta)
 
-lemma emstep_mstep:
-  assumes r: "emsim_state n ks cs tw st dst" and le: "tw \<le> snd tdb"
-    and kg: "kgood n ks (mstate_j st + 1) [snd tdb] (fst tdb) (mstate_m st)"
-  shows "fst (emstep tdb dst)
-       = map (\<lambda>(i, t, X). (i, t, etabc ks cs X)) (fst (mstep tdb st))
-     \<and> emsim_state n ks cs (snd tdb) (snd (mstep tdb st)) (snd (emstep tdb dst))
-     \<and> (\<forall>(i, t, X) \<in> set (fst (mstep tdb st)). table ks X)"
-proof -
-  have i: "emstate_i dst = mstate_i st" and j: "emstate_j dst = mstate_j st"
-    and t: "Rep_mbuf_t (emstate_t dst) = mstate_t st" and mn: "mstate_n st = n"
-    and dn: "emstate_n dst = n"
-    and dcs: "emstate_cs dst = cs" and sim: "esim n ks cs tw (eabs (emstate_m dst)) (mstate_m st)"
-    using r unfolding emsim_state_def by auto
-  obtain xs m where e: "meval (mstate_j st + 1) n [snd tdb] (fst tdb) (mstate_m st) = (xs, m)"
-    by (cases "meval (mstate_j st + 1) n [snd tdb] (fst tdb) (mstate_m st)")
-  obtain dm where d: "eeval (mstate_j st + 1) [snd tdb] (fst tdb) (eabs (emstate_m dst))
-      = (map (etabc ks cs) xs, dm)"
-    and sim': "esim n ks cs (enext tw [snd tdb]) dm m"
-    using esim_deval[OF sim _ e] le kg by auto
-  obtain ixs im where iev: "ieval [] (mstate_j st + 1) [snd tdb] (demb (fst tdb)) (emstate_m dst) = (ixs, im)"
-    by (cases "ieval [] (mstate_j st + 1) [snd tdb] (demb (fst tdb)) (emstate_m dst)")
-  have ixs: "map iset ixs = map (etabc ks cs) xs" and dm: "dm = eabs im"
-    using ieval_eeval[OF iev] d by simp_all
-  have tb: "list_all (ftable ks) xs"
-    by (rule kgood_tables[OF kg e])
-  have dnx: "enext tw [snd tdb] = snd tdb" by (simp add: enext_def)
-  have E: "mstep tdb st = (List.indexed_from (mstate_i st) (zip (mstate_t st @ [snd tdb]) xs),
-      \<lparr> mstate_i = mstate_i st + length xs, mstate_j = mstate_j st + 1, mstate_m = m,
-        mstate_n = n, mstate_t = drop (length xs) (mstate_t st @ [snd tdb]) \<rparr>)"
-    unfolding default_maux.mstep_def using e mn by (simp del: drop_append)
-  obtain i' tq vs where A: "eannotate (mstate_i st) (emstate_t dst @@ [snd tdb])
-      (map (etabc ks cs) xs) [] = (i', tq, vs)"
-    by (cases "eannotate (mstate_i st) (emstate_t dst @@ [snd tdb])
-      (map (etabc ks cs) xs) []")
-  have ie: "i' = mstate_i st + length xs"
-    and te: "Rep_mbuf_t tq = drop (length xs) (mstate_t st @ [snd tdb])"
-    and ve: "vs = List.indexed_from (mstate_i st)
-      (zip (mstate_t st @ [snd tdb]) (map (etabc ks cs) xs))"
-    using eannotate_eq[OF A] by (simp_all add: mbuf_t_append.rep_eq t)
-  have D: "emstep tdb dst = (vs,
-      \<lparr> emstate_i = i', emstate_j = mstate_j st + 1, emstate_m = im,
-        emstate_n = n, emstate_cs = cs, emstate_t = tq \<rparr>)"
-    using iev ixs A unfolding emstep_def i j dn dcs by simp
-  show ?thesis
-    unfolding E D fst_conv snd_conv ie ve
-    using sim'[unfolded dnx dm] tb te
-    by (auto simp: emsim_state_def enumerate_zip_map List.in_set_indexed_from_eq list_all_iff
-        set_zip)
-qed
-
 lemma emstepn_mstepn:
   assumes r: "emsim_state n ks cs tw st dst" and le: "\<forall>t \<in> set ts. tw \<le> t"
     and kg: "kgood n ks (mstate_j st + length ts) ts db (mstate_m st)"
@@ -181,6 +131,16 @@ proof -
     by (auto simp: emsim_state_def enumerate_zip_map List.in_set_indexed_from_eq list_all_iff
         set_zip)
 qed
+
+lemma emstep_mstep:
+  assumes r: "emsim_state n ks cs tw st dst" and le: "tw \<le> snd tdb"
+    and kg: "kgood n ks (mstate_j st + 1) [snd tdb] (fst tdb) (mstate_m st)"
+  shows "fst (emstep tdb dst)
+       = map (\<lambda>(i, t, X). (i, t, etabc ks cs X)) (fst (mstep tdb st))
+     \<and> emsim_state n ks cs (snd tdb) (snd (mstep tdb st)) (snd (emstep tdb dst))
+     \<and> (\<forall>(i, t, X) \<in> set (fst (mstep tdb st)). table ks X)"
+  using emstepn_mstepn[OF r, of "[snd tdb]" "fst tdb"] le kg
+  by (simp add: emstep_emstepn default_maux.mstep_mstepn enext_def)
 
 lemma emsim_state_dframe: "emsim_state n ks cs tw st dst \<Longrightarrow> eframe ks cs"
   unfolding emsim_state_def by (auto dest: esim_dframe)
@@ -255,8 +215,6 @@ primrec emsteps0_state :: "(Formula.database \<times> nat) list \<Rightarrow> em
   "emsteps0_state [] ds = ds"
 | "emsteps0_state (tdb # \<pi>) ds = emsteps0_state \<pi> (snd (emstep (apfst mk_db tdb) ds))"
 
-lift_definition emsteps_state :: "Formula.prefix \<Rightarrow> emstate \<Rightarrow> emstate" is emsteps0_state .
-
 lemma emsteps0_stateless_append: "emsteps0_stateless (\<pi> @ \<pi>') ds =
   emsteps0_stateless \<pi> ds @ emsteps0_stateless \<pi>' (emsteps0_state \<pi> ds)"
   by (induction \<pi> arbitrary: ds) (simp_all add: split_beta)
@@ -311,6 +269,20 @@ proof -
     using E kmaux_mstepn_output[OF wf R p] by (simp add: emout_def)
 qed
 
+lemma prefix_split:
+  assumes "Rep_prefix \<pi>' = Rep_prefix \<pi> @ b1 @ b2" "wty_prefix S \<pi>'" "pfinite \<pi>'"
+  obtains \<pi>1 where "Rep_prefix \<pi>1 = Rep_prefix \<pi> @ b1" "Rep_prefix \<pi>' = Rep_prefix \<pi>1 @ b2"
+    "wty_prefix S \<pi>1" "pfinite \<pi>1"
+proof -
+  have s1: "sorted (map snd (Rep_prefix \<pi> @ b1))"
+    using Rep_prefix[of \<pi>'] assms(1) by (simp add: sorted_append)
+  define \<pi>1 where "\<pi>1 = Abs_prefix (Rep_prefix \<pi> @ b1)"
+  have R1: "Rep_prefix \<pi>1 = Rep_prefix \<pi> @ b1"
+    unfolding \<pi>1_def using s1 by (simp add: Abs_prefix_inverse)
+  show thesis
+    by (rule that[OF R1]) (use assms R1 in \<open>auto simp: wty_prefix.rep_eq pfinite.rep_eq\<close>)
+qed
+
 lemma emgood_emsteps0:
   assumes "emgood S E \<phi> n cs \<pi> dst" and "Rep_prefix \<pi>' = Rep_prefix \<pi> @ b"
     and "wty_prefix S \<pi>'" and "pfinite \<pi>'"
@@ -327,15 +299,11 @@ proof (induction b arbitrary: \<pi> dst)
     using Nil.prems(1) by (simp add: emout_def)
 next
   case (Cons x b)
-  have s1: "sorted (map snd (Rep_prefix \<pi> @ [x]))"
-    using Rep_prefix[of \<pi>'] Cons.prems(2) by (simp add: sorted_append)
-  define \<pi>1 where "\<pi>1 = Abs_prefix (Rep_prefix \<pi> @ [x])"
-  have R1: "Rep_prefix \<pi>1 = Rep_prefix \<pi> @ [x]"
-    unfolding \<pi>1_def using s1 by (simp add: Abs_prefix_inverse)
-  have R2: "Rep_prefix \<pi>' = Rep_prefix \<pi>1 @ b"
-    using Cons.prems(2) R1 by simp
-  have wty1: "wty_prefix S \<pi>1" and fin1: "pfinite \<pi>1"
-    using Cons.prems(3,4) R1 R2 by (simp_all add: wty_prefix.rep_eq pfinite.rep_eq)
+  have R: "Rep_prefix \<pi>' = Rep_prefix \<pi> @ [x] @ b"
+    using Cons.prems(2) by simp
+  obtain \<pi>1 where R1: "Rep_prefix \<pi>1 = Rep_prefix \<pi> @ [x]" and R2: "Rep_prefix \<pi>' = Rep_prefix \<pi>1 @ b"
+    and wty1: "wty_prefix S \<pi>1" and fin1: "pfinite \<pi>1"
+    using prefix_split[OF R Cons.prems(3,4)] .
   have st: "emstep (apfst mk_db x) dst = emstepn (mk_dbs (map fst [x]), map snd [x]) dst"
     by (simp add: emstep_emstepn mk_dbs_single)
   note G1 = emgood_emstepn[OF Cons.prems(1) R1 wty1 fin1, folded st]
@@ -388,20 +356,6 @@ proof -
     using ex_prefix_of_wty_finite[OF wty fin] by blast
   show ?thesis
     using emgood_emsteps0[OF assms(1) R wty fin] emgood_emsteps0[OF assms(2) R wty fin] p by simp
-qed
-
-lemma prefix_split:
-  assumes "Rep_prefix \<pi>' = Rep_prefix \<pi> @ b1 @ b2" "wty_prefix S \<pi>'" "pfinite \<pi>'"
-  obtains \<pi>1 where "Rep_prefix \<pi>1 = Rep_prefix \<pi> @ b1" "Rep_prefix \<pi>' = Rep_prefix \<pi>1 @ b2"
-    "wty_prefix S \<pi>1" "pfinite \<pi>1"
-proof -
-  have s1: "sorted (map snd (Rep_prefix \<pi> @ b1))"
-    using Rep_prefix[of \<pi>'] assms(1) by (simp add: sorted_append)
-  define \<pi>1 where "\<pi>1 = Abs_prefix (Rep_prefix \<pi> @ b1)"
-  have R1: "Rep_prefix \<pi>1 = Rep_prefix \<pi> @ b1"
-    unfolding \<pi>1_def using s1 by (simp add: Abs_prefix_inverse)
-  show thesis
-    by (rule that[OF R1]) (use assms R1 in \<open>auto simp: wty_prefix.rep_eq pfinite.rep_eq\<close>)
 qed
 
 lemma emgood_split:

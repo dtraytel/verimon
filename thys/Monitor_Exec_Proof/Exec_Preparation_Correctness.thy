@@ -113,13 +113,13 @@ qed
 lemma cstr_into_wty:
   assumes s: "cstr_into c e = Some e'" and w: "S, E \<turnstile> Formula.And e c"
   shows "S, E \<turnstile> e'"
-  proof -
-    have we: "S, E \<turnstile> e" and wc: "S, E \<turnstile> c"
-      using wty_formula_AndD[OF w] by simp_all
-    from s show ?thesis
-      by (cases rule: cstr_into_cases)
-        (use w we wc in \<open>auto intro!: wty_formula.intros elim: wty_formula.cases\<close>)
-  qed
+proof -
+  have we: "S, E \<turnstile> e" and wc: "S, E \<turnstile> c"
+    using wty_formula_AndD[OF w] by simp_all
+  from s show ?thesis
+    by (cases rule: cstr_into_cases)
+      (use w we wc in \<open>auto intro!: wty_formula.intros elim: wty_formula.cases\<close>)
+qed
 
 lemma ands_cstr_Some:
   "ands_cstr c l = Some l' \<Longrightarrow> \<exists>xs e ys e'. l = xs @ e # ys \<and> l' = xs @ e' # ys \<and> cstr_into c e = Some e'"
@@ -679,10 +679,6 @@ interpretation monitor_\<phi>: future_bounded_mfodl "Formula.formula.map_formula
   "map_sig (convert_tysym o check_subst) sig" "convert_tysym o check_subst o TAny"
   using future_bounded_\<phi> by (auto simp: future_bounded_mfodl_def future_bounded_mfodl_axioms_def wty_mfodl_def)
 
-text \<open>Started from the state of @{const eminit_verimon}, the executable monitor outputs the verdicts
-  the input formula prescribes, with the columns in ascending order, provided no node failed to
-  compile.\<close>
-
 text \<open>The state of @{const eminit_verimon} simulates the kernel's initial state for the prepared
   formula, so it is good after the empty prefix.\<close>
 
@@ -715,6 +711,10 @@ proof -
   show ?thesis
     unfolding emgood_def using e w by (auto simp: last_ts.rep_eq pnil.rep_eq)
 qed
+
+text \<open>Started from the state of @{const eminit_verimon}, the executable monitor outputs the verdicts
+  the input formula prescribes, with the columns in ascending order, provided no node failed to
+  compile.\<close>
 
 theorem eminit_verimon_mverdicts:
   assumes init: "eminit_verimon ix mw rw sig \<phi> = Inr ust"
