@@ -96,6 +96,18 @@ definition bytes_at_u :: "bytes \<Rightarrow> uint \<Rightarrow> char" where
 
 code_printing constant bytes_at_u \<rightharpoonup> (OCaml) "String.get"
 
+text \<open>A substring between machine-word indices, clamped as @{const bytes_sub} is.  A word at or
+  above half the words' range is a negative OCaml integer and lies beyond every string.\<close>
+
+definition bytes_sub_u :: "bytes \<Rightarrow> uint \<Rightarrow> uint \<Rightarrow> bytes" where
+  "bytes_sub_u s i j = bytes_sub s (integer_of_uint i) (integer_of_uint j)"
+
+code_printing constant bytes_sub_u \<rightharpoonup> (OCaml)
+  "(fun s i j -> let n = String.length s in
+    if i < 0 || i >= n then \"\"
+    else let e = if j < 0 || j > n then n else j in
+      if e <= i then \"\" else String.sub s i (e - i))"
+
 subsection \<open>Scanning lexemes\<close>
 
 partial_function (tailrec) skip_white_u :: "bytes \<Rightarrow> uint \<Rightarrow> uint \<Rightarrow> uint" where
@@ -208,7 +220,7 @@ function floop_u :: "(bytes \<Rightarrow> bool) \<Rightarrow> bytes \<Rightarrow
          if simple_c c then (let tp = idx_add b ii; j = eskip_u (E_SIMPLE [] ii tp) s n (i + 1); jj = I j in
            if j < n then (let c' = bytes_at_u s j in
              if c' = CHR 0x22 \<and> is_r [] s ii jj then floop_u k s n b (j + 1) (E_QUOTED [] (idx_succ jj) tp) p sp acc
-             else (let t = T_STR (bytes_sub s ii jj) in case elex_init (idx_add b jj) jj c' of
+             else (let t = T_STR (bytes_sub_u s i j) in case elex_init (idx_add b jj) jj c' of
                  R_NEXT l' \<Rightarrow> (case efeed k t tp p sp acc of (acc', p') \<Rightarrow>
                    floop_u k s n b (j + 1) l' p' (start tp p' sp) acc')
                | R_TOK t' tp' l' \<Rightarrow> (case efeed k t tp p sp acc of (acc', p') \<Rightarrow>
@@ -294,7 +306,7 @@ proof (induction "nat_of_integer (I n - I i)" arbitrary: i l p sp acc rule: less
         unfolding l
         apply (subst floop_u.simps, subst floop.simps)
         apply (simp only: elstate.case Let_def E xx_def[symmetric] j_def[symmetric] idx_less_def I_less_iff
-            bytes_at_u_def[symmetric])
+            bytes_at_u_def[symmetric] bytes_sub_u_def)
         using x Ix Ij unfolding xx_def[symmetric]
         by (cases "j < n") (simp_all add: IH idx_succ_def I_less_iff split: eres.splits prod.splits)
     qed
@@ -312,6 +324,76 @@ declare [[code drop: eloop]]
 lemma eloop_native[code]: "eloop k s n b i l p sp acc = (if 0 \<le> i \<and> i \<le> n \<and> n < uint_bound
     then floop_u k s (Uint n) b (Uint i) l p sp acc else floop k s n b i l p sp acc)"
   by (auto simp: floop_u I_Uint uint_bound_def floop_eloop)
+
+subsection \<open>Integer fields\<close>
+
+text \<open>Decimal digits with machine-word indices; the value is an integer.\<close>
+
+partial_function (tailrec) ddigits_u :: "bytes \<Rightarrow> uint \<Rightarrow> uint \<Rightarrow> integer \<Rightarrow> integer" where
+  "ddigits_u s n i acc = (if i < n then (let c = bytes_at_u s i in
+     if CHR ''0'' \<le> c \<and> c \<le> CHR ''9'' then ddigits_u s n (i + 1) (acc * 10 + (integer_of_char c - 48))
+     else if c = CHR ''_'' then ddigits_u s n (i + 1) acc
+     else -1)
+   else acc)"
+
+declare ddigits_u.simps[code]
+
+lemma ddigits_u: "ddigits_u s n i acc = ddigits s (I n) (I i) acc"
+proof (induction "nat_of_integer (I n - I i)" arbitrary: i acc rule: less_induct)
+  case less
+  show ?case
+    by (subst ddigits_u.simps, subst ddigits.simps)
+      (auto simp: Let_def I_less_iff bytes_at_u_def I_succ[symmetric] less measure_I_succ)
+qed
+
+definition iunsigned_u :: "bytes \<Rightarrow> uint \<Rightarrow> uint \<Rightarrow> integer option" where
+  "iunsigned_u s n i = (if i < n \<and> I n - I i \<le> 256 \<and> CHR ''1'' \<le> bytes_at_u s i \<and> bytes_at_u s i \<le> CHR ''9'' then
+      (let r = ddigits_u s n i 0 in if r < 0 then None else Some r)
+    else (case ibbase_of s (I n) (I i) of (b, j) \<Rightarrow> inat_of_digits s (I n) b j))"
+
+lemma iunsigned_u: "iunsigned_u s n i = iunsigned s (I n) (I i)"
+  by (simp add: iunsigned_u_def iunsigned_code I_less_iff bytes_at_u_def ddigits_u)
+
+definition ibint_of_u :: "bytes \<Rightarrow> uint \<Rightarrow> integer option" where
+  "ibint_of_u s n = (if 0 < n then
+       (let c = bytes_at_u s 0 in
+        if c = CHR ''-'' then map_option uminus (iunsigned_u s n 1)
+        else if c = CHR ''+'' then iunsigned_u s n 1
+        else iunsigned_u s n 0)
+     else None)"
+
+lemma I_zero: "I 0 = 0"
+  including integer.lifting by transfer simp
+
+lemma I_one: "I 1 = 1"
+  including integer.lifting by transfer simp
+
+declare [[code drop: ibint_of]]
+
+lemma ibint_of_native[code]: "ibint_of s = (let n = bytes_length s in
+     if n < uint_bound then ibint_of_u s (Uint n)
+     else if 0 < n then
+       (let c = bytes_at s 0 in
+        if c = CHR ''-'' then map_option uminus (iunsigned s n 1)
+        else if c = CHR ''+'' then iunsigned s n 1
+        else iunsigned s n 0)
+     else None)"
+proof -
+  have n: "0 \<le> bytes_length s"
+    by (simp add: bytes_length_def integer_of_nat_eq_of_nat)
+  have "ibint_of_u s (Uint (bytes_length s)) = ibint_of s" if "bytes_length s < uint_bound"
+  proof -
+    have u: "I (Uint (bytes_length s)) = bytes_length s"
+      using n that by (simp add: I_Uint uint_bound_def)
+    have p: "0 < Uint (bytes_length s) \<longleftrightarrow> 0 < bytes_length s"
+      using I_less_iff[of 0 "Uint (bytes_length s)"] u by (simp add: I_zero)
+    show ?thesis
+      unfolding ibint_of_u_def ibint_of_code iunsigned_u u p bytes_at_u_def I_zero I_one
+      by (simp add: Let_def)
+  qed
+  then show ?thesis
+    by (simp add: ibint_of_code Let_def)
+qed
 
 hide_const (open) I
 
