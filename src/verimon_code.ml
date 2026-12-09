@@ -75009,6 +75009,11 @@ let rec vc_lsig (VConf (x1, x2, x3, x4, x5)) = x2;;
 
 let rec vc_pf (VConf (x1, x2, x3, x4, x5)) = x4;;
 
+let uint_bound : Z.t
+  = power power_integer (Z.of_int 2) (len_of_dflt_size Type);;
+
+let field_bound : Z.t = min ord_integer (Z.of_int 257) uint_bound;;
+
 let rec istep
   x0 acc = match x0, acc with
     (v1, p1) :: (v2, p2) :: xs, acc ->
@@ -75124,9 +75129,6 @@ let rec iunsigned
              (if idx_less r Z.zero then None else Some r))
       else (let (a, b) = ibbase_of s n i in inat_of_digits s n a b));;
 
-let uint_bound : Z.t
-  = power power_integer (Z.of_int 2) (len_of_dflt_size Type);;
-
 let uint_half : Uint.t = power power_uint (uint (Z.of_int 2)) wivs_index;;
 
 let rec integer_of_uint
@@ -75150,10 +75152,8 @@ let rec ddigits_u
 let rec iunsigned_u
   s n i =
     (if Uint.less i n &&
-          (Z.leq (Z.sub (integer_of_uint n) (integer_of_uint i))
-             (Z.of_int 256) &&
-            ((('\049' : char) <= (String.get s i)) &&
-              (((String.get s i) : char) <= '\057')))
+          ((('\049' : char) <= (String.get s i)) &&
+            (((String.get s i) : char) <= '\057'))
       then (let r = ddigits_u s n i Z.zero in
              (if Z.lt r Z.zero then None else Some r))
       else (let (a, b) = ibbase_of s (integer_of_uint n) (integer_of_uint i) in
@@ -75170,7 +75170,7 @@ let rec ibint_of_u
 
 let rec ibint_of
   s = (let n = (Z.of_int (String.length s)) in
-        (if Z.lt n uint_bound then ibint_of_u s (uint n)
+        (if Z.lt n field_bound then ibint_of_u s (String.length s)
           else (if Z.lt Z.zero n
                  then (let c =
                          (fun s i -> String.get s (if Z.sign i < 0 then 0 else Z.to_int i))
