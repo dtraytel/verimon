@@ -1,0 +1,16 @@
+(ONCE[0,3] P(x,y)) AND x = 1
+(ONCE[0,3] P(x,y)) AND 1 = x
+(ONCE[0,4] T(x,y,z)) AND y = 2 AND z = 6
+P(x,y) AND Q(y,z) AND x = 1
+(R(x) SINCE[0,5] P(x,y)) AND x = 1
+(ONCE[0,3] P(x,y)) AND x = y
+(EVENTUALLY[0,3] Q(x,y)) AND y = 3
+LET Z(x,y) = P(x,y) IN (ONCE[0,3] Z(x,y)) AND x = 1
+LET Z(x) = EXISTS y. P(x,y) IN Z(5)
+(ONCE[0,3] Str(s)) AND s = "x"
+(ONCE[0,3] F(f)) AND f = 2.5
+(ONCE[0,3] P(x,y)) AND x = 1 AND NOT Q(x,y)
+(c <- CNT y; x ONCE[0,3] P(x,y)) AND x = 1
+(c <- CNT y; x ONCE[0,3] P(x,y)) AND c = 1
+(ONCE[0,3] P(x,y)) AND x = 1 AND (EXISTS u. ONCE[0,1] P(u,y))
+EVENTUALLY[0,2] (P(x,y) AND x = 2)
