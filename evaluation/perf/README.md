@@ -1,6 +1,6 @@
 # Performance suite
 
-310 hand-picked formulas in 33 groups, each there for a stated reason (`suite.txt`, one
+317 hand-picked formulas in 34 groups, each there for a stated reason (`suite.txt`, one
 annotated line per formula), run on synthetic logs under VeriMon (`verimon`) and, for
 comparison, under an installed [MonPoly](https://bitbucket.org/jshs/monpoly), with a 5-second
 timeout per run and the best of three repetitions.
@@ -88,6 +88,9 @@ reachability over all edges so far (`ONCE e` in the body).
 The `cstr` group conjoins a comparison to ONCE, SINCE and UNTIL whose right operand binds the
 comparison's variables; VeriMon's preparation moves the comparison into the right operand
 (`cstr-once50-in` writes it there by hand, as a control).
+The `ceq` group conjoins an equality to windows, predicates and multiway conjunctions; the
+preparation also moves it into the predicates, where a constant instantiates the argument, so
+that the window keeps only the matching tuples (`ceq-once50-in` writes it there by hand).
 
 ## Results
 

@@ -384,3 +384,12 @@ cstr-gonce50   | base  | B(x,y) AND (ONCE[0,50] A(x,y)) AND x < y | in a multiwa
 cstr-since20   | base  | (C(x) SINCE[0,20] A(x,y)) AND x < 100    | a unary left operand, a constant bound
 cstr-until20   | base  | (C(x) UNTIL[0,20] A(x,y)) AND y < x      | the future: filtered before it enters the Until's tables
 cstr-burst-u5  | burst | (A(x,y) UNTIL[0,5] B(x,y)) AND x < y     | Until over many time points per timestamp
+
+## ceq: an equality of a variable with a constant (or another variable) conjoined to a window, a predicate or a multiway conjunction, which the preparation moves into the predicates it instantiates
+ceq-once50     | base  | (ONCE[0,50] A(x,y)) AND x = 5            | the constant instantiates A: the window holds only A(5,y)
+ceq-once50-in  | base  | ONCE[0,50] (A(x,y) AND x = 5)            | control: the equality written inside by hand
+ceq-twice50    | base  | (ONCE[0,50] D(x,y,z)) AND y = 7 AND z = 3 | two equalities instantiate one predicate
+ceq-since20    | base  | (C(x) SINCE[0,20] A(x,y)) AND x = 7      | into the right operand of a Since
+ceq-ev5        | base  | (EVENTUALLY[0,5] B(x,y)) AND y = 9       | the future: instantiated before it enters the window
+ceq-join       | base  | A(x,y) AND B(y,z) AND x = 5              | in a multiway conjunction, into the predicate binding x
+ceq-varvar50   | base  | (ONCE[0,50] A(x,y)) AND x = y            | an equality of two variables filters like x < y
