@@ -60590,28 +60590,249 @@ let rec is_wagg
         | MatchP (_, _) -> false | TP _ -> false | TS _ -> false
         | LetRec (_, _, _) -> false);;
 
+let rec eqc
+  c = (match c with Pred (_, _) -> None | Let (_, _, _) -> None
+        | Frz (_, _, _) -> None | LetPast (_, _, _) -> None
+        | Eq (Var _, Var _) -> None | Eq (Var x, Const d) -> Some (x, d)
+        | Eq (Var _, Plus (_, _)) -> None | Eq (Var _, Minus (_, _)) -> None
+        | Eq (Var _, UMinus _) -> None | Eq (Var _, Mult (_, _)) -> None
+        | Eq (Var _, Div (_, _)) -> None | Eq (Var _, Mod (_, _)) -> None
+        | Eq (Var _, F2i _) -> None | Eq (Var _, I2f _) -> None
+        | Eq (Const d, Var x) -> Some (x, d) | Eq (Const _, Const _) -> None
+        | Eq (Const _, Plus (_, _)) -> None | Eq (Const _, Minus (_, _)) -> None
+        | Eq (Const _, UMinus _) -> None | Eq (Const _, Mult (_, _)) -> None
+        | Eq (Const _, Div (_, _)) -> None | Eq (Const _, Mod (_, _)) -> None
+        | Eq (Const _, F2i _) -> None | Eq (Const _, I2f _) -> None
+        | Eq (Plus (_, _), _) -> None | Eq (Minus (_, _), _) -> None
+        | Eq (UMinus _, _) -> None | Eq (Mult (_, _), _) -> None
+        | Eq (Div (_, _), _) -> None | Eq (Mod (_, _), _) -> None
+        | Eq (F2i _, _) -> None | Eq (I2f _, _) -> None | Less (_, _) -> None
+        | LessEq (_, _) -> None | Neg _ -> None | Or (_, _) -> None
+        | And (_, _) -> None | Ands _ -> None | Exists (_, _) -> None
+        | Agg (_, _, _, _, _) -> None | Prev (_, _) -> None
+        | Next (_, _) -> None | Since (_, _, _) -> None
+        | Until (_, _, _) -> None | Trigger (_, _, _) -> None
+        | Release (_, _, _) -> None | MatchF (_, _) -> None
+        | MatchP (_, _) -> None | TP _ -> None | TS _ -> None
+        | LetRec (_, _, _) -> None);;
+
+let rec is_psel
+  e = (match e with Pred (_, _) -> true | Let (_, _, _) -> false
+        | Frz (_, _, _) -> false | LetPast (_, _, _) -> false
+        | Eq (_, _) -> false | Less (_, _) -> false | LessEq (_, _) -> false
+        | Neg _ -> false | Or (_, _) -> false
+        | And (_, c0) -> not (is_none (eqc c0)) | Ands _ -> false
+        | Exists (_, _) -> false | Agg (_, _, _, _, _) -> false
+        | Prev (_, _) -> false | Next (_, _) -> false | Since (_, _, _) -> false
+        | Until (_, _, _) -> false | Trigger (_, _, _) -> false
+        | Release (_, _, _) -> false | MatchF (_, _) -> false
+        | MatchP (_, _) -> false | TP _ -> false | TS _ -> false
+        | LetRec (_, _, _) -> false);;
+
+let rec inst_trm
+  x d t =
+    (match t with Var y -> (if equal_nata y x then Const d else t)
+      | Const _ -> t | Plus (_, _) -> t | Minus (_, _) -> t | UMinus _ -> t
+      | Mult (_, _) -> t | Div (_, _) -> t | Mod (_, _) -> t | F2i _ -> t
+      | I2f _ -> t);;
+
+let rec and_sel
+  x0 c = match x0, c with
+    Pred (r, ts), c ->
+      (match eqc c with None -> And (Pred (r, ts), c)
+        | Some (x, d) -> And (Pred (r, mapa (inst_trm x d) ts), c))
+    | And (beta, c0), c ->
+        (if not (is_none (eqc c0)) &&
+              (not (is_none (eqc c)) &&
+                nat_subset (fvi zero_nata c) (fvi zero_nata beta))
+          then And (and_sel beta c, c0) else And (And (beta, c0), c))
+    | Let (v, va, vb), c -> And (Let (v, va, vb), c)
+    | Frz (v, va, vb), c -> And (Frz (v, va, vb), c)
+    | LetPast (v, va, vb), c -> And (LetPast (v, va, vb), c)
+    | Eq (v, va), c -> And (Eq (v, va), c)
+    | Less (v, va), c -> And (Less (v, va), c)
+    | LessEq (v, va), c -> And (LessEq (v, va), c)
+    | Neg v, c -> And (Neg v, c)
+    | Or (v, va), c -> And (Or (v, va), c)
+    | Ands v, c -> And (Ands v, c)
+    | Exists (v, va), c -> And (Exists (v, va), c)
+    | Agg (v, va, vb, vc, vd), c -> And (Agg (v, va, vb, vc, vd), c)
+    | Prev (v, va), c -> And (Prev (v, va), c)
+    | Next (v, va), c -> And (Next (v, va), c)
+    | Since (v, va, vb), c -> And (Since (v, va, vb), c)
+    | Until (v, va, vb), c -> And (Until (v, va, vb), c)
+    | Trigger (v, va, vb), c -> And (Trigger (v, va, vb), c)
+    | Release (v, va, vb), c -> And (Release (v, va, vb), c)
+    | MatchF (v, va), c -> And (MatchF (v, va), c)
+    | MatchP (v, va), c -> And (MatchP (v, va), c)
+    | TP v, c -> And (TP v, c)
+    | TS v, c -> And (TS v, c)
+    | LetRec (v, va, vb), c -> And (LetRec (v, va, vb), c);;
+
 let rec cstr_into
   c e = (if is_wagg e &&
-              (safe_formula e && nat_subset (fvi zero_nata c) (fvi zero_nata e))
+              (not (safe_formula c) &&
+                (safe_formula e &&
+                  nat_subset (fvi zero_nata c) (fvi zero_nata e)))
           then Some (And (e, c))
-          else (match e with Pred (_, _) -> None | Let (_, _, _) -> None
-                 | Frz (_, _, _) -> None | LetPast (_, _, _) -> None
-                 | Eq (_, _) -> None | Less (_, _) -> None
-                 | LessEq (_, _) -> None | Neg _ -> None | Or (_, _) -> None
-                 | And (_, _) -> None | Ands _ -> None | Exists (_, _) -> None
-                 | Agg (_, _, _, _, _) -> None | Prev (_, _) -> None
-                 | Next (_, _) -> None
+          else (match e
+                 with Pred (_, _) ->
+                   (if is_psel e &&
+                         (not (is_none (eqc c)) &&
+                           (safe_formula e &&
+                             nat_subset (fvi zero_nata c) (fvi zero_nata e)))
+                     then Some (and_sel e c) else None)
+                 | Let (_, _, _) ->
+                   (if is_psel e &&
+                         (not (is_none (eqc c)) &&
+                           (safe_formula e &&
+                             nat_subset (fvi zero_nata c) (fvi zero_nata e)))
+                     then Some (and_sel e c) else None)
+                 | Frz (_, _, _) ->
+                   (if is_psel e &&
+                         (not (is_none (eqc c)) &&
+                           (safe_formula e &&
+                             nat_subset (fvi zero_nata c) (fvi zero_nata e)))
+                     then Some (and_sel e c) else None)
+                 | LetPast (_, _, _) ->
+                   (if is_psel e &&
+                         (not (is_none (eqc c)) &&
+                           (safe_formula e &&
+                             nat_subset (fvi zero_nata c) (fvi zero_nata e)))
+                     then Some (and_sel e c) else None)
+                 | Eq (_, _) ->
+                   (if is_psel e &&
+                         (not (is_none (eqc c)) &&
+                           (safe_formula e &&
+                             nat_subset (fvi zero_nata c) (fvi zero_nata e)))
+                     then Some (and_sel e c) else None)
+                 | Less (_, _) ->
+                   (if is_psel e &&
+                         (not (is_none (eqc c)) &&
+                           (safe_formula e &&
+                             nat_subset (fvi zero_nata c) (fvi zero_nata e)))
+                     then Some (and_sel e c) else None)
+                 | LessEq (_, _) ->
+                   (if is_psel e &&
+                         (not (is_none (eqc c)) &&
+                           (safe_formula e &&
+                             nat_subset (fvi zero_nata c) (fvi zero_nata e)))
+                     then Some (and_sel e c) else None)
+                 | Neg _ ->
+                   (if is_psel e &&
+                         (not (is_none (eqc c)) &&
+                           (safe_formula e &&
+                             nat_subset (fvi zero_nata c) (fvi zero_nata e)))
+                     then Some (and_sel e c) else None)
+                 | Or (_, _) ->
+                   (if is_psel e &&
+                         (not (is_none (eqc c)) &&
+                           (safe_formula e &&
+                             nat_subset (fvi zero_nata c) (fvi zero_nata e)))
+                     then Some (and_sel e c) else None)
+                 | And (_, _) ->
+                   (if is_psel e &&
+                         (not (is_none (eqc c)) &&
+                           (safe_formula e &&
+                             nat_subset (fvi zero_nata c) (fvi zero_nata e)))
+                     then Some (and_sel e c) else None)
+                 | Ands _ ->
+                   (if is_psel e &&
+                         (not (is_none (eqc c)) &&
+                           (safe_formula e &&
+                             nat_subset (fvi zero_nata c) (fvi zero_nata e)))
+                     then Some (and_sel e c) else None)
+                 | Exists (_, _) ->
+                   (if is_psel e &&
+                         (not (is_none (eqc c)) &&
+                           (safe_formula e &&
+                             nat_subset (fvi zero_nata c) (fvi zero_nata e)))
+                     then Some (and_sel e c) else None)
+                 | Agg (_, _, _, _, _) ->
+                   (if is_psel e &&
+                         (not (is_none (eqc c)) &&
+                           (safe_formula e &&
+                             nat_subset (fvi zero_nata c) (fvi zero_nata e)))
+                     then Some (and_sel e c) else None)
+                 | Prev (_, _) ->
+                   (if is_psel e &&
+                         (not (is_none (eqc c)) &&
+                           (safe_formula e &&
+                             nat_subset (fvi zero_nata c) (fvi zero_nata e)))
+                     then Some (and_sel e c) else None)
+                 | Next (_, _) ->
+                   (if is_psel e &&
+                         (not (is_none (eqc c)) &&
+                           (safe_formula e &&
+                             nat_subset (fvi zero_nata c) (fvi zero_nata e)))
+                     then Some (and_sel e c) else None)
                  | Since (alpha, i, beta) ->
                    (if safe_formula e &&
                          nat_subset (fvi zero_nata c) (fvi zero_nata beta)
-                     then Some (Since (alpha, i, And (beta, c))) else None)
+                     then Some (Since (alpha, i, and_sel beta c)) else None)
                  | Until (alpha, i, beta) ->
                    (if safe_formula e &&
                          nat_subset (fvi zero_nata c) (fvi zero_nata beta)
-                     then Some (Until (alpha, i, And (beta, c))) else None)
-                 | Trigger (_, _, _) -> None | Release (_, _, _) -> None
-                 | MatchF (_, _) -> None | MatchP (_, _) -> None | TP _ -> None
-                 | TS _ -> None | LetRec (_, _, _) -> None));;
+                     then Some (Until (alpha, i, and_sel beta c)) else None)
+                 | Trigger (_, _, _) ->
+                   (if is_psel e &&
+                         (not (is_none (eqc c)) &&
+                           (safe_formula e &&
+                             nat_subset (fvi zero_nata c) (fvi zero_nata e)))
+                     then Some (and_sel e c) else None)
+                 | Release (_, _, _) ->
+                   (if is_psel e &&
+                         (not (is_none (eqc c)) &&
+                           (safe_formula e &&
+                             nat_subset (fvi zero_nata c) (fvi zero_nata e)))
+                     then Some (and_sel e c) else None)
+                 | MatchF (_, _) ->
+                   (if is_psel e &&
+                         (not (is_none (eqc c)) &&
+                           (safe_formula e &&
+                             nat_subset (fvi zero_nata c) (fvi zero_nata e)))
+                     then Some (and_sel e c) else None)
+                 | MatchP (_, _) ->
+                   (if is_psel e &&
+                         (not (is_none (eqc c)) &&
+                           (safe_formula e &&
+                             nat_subset (fvi zero_nata c) (fvi zero_nata e)))
+                     then Some (and_sel e c) else None)
+                 | TP _ ->
+                   (if is_psel e &&
+                         (not (is_none (eqc c)) &&
+                           (safe_formula e &&
+                             nat_subset (fvi zero_nata c) (fvi zero_nata e)))
+                     then Some (and_sel e c) else None)
+                 | TS _ ->
+                   (if is_psel e &&
+                         (not (is_none (eqc c)) &&
+                           (safe_formula e &&
+                             nat_subset (fvi zero_nata c) (fvi zero_nata e)))
+                     then Some (and_sel e c) else None)
+                 | LetRec (_, _, _) ->
+                   (if is_psel e &&
+                         (not (is_none (eqc c)) &&
+                           (safe_formula e &&
+                             nat_subset (fvi zero_nata c) (fvi zero_nata e)))
+                     then Some (and_sel e c) else None)));;
+
+let rec cstr_map c e = (match cstr_into c e with None -> e | Some ea -> ea);;
+
+let rec is_cmp
+  c = (match c with Pred (_, _) -> false | Let (_, _, _) -> false
+        | Frz (_, _, _) -> false | LetPast (_, _, _) -> false
+        | Eq (t1, t2) -> not (is_Const t1 && is_Const t2) | Less (_, _) -> true
+        | LessEq (_, _) -> true | Neg _ -> false | Or (_, _) -> false
+        | And (_, _) -> false | Ands _ -> false | Exists (_, _) -> false
+        | Agg (_, _, _, _, _) -> false | Prev (_, _) -> false
+        | Next (_, _) -> false | Since (_, _, _) -> false
+        | Until (_, _, _) -> false | Trigger (_, _, _) -> false
+        | Release (_, _, _) -> false | MatchF (_, _) -> false
+        | MatchP (_, _) -> false | TP _ -> false | TS _ -> false
+        | LetRec (_, _, _) -> false);;
+
+let rec ands_push l = fold (fun c -> mapa (cstr_map c)) (filtera is_cmp l) l;;
 
 let rec ands_cstr
   c x1 = match c, x1 with c, [] -> None
@@ -60619,19 +60840,6 @@ let rec ands_cstr
         (match cstr_into c e
           with None -> map_option (fun a -> e :: a) (ands_cstr c es)
           | Some ea -> Some (ea :: es));;
-
-let rec is_cmp
-  c = (match c with Pred (_, _) -> false | Let (_, _, _) -> false
-        | Frz (_, _, _) -> false | LetPast (_, _, _) -> false
-        | Eq (_, _) -> false | Less (_, _) -> true | LessEq (_, _) -> true
-        | Neg _ -> false | Or (_, _) -> false | And (_, _) -> false
-        | Ands _ -> false | Exists (_, _) -> false
-        | Agg (_, _, _, _, _) -> false | Prev (_, _) -> false
-        | Next (_, _) -> false | Since (_, _, _) -> false
-        | Until (_, _, _) -> false | Trigger (_, _, _) -> false
-        | Release (_, _, _) -> false | MatchF (_, _) -> false
-        | MatchP (_, _) -> false | TP _ -> false | TS _ -> false
-        | LetRec (_, _, _) -> false);;
 
 let rec and_cstr
   x c = (if is_cmp c
@@ -60779,7 +60987,7 @@ let rec push_ex
           | TP _ -> and_cstr (push_ex phi) (push_ex psi)
           | TS _ -> and_cstr (push_ex phi) (push_ex psi)
           | LetRec (_, _, _) -> and_cstr (push_ex phi) (push_ex psi))
-    | Ands l -> Ands (mapa push_ex l)
+    | Ands l -> Ands (ands_push (mapa push_ex l))
     | Let (p, phi, psi) -> Let (p, push_ex phi, push_ex psi)
     | Agg (y, omega, tys, f, phi) -> Agg (y, omega, tys, f, push_ex phi)
     | Prev (i, phi) -> Prev (i, push_ex phi)
