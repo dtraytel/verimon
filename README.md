@@ -333,7 +333,7 @@ and 4.5 s for 200.
 Performance
 -----------
 
-`evaluation/perf` is a suite of 310 formulas in 33 groups on synthetic logs, each chosen to
+`evaluation/perf` is a suite of 317 formulas in 34 groups on synthetic logs, each chosen to
 exercise one operator or one shape of formula. It times VeriMon, and, for comparison, an
 installed MonPoly (`--monpoly`), and compares their verdicts; see `evaluation/perf/README.md`.
 On its latest recorded run against MonPoly, with the 285 formulas the suite had then, VeriMon
