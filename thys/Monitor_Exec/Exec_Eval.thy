@@ -698,6 +698,9 @@ inductive esim :: "nat \<Rightarrow> cols \<Rightarrow> cols \<Rightarrow> ts \<
     emld_rel ks cs \<psi>s css aux daux \<Longrightarrow>
     esim n ks cs tw (EMatchF (length cs) I mr mrs pls Ld dbuf dnts t daux)
       (mformula.MMatchF I ks dss mr mrs L buf nts t aux)"
+| EsLetRec: "eframe ks cs \<Longrightarrow>
+    esim m kks [0..<m] tw \<phi>d \<phi> \<Longrightarrow> esim n ks cs tw \<psi>d \<psi> \<Longrightarrow>
+    esim n ks cs tw (ELetRec p m lin \<phi>d \<psi>d i ybuf) (mformula.MLetRec p m kks lin \<phi> \<psi> i ybuf)"
 
 (*<*)
 end
