@@ -789,7 +789,7 @@ next
       let ?args = "init_args I (length tys + n) (Formula.fv_list \<chi>) (Formula.fv_list \<eta>) True (Some ?ag)"
       have m: "minit0 n (Formula.Agg y \<omega> tys f \<phi>) = MSince ?args
           (minit0 (length tys + n) \<chi>) (minit0 (length tys + n) \<eta>) init_mbuf2S (init_mmasaux ?args)"
-        using True unfolding Since by (simp add: Let_def default_mmasaux.init_since_def)
+        using True unfolding Since by (simp add: Let_def default_msaux.init_since_def)
       note zz = Agg.prems(2)[unfolded m]
       note z = eof_since_z[OF zz]
       have s1: "eofc (length tys + n) tw \<chi>"
@@ -808,7 +808,7 @@ next
       let ?args = "init_args I (length tys + n) (Formula.fv_list \<chi>') (Formula.fv_list \<eta>) False (Some ?ag)"
       have m: "minit0 n (Formula.Agg y \<omega> tys f \<phi>) = MSince ?args
           (minit0 (length tys + n) \<chi>') (minit0 (length tys + n) \<eta>) init_mbuf2S (init_mmasaux ?args)"
-        using False chi unfolding Since by (simp add: Let_def default_mmasaux.init_since_def)
+        using False chi unfolding Since by (simp add: Let_def default_msaux.init_since_def)
       note zz = Agg.prems(2)[unfolded m]
       note z = eof_since_z[OF zz]
       have s1: "eofc (length tys + n) tw \<chi>'"
@@ -879,7 +879,7 @@ next
   let ?args = "init_args I n (Formula.fv_list \<phi>) (Formula.fv_list \<psi>) True None"
   have m: "minit0 n (Formula.Since \<phi> I \<psi>) =
       MSince ?args (minit0 n \<phi>) (minit0 n \<psi>) init_mbuf2S (init_mmasaux ?args)"
-    using Since.hyps(2) by (simp add: default_mmasaux.init_since_def)
+    using Since.hyps(2) by (simp add: default_msaux.init_since_def)
   have e: "Formula.fv_list (Formula.Since \<phi> I \<psi>) = Formula.fv_list \<psi>"
     using sub by (simp add: cols_union_subset)
   note z = eof_since_z[OF Since.prems(2)[unfolded m e]]
@@ -894,7 +894,7 @@ next
   let ?args = "init_args I n (Formula.fv_list \<phi>) (Formula.fv_list \<psi>) False None"
   have m: "minit0 n (Formula.Since (Formula.Neg \<phi>) I \<psi>) =
       MSince ?args (minit0 n \<phi>) (minit0 n \<psi>) init_mbuf2S (init_mmasaux ?args)"
-    using Not_Since.hyps(3) by (simp add: default_mmasaux.init_since_def)
+    using Not_Since.hyps(3) by (simp add: default_msaux.init_since_def)
   have e: "Formula.fv_list (Formula.Since (Formula.Neg \<phi>) I \<psi>) = Formula.fv_list \<psi>"
     using sub by (simp add: cols_union_subset)
   note z = eof_since_z[OF Not_Since.prems(2)[unfolded m e]]

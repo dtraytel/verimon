@@ -76,7 +76,7 @@ proof -
   have tw: "table kR ?W"
     by (rule table_foldr_Un) (use esxaux'_tables[OF vd] in \<open>auto simp: list_all_iff\<close>)
   have e: "result_mmasaux args wa = eval_args_agg args ?W"
-    by (rule default_mmasaux.valid_result_msaux[OF vw])
+    by (rule default_msaux.valid_result_msaux[OF vw])
   have d: "esx_result (eargs cR cL args) da = esx_post da (etabc kR cR ?W)"
     by (rule esxaux'_result[OF vd])
   show ?thesis unfolding e d by (rule esresh_Cons[OF tw esresh_Nil])
@@ -1240,8 +1240,8 @@ proof (induction rs buf aux arbitrary: drs daux dbuf zs buf' aux' dzs dbuf' daux
     let ?al = "map (\<lambda>(u, rel). (u, join kR rel (args_pos args) kL x))
         (filter (\<lambda>(u, rel). memR (args_ivl args) (t - u)) auxlist)"
     have vw': "valid_mmasaux args t ?wa ?al"
-      using default_mmasaux.valid_join_msaux
-          [OF default_mmasaux.valid_add_new_ts_msaux[OF vw ctu], of x] tx aL aR by simp
+      using default_msaux.valid_join_msaux
+          [OF default_msaux.valid_add_new_ts_msaux[OF vw ctu], of x] tx aL aR by simp
     have vd': "esxaux' kR cR cL args t ?da ?al"
       by (rule esxaux'_join[OF esxaux'_add_new_ts[OF vd ctu] fR fL sub tx])
     have res0: "esresh kR cR args h [result_mmasaux args ?wa]
@@ -1282,7 +1282,7 @@ next
   let ?al = "case auxlist of [] \<Rightarrow> [(cur, y)]
       | ((u, w) # r) \<Rightarrow> if u = cur then (u, w \<union> y) # r else (cur, y) # auxlist"
   have vw': "valid_mmasaux args cur (add_new_table_mmasaux args y aux) ?al"
-    by (rule default_mmasaux.valid_add_new_table_msaux[OF vw]) (use ty aR in simp)
+    by (rule default_msaux.valid_add_new_table_msaux[OF vw]) (use ty aR in simp)
   have vd': "esxaux' kR cR cL args cur
       (esx_add_new_table (eargs cR cL args) (etabc kR cR y) daux) ?al"
     by (rule esxaux'_add_new_table[OF vd ty fy])
@@ -1324,14 +1324,14 @@ next
       (esx_join (eargs cR cL args) (etabc kL cL x)
         (esx_add_new_ts (eargs cR cL args) t daux))"
   have vwj: "valid_mmasaux args t (gc_join_mmasaux args x (add_new_ts_mmasaux args t aux)) ?jl"
-    using default_mmasaux.valid_join_msaux
-        [OF default_mmasaux.valid_add_new_ts_msaux[OF vw ctu], of x] tx aL aR by simp
+    using default_msaux.valid_join_msaux
+        [OF default_msaux.valid_add_new_ts_msaux[OF vw ctu], of x] tx aL aR by simp
   have vdj: "esxaux' kR cR cL args t
       (esx_join (eargs cR cL args) (etabc kL cL x)
         (esx_add_new_ts (eargs cR cL args) t daux)) ?jl"
     by (rule esxaux'_join[OF esxaux'_add_new_ts[OF vd ctu] fR fL sub tx])
   have vw': "valid_mmasaux args t ?wa ?al"
-    by (rule default_mmasaux.valid_add_new_table_msaux[OF vwj]) (use ty aR in simp)
+    by (rule default_msaux.valid_add_new_table_msaux[OF vwj]) (use ty aR in simp)
   have vd': "esxaux' kR cR cL args t ?da ?al"
     by (rule esxaux'_add_new_table[OF vdj ty fy])
   have res0: "esresh kR cR args h [result_mmasaux args ?wa]

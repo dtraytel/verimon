@@ -8,12 +8,6 @@ section \<open>Correctness of the kernel's Since\<close>
 
 lemmas valid_init_mmasaux = valid_init_mmsaux
 
-interpretation default_mmasaux: msaux valid_mmsaux init_mmsaux add_new_ts_mmsaux gc_join_mmsaux
-  add_new_table_mmsaux result_mmsaux'
-  using valid_init_mmsaux valid_add_new_ts_mmsaux valid_gc_join_mmsaux valid_add_new_table_mmsaux
-    valid_result_mmsaux'
-  by unfold_locales assumption+
-
 (*<*)
 end
 (*>*)
