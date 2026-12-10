@@ -47,6 +47,8 @@ lemmas kmaux_wf_frz_queue_append = maux.wf_frz_queue_append[OF default_maux.maux
 lemmas kmaux_wf_frz_queue_drop = maux.wf_frz_queue_drop[OF default_maux.maux_axioms]
 lemmas kmaux_wf_frz_state_def = maux.wf_frz_state_def[OF default_maux.maux_axioms]
 lemmas kmaux_wf_frz_win_def = maux.wf_frz_win_def[OF default_maux.maux_axioms]
+lemmas kmaux_letrec_meval1_correct_rel =
+  maux.letrec_meval1_correct_rel[OF default_maux.maux_axioms, folded meval_def]
 
 subsection \<open>Good calls\<close>
 
@@ -1896,6 +1898,87 @@ proof (rule kgood_MLetPastE)
     by (rule kgoodI[OF g wf2 wf_envs_update_sup[OF envs fv full safe1 fb1 wty1] wty2 ks])
 qed
 
+
+subsection \<open>Rounds of a recursive definition\<close>
+
+text \<open>The kernel's loop lemma runs a second evaluator in lockstep.  Its first call and its rounds
+  are good calls; if the second evaluator gives the same tables there, it computes the same lists,
+  and the call on the formula after \<open>IN\<close> is good.\<close>
+
+lemma kgood_MLetRec:
+  fixes eval' :: "ts list \<Rightarrow> database \<Rightarrow> 'e::size \<Rightarrow> event_data table list \<times> 'e"
+  assumes kg: "kgood n ks j ts db (MLetRec p m kks lin \<phi> \<psi> i ybuf)"
+    and e: "letrec_meval1 lin (\<lambda>ts db \<phi>. apfst (map (reorder [0..<m] kks)) (meval j m ts db \<phi>))
+      j (p, m) i ybuf ts db \<phi> = (xs, i', ybuf', \<phi>n)"
+    and H0: "\<And>zs \<phi>m'. kgood m kks j ts (Mapping.update (p, m) [] db) \<phi> \<Longrightarrow>
+      apfst (map (reorder [0..<m] kks)) (meval j m ts (Mapping.update (p, m) [] db) \<phi>) = (zs, \<phi>m') \<Longrightarrow>
+      \<exists>\<phi>d'. eval' ts (Mapping.update (p, m) [] db) \<phi>d = (zs, \<phi>d') \<and> size \<phi>d' = size \<phi>d \<and> Rd \<phi>m' \<phi>d'"
+    and H1: "\<And>\<phi>m \<phi>e dbb zs \<phi>m'. Rd \<phi>m \<phi>e \<Longrightarrow> size \<phi>m = size \<phi> \<Longrightarrow> kgood m kks j [] dbb \<phi>m \<Longrightarrow>
+      apfst (map (reorder [0..<m] kks)) (meval j m [] dbb \<phi>m) = (zs, \<phi>m') \<Longrightarrow>
+      \<exists>\<phi>e'. eval' [] dbb \<phi>e = (zs, \<phi>e') \<and> size \<phi>e' = size \<phi>e \<and> Rd \<phi>m' \<phi>e'"
+  shows "kgood n ks j ts (Mapping.update (p, m) xs db) \<psi>"
+    and "\<exists>\<phi>d'. letrec_meval1 lin eval' j (p, m) i ybuf ts db \<phi>d = (xs, i', ybuf', \<phi>d') \<and> Rd \<phi>n \<phi>d'"
+proof -
+  obtain S E \<sigma> j0 P P' V R \<chi> where j0: "j0 \<le> j" and ts: "ts = map (\<tau> \<sigma>) [j0..<j]"
+    and wf: "kwf_mformula \<sigma> j0 P V n R (MLetRec p m kks lin \<phi> \<psi> i ybuf) \<chi>"
+    and envs: "wf_envs S \<sigma> j0 (j - j0) P P' V db" and wty: "S, E \<turnstile> \<chi>" and ks: "ks = Formula.fv_list \<chi>"
+    using kg by (rule kgoodE)
+  from wf obtain \<phi>1 \<psi>1 where \<chi>: "\<chi> = Formula.LetRec p \<phi>1 \<psi>1"
+    and wf\<phi>: "\<forall>X. letrec_below (letrec_sat m (letrec_F \<sigma> V (p, m) \<phi>1)) X \<longrightarrow>
+      kwf_mformula \<sigma> j0 (P((p, m) \<mapsto> i))
+        (V((p, m) \<mapsto> letrec_ext (letrec_sat m (letrec_F \<sigma> V (p, m) \<phi>1)) i X)) m UNIV \<phi> \<phi>1"
+    and wf\<psi>: "kwf_mformula \<sigma> j0 (P((p, m) \<mapsto> i)) (V((p, m) \<mapsto> letrec_sat m (letrec_F \<sigma> V (p, m) \<phi>1)))
+      n R \<psi> \<psi>1"
+    and i_def: "i = letrec_progress \<sigma> P (p, m) \<phi>1 j0"
+    and ybuf: "list_all2 (\<lambda>k Y. \<forall>X. letrec_below (letrec_sat m (letrec_F \<sigma> V (p, m) \<phi>1)) X \<longrightarrow>
+        dtab m (\<lambda>v. Formula.sat \<sigma> (V((p, m) \<mapsto> letrec_ext (letrec_sat m (letrec_F \<sigma> V (p, m) \<phi>1)) i X))
+          v k \<phi>1) Y)
+      [i..<progress \<sigma> (P((p, m) \<mapsto> i)) \<phi>1 j0] ybuf"
+    and pos: "safe_letrec (p, m) \<phi>1 \<le> RPos" and nf: "safe_letpast (p, m) \<phi>1 \<le> NonFutuRec"
+    and bd: "letrec_bounded (p, m) \<phi>1" and fb: "Safety.future_bounded \<phi>1"
+    and fv: "{0..<m} \<subseteq> Formula.fv \<phi>1" "m = Formula.nfv \<phi>1" and safe: "safe_formula \<phi>1"
+    and kks: "kks = Formula.fv_list \<phi>1" and lin: "lin \<longrightarrow> letrec_linear (p, m) \<phi>1"
+    by (cases rule: kmaux_wf_mformula_cases) auto
+  define L where "L = letrec_sat m (letrec_F \<sigma> V (p, m) \<phi>1)"
+  from wty obtain E' where wty\<phi>: "S((p, m) \<mapsto> tabulate E' 0 m), E' \<turnstile> \<phi>1"
+    and wty\<psi>: "S((p, m) \<mapsto> tabulate E' 0 m), E \<turnstile> \<psi>1"
+    unfolding \<chi> fv(2) by (cases pred: wty_formula) simp_all
+  have jj: "j0 + (j - j0) = j"
+    using j0 by simp
+  have IH: "case meval (jj + \<delta>\<delta>) m (map (\<tau> \<sigma>) [jj..<jj + \<delta>\<delta>]) dbb \<phi>m of (zs, \<phi>n) \<Rightarrow>
+        kwf_mformula \<sigma> (jj + \<delta>\<delta>) Pb V' m UNIV \<phi>n \<phi>1 \<and>
+        list_all2 (\<lambda>k. sat_table \<sigma> V' m UNIV (Formula.fv_list \<phi>1) k \<phi>1)
+          [progress \<sigma> Pa \<phi>1 jj..<progress \<sigma> Pb \<phi>1 (jj + \<delta>\<delta>)] zs"
+    if "size \<phi>m = size \<phi>" "kwf_mformula \<sigma> jj Pa V' m UNIV \<phi>m \<phi>1" "wf_envs S' \<sigma> jj \<delta>\<delta> Pa Pb V' dbb"
+      "S', E' \<turnstile> \<phi>1" for \<phi>m jj \<delta>\<delta> Pa Pb V' S' dbb
+    by (rule kmaux_meval_correct[OF that(2-4)])
+  have H0': "\<exists>\<phi>d'. eval' ts (Mapping.update (p, m) [] db) \<phi>d = (zs, \<phi>d') \<and> size \<phi>d' = size \<phi>d \<and> Rd \<phi>m' \<phi>d'"
+    if "kwf_mformula \<sigma> j0 (P((p, m) \<mapsto> i)) (V((p, m) \<mapsto> L)) m UNIV \<phi> \<phi>1"
+      "wf_envs (S((p, m) \<mapsto> tabulate E' 0 m)) \<sigma> j0 (j - j0) (P((p, m) \<mapsto> i)) (P'((p, m) \<mapsto> i))
+        (V((p, m) \<mapsto> L)) (Mapping.update (p, m) [] db)"
+      "apfst (map (reorder [0..<m] kks)) (meval j m ts (Mapping.update (p, m) [] db) \<phi>) = (zs, \<phi>m')"
+    for zs \<phi>m'
+    by (rule H0[OF kgoodI[OF j0 ts that(1,2) wty\<phi> kks] that(3)])
+  have H1': "\<exists>\<phi>e'. eval' [] dbb \<phi>e = (zs, \<phi>e') \<and> size \<phi>e' = size \<phi>e \<and> Rd \<phi>m' \<phi>e'"
+    if "Rd \<phi>m \<phi>e" "size \<phi>m = size \<phi>" "kwf_mformula \<sigma> j Pa V' m UNIV \<phi>m \<phi>1"
+      "wf_envs S' \<sigma> j 0 Pa Pb V' dbb" "S', E' \<turnstile> \<phi>1"
+      "apfst (map (reorder [0..<m] kks)) (meval j m [] dbb \<phi>m) = (zs, \<phi>m')"
+    for \<phi>m \<phi>e Pa Pb V' S' dbb zs \<phi>m'
+  proof (rule H1[OF that(1,2) _ that(6)])
+    show "kgood m kks j [] dbb \<phi>m"
+      by (rule kgoodI[OF order_refl _ that(3) _ that(5) kks]) (use that(4) in simp_all)
+  qed
+  note post = kmaux_letrec_meval1_correct_rel[where \<sigma> = \<sigma> and j = j0 and \<delta> = "j - j0" and eval' = eval' and Rd = Rd
+      and \<phi>d = \<phi>d, unfolded jj ts[symmetric],
+      OF L_def wf\<phi>[folded L_def] i_def ybuf[folded L_def] pos nf bd fb fv safe kks lin envs wty\<phi> IH H0' H1'
+      e]
+  have ks': "ks = Formula.fv_list \<psi>1"
+    using ks \<chi> by simp
+  show "kgood n ks j ts (Mapping.update (p, m) xs db) \<psi>"
+    by (rule kgoodI[OF j0 ts wf\<psi>[folded L_def] post(4) wty\<psi> ks'])
+  show "\<exists>\<phi>d'. letrec_meval1 lin eval' j (p, m) i ybuf ts db \<phi>d = (xs, i', ybuf', \<phi>d') \<and> Rd \<phi>n \<phi>d'"
+    by (rule post(5))
+qed
 
 subsection \<open>Steps of the monitor\<close>
 

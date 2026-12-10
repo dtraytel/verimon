@@ -501,8 +501,39 @@ next
       and ks = "Formula.fv_list \<psi>" and cs = "ecols (Formula.fv_list \<psi>)", unfolded list.map(1) sx])
 next
   case (LetRec p \<phi> \<psi>)
+  let ?m = "Formula.nfv \<phi>"
+  let ?\<phi>d = "eof ?m (Formula.fv_list \<phi>) [0..<?m] (minit0 ?m \<phi>)"
+  let ?\<psi>d = "eof n (Formula.fv_list \<psi>) (ecols (Formula.fv_list \<psi>)) (minit0 n \<psi>)"
+  have c: "ecols (Formula.fv_list \<phi>) = [0..<?m]"
+    by (rule ecols_upt) (use LetRec.hyps(3) fvi_less_nfv[of \<phi>] in auto)
+  have s1: "esim ?m (Formula.fv_list \<phi>) [0..<?m] tw
+      (if efail_nodes ?\<phi>d = 0 then ?\<phi>d else EKernel ?m (Formula.fv_list \<phi>) [0..<?m] (minit0 ?m \<phi>))
+      (minit0 ?m \<phi>)"
+  proof (cases "efail_nodes ?\<phi>d = 0")
+    case True
+    then show ?thesis
+      using LetRec.IH(1)[OF fvi_less_nfv] unfolding c by simp
+  next
+    case False
+    then show ?thesis
+      using eframe_fv_list[of \<phi>] unfolding c by (simp add: EsKernel)
+  qed
+  have s2: "esim n (Formula.fv_list \<psi>) (ecols (Formula.fv_list \<psi>)) tw
+      (if efail_nodes ?\<psi>d = 0 then ?\<psi>d else EKernel n (Formula.fv_list \<psi>) (ecols (Formula.fv_list \<psi>))
+        (minit0 n \<psi>))
+      (minit0 n \<psi>)"
+  proof (cases "efail_nodes ?\<psi>d = 0")
+    case True
+    have "eofc n tw \<psi>"
+      using LetRec.prems(1) True by (intro LetRec.IH(2)) simp_all
+    with True show ?thesis by simp
+  next
+    case False
+    then show ?thesis
+      using eframe_fv_list[of \<psi>] by (simp add: EsKernel)
+  qed
   show ?case
-    by (simp add: EsKernel eframe_fv_list)
+    using s1 s2 eframe_fv_list[of \<psi>] c by (auto simp: Let_def intro!: EsLetRec)
 next
   case (LetPast p \<phi> \<psi>)
   have c: "ecols (Formula.fv_list \<phi>) = [0..<Formula.nfv \<phi>]"

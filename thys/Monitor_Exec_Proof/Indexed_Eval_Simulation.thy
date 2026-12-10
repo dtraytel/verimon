@@ -244,6 +244,17 @@ next
   then show ?case
     by (simp only: eabs.simps) (intro ieval_fallback, simp only: ieval.simps)
 next
+  case (29 rq j ts db p m lin \<phi> \<psi> i ybuf)
+  obtain xs1 i1 ybuf1 \<phi>e where lr: "letrec_meval1 lin (eeval j) j (p, m) i ybuf ts (dabs db) (eabs \<phi>)
+      = (xs1, i1, ybuf1, \<phi>e)"
+    by (metis prod_cases4)
+  obtain ys \<psi>1 where e: "ieval rq j ts (Mapping.update (p, m) (map itab xs1) db) \<psi> = (ys, \<psi>1)"
+    by fastforce
+  have "eeval j ts (dabs (Mapping.update (p, m) (map itab xs1) db)) (eabs \<psi>) = (map iset ys, eabs \<psi>1)"
+    by (rule 29(1)[OF lr[symmetric] refl refl refl e])
+  then show ?case
+    using 29(2) lr e by (auto simp: comp_def)
+next
   case (24 rq j ts db m I mr mrs pls Ld dbuf nts daux)
   have R: "map (\<lambda>x. eeval j ts (dabs db) (eabs x)) Ld = map (\<lambda>x. map_prod (map iset) eabs (ieval [] j ts db x)) Ld"
     by (rule map_eeval_eabs) (rule 24(1))

@@ -2909,6 +2909,75 @@ next
   from EsKernel.prems(2) show ?case
     by (auto intro!: esim.EsKernel[OF EsKernel.hyps(1)])
 next
+  case (EsLetRec ks cs m kks tw \<phi>d \<phi> n \<psi>d \<psi> p lin i ybuf)
+  note wf = EsLetRec.hyps(1) and sim1 = EsLetRec.hyps(2)
+    and sim2 = EsLetRec.hyps(4) and IH2 = EsLetRec.hyps(5)
+    and kg = EsLetRec.prems(4) and mts = EsLetRec.prems(1) and mv = EsLetRec.prems(2)
+    and le = EsLetRec.prems(3)
+  have sz2: "size \<psi> \<le> NN" by (rule order_trans[OF _ le]) simp
+  have szs: "size \<phi> < NN" by (rule order.strict_trans2[OF _ le]) simp
+  have fk: "eframe kks [0..<m]" by (rule esim_dframe[OF sim1])
+  define Rd where "Rd \<phi>m \<phi>e \<longleftrightarrow> esim m kks [0..<m] (enext tw ts) \<phi>e \<phi>m" for \<phi>m \<phi>e
+  \<comment> \<open>a good call of the body: the executable body gives the reordered tables\<close>
+  have call: "\<exists>\<chi>d'. eeval j ts' db' \<chi>d = (zs, \<chi>d') \<and> size \<chi>d' = size \<chi>d \<and> Rd \<chi>' \<chi>d'"
+    if "size \<chi> < NN" "esim m kks [0..<m] tw' \<chi>d \<chi>" "\<forall>t \<in> set ts'. tw' \<le> t"
+      "enext tw' ts' = enext tw ts" "kgood m kks j ts' db' \<chi>"
+      "apfst (map (reorder [0..<m] kks)) (meval j m ts' db' \<chi>) = (zs, \<chi>')"
+    for \<chi> \<chi>d tw' ts' db' zs \<chi>'
+  proof -
+    note h = that
+    obtain zs0 where ev0: "meval j m ts' db' \<chi> = (zs0, \<chi>')"
+      and zs: "zs = map (reorder [0..<m] kks) zs0"
+      using h(6) by (cases "meval j m ts' db' \<chi>") auto
+    obtain \<chi>d' where d: "eeval j ts' db' \<chi>d = (map (etabc kks [0..<m]) zs0, \<chi>d')"
+      and s: "esim m kks [0..<m] (enext tw' ts') \<chi>d' \<chi>'"
+      using Q[OF h(1-3) ev0 h(5)] by blast
+    have "map (etabc kks [0..<m]) zs0 = zs"
+      using kgood_tables[OF h(5) ev0] etabc_reorder_eq[OF eframeD(1)[OF fk]] unfolding zs
+      by (auto simp: list_all_iff)
+    then show ?thesis
+      using d s h(4) size_snd_eeval[of j ts' db' \<chi>d] by (auto simp: Rd_def)
+  qed
+  obtain as i2 ybuf2 \<phi>2 where e1: "letrec_meval1 lin
+      (\<lambda>ts db \<phi>. apfst (map (reorder [0..<m] kks)) (meval j m ts db \<phi>)) j (p, m) i ybuf ts db \<phi>
+      = (as, i2, ybuf2, \<phi>2)"
+    by (metis prod_cases4)
+  have H0: "\<exists>\<phi>d'. eeval j ts (Mapping.update (p, m) [] db) \<phi>d = (zs, \<phi>d') \<and> size \<phi>d' = size \<phi>d \<and>
+      Rd \<phi>m' \<phi>d'"
+    if "kgood m kks j ts (Mapping.update (p, m) [] db) \<phi>"
+      "apfst (map (reorder [0..<m] kks)) (meval j m ts (Mapping.update (p, m) [] db) \<phi>) = (zs, \<phi>m')"
+    for zs \<phi>m'
+    by (rule call[OF szs sim1 mts refl that])
+  have H1: "\<exists>\<phi>e'. eeval j [] dbb \<phi>e = (zs, \<phi>e') \<and> size \<phi>e' = size \<phi>e \<and> Rd \<phi>m' \<phi>e'"
+    if "Rd \<phi>m \<phi>e" "size \<phi>m = size \<phi>" "kgood m kks j [] dbb \<phi>m"
+      "apfst (map (reorder [0..<m] kks)) (meval j m [] dbb \<phi>m) = (zs, \<phi>m')"
+    for \<phi>m \<phi>e dbb zs \<phi>m'
+    by (rule call[OF _ that(1)[unfolded Rd_def] _ _ that(3,4)]) (use that(2) szs in \<open>simp_all add: enext_def\<close>)
+  note lr = kgood_MLetRec[where eval' = "eeval j" and Rd = Rd and \<phi>d = \<phi>d, OF kg e1 H0 H1]
+  have lr2: "\<exists>\<phi>d'. letrec_meval1 lin (eeval j) j (p, m) i ybuf ts db \<phi>d = (as, i2, ybuf2, \<phi>d') \<and>
+      Rd \<phi>2 \<phi>d'"
+    by (rule lr(2))
+  have kg2: "kgood n ks j ts (Mapping.update (p, m) as db) \<psi>"
+    by (rule lr(1))
+  obtain \<phi>d2 where d1: "letrec_meval1 lin (eeval j) j (p, m) i ybuf ts db \<phi>d = (as, i2, ybuf2, \<phi>d2)"
+    and s1: "esim m kks [0..<m] (enext tw ts) \<phi>d2 \<phi>2"
+    using lr2 unfolding Rd_def by blast
+  obtain bs \<psi>2 where e2: "meval j n ts (Mapping.update (p, m) as db) \<psi> = (bs, \<psi>2)"
+    by (cases "meval j n ts (Mapping.update (p, m) as db) \<psi>")
+  obtain \<psi>d2 where d2: "eeval j ts (Mapping.update (p, m) as db) \<psi>d = (map (etabc ks cs) bs, \<psi>d2)"
+    and s2: "esim n ks cs (enext tw ts) \<psi>d2 \<psi>2" using IH2[OF mts e2 sz2 kg2] by blast
+  have x: "xs = bs" and f: "\<phi>' = mformula.MLetRec p m kks lin \<phi>2 \<psi>2 i2 ybuf2"
+    using mv e1 e2 by simp_all
+  show ?case
+  proof (intro exI conjI)
+    show "eeval j ts db (ELetRec p m lin \<phi>d \<psi>d i ybuf)
+        = (map (etabc ks cs) xs, ELetRec p m lin \<phi>d2 \<psi>d2 i2 ybuf2)"
+      using d1 d2 unfolding x by simp
+    show "esim n ks cs (enext tw ts) (ELetRec p m lin \<phi>d2 \<psi>d2 i2 ybuf2) \<phi>'"
+      unfolding f
+      by (rule esim.EsLetRec[OF wf s1 s2])
+  qed
+next
   case (EsTrigger kR cR n kL cL tw \<phi>d \<phi> \<psi>d \<psi> args dags pl aux daux buf dbuf nts dnts)
   note wf = EsTrigger.hyps(1)
     and sim1 = EsTrigger.hyps(2) and IH1 = EsTrigger.hyps(3)
