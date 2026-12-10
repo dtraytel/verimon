@@ -264,8 +264,9 @@ monitoring algorithm, the proofs below and the syntax are new.
 | `MFODL_Logic/Multiway`, `Typing` | The multiway conversion, the typing rule, type inference (sound and complete) and type soundness |
 | `Monitor_Algorithm/Monitor` | `MLetRec`: the tables of `p` at a time point are computed from the empty table by evaluating the body on the tuples found so far, until nothing is added (`letrec_iter`, `letrec_meval0`); each round starts from the state the body had before. For a linear body, each round evaluates it on the tuples added by the previous one only (`letrec_iter_lin`, `letrec_fix`) |
 | `Monitor_Algorithm_Proof/Progress` | The tables of `p` are known up to the first time point at which the body's is not, given `p` up to that time point (`letrec_progress`); bounds, monotonicity, eventual progress and independence of the trace's unread part |
-| `Monitor_Algorithm_Proof/Monitor_Correctness` | The invariant of `MLetRec` (rule `LetRec` of `wf_mformula`): the body's state is valid for every relation below the fixpoint (`letrec_below`). The loop (`letrec_meval0_correct`) terminates because the tuples found so far lie in the finite fixpoint; for a linear body, the tables found from the added tuples only cover what the whole table gives; the case of `meval_correct` |
-| `Monitor_Exec/Exec_Eval` | The executable monitor runs a `LetRec` by the algorithm itself (node `EKernel`), converting only its tables |
+| `Monitor_Algorithm_Proof/Monitor_Correctness` | The invariant of `MLetRec` (rule `LetRec` of `wf_mformula`): the body's state is valid for every relation below the fixpoint (`letrec_below`). The loop (`letrec_meval0_correct`) terminates because the tuples found so far lie in the finite fixpoint; for a linear body, the tables found from the added tuples only cover what the whole table gives; the case of `meval_correct`. The loop is proved once for any step that answers the body's function on the subsets of the fixpoint (`letrec_fix_eq`), and a step of `MLetRec` also for another evaluator of the body that gives the same tables on the loop's calls (`letrec_meval1_correct_rel`) |
+| `Monitor_Exec/Exec_Eval`, `Exec_Compiler` | The executable monitor runs a `LetRec` by the algorithm's loop (`letrec_meval1`) with its own evaluator on the body and the rest (node `ELetRec`); a body or rest with an operator that it does not cover is run by the algorithm itself (node `EKernel`), converting only its tables |
+| `Monitor_Exec_Proof/Exec_Eval_Simulation` | The case of `ELetRec` (rule `EsLetRec` of the simulation): the executable body gives the algorithm's tables on each of the loop's calls (`kgood_MLetRec` in `Good_Kernel_Calls`), so the step simulates the algorithm's |
 
 The analysis classifies, for each parameter `x` of `p`, where the values of `x` in the body's
 satisfying valuations come from (`bst G φ x`): from a finite set that does not depend on the
@@ -322,12 +323,14 @@ not, and is evaluated naively, every round on all tuples found so far. The sound
 check (`letrec_linear_union`) is that a linear body evaluated on a union of tables of `p` gives
 at most the union of its results on each.
 
-The iteration runs on the specification-level algorithm, not on the optimized evaluator that
-runs the other operators (only the algorithm's general join got an index, `join_code` in
-`Monitor_Impl/Monitor_Instance`). The transitive closure of a chain of edges at one time point
-takes 0.03 s for 100 edges (about 5 000 pairs), 0.12 s for 200 and 0.57 s for 400; before the
-semi-naive iteration, 200 edges took 7 seconds. The non-linear variant takes 0.55 s for 100 edges
-and 4.5 s for 200.
+The loop is the algorithm's (`letrec_meval1`), and the executable monitor runs it with its own
+evaluator on the body and on the formula after `IN` (node `ELetRec` in `Monitor_Exec/Exec_Eval`),
+so each round evaluates the body with the optimized joins and tables of the other operators; only a
+body or formula after `IN` with an operator that the evaluator does not cover is left to the
+algorithm. The
+transitive closure of a chain of edges at one time point takes 0.02 s for 100 edges (about 5 000
+pairs), 0.08 s for 200 and 0.36 s for 400; before the semi-naive iteration, 200 edges took 7
+seconds. The non-linear variant takes 0.37 s for 100 edges and 3.3 s for 200.
 
 
 Performance
@@ -356,6 +359,11 @@ for `(ONCE[0,50] A(x,y)) AND x < y`), and every other group between 0.97 and 1.0
 suite's logs but `grow` have 244 bytes or more per time point, so that a 512-byte chunk holds
 two or three of them on `long` and `rate10` and mostly one on the others; on a log of one event
 per time point, about 34 per chunk, the single step takes 0.88 to 1.05 of the time.
+
+Since then, a LETREC's body is evaluated by the executable monitor instead of the algorithm
+(above). On the suite's `letrec` group, against the version before (CPU time, best of two runs
+of three), the formulas take 0.57 to 0.73 of the time, with the same verdicts; the control
+`lr-tc-grow`, whose closures have a few tuples each, takes 0.90, and the geometric mean is 0.67.
 
 
 Repository layout
