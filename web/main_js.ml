@@ -19,7 +19,8 @@ let example_groups =
     [ "until", ("ex", false)
     ; "since", ("since", false)
     ; "aggregations", ("agg", false)
-    ; "recursive let", ("letpast", false)
+    ; "recursive let (past)", ("letpast", false)
+    ; "recursive let (current time point)", ("letrec", false)
     ]
   ; "Policies",
     [ "publish/approve", ("rv11", true)

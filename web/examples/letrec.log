@@ -1,0 +1,4 @@
+@0  link(a, b) link(b, c) link(c, d) compromised(a)
+@1  link(x, y) link(y, x) compromised(y)
+@2  link(a, b) link(b, a) link(b, c) compromised(b)
+@3  link(a, b) compromised(c)
