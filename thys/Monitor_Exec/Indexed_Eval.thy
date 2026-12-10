@@ -48,7 +48,9 @@ definition ebn :: "uebufn \<Rightarrow> iebufn" where
 lemma ibn_ebn[simp]: "ibn (ebn b) = b"
   by (simp add: ibn_def ebn_def comp_def map_idI)
 
-text \<open>The freeze and the recursive let are run by @{const eeval}, kept plain (@{text EPlain}).\<close>
+text \<open>The freeze and @{text "LET PAST"} are run by @{const eeval}, kept plain (@{text EPlain}); of a
+  recursive definition, the body is run by @{const eeval} and the formula after @{text IN} is
+  indexed.\<close>
 
 fun eabs :: "ieformula \<Rightarrow> eformula" where
   "eabs EFail = EFail"
@@ -79,6 +81,7 @@ fun eabs :: "ieformula \<Rightarrow> eformula" where
 | "eabs (EMatchF m12 I12 mr12 mrs12 pls12 Ld12 nbuf12 nts12 t12 aux12) = EMatchF m12 I12 mr12 mrs12 pls12 (map eabs Ld12) nbuf12 nts12 t12 aux12"
 | "eabs (EPlain x) = x"
 | "eabs (EKernel n15 ks15 cs15 \<chi>15) = EKernel n15 ks15 cs15 \<chi>15"
+| "eabs (ELetRec p16 m16 l16 \<phi> \<psi> i16 b16) = ELetRec p16 m16 l16 (eabs \<phi>) (eabs \<psi>) i16 b16"
 
 subsection \<open>Index requests\<close>
 
@@ -151,6 +154,7 @@ function (sequential) preq :: "Formula.name \<times> nat \<Rightarrow> ('b2, 'bn
 | "preq pm (EAnds ps ns Ld b) =
      concat (map (\<lambda>(q, \<phi>). if is_pred pm \<phi> then q else preq pm \<phi>) (zip (eands_req ps (length Ld)) Ld))"
 | "preq pm (ELet p m \<phi> \<psi>) = preq pm \<phi> @ (if (p, m) = pm then [] else preq pm \<psi>)"
+| "preq pm (ELetRec p m lin \<phi> \<psi> i ybuf) = (if (p, m) = pm then [] else preq pm \<psi>)"
 | "preq pm _ = []"
   by pat_completeness auto
 termination
@@ -198,6 +202,7 @@ function (sequential) eemb :: "ipolicy \<Rightarrow> bool list list \<Rightarrow
 | "eemb ix rq (EMatchF m12 I12 mr12 mrs12 pls12 Ld12 nbuf12 nts12 t12 aux12) = EMatchF m12 I12 mr12 mrs12 pls12 (map (eemb ix []) Ld12) nbuf12 nts12 t12 aux12"
 | "eemb ix rq (EPlain u) = EPlain (EPlain u)"
 | "eemb ix rq (EKernel n15 ks15 cs15 \<chi>15) = EPlain (EKernel n15 ks15 cs15 \<chi>15)"
+| "eemb ix rq (ELetRec p16 m16 l16 \<phi> \<psi> i16 b16) = ELetRec p16 m16 l16 (EPlain \<phi>) (eemb ix rq \<psi>) i16 b16"
   by pat_completeness auto
 termination
   by (relation "measure (\<lambda>(_, _, \<phi>). size \<phi>)")
@@ -317,6 +322,10 @@ function (sequential) ieval :: "bool list list \<Rightarrow> nat \<Rightarrow> t
 | "ieval rq j ts db (EPlain x) = map_prod (map itab) EPlain (eeval j ts (dabs db) x)"
 | "ieval rq j ts db (EKernel n ks cs \<chi>) =
      map_prod (map itab) (eemb IxNone []) (eeval j ts (dabs db) (EKernel n ks cs \<chi>))"
+| "ieval rq j ts db (ELetRec p m lin \<phi> \<psi> i ybuf) =
+     (let (xs, i, ybuf, \<phi>e) = letrec_meval1 lin (eeval j) j (p, m) i ybuf ts (dabs db) (eabs \<phi>);
+          (ys, \<psi>) = ieval rq j ts (Mapping.update (p, m) (map itab xs) db) \<psi>
+      in (ys, ELetRec p m lin (EPlain \<phi>e) \<psi> i ybuf))"
   by pat_completeness (simp_all only: prod.inject geformula.inject geformula.distinct simp_thms)
 termination
   by (relation "measure (\<lambda>(_, _, _, _, \<phi>). size \<phi>)")
