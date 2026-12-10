@@ -36,27 +36,54 @@ fun ex_into :: "'t \<Rightarrow> 't Formula.formula \<Rightarrow> 't Formula.for
       else Formula.Exists t (Formula.Until \<phi> I \<psi>))"
 | "ex_into t \<phi> = Formula.Exists t \<phi>"
 
-text \<open>A comparison conjoined to a window aggregation, or to a multiway conjunction containing one,
-  filters the groups before they are built; conjoined to a Since or Until whose right operand binds
-  its variables, it moves into the right operand, as comparisons do not depend on the time point:
-  it then filters the tuples entering the window rather than the window's result at every time
-  point.\<close>
+text \<open>A comparison or an equality with a variable, conjoined to a window aggregation, or to a
+  multiway conjunction containing one, filters the groups before they are built; conjoined to a
+  Since or Until whose right operand binds its variables, it moves into the right operand, as
+  such constraints do not depend on the time point: it then filters the tuples entering the window
+  rather than the window's result at every time point.  An equality of a variable with a constant
+  also instantiates the variable in a predicate it is conjoined to, which then matches only the
+  events with that constant.\<close>
 
 definition is_cmp :: "'t Formula.formula \<Rightarrow> bool" where
-  "is_cmp c = (case c of Formula.Less _ _ \<Rightarrow> True | Formula.LessEq _ _ \<Rightarrow> True | _ \<Rightarrow> False)"
+  "is_cmp c = (case c of Formula.Less _ _ \<Rightarrow> True | Formula.LessEq _ _ \<Rightarrow> True
+     | Formula.Eq t1 t2 \<Rightarrow> \<not> (Formula.is_Const t1 \<and> Formula.is_Const t2) | _ \<Rightarrow> False)"
+
+definition eqc :: "'t Formula.formula \<Rightarrow> (nat \<times> event_data) option" where
+  "eqc c = (case c of
+      Formula.Eq (Formula.Var x) (Formula.Const d) \<Rightarrow> Some (x, d)
+    | Formula.Eq (Formula.Const d) (Formula.Var x) \<Rightarrow> Some (x, d)
+    | _ \<Rightarrow> None)"
+
+definition inst_trm :: "nat \<Rightarrow> event_data \<Rightarrow> Formula.trm \<Rightarrow> Formula.trm" where
+  "inst_trm x d t = (case t of Formula.Var y \<Rightarrow> (if y = x then Formula.Const d else t) | _ \<Rightarrow> t)"
+
+text \<open>The predicate of a conjunction, under the equalities with constants conjoined to it.\<close>
+
+fun and_sel :: "'t Formula.formula \<Rightarrow> 't Formula.formula \<Rightarrow> 't Formula.formula" where
+  "and_sel (Formula.Pred r ts) c = (case eqc c of
+      Some (x, d) \<Rightarrow> Formula.And (Formula.Pred r (map (inst_trm x d) ts)) c
+    | None \<Rightarrow> Formula.And (Formula.Pred r ts) c)"
+| "and_sel (Formula.And \<beta> c0) c = (if eqc c0 \<noteq> None \<and> eqc c \<noteq> None \<and> Formula.fv c \<subseteq> Formula.fv \<beta>
+      then Formula.And (and_sel \<beta> c) c0 else Formula.And (Formula.And \<beta> c0) c)"
+| "and_sel \<beta> c = Formula.And \<beta> c"
 
 definition is_wagg :: "'t Formula.formula \<Rightarrow> bool" where
   "is_wagg e = (case e of Formula.Agg _ _ _ _ (Formula.Since _ _ _) \<Rightarrow> True
      | Formula.Agg _ _ _ _ (Formula.Until _ _ _) \<Rightarrow> True | _ \<Rightarrow> False)"
 
+definition is_psel :: "'t Formula.formula \<Rightarrow> bool" where
+  "is_psel e = (case e of Formula.Pred _ _ \<Rightarrow> True | Formula.And _ c0 \<Rightarrow> eqc c0 \<noteq> None | _ \<Rightarrow> False)"
+
 definition cstr_into :: "'t Formula.formula \<Rightarrow> 't Formula.formula \<Rightarrow> 't Formula.formula option" where
-  "cstr_into c e = (if is_wagg e \<and> safe_formula e \<and> Formula.fv c \<subseteq> Formula.fv e then Some (Formula.And e c)
+  "cstr_into c e = (if is_wagg e \<and> \<not> safe_formula c \<and> safe_formula e \<and> Formula.fv c \<subseteq> Formula.fv e
+       then Some (Formula.And e c)
      else (case e of
        Formula.Since \<alpha> I \<beta> \<Rightarrow> (if safe_formula e \<and> Formula.fv c \<subseteq> Formula.fv \<beta>
-         then Some (Formula.Since \<alpha> I (Formula.And \<beta> c)) else None)
+         then Some (Formula.Since \<alpha> I (and_sel \<beta> c)) else None)
      | Formula.Until \<alpha> I \<beta> \<Rightarrow> (if safe_formula e \<and> Formula.fv c \<subseteq> Formula.fv \<beta>
-         then Some (Formula.Until \<alpha> I (Formula.And \<beta> c)) else None)
-     | _ \<Rightarrow> None))"
+         then Some (Formula.Until \<alpha> I (and_sel \<beta> c)) else None)
+     | _ \<Rightarrow> (if is_psel e \<and> eqc c \<noteq> None \<and> safe_formula e \<and> Formula.fv c \<subseteq> Formula.fv e
+         then Some (and_sel e c) else None)))"
 
 fun ands_cstr :: "'t Formula.formula \<Rightarrow> 't Formula.formula list \<Rightarrow> 't Formula.formula list option" where
   "ands_cstr c [] = None"
@@ -69,6 +96,15 @@ definition and_cstr :: "'t Formula.formula \<Rightarrow> 't Formula.formula \<Ri
     | _ \<Rightarrow> (case cstr_into c X of Some X' \<Rightarrow> X' | None \<Rightarrow> Formula.And X c))
     else Formula.And X c)"
 
+definition cstr_map :: "'t Formula.formula \<Rightarrow> 't Formula.formula \<Rightarrow> 't Formula.formula" where
+  "cstr_map c e = (case cstr_into c e of Some e' \<Rightarrow> e' | None \<Rightarrow> e)"
+
+text \<open>In a multiway conjunction, each comparison or equality among the conjuncts is also moved into
+  every other conjunct it applies to; it stays a conjunct itself.\<close>
+
+definition ands_push :: "'t Formula.formula list \<Rightarrow> 't Formula.formula list" where
+  "ands_push l = fold (\<lambda>c. map (cstr_map c)) (filter is_cmp l) l"
+
 fun push_ex :: "'t Formula.formula \<Rightarrow> 't Formula.formula" where
   "push_ex (Formula.Exists t \<phi>) = ex_into t (push_ex \<phi>)"
 | "push_ex (Formula.Neg \<phi>) = Formula.Neg (push_ex \<phi>)"
@@ -77,7 +113,7 @@ fun push_ex :: "'t Formula.formula \<Rightarrow> 't Formula.formula" where
       Formula.Trigger _ _ _ \<Rightarrow> Formula.And \<phi> \<psi>
     | Formula.Release _ _ _ \<Rightarrow> Formula.And \<phi> \<psi>
     | _ \<Rightarrow> and_cstr (push_ex \<phi>) (push_ex \<psi>))"
-| "push_ex (Formula.Ands l) = Formula.Ands (map push_ex l)"
+| "push_ex (Formula.Ands l) = Formula.Ands (ands_push (map push_ex l))"
 | "push_ex (Formula.Let p \<phi> \<psi>) = Formula.Let p (push_ex \<phi>) (push_ex \<psi>)"
 | "push_ex (Formula.Agg y \<omega> tys f \<phi>) = Formula.Agg y \<omega> tys f (push_ex \<phi>)"
 | "push_ex (Formula.Prev I \<phi>) = Formula.Prev I (push_ex \<phi>)"
