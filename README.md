@@ -325,10 +325,10 @@ at most the union of its results on each.
 
 The loop is the algorithm's (`letrec_meval1`), and the executable monitor runs it with its own
 evaluator on the body and on the formula after `IN` (node `ELetRec` in `Monitor_Exec/Exec_Eval`),
-so each round evaluates the body with the optimized joins and tables of the other operators; only a
-body or formula after `IN` with an operator that the evaluator does not cover is left to the
-algorithm. The
-transitive closure of a chain of edges at one time point takes 0.02 s for 100 edges (about 5 000
+so each round evaluates the body with the executable joins and windows of the other operators,
+without indices, and the formula after `IN` is evaluated with indices; only a body or formula after
+`IN` with an operator that the evaluator does not cover is left to the algorithm. The transitive
+closure of a chain of edges at one time point takes 0.02 s for 100 edges (about 5 000
 pairs), 0.08 s for 200 and 0.36 s for 400; before the semi-naive iteration, 200 edges took 7
 seconds. The non-linear variant takes 0.37 s for 100 edges and 3.3 s for 200.
 
