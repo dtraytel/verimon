@@ -60,9 +60,7 @@ let run cfg cf st fin n lsig =
   let logfile = string_of_chars (V.c_log cfg) in
   let ff f = Printf.sprintf "%g" f in
   let ln = Verimon_io.init_lines logfile in
-  let item_off = ref (-1) and item_pos = ref Lexing.dummy_pos in
-  let position off =
-    if off = !item_off then !item_pos else Verimon_io.position ln off in
+  let position off = Verimon_io.position ln off in
   let cur_tp = ref 0 in
   let error off msg =
     prerr_endline "ERROR while parsing log:";
@@ -89,11 +87,7 @@ let run cfg cf st fin n lsig =
   let last_pending = ref (-1) in
   let forget st =
     let (_, (_, (_, sp))) = fst st in
-    let sp = Verimon_io.int_of_z sp in
-    if sp <> !item_off then begin
-      item_off := sp;
-      item_pos := Verimon_io.position ln sp
-    end;
+    Verimon_io.set_mark ln (Verimon_io.int_of_z sp);
     let pending = Verimon_io.int_of_z (V.vpending st) in
     if pending <> !last_pending then begin
       last_pending := pending;
