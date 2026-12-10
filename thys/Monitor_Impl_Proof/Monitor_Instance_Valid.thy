@@ -162,56 +162,6 @@ qed
 
 subsection \<open>Instances of the algorithm\<close>
 
-interpretation verimon_maux: maux valid_vmsaux init_vmsaux add_new_ts_vmsaux join_vmsaux
-  add_new_table_vmsaux result_vmsaux valid_vmuaux init_vmuaux add_new_vmuaux length_vmuaux
-  eval_vmuaux valid_mmtaux init_mmtaux update_mmtaux result_mmtaux bin_join mmulti_join
-  unfolding valid_vmsaux_def init_vmsaux_def add_new_ts_vmsaux_def join_vmsaux_def
-    add_new_table_vmsaux_def result_vmsaux_def valid_vmuaux_def init_vmuaux_def add_new_vmuaux_def
-    length_vmuaux_def eval_vmuaux_def 
-proof (unfold_locales, goal_cases)
-next
-  case (2 args cur aux auxlist nt)
-  then show ?case
-    by clarsimp
-next
-  case (3 args cur aux auxlist rel1)
-  then show ?case
-    by clarsimp
-next
-  case (4 args cur aux auxlist rel2)
-  then show ?case
-    by clarsimp
-next
-  case (5 args cur aux auxlist)
-  then show ?case
-    by clarsimp
-next
-  case (7 args cur aux auxlist rel1 rel2 nt)
-  then show ?case
-    by clarsimp
-next
-  case (8 args cur aux auxlist)
-  then show ?case
-    by clarsimp
-next
-  case (9 args cur aux auxlist nt res aux' res' auxlist')
-  then show ?case
-    by clarsimp
-next
-  case (10 I L R pos n agg)
-  then show ?case
-    using valid_init_mmtaux[of I L R pos n agg]
-    by (auto simp: Let_def split: if_splits)
-next
-  case (11 cur nt args l r aux auxlist)
-  then show ?case 
-    using valid_update_mmtaux by blast
-next
-  case (12 args cur aux auxlist)
-  then show ?case 
-    using valid_result_mmtaux by blast
-qed (simp_all del: bin_join.simps mmulti_join.simps add: bin_join_table mmulti_join_correct)
-
 interpretation default_maux: maux 
   valid_mmasaux "init_mmasaux :: _ \<Rightarrow> mmasaux" add_new_ts_mmasaux gc_join_mmasaux 
     add_new_table_mmasaux result_mmasaux

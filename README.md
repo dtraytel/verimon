@@ -171,7 +171,7 @@ reads the files and the log, prints the texts and verdicts the generated code gi
 locates errors in the log by line and column; the code printings, which map types and
 operations of the logic to OCaml's: characters, byte strings, the literals of natural numbers,
 the machine words of the AFP entry Native_Word, floating-point numbers, Zarith's integer
-comparison, the flag that selects the join algorithm, and four functions of `CLI_Export`
+comparison, and four functions of `CLI_Export`
 (byte strings of character lists, the decimal representation of integers, implemented in
 `src/verimon_runtime.ml`, and the test whether a string is quoted), none of which relies on
 how Zarith represents integers; and the code generator of Isabelle, the OCaml compiler and the
@@ -192,8 +192,7 @@ The formalization
 | `thys/VeriMon_Parsers` | `VeriMon_Parsers` | Both parsers and Containers in one heap, the parent of the monitor's sessions; the OCaml setup of Native_Word's machine words and the log lexer's loops and integer fields with machine-word indices, skipping the events of unused predicates without building tokens (`Log_Native`) |
 | `thys/Monitor_Algorithm` | `Monitor_Algorithm` | The monitoring algorithm, in a locale over its auxiliary structures and joins |
 | `thys/Monitor_Algorithm_Proof` | `Monitor_Algorithm_Proof` | Progress, the algorithm's invariant and correctness |
-| `thys/Monitor_Data_Structures` | `Monitor_Data_Structures` | Generic data structures: queues, deques, order-statistic trees, clusters, facts on mappings, sliding-window aggregation |
-| `thys/Generic_Join_Devel` | `Generic_Join_Devel` | Multi-way joins |
+| `thys/Monitor_Data_Structures` | `Monitor_Data_Structures` | Generic data structures: queues, deques, order-statistic trees, clusters, grouping by keys, facts on mappings, sliding-window aggregation |
 | `thys/Monitor_Impl` | `Monitor_Impl` | The concrete auxiliary structures and joins and the algorithm's instance with them (definitions and code equations) |
 | `thys/Monitor_Impl_Proof` | `Monitor_Impl_Proof` | The invariants of the concrete structures; the instance meets the algorithm's assumptions |
 | `thys/Monitor_Exec` | `Monitor_Exec` | The executable monitor, the monitor on the bytes of a log, and the code-generator setup (definitions and code equations) |
@@ -226,8 +225,8 @@ the correctness proofs. The sessions form one chain: the formula parser, `VeriMo
 the code sessions from `MFOTL_Monitor_Devel` to `Monitor_Exec`, and on top of them both
 `VeriMon_CLI` (the code export) and the proof sessions from `Monitor_Algorithm_Proof` to
 `VeriMon_CLI_Proof`, which checks the command-line theories of `VeriMon_CLI` again. The small
-sessions `MFODL_Syntax`, `Log_Parser`, `MFODL_Frontend`, `Monitor_Data_Structures` and
-`Generic_Join_Devel` also build on their own and are checked again where the chain imports them.
+sessions `MFODL_Syntax`, `Log_Parser`, `MFODL_Frontend` and `Monitor_Data_Structures` also
+build on their own and are checked again where the chain imports them.
 
 
 Recursive definitions

@@ -278,7 +278,7 @@ proof -
     using sub by (simp add: cols_union_subset)
   have m: "minit0 n (Formula.Trigger \<phi> I \<psi>) = MTrigger ?args
       (minit0 n \<phi>) (minit0 n \<psi>) ([], []) [] (init_mmtaux ?args)"
-    using sp by (simp add: verimon_maux.init_trigger_def)
+    using sp by (simp add: mtaux_ops.init_trigger_def)
   note zz = eof_trigger_z[OF z[unfolded m e]]
   have s1: "eofc n tw \<phi>" using zz(1) by (intro i1) (simp add: init_args_def)
   have s2: "eofc n tw \<psi>" using zz(2) by (intro i2) (simp add: init_args_def)
@@ -602,7 +602,7 @@ next
     have m: "minit0 n (Formula.And \<phi> (Formula.Trigger \<phi>' I \<psi>')) =
         MAndTrigger (Formula.fv_list \<phi>) (minit0 n \<phi>) ([], []) ?args
           (minit0 n \<phi>') (minit0 n \<psi>') ([], []) [] (init_mmtaux ?args)"
-      using nst sp' by (simp add: no_safe_assign_trigger verimon_maux.init_and_trigger_def)
+      using nst sp' by (simp add: no_safe_assign_trigger mtaux_ops.init_and_trigger_def)
     have ag: "args_L ?args = Formula.fv_list \<phi>'" "args_R ?args = Formula.fv_list \<psi>'"
       "args_ivl ?args = I" "args_pos ?args = True"
       by (simp_all add: init_args_def)
@@ -946,7 +946,7 @@ next
     let ?args = "init_args I n (Formula.fv_list \<phi>) (Formula.fv_list \<psi>) True None"
     have m: "minit0 n (Formula.Trigger \<phi> I \<psi>) = MTrigger ?args
         (minit0 n \<phi>) (minit0 n \<psi>) ([], []) [] (init_mmtaux ?args)"
-      using True by (simp add: verimon_maux.init_trigger_def)
+      using True by (simp add: mtaux_ops.init_trigger_def)
     note z = eof_trigger_z[OF Trigger_0.prems(2)[unfolded m e]]
     have z1: "eofz n \<phi>" and z2: "eofz n \<psi>" using z by (simp_all add: init_args_def)
     have s2: "eofc n tw \<psi>" by (rule Trigger_0(5)[OF _ z2]) (use b in auto)
@@ -975,7 +975,7 @@ next
     let ?args = "init_args I n (Formula.fv_list \<chi>) (Formula.fv_list \<psi>) False None"
     have m: "minit0 n (Formula.Trigger \<phi> I \<psi>) = MTrigger ?args
         (minit0 n \<chi>) (minit0 n \<psi>) ([], []) [] (init_mmtaux ?args)"
-      using False phi by (simp add: verimon_maux.init_trigger_def)
+      using False phi by (simp add: mtaux_ops.init_trigger_def)
     note z = eof_trigger_z[OF Trigger_0.prems(2)[unfolded m e]]
     have z1: "eofz n \<chi>" and z2: "eofz n \<psi>" using z by (simp_all add: init_args_def)
     have s2: "eofc n tw \<psi>" by (rule Trigger_0(5)[OF _ z2]) (use b in auto)

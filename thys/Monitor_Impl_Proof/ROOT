@@ -4,8 +4,6 @@ session Monitor_Impl_Proof (AFP) = Monitor_Algorithm_Proof +
   description
     "The concrete auxiliary structures meet their specifications (the valid_* invariants), and
      the concrete instance default_maux of the monitoring algorithm is an instance of maux."
-  sessions
-    Generic_Join_Devel
   theories
     Optimized_Common_Facts
     Optimized_Since_Valid

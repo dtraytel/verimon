@@ -4,7 +4,6 @@ MFOTL_Monitor_Devel
 MFODL_Logic
 MFODL_Frontend
 Monitor_Data_Structures
-Generic_Join_Devel
 Monitor_Algorithm
 Monitor_Algorithm_Proof
 Monitor_Impl

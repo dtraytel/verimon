@@ -178,26 +178,6 @@ lemma mapping_delete_set_code[code]:
   "mapping_delete_set m A = (if finite A then set_fold_cfi mapping_delete_set_cfi m A else Code.abort (STR ''mapping_delete_set: infinite'') (\<lambda>_. mapping_delete_set m A))"
   using mapping_delete_fold[of A m] by (simp add: mapping_delete_set_cfi.rep_eq set_fold_cfi.rep_eq)
 
-definition remove_Union where
-  "remove_Union A X B = A - (\<Union>x \<in> X. B x)"
-
-lemma remove_Union_finite:
-  assumes "finite X"
-  shows "remove_Union A X B = Finite_Set.fold (\<lambda>x A. A - B x) A X"
-proof -
-  interpret comp_fun_idem "\<lambda>x A. A - B x"
-    by unfold_locales auto
-  from assms show ?thesis
-    by (induct X arbitrary: A rule: finite_induct) (auto simp: remove_Union_def)
-qed
-
-lift_definition remove_Union_cfi :: "('a \<Rightarrow> 'b set) \<Rightarrow> ('a, 'b set) comp_fun_idem" is "\<lambda>B x A. A - B x"
-  by unfold_locales auto
-
-lemma remove_Union_code[code]: "remove_Union A X B =
-  (if finite X then set_fold_cfi (remove_Union_cfi B) A X else A - (\<Union>x \<in> X. B x))"
-  by (transfer fixing: A X B) (use remove_Union_finite[of X A B] in \<open>auto simp add: remove_Union_def\<close>)
-
 lift_definition update_mapping_with :: "('a \<Rightarrow> 'b \<Rightarrow> 'b \<Rightarrow> 'b) \<Rightarrow> 'a \<Rightarrow> 'b \<Rightarrow> ('a, 'b) mapping \<Rightarrow> ('a, 'b) mapping" is
   "\<lambda>f k v m. case m k of None \<Rightarrow> m(k \<mapsto> v) | Some v' \<Rightarrow> m(k \<mapsto> f k v' v)" .
 
@@ -405,37 +385,5 @@ lemma upd_nested_insert:
     upd_set'_aux4[of _ A d f]
   by (auto simp add: Let_def upd_nested_lookup upd_set'_lookup Mapping.lookup_update'
       split: option.splits prod.splits if_splits intro!: mapping_eqI)
-
-definition to_add_set where
-  "to_add_set a m tmp = {b. (a, b) \<in> tmp \<and> Mapping.lookup m b = None}"
-
-definition to_add_set_fun :: "'b \<Rightarrow> ('a, 'c) mapping \<Rightarrow> 'b \<times> 'a \<Rightarrow> 'a set \<Rightarrow> 'a set" where
-  "to_add_set_fun a m elem s = (if a = fst elem \<and> Mapping.lookup m (snd elem) = None then Set.insert (snd elem) s else s)"
-
-lemma to_add_set_empty: "to_add_set a m {} = {}"
-  unfolding to_add_set_def by auto
-
-lemma to_add_set_fold:
-  assumes "finite tmp"
-  shows "to_add_set a m tmp = Finite_Set.fold (to_add_set_fun a m) {} tmp"
-proof -
-  interpret comp_fun_idem "to_add_set_fun a m"
-    by(unfold_locales) (auto simp:to_add_set_fun_def comp_def split:if_splits)
-  from assms show ?thesis
-  proof (induction tmp)
-    case empty
-    then show ?case using to_add_set_empty[of a m] by simp
-  next
-    case (insert a A)
-    show ?case unfolding fold_insert[OF insert(1-2)] insert(3)[symmetric] unfolding to_add_set_def to_add_set_fun_def
-      by transfer auto
-   qed 
- qed
-
-lift_definition to_add_set_cfi :: "'b \<Rightarrow> ('a, 'c) mapping \<Rightarrow> (('b \<times> 'a), 'a set) comp_fun_idem" is 
-  "\<lambda>a m. to_add_set_fun a m" by(unfold_locales) (auto simp:to_add_set_fun_def comp_def split:if_splits)
-
-lemma to_add_set_code[code]: "to_add_set a m tmp = (if finite tmp then set_fold_cfi (to_add_set_cfi a m) {} tmp else Code.abort (STR ''to_add_set: infinite set'') (\<lambda>_. to_add_set a m tmp))"
-  using to_add_set_fold[of tmp a m] by transfer auto
 
 end

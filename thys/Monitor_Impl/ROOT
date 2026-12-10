@@ -5,7 +5,6 @@ session Monitor_Impl (AFP) = Monitor_Algorithm +
     "The concrete auxiliary structures and joins of the monitoring algorithm, and its instance
      default_maux; the code-generator setup the instance needs."
   sessions
-    Generic_Join_Devel
     Monitor_Data_Structures
     "HOL-Data_Structures"
   theories

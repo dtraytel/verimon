@@ -5,7 +5,7 @@ theory Optimized_Agg_Temporal
     Optimized_Until
 begin
 
-section \<open>Aggregation in Since and Until\<close>
+section \<open>Aggregation in Since\<close>
 
 subsection \<open>Since with aggregation\<close>
 
@@ -25,9 +25,6 @@ fun delete_maggaux' :: "aggargs \<Rightarrow> event_data table \<Rightarrow> agg
   "delete_maggaux' args X (Some aux) = (let (v', aux') = delete_maggaux args X aux in
                                        if v' then Some aux' else None)"
 
-fun result_maggaux' :: "aggargs \<Rightarrow> aggaux option \<Rightarrow> event_data table option" where
-  "result_maggaux' args None = None" |
-  "result_maggaux' args (Some aux) = Some (result_maggaux args aux)"
 
 fun valid_maggaux' :: "aggargs \<Rightarrow> aggaux option \<Rightarrow> event_data table \<Rightarrow> bool" where
   "valid_maggaux' args None X = True" |
@@ -128,103 +125,5 @@ fun result_mmasaux :: "args \<Rightarrow> mmasaux \<Rightarrow> event_data table
       (Some aggargs, Some aux) \<Rightarrow> result_maggaux aggargs aux |
       (Some aggargs, None) \<Rightarrow> eval_aggargs aggargs table_in |
       (None, _) \<Rightarrow> table_in)"
-
-subsection \<open>Until with aggregation\<close>
-
-type_synonym mmauaux = "event_data mmuaux \<times> aggaux option"
-
-fun valid_mmauaux' :: "args \<Rightarrow> ts \<Rightarrow> ts \<Rightarrow> mmauaux \<Rightarrow> event_data muaux \<Rightarrow> bool" where
-  "valid_mmauaux' args cur dt ((tp, tss, tables, len, result, a1_map, a2_map, tstp_map, done), aggaux) auxlist 
- = (valid_mmuaux' args cur dt (tp, tss, tables, len, result, a1_map, a2_map, tstp_map, done) auxlist \<and>
-  (case args_agg args of
-      Some aggargs \<Rightarrow> (valid_maggaux' aggargs aggaux (Mapping.keys (the (Mapping.lookup a2_map (tp - len))))) |
-      None \<Rightarrow> True))"
-
-definition valid_mmauaux :: "args \<Rightarrow> ts \<Rightarrow> mmauaux \<Rightarrow> event_data muaux \<Rightarrow> bool" where
-  "valid_mmauaux args cur = valid_mmauaux' args cur cur"
-
-fun init_mmauaux :: "args \<Rightarrow> mmauaux" where
-  "init_mmauaux args = (init_mmuaux args, (case args_agg args of
-    Some aggargs \<Rightarrow> init_maggaux' aggargs |
-    None \<Rightarrow> None))"
-
-fun lin_ts_mmauaux :: "mmauaux \<Rightarrow> ts list" where
-  "lin_ts_mmauaux ((tp, tss, len, tables, result, a1_map, a2_map, tstp_map, done), auxs) =
-    linearize tss"
-
-fun eval_step_mmauaux :: "args \<Rightarrow> mmauaux \<Rightarrow> mmauaux" where
-  "eval_step_mmauaux args ((tp, tss, tables, len, result, a1_map, a2_map, tstp_map, done), aggaux) = 
-  (case safe_hd tss of 
-  (Some ts, tss') \<Rightarrow>
-    (case args_agg args of 
-    None \<Rightarrow> (eval_step_mmuaux args (tp, tss, tables, len, result, a1_map, a2_map, tstp_map, done), aggaux) |
-    Some aggargs \<Rightarrow>
-      (case Mapping.lookup a2_map (tp - len) of 
-      Some m \<Rightarrow> 
-        let I = args_ivl args;
-        tss' = tl_queue tss';
-        (ts', tss'') = case safe_hd tss' of 
-              (Some ts', tss'') \<Rightarrow> (ts', tss'') |
-              (None, tss'') \<Rightarrow> (0, tss'');
-        (tables, taken) = takedropWhile_queue (\<lambda>(table, tstp). \<not> ts_tp_lt I ts' (tp - len + 1) tstp) tables;
-        to_del_approx = \<Union>(set (map fst taken));
-        to_del = Set.filter (\<lambda>x. case Mapping.lookup m x of Some tstp \<Rightarrow> (\<not>ts_tp_lt I ts' (tp - len + 1) tstp) |
-                                                            None \<Rightarrow> False) to_del_approx;
-        m'' = mapping_delete_set m to_del;
-        result' = if len = 1 then {} else (result - to_del) \<union> (case Mapping.lookup a2_map (tp - len + 1) of Some m' \<Rightarrow> Mapping.keys m');
-        to_ins = case Mapping.lookup a2_map (tp - len + 1) of Some m' \<Rightarrow> m';
-        a2_map = if len = 1 then Mapping.update tp Mapping.empty a2_map
-                 else Mapping.update (tp - len + 1)
-          (Mapping.combine (\<lambda>tstp tstp'. max_tstp tstp tstp') m'' to_ins) a2_map;
-        a2_map = Mapping.delete (tp - len) a2_map;
-        tstp_map = Mapping.delete (tp - len) tstp_map;
-        agg_result = result_maggaux' aggargs aggaux;
-        T = case agg_result of Some k \<Rightarrow> k |
-                               None \<Rightarrow> eval_args_agg args (Mapping.keys m);
-        to_ins = Mapping.filter (\<lambda>k v. Mapping.lookup m'' k = None) to_ins;
-        aggaux = (if len = 1 then init_maggaux' aggargs else insert_maggaux' aggargs (Mapping.keys to_ins) (delete_maggaux' aggargs to_del aggaux)) in
-        ((tp, tss'', tables, len - 1, result', a1_map, a2_map, tstp_map, T # done), aggaux))))"
-
-fun shift_mmauaux :: "args \<Rightarrow> ts \<Rightarrow> mmauaux \<Rightarrow> mmauaux" where
-  "shift_mmauaux args nt ((tp, tss, tables, len, result, a1_map, a2_map, tstp_map, done), auxs) =
-    (let (tss_queue, tss') = takeWhile_queue (\<lambda>t. \<not> memR (args_ivl args) (nt - t)) tss in
-    foldl (\<lambda>aux _. eval_step_mmauaux args aux) ((tp, tss', tables, len, result,
-      a1_map, a2_map, tstp_map, done), auxs) (linearize tss_queue))"
-
-fun add_new_mmauaux :: "args \<Rightarrow> event_data table \<Rightarrow> event_data table \<Rightarrow> ts \<Rightarrow> mmauaux \<Rightarrow> mmauaux" where
-  "add_new_mmauaux args rel1 rel2 nt (mmuaux, aggaux) =
-    (case args_agg args of 
-     None \<Rightarrow> let (tp, tss, tables, len, result,  a1_map, a2_map, tstp_map, done) = add_new_mmuaux args rel1 rel2 nt mmuaux in
-  ((tp, tss, tables, len, result, a1_map, a2_map, tstp_map, done), aggaux) |
-     Some aggargs \<Rightarrow>
-    (let ((tp, tss, tables, len, result, a1_map, a2_map, tstp_map, done), aggaux) = shift_mmauaux args nt (mmuaux, aggaux);
-    I = args_ivl args; pos = args_pos args;
-    new_tstp = (if memL I 0 then Inr tp else Inl nt);
-    tstp_map = Mapping.update tp nt tstp_map;
-    m = case Mapping.lookup a2_map (tp - len) of Some m \<Rightarrow> m;
-    tmp = \<Union>((\<lambda>as. case Mapping.lookup a1_map (restrict (args_L args) (args_R args) as) of None \<Rightarrow>
-      (if \<not>pos then {(tp - len, as)} else {})
-      | Some tp' \<Rightarrow> if pos then {(max (tp - len) tp', as)}
-      else {(max (tp - len) (tp' + 1), as)}) ` rel2) \<union> (if memL I 0 then {tp} \<times> rel2 else {});
-    tmp = Set.filter (\<lambda>(tp, as). case Mapping.lookup tstp_map tp of Some ts \<Rightarrow> memL I (nt - ts)) tmp;
-    table = snd ` tmp;
-    tables = append_queue (table, if memL I 0 then Inr tp else Inl nt) tables;
-    a2_map' = Mapping.update (tp + 1) Mapping.empty
-      (upd_nested a2_map new_tstp (max_tstp new_tstp) tmp);
-    a1_map = (if pos then Mapping.filter (\<lambda>as _. as \<in> rel1)
-      (upd_set a1_map (\<lambda>_. tp) (rel1 - Mapping.keys a1_map)) else upd_set a1_map (\<lambda>_. tp) rel1);
-    to_add = {b. (tp - len, b) \<in> tmp \<and> Mapping.lookup m b = None};
-    tss = append_queue nt tss in
-    ((tp + 1, tss, tables, len + 1, result \<union> snd ` (Set.filter (\<lambda>(t, x). t = tp - len) tmp), a1_map, a2_map', tstp_map, done), insert_maggaux' aggargs to_add aggaux)))"
-
-fun length_mmauaux :: "args \<Rightarrow> mmauaux \<Rightarrow> nat" where
-  "length_mmauaux args ((tp, tss, tables, len, result, a1_map, a2_map, tstp_map, done), auxs) =
-    length done + len"
-
-fun eval_mmauaux' :: "args \<Rightarrow> ts \<Rightarrow> mmauaux \<Rightarrow> (event_data table list \<times> mmauaux)" where
-  "eval_mmauaux' args nt aux =
-    (let ((tp, tss, tables, len, result, a1_map, a2_map, tstp_map, done), auxs) =
-    shift_mmauaux args nt aux in
-    (rev done, ((tp, tss, tables, len, result, a1_map, a2_map, tstp_map, []), auxs)))"
 
 end

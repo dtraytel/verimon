@@ -1,6 +1,6 @@
 (*<*)
 theory Optimized_Join
-  imports "Generic_Join_Devel.Generic_Join" "MFODL_Logic.Table_Join"
+  imports "MFODL_Logic.Table_Join"
 begin
 (*>*)
 
@@ -66,101 +66,9 @@ next
   qed
 qed
 
-subsection \<open>Generic multi-way join\<close>
-
-text \<open>The sorted columns of the positive tables, in which the generic join returns its result.\<close>
-
-abbreviation mcols :: "nat list list \<Rightarrow> nat list" where
-  "mcols A_pos \<equiv> cols (\<Union>A\<in>set A_pos. set A)"
-
-fun mmulti_join' :: "(nat list list \<Rightarrow> nat list list \<Rightarrow> 'a table list \<Rightarrow> 'a table)" where
-  "mmulti_join' A_pos A_neg L = (
-    let Q = set (zip A_pos L) in
-    let Q_neg = set (zip A_neg (drop (length A_pos) L)) in
-    New_max_getIJ_wrapperGenericJoin Q Q_neg)"
-
-fun find_sub_in :: "'a list \<Rightarrow> 'a list list \<Rightarrow> bool \<Rightarrow>
-  ('a list list \<times> 'a list \<times> 'a list list) option" where
-  "find_sub_in X [] b = None"
-| "find_sub_in X (x # xs) b = (if (set x \<subseteq> set X \<or> (b \<and> set X \<subseteq> set x)) then Some ([], x, xs)
-    else (case find_sub_in X xs b of None \<Rightarrow> None | Some (ys, z, zs) \<Rightarrow> Some (x # ys, z, zs)))"
-
-lemma find_sub_in_sound: "find_sub_in X xs b = Some (ys, z, zs) \<Longrightarrow>
-  xs = ys @ z # zs \<and> (set z \<subseteq> set X \<or> (b \<and> set X \<subseteq> set z))"
-  by (induction X xs b arbitrary: ys z zs rule: find_sub_in.induct)
-     (fastforce split: if_splits option.splits)+
-
-fun find_sub_True :: "'a list list \<Rightarrow>
-  ('a list list \<times> 'a list \<times> 'a list list \<times> 'a list \<times> 'a list list) option" where
-  "find_sub_True [] = None"
-| "find_sub_True (x # xs) = (case find_sub_in x xs True of None \<Rightarrow>
-    (case find_sub_True xs of None \<Rightarrow> None
-    | Some (ys, w, ws, z, zs) \<Rightarrow> Some (x # ys, w, ws, z, zs))
-  | Some (ys, z, zs) \<Rightarrow> Some ([], x, ys, z, zs))"
-
-lemma find_sub_True_sound: "find_sub_True xs = Some (ys, w, ws, z, zs) \<Longrightarrow>
-  xs = ys @ w # ws @ z # zs \<and> (set z \<subseteq> set w \<or> set w \<subseteq> set z)"
-  using find_sub_in_sound
-  by (induction xs arbitrary: ys w ws z zs rule: find_sub_True.induct)
-     (fastforce split: option.splits)+
-
-fun find_sub_False :: "'a list list \<Rightarrow> 'a list list \<Rightarrow>
-  (('a list list \<times> 'a list \<times> 'a list list) \<times> ('a list list \<times> 'a list \<times> 'a list list)) option" where
-  "find_sub_False [] ns = None"
-| "find_sub_False (x # xs) ns = (case find_sub_in x ns False of None \<Rightarrow>
-    (case find_sub_False xs ns of None \<Rightarrow> None
-    | Some ((rs, w, ws), (ys, z, zs)) \<Rightarrow> Some ((x # rs, w, ws), (ys, z, zs)))
-  | Some (ys, z, zs) \<Rightarrow> Some (([], x, xs), (ys, z, zs)))"
-
-lemma find_sub_False_sound: "find_sub_False xs ns = Some ((rs, w, ws), (ys, z, zs)) \<Longrightarrow>
-  xs = rs @ w # ws \<and> ns = ys @ z # zs \<and> (set z \<subseteq> set w)"
-  using find_sub_in_sound
-  by (induction xs ns arbitrary: rs w ws ys z zs rule: find_sub_False.induct)
-     (fastforce split: option.splits)+
-fun proj_list_3 :: "'a list \<Rightarrow> ('b list \<times> 'b \<times> 'b list) \<Rightarrow> ('a list \<times> 'a \<times> 'a list)" where
-  "proj_list_3 xs (ys, z, zs) = (take (length ys) xs, xs ! (length ys),
-    take (length zs) (drop (length ys + 1) xs))"
-
-fun proj_list_5 :: "'a list \<Rightarrow>
-  ('b list \<times> 'b \<times> 'b list \<times> 'b \<times> 'b list) \<Rightarrow>
-  ('a list \<times> 'a \<times> 'a list \<times> 'a \<times> 'a list)" where
-  "proj_list_5 xs (ys, w, ws, z, zs) = (take (length ys) xs, xs ! (length ys),
-    take (length ws) (drop (length ys + 1) xs), xs ! (length ys + 1 + length ws),
-    drop (length ys + 1 + length ws + 1) xs)"
-
-fun dominate_True :: "nat list list \<Rightarrow> 'a table list \<Rightarrow>
-  ((nat list list \<times> nat list \<times> nat list list \<times> nat list \<times> nat list list) \<times>
-  ('a table list \<times> 'a table \<times> 'a table list \<times> 'a table \<times> 'a table list)) option" where  "dominate_True A_pos L_pos = (case find_sub_True A_pos of None \<Rightarrow> None
-  | Some split \<Rightarrow> Some (split, proj_list_5 L_pos split))"
-
-fun dominate_False :: "nat list list \<Rightarrow> 'a table list \<Rightarrow> nat list list \<Rightarrow> 'a table list \<Rightarrow>
-  (((nat list list \<times> nat list \<times> nat list list) \<times> nat list list \<times> nat list \<times> nat list list) \<times>
-  (('a table list \<times> 'a table \<times> 'a table list) \<times>
-  'a table list \<times> 'a table \<times> 'a table list)) option" where
-  "dominate_False A_pos L_pos A_neg L_neg = (case find_sub_False A_pos A_neg of None \<Rightarrow> None
-  | Some (pos_split, neg_split) \<Rightarrow>
-    Some ((pos_split, neg_split), (proj_list_3 L_pos pos_split, proj_list_3 L_neg neg_split)))"
-
-function mmulti_join_gen :: "(nat list list \<Rightarrow> nat list list \<Rightarrow> 'a table list \<Rightarrow> 'a table)" where
-  "mmulti_join_gen A_pos A_neg L = (if length A_pos + length A_neg \<noteq> length L then {} else
-    let L_pos = take (length A_pos) L; L_neg = drop (length A_pos) L in
-    (case dominate_True A_pos L_pos of None \<Rightarrow>
-      (case dominate_False A_pos L_pos A_neg L_neg of None \<Rightarrow> mmulti_join' A_pos A_neg L
-      | Some (((A_zs, A_x, A_xs), A_ws, A_y, A_ys), ((zs, x, xs), ws, y, ys)) \<Rightarrow>
-        mmulti_join_gen (A_zs @ A_x # A_xs) (A_ws @ A_ys)
-        ((zs @ bin_join A_x x False A_y y # xs) @ (ws @ ys)))
-    | Some ((A_zs, A_x, A_xs, A_y, A_ys), (zs, x, xs, y, ys)) \<Rightarrow>
-      mmulti_join_gen (A_zs @ cols_union A_x A_y # A_xs @ A_ys) A_neg
-      ((zs @ bin_join A_x x True A_y y # xs @ ys) @ L_neg)))"
-  by pat_completeness auto
-termination
-  by (relation "measure (\<lambda>(A_pos, A_neg, L). length A_pos + length A_neg)")
-    (use find_sub_True_sound find_sub_False_sound in \<open>fastforce split: option.splits\<close>)+
-
 subsection \<open>Left-deep binary joins\<close>
 
-text \<open>A left-deep sequence of binary joins followed by antijoins for the negated tables avoids
-  the large constant factors of the generic join.\<close>
+text \<open>A left-deep sequence of binary joins, followed by antijoins with the negated tables.\<close>
 
 fun mmulti_join_pos :: "nat list \<Rightarrow> 'a table \<Rightarrow> (nat list \<times> 'a table) list \<Rightarrow> nat list \<times> 'a table" where
   "mmulti_join_pos cs t [] = (cs, t)"
@@ -170,20 +78,17 @@ fun mmulti_join_neg :: "nat list \<Rightarrow> 'a table \<Rightarrow> (nat list 
   "mmulti_join_neg cs t [] = t"
 | "mmulti_join_neg cs t ((cs', t') # L) = mmulti_join_neg cs (bin_join cs t False cs' t') L"
 
-text \<open>The unspecified @{text use_generic_join} selects the strategy, and correctness is proved for
-  both; as their column orders differ, the result is reordered to the given columns.\<close>
-
-consts use_generic_join :: bool
-
 fun mmulti_join_pw :: "nat list list \<Rightarrow> nat list list \<Rightarrow> 'a table list \<Rightarrow> nat list \<times> 'a table" where
   "mmulti_join_pw A_pos A_neg L = (case zip A_pos L of [] \<Rightarrow> ([], {})
     | (A, t) # Lpos \<Rightarrow> (case mmulti_join_pos A t Lpos of (A', t') \<Rightarrow>
         (A', mmulti_join_neg A' t' (zip A_neg (drop (length A_pos) L)))))"
 
+text \<open>The result is reordered to the given columns.  (A @{text fun}, so that its equation can be
+  left out of the simplifier.)\<close>
+
 fun mmulti_join :: "nat list \<Rightarrow> nat list list \<Rightarrow> nat list list \<Rightarrow> 'a table list \<Rightarrow> 'a table" where
   "mmulti_join cs A_pos A_neg L =
-    (if use_generic_join then reorder cs (mcols A_pos) (mmulti_join_gen A_pos A_neg L)
-    else (case mmulti_join_pw A_pos A_neg L of (cs', t) \<Rightarrow> reorder cs cs' t))"
+    (case mmulti_join_pw A_pos A_neg L of (cs', t) \<Rightarrow> reorder cs cs' t)"
 
 (*<*)
 end
