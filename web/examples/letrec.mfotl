@@ -1,0 +1,3 @@
+LETREC reach(x, y) =
+  link(x, y) OR (EXISTS z. reach(x, z) AND link(z, y))
+IN compromised(x) AND reach(x, y)

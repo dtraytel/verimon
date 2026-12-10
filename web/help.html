@@ -99,6 +99,7 @@
           | <span class="nt">var</span> &lt;- <span class="nt">aggop</span> <span class="nt">var</span> [; <span class="nt">var</span> {, <span class="nt">var</span>}] <span class="nt">formula</span>
           | LET <span class="nt">pred</span> ( [<span class="nt">var</span> {, <span class="nt">var</span>}] ) = <span class="nt">formula</span> IN <span class="nt">formula</span>
           | LETPAST <span class="nt">pred</span> ( [<span class="nt">var</span> {, <span class="nt">var</span>}] ) = <span class="nt">formula</span> IN <span class="nt">formula</span>
+          | LETREC <span class="nt">pred</span> ( [<span class="nt">var</span> {, <span class="nt">var</span>}] ) = <span class="nt">formula</span> IN <span class="nt">formula</span>
           | FRZ <span class="nt">pred</span> ( [<span class="nt">var</span> {, <span class="nt">var</span>}] ) = <span class="nt">formula</span> IN <span class="nt">formula</span>
           | ( <span class="nt">formula</span> )
 <span class="nt">arg</span>      ::= <span class="nt">term</span> | _
@@ -146,7 +147,7 @@
       <code>ALWAYS</code>, <code>EXISTS</code> and <code>FORALL</code> include the Boolean
       connectives to their right but stop at a binary temporal operator, so
       <code>ONCE p(x) AND q(x) SINCE r(x)</code> is <code>(ONCE (p(x) AND q(x))) SINCE r(x)</code>.
-      <code>LET</code>, <code>LETPAST</code>, <code>FRZ</code> and aggregations include
+      <code>LET</code>, <code>LETPAST</code>, <code>LETREC</code>, <code>FRZ</code> and aggregations include
       everything to their right. When in doubt, add parentheses.</p>
 
     <h3>Semantics</h3>
@@ -181,6 +182,7 @@
       <tr><td><i class="m">σ</i>, <i class="m">v</i>, <i class="m">i</i> ⊨ <i class="m">y</i> <code>&lt;-</code> Ω <i class="m">x</i>; <span class="vec"><i class="m">g</i></span> <i class="m">α</i></td><td>if <i class="m">v</i>(<i class="m">y</i>) = Ω(<i class="m">M</i>) and, if <i class="m">M</i> = ⦃⦄, then <span class="vec"><i class="m">g</i></span> is empty, where Ω is <code>CNT</code>, <code>SUM</code>, <code>AVG</code>, <code>MIN</code>, <code>MAX</code> or <code>MED</code>, and <i class="m">M</i> = ⦃ <i class="m">u</i>(<i class="m">x</i>) | <i class="m">σ</i>, <i class="m">u</i>, <i class="m">i</i> ⊨ <i class="m">α</i>, <i class="m">u</i> = <i class="m">v</i> on <span class="vec"><i class="m">g</i></span> ⦄ has one element for each such <i class="m">u</i> on the free variables of <i class="m">α</i></td></tr>
       <tr><td><i class="m">σ</i>, <i class="m">v</i>, <i class="m">i</i> ⊨ <code>LET</code> <code>p</code>(<span class="vec"><i class="m">x</i></span>) = <i class="m">α</i> <code>IN</code> <i class="m">β</i></td><td>if <i class="m">σ</i>[<code>p</code> ⇛ λ<i class="m">j</i>. ⟦<i class="m">α</i>; <span class="vec"><i class="m">x</i></span>⟧<span class="ss"><span><i class="m">σ</i></span><span><i class="m">j</i></span></span>], <i class="m">v</i>, <i class="m">i</i> ⊨ <i class="m">β</i></td></tr>
       <tr><td><i class="m">σ</i>, <i class="m">v</i>, <i class="m">i</i> ⊨ <code>LETPAST</code> <code>p</code>(<span class="vec"><i class="m">x</i></span>) = <i class="m">α</i> <code>IN</code> <i class="m">β</i></td><td>if <i class="m">σ</i>[<code>p</code> ⇛ λ<i class="m">j</i>. fp<sub><i class="m">j</i></sub>(λ<i class="m">S</i> <i class="m">k</i>. ⟦<i class="m">α</i>; <span class="vec"><i class="m">x</i></span>⟧<span class="ss"><span><i class="m">σ</i>[<code>p</code> ⇛ <i class="m">S</i>]</span><span><i class="m">k</i></span></span>)], <i class="m">v</i>, <i class="m">i</i> ⊨ <i class="m">β</i></td></tr>
+      <tr><td><i class="m">σ</i>, <i class="m">v</i>, <i class="m">i</i> ⊨ <code>LETREC</code> <code>p</code>(<span class="vec"><i class="m">x</i></span>) = <i class="m">α</i> <code>IN</code> <i class="m">β</i></td><td>if <i class="m">σ</i>[<code>p</code> ⇛ λ<i class="m">j</i>. lfp<sub><i class="m">j</i></sub>(λ<i class="m">S</i> <i class="m">k</i>. ⟦<i class="m">α</i>; <span class="vec"><i class="m">x</i></span>⟧<span class="ss"><span><i class="m">σ</i>[<code>p</code> ⇛ <i class="m">S</i>]</span><span><i class="m">k</i></span></span>)], <i class="m">v</i>, <i class="m">i</i> ⊨ <i class="m">β</i></td></tr>
       <tr><td><i class="m">σ</i>, <i class="m">v</i>, <i class="m">i</i> ⊨ <code>FRZ</code> <code>p</code>(<span class="vec"><i class="m">x</i></span>) = <i class="m">α</i> <code>IN</code> <i class="m">β</i></td><td>if <i class="m">σ</i>[<code>p</code> ⇛ λ<i class="m">j</i>. ⟦<i class="m">α</i>; <span class="vec"><i class="m">x</i></span>⟧<span class="ss"><span><i class="m">σ</i></span><span><i class="m">i</i></span></span>], <i class="m">v</i>, <i class="m">i</i> ⊨ <i class="m">β</i></td></tr>
     </table>
     <p>where</p>
@@ -188,6 +190,7 @@
       <tr><td>⟦<i class="m">α</i>; <span class="vec"><i class="m">x</i></span>⟧<span class="ss"><span><i class="m">σ</i></span><span><i class="m">j</i></span></span></td><td>= { <i class="m">v</i>(<span class="vec"><i class="m">x</i></span>) | <i class="m">σ</i>, <i class="m">v</i>, <i class="m">j</i> ⊨ <i class="m">α</i> } &nbsp; <span class="note">the satisfactions of <i class="m">α</i> at <i class="m">j</i>, as tuples of the values of <span class="vec"><i class="m">x</i></span></span></td></tr>
       <tr><td><i class="m">σ</i>[<code>p</code> ⇛ <i class="m">X</i>]</td><td> &nbsp; <span class="note"><i class="m">σ</i> with the events of <code>p</code> at each time point <i class="m">j</i> replaced by <i class="m">X</i>(<i class="m">j</i>)</span></td></tr>
       <tr><td>fp<sub><i class="m">j</i></sub>(<i class="m">F</i>)</td><td>= <i class="m">F</i>(λ<i class="m">k</i>. if <i class="m">k</i> &lt; <i class="m">j</i> then fp<sub><i class="m">k</i></sub>(<i class="m">F</i>) else ∅, <i class="m">j</i>) &nbsp; <span class="note">recursion through earlier time points</span></td></tr>
+      <tr><td>lfp<sub><i class="m">j</i></sub>(<i class="m">F</i>)</td><td>= the least set <i class="m">X</i> with <i class="m">F</i>(λ<i class="m">k</i>. if <i class="m">k</i> &lt; <i class="m">j</i> then lfp<sub><i class="m">k</i></sub>(<i class="m">F</i>) else <i class="m">X</i>, <i class="m">j</i>) = <i class="m">X</i> &nbsp; <span class="note">recursion through the current time point</span></td></tr>
       <tr><td>⦇.⦈<span class="ss"><span><i class="m">σ</i></span><span><i class="m">v</i></span></span></td><td>= { (<i class="m">i</i>, <i class="m">i</i>+1) | <i class="m">i</i> ∈ ℕ }</td></tr>
       <tr><td>⦇<i class="m">α</i>?⦈<span class="ss"><span><i class="m">σ</i></span><span><i class="m">v</i></span></span></td><td>= { (<i class="m">i</i>, <i class="m">i</i>) | <i class="m">σ</i>, <i class="m">v</i>, <i class="m">i</i> ⊨ <i class="m">α</i> }</td></tr>
       <tr><td>⦇<i class="m">r</i> <i class="m">s</i>⦈<span class="ss"><span><i class="m">σ</i></span><span><i class="m">v</i></span></span></td><td>= { (<i class="m">i</i>, <i class="m">k</i>) | (<i class="m">i</i>, <i class="m">j</i>) ∈ ⦇<i class="m">r</i>⦈<span class="ss"><span><i class="m">σ</i></span><span><i class="m">v</i></span></span> and (<i class="m">j</i>, <i class="m">k</i>) ∈ ⦇<i class="m">s</i>⦈<span class="ss"><span><i class="m">σ</i></span><span><i class="m">v</i></span></span> for some <i class="m">j</i> }</td></tr>
@@ -245,6 +248,7 @@
       <tr><td><code>LET</code> <code>p</code>(<span class="vec"><i class="m">x</i></span>) = <i class="m">α</i> <code>IN</code> <i class="m">β</i> ∈ <span class="mv" style="font-style:normal">ℳ</span></td><td>if <i class="m">α</i> ∈ <span class="mv" style="font-style:normal">ℳ</span>, <i class="m">β</i> ∈ <span class="mv" style="font-style:normal">ℳ</span>, and every variable of <span class="vec"><i class="m">x</i></span> is free in <i class="m">α</i></td></tr>
       <tr><td><code>FRZ</code> <code>p</code>(<span class="vec"><i class="m">x</i></span>) = <i class="m">α</i> <code>IN</code> <i class="m">β</i> ∈ <span class="mv" style="font-style:normal">ℳ</span></td><td>as for <code>LET</code></td></tr>
       <tr><td><code>LETPAST</code> <code>p</code>(<span class="vec"><i class="m">x</i></span>) = <i class="m">α</i> <code>IN</code> <i class="m">β</i> ∈ <span class="mv" style="font-style:normal">ℳ</span></td><td>as for <code>LET</code>, and <i class="m">α</i> refers to <code>p</code> only at earlier time points</td></tr>
+      <tr><td><code>LETREC</code> <code>p</code>(<span class="vec"><i class="m">x</i></span>) = <i class="m">α</i> <code>IN</code> <i class="m">β</i> ∈ <span class="mv" style="font-style:normal">ℳ</span></td><td>as for <code>LET</code>, <i class="m">α</i> refers to <code>p</code> positively (not under a negation) at the current time point and not at later ones, and every variable of <span class="vec"><i class="m">x</i></span> takes its values in <i class="m">α</i> from <code>p</code> itself or from monitorable subformulas that do not refer to <code>p</code> at the current time point, not through arithmetic, aggregations, <code>UNTIL</code> or regular expressions, so that the fixpoint is finite</td></tr>
     </table>
     <p>A regular expression is strictly or laxly safe as follows (strict also means lax):</p>
     <table class="sem abbr">
@@ -265,6 +269,12 @@
     <p>MonPoly's <code>SUBSTRING</code>, <code>MATCHES</code>, regular expression constants
       <code>r"..."</code> and its other term functions (<code>i2s</code>, <code>YEAR</code>,
       <code>FORMAT_DATE</code>, ...) are parsed but not supported.</p>
+    <p><code>LETREC</code> is VeriMon's own; MonPoly does not have it. At each time point, the
+      monitor computes the fixpoint by evaluating <i class="m">α</i> on the tuples of <code>p</code>
+      found so far until no tuple is added. If <i class="m">α</i> is linear in <code>p</code>
+      (it reaches <code>p</code> at the current time point only through disjunctions, conjunctions
+      whose other parts do not, <code>EXISTS</code>, <code>SINCE</code> and <code>LET</code>), each
+      round evaluates it on the tuples that the previous round added only.</p>
 
     <h2 id="signature">Signatures</h2>
     <p>One predicate per line, with the types of its arguments, optionally named:</p>
