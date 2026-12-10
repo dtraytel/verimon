@@ -169,7 +169,15 @@ interpretation default_maux: maux
     length_muaux_dq eval_muaux_dq
   valid_mmtaux init_mmtaux update_mmtaux result_mmtaux
   bin_join mmulti_join
-  by unfold_locales (simp_all del: bin_join.simps mmulti_join.simps add: bin_join_table mmulti_join_correct)
+  apply unfold_locales
+     apply (simp_all del: bin_join.simps mmulti_join.simps add: bin_join_table mmulti_join_correct)
+  subgoal for I L R pos n agg
+    using valid_init_mmtaux[of I L R pos n agg] by (auto simp: Let_def split: if_splits)
+  subgoal
+    using valid_update_mmtaux by blast
+  subgoal for args cur aux auxlist
+    using valid_result_mmtaux[of args cur aux auxlist] by (simp add: length_greater_0_conv)
+  done
 
 (*<*)
 end
