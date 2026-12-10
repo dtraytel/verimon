@@ -8366,20 +8366,6 @@ type mrg = MLft | MRgt | MBth;;
 type ejoin_plan = EJEq | EJEmp | EJSub of bool list | EJSup of bool list |
   EJGen of mrg list * bool list * bool list;;
 
-type 'a tree = Leaf | Node of 'a tree * 'a * 'a tree;;
-
-type 'a wf_wbt = Abs_wf_wbt of ('a * nat) tree;;
-
-type 'a treelist = Collapse of 'a wf_wbt;;
-
-type list_aux = LInt of Z.t treelist | LString of string treelist;;
-
-type typea = IntT | StringT;;
-
-type aggaux = CntAux of ((event_data list), nat) mapping |
-  SumAux of ((event_data list), (nat * Z.t)) mapping |
-  RankAux of (((event_data list), list_aux) mapping * typea);;
-
 type 'a wf_set = Abs_wf_set of (nat list * ('a list) set);;
 
 type 'a wf_idx =
@@ -8496,16 +8482,15 @@ type ('a, 'b, 'c, 'd, 'e, 'f) geformula = EFail | ERel of (event_data list) set
   | EPlain of 'f |
   EKernel of
     nat * nat list * nat list *
-      (((nat *
-          (nat *
-            ((nat * (event_data list) set) queue *
-              ((nat * (event_data list) set) queue *
-                ((event_data list) set *
-                  (event_data wf_table *
-                    (((event_data list), nat) mapping *
-                      (event_data wf_table *
-                        ((event_data list), nat) mapping)))))))) *
-         aggaux option),
+      ((nat *
+         (nat *
+           ((nat * (event_data list) set) queue *
+             ((nat * (event_data list) set) queue *
+               ((event_data list) set *
+                 (event_data wf_table *
+                   (((event_data list), nat) mapping *
+                     (event_data wf_table *
+                       ((event_data list), nat) mapping)))))))),
         muaux_dq,
         (nat *
           (nat *
@@ -8762,6 +8747,10 @@ let ccompare_event_dataa : (event_data -> event_data -> ordera) option
 let ccompare_event_data =
   ({ccompare = ccompare_event_dataa} : event_data ccompare);;
 
+type 'a tree = Leaf | Node of 'a tree * 'a * 'a tree;;
+
+type 'a wf_wbt = Abs_wf_wbt of ('a * nat) tree;;
+
 let rec rep_wf_wbt _A (Abs_wf_wbt x) = x;;
 
 let rec equal_tree _A
@@ -8783,11 +8772,15 @@ let rec tree_inorder _A xa = inorder (rep_wf_wbt _A xa);;
 
 let rec empty_tree _A = Abs_wf_wbt Leaf;;
 
+type 'a treelist = Collapse of 'a wf_wbt;;
+
 let rec equal_treelist (_A1, _A2)
   (Collapse y1) (Collapse y2) =
     (if equal_wf_wbt (_A1, _A2) y2 (empty_tree _A2)
       then equal_wf_wbt (_A1, _A2) y1 (empty_tree _A2)
       else equal_lista _A1 (tree_inorder _A2 y1) (tree_inorder _A2 y2));;
+
+type list_aux = LInt of Z.t treelist | LString of string treelist;;
 
 let rec equal_list_auxa
   x0 x1 = match x0, x1 with LInt x1, LString x2 -> false
@@ -8920,6 +8913,8 @@ let ccompare_rec_modea : (rec_mode -> rec_mode -> ordera) option
 let ccompare_rec_mode = ({ccompare = ccompare_rec_modea} : rec_mode ccompare);;
 
 type int = Int_of_integer of Z.t;;
+
+type typea = IntT | StringT;;
 
 type 'a gagg = GCnt of (('a list), nat) mapping |
   GSum of (('a list), (nat * Z.t)) mapping |
@@ -9257,8 +9252,6 @@ type ('a, 'b, 'c, 'd) ast = Leafa of ('d, 'b, 'a) token_ext |
 
 type ('a, 'b, 'c, 'd) mstate_ext =
   Mstate_ext of nat * nat * ('a, 'b, 'c) mformula * nat * nat list * 'd;;
-
-type ('b, 'a) comp_fun_commute = Abs_comp_fun_commute of ('b -> 'a -> 'a);;
 
 type 'a boxed = Box of 'a;;
 
@@ -57999,44 +57992,6 @@ let rec kinit_until
                | MatchP (_, _) -> MRel ed_bot | TP _ -> MRel ed_bot
                | TS _ -> MRel ed_bot | LetRec (_, _, _) -> MRel ed_bot)));;
 
-let ed_mempty_rank : ((event_data list), list_aux) mapping
-  = RBT_Mapping (emptyc (ccompare_list ccompare_event_data));;
-
-let ed_mempty_sum : ((event_data list), (nat * Z.t)) mapping
-  = RBT_Mapping (emptyc (ccompare_list ccompare_event_data));;
-
-let rec aggargs_omega
-  (Aggargs_ext
-    (aggargs_cols, aggargs_n, aggargs_g0, aggargs_y, aggargs_omega, aggargs_tys,
-      aggargs_f, more))
-    = aggargs_omega;;
-
-let rec init_maggaux
-  args =
-    (let aggtype = fst (aggargs_omega args) in
-     let y0 = snd (aggargs_omega args) in
-      (match (aggtype, y0) with (Agg_Cnt, _) -> (true, CntAux ed_mempty_nat)
-        | (Agg_Min, TInt) -> (true, RankAux (ed_mempty_rank, IntT))
-        | (Agg_Min, TFloat) -> (false, CntAux ed_mempty_nat)
-        | (Agg_Min, TString) -> (true, RankAux (ed_mempty_rank, StringT))
-        | (Agg_Max, TInt) -> (true, RankAux (ed_mempty_rank, IntT))
-        | (Agg_Max, TFloat) -> (false, CntAux ed_mempty_nat)
-        | (Agg_Max, TString) -> (true, RankAux (ed_mempty_rank, StringT))
-        | (Agg_Sum, TInt) -> (true, SumAux ed_mempty_sum)
-        | (Agg_Sum, TFloat) -> (false, CntAux ed_mempty_nat)
-        | (Agg_Sum, TString) -> (false, CntAux ed_mempty_nat)
-        | (Agg_Avg, TInt) -> (true, SumAux ed_mempty_sum)
-        | (Agg_Avg, TFloat) -> (true, SumAux ed_mempty_sum)
-        | (Agg_Avg, TString) -> (false, CntAux ed_mempty_nat)
-        | (Agg_Med, TInt) -> (false, CntAux ed_mempty_nat)
-        | (Agg_Med, TFloat) -> (true, RankAux (ed_mempty_rank, IntT))
-        | (Agg_Med, TString) -> (false, CntAux ed_mempty_nat)));;
-
-let rec init_maggauxa
-  args =
-    (match init_maggaux args with (true, aux) -> Some aux
-      | (false, _) -> None);;
-
 let empty : ('a, 'b) alist = Alist [];;
 
 let rec mapping_empty_choose _A
@@ -58101,15 +58056,6 @@ let rec ed_init_mmsaux
                 (ed_mempty_nat,
                   (ed_wf_table_of_set_args args ed_bot, ed_mempty_nat))))))));;
 
-let rec args_agg
-  (Args_ext (args_ivl, args_n, args_L, args_R, args_pos, args_agg, more)) =
-    args_agg;;
-
-let rec init_mmasaux
-  args =
-    (match args_agg args with None -> (ed_init_mmsaux args, None)
-      | Some aggargs -> (ed_init_mmsaux args, init_maggauxa aggargs));;
-
 let rec kinit_since
   minit0 n agg phi i psi =
     (let args =
@@ -58119,7 +58065,7 @@ let rec kinit_since
       (if safe_formula phi
         then MSince
                (args true, minit0 n phi, minit0 n psi, ([], ([], ([], false))),
-                 init_mmasaux (args true))
+                 ed_init_mmsaux (args true))
         else (match phi with Pred (_, _) -> MRel ed_bot
                | Let (_, _, _) -> MRel ed_bot | Frz (_, _, _) -> MRel ed_bot
                | LetPast (_, _, _) -> MRel ed_bot | Eq (_, _) -> MRel ed_bot
@@ -58127,7 +58073,7 @@ let rec kinit_since
                | Neg phia ->
                  MSince
                    (args false, minit0 n phia, minit0 n psi,
-                     ([], ([], ([], false))), init_mmasaux (args false))
+                     ([], ([], ([], false))), ed_init_mmsaux (args false))
                | Or (_, _) -> MRel ed_bot | And (_, _) -> MRel ed_bot
                | Ands _ -> MRel ed_bot | Exists (_, _) -> MRel ed_bot
                | Agg (_, _, _, _, _) -> MRel ed_bot | Prev (_, _) -> MRel ed_bot
@@ -59085,6 +59031,12 @@ let rec equal_pred_mode x0 x1 = match x0, x1 with Simple, Match -> false
                           | Simple, Simple -> true
                           | Copy, Copy -> true;;
 
+let rec aggargs_omega
+  (Aggargs_ext
+    (aggargs_cols, aggargs_n, aggargs_g0, aggargs_y, aggargs_omega, aggargs_tys,
+      aggargs_f, more))
+    = aggargs_omega;;
+
 let ed_rbt_fold_table_v :
   ((event_data list -> (event_data list) set -> (event_data list) set) ->
     ((event_data list), unit) mapping_rbt ->
@@ -59866,6 +59818,10 @@ let rec mtrm_ecols mt = (match mt with MVar v -> [v] | MConst _ -> []);;
 
 let rec eands_cols acc x1 = match acc, x1 with acc, [] -> acc
                      | acc, c :: cs -> eands_cols (merge_cols acc c) cs;;
+
+let rec args_agg
+  (Args_ext (args_ivl, args_n, args_L, args_R, args_pos, args_agg, more)) =
+    args_agg;;
 
 let rec smp_cols = function [] -> []
                    | Var y :: ts -> y :: smp_cols ts
@@ -64509,6 +64465,9 @@ let rec edl_mupd2_laux
     | k, fa, Mapping f ->
         (let (ov, m) = edl_mupd_laux k fa (Mapping f) in (ov, (fa ov, m)));;
 
+let ed_mempty_rank : ((event_data list), list_aux) mapping
+  = RBT_Mapping (emptyc (ccompare_list ccompare_event_data));;
+
 let rec ed_rbt_delete_rank
   xb xc = Mapping_RBTa (ed_rbtc_delete xb (unbox ed_impl_of_rank_v xc));;
 
@@ -64606,6 +64565,9 @@ let rec edl_mupd_nsum
     | k, fa, Mapping f ->
         (ed_lookup_sum (Mapping f) k,
           ed_update_sum k (fa (ed_lookup_sum (Mapping f) k)) (Mapping f));;
+
+let ed_mempty_sum : ((event_data list), (nat * Z.t)) mapping
+  = RBT_Mapping (emptyc (ccompare_list ccompare_event_data));;
 
 let rec ed_rbt_delete_sum
   xb xc = Mapping_RBTa (ed_rbtc_delete xb (unbox ed_impl_of_sum_v xc));;
@@ -68812,144 +68774,6 @@ let rec result_nmtaux
 
 let rec result_mmtaux args aux = result_nmtaux (trigger_args args) aux;;
 
-let rec insert_rank
-  args typea t (v, m) =
-    (if v then (let group =
-                  agg_key (size_lista (aggargs_tys args)) (aggargs_cols args) t
-                  in
-                let term = meval_trm (aggargs_cols args) (aggargs_f args) t in
-                let (new_v, new_list) =
-                  (match (ed_lookup_rank m group, (term, typea))
-                    with (None, (EInt terma, IntT)) ->
-                      (true,
-                        LInt (int_insert_treelist terma int_empty_treelist))
-                    | (None, (EInt _, StringT)) ->
-                      (false, LInt int_empty_treelist)
-                    | (None, (EFloat _, _)) -> (false, LInt int_empty_treelist)
-                    | (None, (EString _, IntT)) ->
-                      (false, LInt int_empty_treelist)
-                    | (None, (EString terma, StringT)) ->
-                      (true,
-                        LString (s8_insert_treelist terma s8_empty_treelist))
-                    | (Some (LInt ta), (EInt terma, IntT)) ->
-                      (true, LInt (int_insert_treelist terma ta))
-                    | (Some (LInt _), (EInt _, StringT)) ->
-                      (false, LInt int_empty_treelist)
-                    | (Some (LInt _), (EFloat _, _)) ->
-                      (false, LInt int_empty_treelist)
-                    | (Some (LInt _), (EString _, _)) ->
-                      (false, LInt int_empty_treelist)
-                    | (Some (LString _), (EInt _, _)) ->
-                      (false, LInt int_empty_treelist)
-                    | (Some (LString _), (EFloat _, _)) ->
-                      (false, LInt int_empty_treelist)
-                    | (Some (LString _), (EString _, IntT)) ->
-                      (false, LInt int_empty_treelist)
-                    | (Some (LString ta), (EString terma, StringT)) ->
-                      (true, LString (s8_insert_treelist terma ta)))
-                  in
-                 (new_v,
-                   (if new_v then ed_update_rank group new_list m
-                     else ed_mempty_rank)))
-      else (v, m));;
-
-let rec insert_rank_cfc xb xc = Abs_comp_fun_commute (insert_rank xb xc);;
-
-let rec insert_sum
-  args t (v, m) =
-    (if v then (let group =
-                  agg_key (size_lista (aggargs_tys args)) (aggargs_cols args) t
-                  in
-                let term = meval_trm (aggargs_cols args) (aggargs_f args) t in
-                 (match (ed_lookup_sum m group, term)
-                   with (None, EInt i) ->
-                     (true, ed_update_sum group (one_nata, i) m)
-                   | (None, EFloat _) -> (false, ed_mempty_sum)
-                   | (None, EString _) -> (false, ed_mempty_sum)
-                   | (Some (cnt, agg_sum), EInt i) ->
-                     (true,
-                       ed_update_sum group
-                         (plus_nata cnt one_nata, Z.add agg_sum i) m)
-                   | (Some (_, _), EFloat _) -> (false, ed_mempty_sum)
-                   | (Some (_, _), EString _) -> (false, ed_mempty_sum)))
-      else (v, m));;
-
-let rec insert_sum_cfc xa = Abs_comp_fun_commute (insert_sum xa);;
-
-let rec insert_cnt
-  args t (v, m) =
-    (if v then (v, (let group =
-                      agg_key (size_lista (aggargs_tys args))
-                        (aggargs_cols args) t
-                      in
-                     (match ed_lookup_nat m group
-                       with None -> ed_update_nat group one_nata m
-                       | Some i ->
-                         ed_update_nat group (plus_nata i one_nata) m)))
-      else (v, m));;
-
-let rec insert_cnt_cfc xa = Abs_comp_fun_commute (insert_cnt xa);;
-
-let rec comp_fun_commute_apply (Abs_comp_fun_commute x) = x;;
-
-let rec set_fold_cfc (_A1, _A2)
-  f b x2 = match f, b, x2 with
-    f, b, RBT_set rbt ->
-      (match ccompare _A2
-        with None ->
-          failwith "set_fold_cfc RBT_set: ccompare = None"
-            (fun _ -> set_fold_cfc (_A1, _A2) f b (RBT_set rbt))
-        | Some _ -> foldb _A2 (comp_fun_commute_apply f) rbt b)
-    | f, b, DList_set dxs ->
-        (match ceq _A1
-          with None ->
-            failwith "set_fold_cfc DList_set: ceq = None"
-              (fun _ -> set_fold_cfc (_A1, _A2) f b (DList_set dxs))
-          | Some _ -> foldc _A1 (comp_fun_commute_apply f) dxs b)
-    | f, b, Set_Monad xs ->
-        (match ceq _A1
-          with None ->
-            failwith "set_fold_cfc Set_Monad: ceq = None"
-              (fun _ -> set_fold_cfc (_A1, _A2) f b (Set_Monad xs))
-          | Some eq -> fold (comp_fun_commute_apply f) (list_remdups eq xs) b)
-    | f, b, Collect_set p ->
-        failwith "set_fold_cfc not supported on Collect_set"
-          (fun _ -> set_fold_cfc (_A1, _A2) f b (Collect_set p))
-    | f, b, Complement a ->
-        failwith "set_fold_cfc not supported on Complement"
-          (fun _ -> set_fold_cfc (_A1, _A2) f b (Complement a));;
-
-let rec insert_maggaux
-  args data aux =
-    (match aux
-      with CntAux m ->
-        (let (v, ma) =
-           set_fold_cfc
-             ((ceq_list ceq_event_data), (ccompare_list ccompare_event_data))
-             (insert_cnt_cfc args) (true, m) data
-           in
-          (v, CntAux ma))
-      | SumAux m ->
-        (let (v, ma) =
-           set_fold_cfc
-             ((ceq_list ceq_event_data), (ccompare_list ccompare_event_data))
-             (insert_sum_cfc args) (true, m) data
-           in
-          (v, SumAux ma))
-      | RankAux (m, t) ->
-        (let (v, ma) =
-           set_fold_cfc
-             ((ceq_list ceq_event_data), (ccompare_list ccompare_event_data))
-             (insert_rank_cfc args t) (true, m) data
-           in
-          (v, RankAux (ma, t))));;
-
-let rec insert_maggauxa
-  args x xa2 = match args, x, xa2 with args, x, None -> None
-    | args, x, Some aux ->
-        (let (v, auxa) = insert_maggaux args x aux in
-          (if v && unbox ed_finite_v x then Some auxa else None));;
-
 let rec wf_table_of_set_args (_A1, _A2)
   args x =
     (if null (args_L args) || equal_lista equal_nat (args_L args) (args_R args)
@@ -69147,31 +68971,6 @@ let rec add_new_table_mmsaux (_A1, _A2, _A3)
                                 (tuple_in,
                                   (wf_table_sincea, tuple_sincea))))))))));;
 
-let rec add_new_table_mmasaux
-  args x
-    ((nt, (gc, (data_prev,
-                 (data_in,
-                   (table_in,
-                     (wf_table_in,
-                       (tuple_in, (wf_table_since, tuple_since)))))))),
-      aggaux)
-    = (let msaux =
-         add_new_table_mmsaux
-           (ceq_event_data, ccompare_event_data, equal_event_data) args x
-           (nt, (gc, (data_prev,
-                       (data_in,
-                         (table_in,
-                           (wf_table_in,
-                             (tuple_in, (wf_table_since, tuple_since))))))))
-         in
-        (match args_agg args with None -> (msaux, aggaux)
-          | Some aggargs ->
-            (msaux,
-              (if memL (args_ivl args) zero_nata
-                then insert_maggauxa aggargs
-                       (ed_minus x (unbox ed_keys_nat_v tuple_in)) aggaux
-                else aggaux))));;
-
 let rec upd_set_keys (_C1, _C2, _C3, _C4)
   z (t, x) (m, y) =
     (upd_set (_C1, _C2, _C3, _C4) m (fun _ -> t) (z x t),
@@ -69183,7 +68982,7 @@ let rec valid_tuple (_A1, _A2)
       (match lookupa ((ccompare_list _A1), (equal_list _A2)) tuple_since asa
         with None -> false | Some ta -> less_eq_nat ta t));;
 
-let rec add_new_ts_mmsaux (_A1, _A2, _A3)
+let rec add_new_ts_mmsauxa (_A1, _A2, _A3)
   args nt
     (t, (gc, (data_prev,
                (data_in,
@@ -69217,159 +69016,6 @@ let rec add_new_ts_mmsaux (_A1, _A2, _A3)
                              wf_table_union (_A1, _A2) wf_table_in
                                (wf_table_of_set_args (_A1, _A2) args add)),
                           (tuple_ina, (wf_table_since, tuple_since)))))))));;
-
-let rec add_new_ts_mmasauxa
-  args nt
-    ((t, (gc, (data_prev,
-                (data_in,
-                  (table_in,
-                    (wf_table_in,
-                      (tuple_in, (wf_table_since, tuple_since)))))))),
-      aggaux)
-    = (match args_agg args
-        with None ->
-          (add_new_ts_mmsaux
-             (ceq_event_data, ccompare_event_data, equal_event_data) args nt
-             (t, (gc, (data_prev,
-                        (data_in,
-                          (table_in,
-                            (wf_table_in,
-                              (tuple_in, (wf_table_since, tuple_since)))))))),
-            aggaux)
-        | Some aggargs ->
-          (let i = args_ivl args in
-           let (data_preva, move) =
-             takedropWhile_queue (fun (ta, _) -> memL i (minus_nata nt ta))
-               data_prev
-             in
-           let data_ina =
-             fold (fun (ta, x) -> append_queue (ta, x)) move data_in in
-           let (tuple_ina, add) =
-             fold (de_upd_set_keys
-                    (fun x ta ->
-                      ed_filter
-                        (fun asa -> ed_valid_tuple tuple_since (ta, asa)) x))
-               move (tuple_in, ed_bot)
-             in
-            ((nt, (gc, (data_preva,
-                         (data_ina,
-                           (ed_union table_in add,
-                             (wf_table_upd args tuple_ina
-                                (fun _ ->
-                                  wf_table_union
-                                    (ceq_event_data, ccompare_event_data)
-                                    wf_table_in
-                                    (ed_wf_table_of_set_args args add)),
-                               (tuple_ina, (wf_table_since, tuple_since)))))))),
-              insert_maggauxa aggargs
-                (ed_minus add (unbox ed_keys_nat_v tuple_in)) aggaux)));;
-
-let rec delete_rank
-  args typea t (v, m) =
-    (if v then (let group =
-                  agg_key (size_lista (aggargs_tys args)) (aggargs_cols args) t
-                  in
-                let term = meval_trm (aggargs_cols args) (aggargs_f args) t in
-                let (a, b) =
-                  (match (ed_lookup_rank m group, (term, typea))
-                    with (None, (EInt _, IntT)) -> (true, m)
-                    | (None, (EInt _, StringT)) -> (false, ed_mempty_rank)
-                    | (None, (EFloat _, _)) -> (false, ed_mempty_rank)
-                    | (None, (EString _, IntT)) -> (false, ed_mempty_rank)
-                    | (None, (EString _, StringT)) -> (true, m)
-                    | (Some (LInt ta), (EInt terma, IntT)) ->
-                      (true,
-                        (let l = int_remove_treelist terma ta in
-                          (if equal_treelist (equal_integer, linorder_integer) l
-                                int_empty_treelist
-                            then ed_delete_rank group m
-                            else ed_update_rank group (LInt l) m)))
-                    | (Some (LInt _), (EInt _, StringT)) ->
-                      (false, ed_mempty_rank)
-                    | (Some (LInt _), (EFloat _, _)) -> (false, ed_mempty_rank)
-                    | (Some (LInt _), (EString _, _)) -> (false, ed_mempty_rank)
-                    | (Some (LString _), (EInt _, _)) -> (false, ed_mempty_rank)
-                    | (Some (LString _), (EFloat _, _)) ->
-                      (false, ed_mempty_rank)
-                    | (Some (LString _), (EString _, IntT)) ->
-                      (false, ed_mempty_rank)
-                    | (Some (LString ta), (EString terma, StringT)) ->
-                      (true,
-                        (let l = s8_remove_treelist terma ta in
-                          (if equal_treelist (equal_string8, linorder_string8) l
-                                s8_empty_treelist
-                            then ed_delete_rank group m
-                            else ed_update_rank group (LString l) m))))
-                  in
-                 (a, b))
-      else (v, m));;
-
-let rec delete_rank_cfc xb xc = Abs_comp_fun_commute (delete_rank xb xc);;
-
-let rec delete_sum
-  args t (v, m) =
-    (if v then (let group =
-                  agg_key (size_lista (aggargs_tys args)) (aggargs_cols args) t
-                  in
-                let term = meval_trm (aggargs_cols args) (aggargs_f args) t in
-                 (match (ed_lookup_sum m group, term)
-                   with (None, _) -> (false, ed_mempty_sum)
-                   | (Some (cnt, agg_sum), EInt i) ->
-                     (true,
-                       (if equal_nata cnt one_nata then ed_delete_sum group m
-                         else ed_update_sum group
-                                (minus_nata cnt one_nata, Z.sub agg_sum i) m))
-                   | (Some (_, _), EFloat _) -> (false, ed_mempty_sum)
-                   | (Some (_, _), EString _) -> (false, ed_mempty_sum)))
-      else (v, m));;
-
-let rec delete_sum_cfc xa = Abs_comp_fun_commute (delete_sum xa);;
-
-let rec delete_cnt
-  args t (v, m) =
-    (if v then (v, (let group =
-                      agg_key (size_lista (aggargs_tys args))
-                        (aggargs_cols args) t
-                      in
-                     (match ed_lookup_nat m group with None -> m
-                       | Some i ->
-                         (if equal_nata i one_nata then ed_delete_nat group m
-                           else ed_update_nat group (minus_nata i one_nata)
-                                  m))))
-      else (v, m));;
-
-let rec delete_cnt_cfc xa = Abs_comp_fun_commute (delete_cnt xa);;
-
-let rec delete_maggaux
-  args data aux =
-    (match aux
-      with CntAux m ->
-        (let (v, ma) =
-           set_fold_cfc
-             ((ceq_list ceq_event_data), (ccompare_list ccompare_event_data))
-             (delete_cnt_cfc args) (true, m) data
-           in
-          (v, CntAux ma))
-      | SumAux m ->
-        (let (v, ma) =
-           set_fold_cfc
-             ((ceq_list ceq_event_data), (ccompare_list ccompare_event_data))
-             (delete_sum_cfc args) (true, m) data
-           in
-          (v, SumAux ma))
-      | RankAux (m, t) ->
-        (let (v, ma) =
-           set_fold_cfc
-             ((ceq_list ceq_event_data), (ccompare_list ccompare_event_data))
-             (delete_rank_cfc args t) (true, m) data
-           in
-          (v, RankAux (ma, t))));;
-
-let rec delete_maggauxa
-  args x xa2 = match args, x, xa2 with args, x, None -> None
-    | args, x, Some aux ->
-        (match delete_maggaux args x aux with (true, auxa) -> Some auxa
-          | (false, _) -> None);;
 
 let rec filter_cfi _B (_A1, _A2, _A3, _A4)
   xa = Abs_comp_fun_idem
@@ -69581,56 +69227,20 @@ let rec shift_end (_A1, _A2, _A3)
                               (wf_table_of_set_args (_A1, _A2) args del)),
                          (tuple_ina, (wf_table_since, tuple_since)))))))));;
 
-let rec shift_end_mmasaux
-  args nt
-    ((t, (gc, (data_prev,
-                (data_in,
-                  (table_in,
-                    (wf_table_in,
-                      (tuple_in, (wf_table_since, tuple_since)))))))),
-      aggaux)
-    = (match args_agg args
-        with None ->
-          (shift_end (ceq_event_data, ccompare_event_data, equal_event_data)
-             args nt
-             (t, (gc, (data_prev,
-                        (data_in,
-                          (table_in,
-                            (wf_table_in,
-                              (tuple_in, (wf_table_since, tuple_since)))))))),
-            aggaux)
-        | Some aggargs ->
-          (let i = args_ivl args in
-           let data_preva =
-             dropWhile_queue (fun (ta, _) -> not (memR i (minus_nata nt ta)))
-               data_prev
-             in
-           let (data_ina, discard) =
-             takedropWhile_queue
-               (fun (ta, _) -> not (memR i (minus_nata nt ta))) data_in
-             in
-           let (tuple_ina, del) =
-             fold (filter_set equal_nat
-                    (finite_UNIV_list, (ceq_list ceq_event_data),
-                      (ccompare_list ccompare_event_data),
-                      (equal_list equal_event_data), set_impl_list))
-               discard (tuple_in, ed_bot)
-             in
-            ((t, (gc, (data_preva,
-                        (data_ina,
-                          (ed_minus table_in del,
-                            (wf_table_upd args tuple_ina
-                               (fun _ ->
-                                 wf_table_antijoin
-                                   (ceq_event_data, ccompare_event_data,
-                                     equal_event_data)
-                                   wf_table_in
-                                   (ed_wf_table_of_set_args args del)),
-                              (tuple_ina, (wf_table_since, tuple_since)))))))),
-              delete_maggauxa aggargs del aggaux)));;
+let rec add_new_ts_mmsaux (_A1, _A2, _A3)
+  args nt aux =
+    add_new_ts_mmsauxa (_A1, _A2, _A3) args nt
+      (shift_end (_A1, _A2, _A3) args nt aux);;
 
-let rec add_new_ts_mmasaux
-  args nt aux = add_new_ts_mmasauxa args nt (shift_end_mmasaux args nt aux);;
+let rec result_mmsaux
+  args (nt, (gc, (data_prev,
+                   (data_in,
+                     (table_in,
+                       (wf_table_in,
+                         (tuple_in, (wf_table_since, tuple_since))))))))
+    = table_in;;
+
+let rec result_mmsauxa args aux = eval_args_agg args (result_mmsaux args aux);;
 
 let rec mapping_delete_set (_A1, _A2, _A3, _A4)
   m x1 = match m, x1 with
@@ -69905,137 +69515,6 @@ let rec join_mmsaux (_A1, _A2, _A3)
                                        (wf_table_ina,
  (tuple_ina, (wf_table_sincea, tuple_sincea))))))))))));;
 
-let rec join_mmasaux
-  args x
-    ((t, (gc, (data_prev,
-                (data_in,
-                  (table_in,
-                    (wf_table_in,
-                      (tuple_in, (wf_table_since, tuple_since)))))))),
-      aggaux)
-    = (match args_agg args
-        with None ->
-          (join_mmsaux (ceq_event_data, ccompare_event_data, equal_event_data)
-             args x
-             (t, (gc, (data_prev,
-                        (data_in,
-                          (table_in,
-                            (wf_table_in,
-                              (tuple_in, (wf_table_since, tuple_since)))))))),
-            aggaux)
-        | Some aggargs ->
-          (let pos = args_pos args in
-            (if null (args_L args)
-              then (let take_all = equal_boola pos (ed_member [] x) in
-                    let table_ina = (if take_all then table_in else ed_bot) in
-                    let wf_table_ina =
-                      (if take_all then wf_table_in
-                        else ed_wf_table_of_set_args args ed_bot)
-                      in
-                    let tuple_ina =
-                      (if take_all then tuple_in else ed_mempty_nat) in
-                    let aggauxa =
-                      (if take_all then aggaux else init_maggauxa aggargs) in
-                    let wf_table_sincea =
-                      (if take_all then wf_table_since
-                        else ed_wf_table_of_set_args args ed_bot)
-                      in
-                    let tuple_sincea =
-                      (if take_all then tuple_since else ed_mempty_nat) in
-                     ((t, (gc, (data_prev,
-                                 (data_in,
-                                   (table_ina,
-                                     (wf_table_ina,
-                                       (tuple_ina,
- (wf_table_sincea, tuple_sincea)))))))),
-                       aggauxa))
-              else (if equal_lista equal_nat (args_L args) (args_R args)
-                     then (let in_del =
-                             (if pos then ed_minus table_in x
-                               else ed_inter table_in x)
-                             in
-                           let tuple_ina =
-                             edl_mapping_delete_set tuple_in in_del in
-                           let table_ina = ed_minus table_in in_del in
-                           let wf_table_ina =
-                             wf_table_upd args tuple_ina
-                               (fun _ -> ed_wf_table_of_set_args args table_ina)
-                             in
-                           let tuple_sincea =
-                             edl_mfilter_nat
-                               (fun asa _ ->
-                                 (if pos then ed_member asa x
-                                   else not (ed_member asa x)))
-                               tuple_since
-                             in
-                           let wf_table_sincea =
-                             wf_table_upd args tuple_sincea
-                               (fun _ ->
-                                 ed_wf_table_of_set_args args
-                                   (unbox ed_keys_nat_v tuple_sincea))
-                             in
-                            ((t, (gc, (data_prev,
-(data_in,
-  (table_ina, (wf_table_ina, (tuple_ina, (wf_table_sincea, tuple_sincea)))))))),
-                              delete_maggauxa aggargs in_del aggaux))
-                     else (let wf_X =
-                             Wf_table_of_idx
-                               (wf_idx_of_set
-                                 (ceq_event_data, ccompare_event_data)
-                                 (args_L args) (args_L args) x)
-                             in
-                           let wf_in_del =
-                             (if pos
-                               then wf_table_antijoin
-                                      (ceq_event_data, ccompare_event_data,
-equal_event_data)
-                               else wf_table_join
-                                      (ceq_event_data, ccompare_event_data,
-equal_event_data))
-                               wf_table_in
-                               wf_X
-                             in
-                           let in_del =
-                             wf_table_set (ceq_event_data, ccompare_event_data)
-                               wf_in_del
-                             in
-                           let tuple_ina =
-                             edl_mapping_delete_set tuple_in in_del in
-                           let table_ina = ed_minus table_in in_del in
-                           let wf_table_ina =
-                             wf_table_antijoin
-                               (ceq_event_data, ccompare_event_data,
-                                 equal_event_data)
-                               wf_table_in wf_in_del
-                             in
-                           let wf_since_del =
-                             (if pos
-                               then wf_table_antijoin
-                                      (ceq_event_data, ccompare_event_data,
-equal_event_data)
-                               else wf_table_join
-                                      (ceq_event_data, ccompare_event_data,
-equal_event_data))
-                               wf_table_since
-                               wf_X
-                             in
-                           let since_del =
-                             wf_table_set (ceq_event_data, ccompare_event_data)
-                               wf_since_del
-                             in
-                           let tuple_sincea =
-                             edl_mapping_delete_set tuple_since since_del in
-                           let wf_table_sincea =
-                             wf_table_antijoin
-                               (ceq_event_data, ccompare_event_data,
-                                 equal_event_data)
-                               wf_table_since wf_since_del
-                             in
-                            ((t, (gc, (data_prev,
-(data_in,
-  (table_ina, (wf_table_ina, (tuple_ina, (wf_table_sincea, tuple_sincea)))))))),
-                              delete_maggauxa aggargs in_del aggaux))))));;
-
 let rec gc_mmsaux (_A1, _A2)
   args (nt, (gc, (data_prev,
                    (data_in,
@@ -70093,149 +69572,58 @@ let rec gc_mmsaux (_A1, _A2)
                                      tuple_sincea)),
                               tuple_sincea)))))))));;
 
-let rec gc_join_mmasaux
+let rec gc_join_mmsaux (_A1, _A2, _A3)
   args x
-    ((t, (gc, (data_prev,
-                (data_in,
-                  (table_in,
-                    (wf_table_in,
-                      (tuple_in, (wf_table_since, tuple_since)))))))),
-      aux)
+    (t, (gc, (data_prev,
+               (data_in,
+                 (table_in,
+                   (wf_table_in, (tuple_in, (wf_table_since, tuple_since))))))))
     = (if not (memR (args_ivl args) (minus_nata t gc))
-        then join_mmasaux args x
-               (gc_mmsaux (ceq_event_data, ccompare_event_data) args
-                  (t, (gc, (data_prev,
-                             (data_in,
-                               (table_in,
-                                 (wf_table_in,
-                                   (tuple_in,
-                                     (wf_table_since, tuple_since)))))))),
-                 aux)
-        else join_mmasaux args x
-               ((t, (gc, (data_prev,
-                           (data_in,
-                             (table_in,
-                               (wf_table_in,
-                                 (tuple_in,
-                                   (wf_table_since, tuple_since)))))))),
-                 aux));;
-
-let rec get_map_result (_A1, _A2, _A3)
-  m f = image ((ceq_list _A1), (ccompare_list _A2))
-          ((ceq_list _A1), (ccompare_list _A2), set_impl_list)
-          (fun k ->
-            (match lookupa ((ccompare_list _A2), (equal_list _A3)) m k
-              with None -> k | Some i -> f i :: k))
-          (keys (cenum_list, (ceq_list _A1), (ccompare_list _A2), set_impl_list)
-            m);;
-
-let rec result_maggaux
-  (Aggargs_ext (cs, n, g0, y, omega, tys, f, ())) aux =
-    (match aux
-      with CntAux m ->
-        (if g0 && unbox ed_set_eq_v (unbox ed_keys_nat_v m) ed_bot
-          then ed_singleton_table
-                 (eval_agg_op omega
-                   (set_empty
-                     ((ceq_prod ceq_event_data ceq_enat),
-                       (ccompare_prod ccompare_event_data ccompare_enat))
-                     (of_phantom
-                       (set_impl_proda set_impl_event_data set_impl_enat))))
-          else get_map_result
-                 (ceq_event_data, ccompare_event_data, equal_event_data) m
-                 (fun x -> EInt (integer_of_int (int_of_nat x))))
-      | SumAux m ->
-        (if g0 && unbox ed_set_eq_v (unbox ed_keys_sum_v m) ed_bot
-          then ed_singleton_table
-                 (eval_agg_op omega
-                   (set_empty
-                     ((ceq_prod ceq_event_data ceq_enat),
-                       (ccompare_prod ccompare_event_data ccompare_enat))
-                     (of_phantom
-                       (set_impl_proda set_impl_event_data set_impl_enat))))
-          else (match fst omega
-                 with Agg_Sum ->
-                   get_map_result
-                     (ceq_event_data, ccompare_event_data, equal_event_data) m
-                     (fun k -> EInt (snd k))
-                 | Agg_Avg ->
-                   get_map_result
-                     (ceq_event_data, ccompare_event_data, equal_event_data) m
-                     (fun x ->
-                       EFloat
-                         (Stdlib.(/.)
-                           (double_of_event_data
-                             (EInt (snd (let (xa, a) = x in
-  (int_of_nat xa, a)))))
-                           (double_of_int
-                             (fst (let (xa, a) = x in (int_of_nat xa, a))))))))
-      | RankAux (m, _) ->
-        (if g0 && unbox ed_set_eq_v (unbox ed_keys_rank_v m) ed_bot
-          then ed_singleton_table
-                 (eval_agg_op omega
-                   (set_empty
-                     ((ceq_prod ceq_event_data ceq_enat),
-                       (ccompare_prod ccompare_event_data ccompare_enat))
-                     (of_phantom
-                       (set_impl_proda set_impl_event_data set_impl_enat))))
-          else (match fst omega
-                 with Agg_Min ->
-                   get_map_result
-                     (ceq_event_data, ccompare_event_data, equal_event_data) m
-                     get_edata_min
-                 | Agg_Max ->
-                   get_map_result
-                     (ceq_event_data, ccompare_event_data, equal_event_data) m
-                     get_edata_max
-                 | Agg_Med ->
-                   get_map_result
-                     (ceq_event_data, ccompare_event_data, equal_event_data) m
-                     (fun k ->
-                       (let u = get_length k in
-                        let ua = divide_nat u (Nat (Z.of_int 2)) in
-                        let a =
-                          (if nat_dvd (Nat (Z.of_int 2)) u
-                            then Stdlib.(/.)
-                                   (Stdlib.(+.)
-                                     (double_of_event_data_agg
-                                       (get_edata_list k
- (minus_nata ua one_nata)))
-                                     (double_of_event_data_agg
-                                       (get_edata_list k ua)))
-                                   (double_of_int (Int_of_integer (Z.of_int 2)))
-                            else double_of_event_data_agg (get_edata_list k ua))
-                          in
-                         EFloat a)))));;
-
-let rec result_mmasaux
-  args ((nt, (gc, (data_prev,
-                    (data_in,
-                      (table_in,
-                        (wf_table_in,
-                          (tuple_in, (wf_table_since, tuple_since)))))))),
-         aggaux)
-    = (match (args_agg args, aggaux) with (None, _) -> table_in
-        | (Some aggargs, None) -> eval_aggargs aggargs table_in
-        | (Some aggargs, Some a) -> result_maggaux aggargs a);;
+        then join_mmsaux (_A1, _A2, _A3) args x
+               (gc_mmsaux (_A1, _A2) args
+                 (t, (gc, (data_prev,
+                            (data_in,
+                              (table_in,
+                                (wf_table_in,
+                                  (tuple_in,
+                                    (wf_table_since, tuple_since)))))))))
+        else join_mmsaux (_A1, _A2, _A3) args x
+               (t, (gc, (data_prev,
+                          (data_in,
+                            (table_in,
+                              (wf_table_in,
+                                (tuple_in,
+                                  (wf_table_since, tuple_since)))))))));;
 
 let rec meval_since
   args rs x2 aux = match args, rs, x2, aux with
     args, rs, (x :: xs, ([], (t :: ts, skew))), aux ->
       (if skew || memL (args_ivl args) zero_nata
         then (rev rs, ((x :: xs, ([], (t :: ts, skew))), aux))
-        else (let auxa = gc_join_mmasaux args x (add_new_ts_mmasaux args t aux)
+        else (let auxa =
+                gc_join_mmsaux
+                  (ceq_event_data, ccompare_event_data, equal_event_data) args x
+                  (add_new_ts_mmsaux
+                    (ceq_event_data, ccompare_event_data, equal_event_data) args
+                    t aux)
                 in
-               (rev (result_mmasaux args auxa :: rs),
+               (rev (result_mmsauxa args auxa :: rs),
                  ((xs, ([], (ts, true))), auxa))))
     | args, rs, (xs, (y :: ys, (ts, true))), aux ->
         meval_since args rs (xs, (ys, (ts, false)))
-          (add_new_table_mmasaux args y aux)
+          (add_new_table_mmsaux
+            (ceq_event_data, ccompare_event_data, equal_event_data) args y aux)
     | args, rs, (x :: xs, (y :: ys, (t :: ts, false))), aux ->
         (let auxa =
-           add_new_table_mmasaux args y
-             (gc_join_mmasaux args x (add_new_ts_mmasaux args t aux))
+           add_new_table_mmsaux
+             (ceq_event_data, ccompare_event_data, equal_event_data) args y
+             (gc_join_mmsaux
+               (ceq_event_data, ccompare_event_data, equal_event_data) args x
+               (add_new_ts_mmsaux
+                 (ceq_event_data, ccompare_event_data, equal_event_data) args t
+                 aux))
            in
-          meval_since args (result_mmasaux args auxa :: rs)
+          meval_since args (result_mmsauxa args auxa :: rs)
             (xs, (ys, (ts, false))) auxa)
     | args, rs, ([], ([], vb)), aux -> (rev rs, (([], ([], vb)), aux))
     | args, rs, ([], (v, (vc, false))), aux ->
