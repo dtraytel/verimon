@@ -365,6 +365,13 @@ Since then, a LETREC's body is evaluated by the executable monitor instead of th
 of three), the formulas take 0.57 to 0.73 of the time, with the same verdicts; the control
 `lr-tc-grow`, whose closures have a few tuples each, takes 0.90, and the geometric mean is 0.67.
 
+The preparation also moves an equality conjoined to a predicate, a window or a multiway
+conjunction into the predicates whose variable it constrains, where a constant instantiates the
+argument (`cstr_into` and `ands_push` in `Monitor_Exec/Exec_Preparation`). On the 310 formulas of
+the suite before the `ceq` group was added, the geometric mean is 1.00 against the version before;
+`(ONCE[0,50] A(x,y)) AND x = 5` takes 0.15 of the time (1.39 s before, 0.21 s after) and
+`(ONCE[0,50] A(x,y)) AND x = y` 0.12, with the same verdicts.
+
 
 Repository layout
 -----------------
