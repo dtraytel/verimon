@@ -62,7 +62,8 @@ datatype ('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula =
       "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" nat "event_data table list"
 
 text \<open>The buffers are type parameters so that they do not count towards a formula's size, which
-  @{text "LET PAST"} compares across a step.\<close>
+  evaluation preserves: @{text "LET PAST"} compares it across a step, and the termination of the
+  evaluator goes by it.\<close>
 
 type_synonym eformula = "(uebuf2, uebufn, event_data table mbuf_t \<times> event_data table option mbuf_t, udsaux_x, uduaux_x, unit) geformula"
 
@@ -240,8 +241,8 @@ function (sequential) eeval :: "nat \<Rightarrow> ts list \<Rightarrow> database
 
 subsubsection \<open>Termination\<close>
 
-text \<open>The freeze node re-enters the evaluator on its body's updated state, so termination goes by
-  the formula's size, which evaluation preserves.\<close>
+text \<open>The freeze node and the rounds of a recursive definition re-enter the evaluator on a body's
+  updated state, so termination goes by the formula's size, which evaluation preserves.\<close>
 
 lemma size_list_cong:
   "xs = ys \<Longrightarrow> (\<And>x. x \<in> set xs \<Longrightarrow> f x = g x) \<Longrightarrow> size_list f xs = size_list g ys"

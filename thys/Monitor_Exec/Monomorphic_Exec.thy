@@ -215,8 +215,8 @@ lemma ed_image_rbt[code]:
   unfolding ed_image_def ed_insert_def
   by (simp add: Set_image_code(1) ID_ccompare_etuple ccomp_etuple ID_ceq_etuple comp_def)
 
-text \<open>The other representations reach the image only from the kernel (\<open>EKernel\<close>); a list
-  becomes a tree.\<close>
+text \<open>The other representations reach the image only from a formula the kernel evaluates
+  (\<open>EKernel\<close>); a list becomes a tree.\<close>
 
 lemma ed_image_other[code]:
   "ed_image h (Set_Monad xs) = fold (\<lambda>x. ed_insert (h x)) xs {}"
