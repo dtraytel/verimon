@@ -2916,58 +2916,6 @@ let rec cproper_interval_prod _A _B =
      cproper_interval = cproper_interval_proda _A _B}
     : ('a * 'b) cproper_interval);;
 
-type rec_safety = Unused | PastRec | NonFutuRec | AnyRec;;
-
-let rec equal_rec_safety x0 x1 = match x0, x1 with NonFutuRec, AnyRec -> false
-                           | AnyRec, NonFutuRec -> false
-                           | PastRec, AnyRec -> false
-                           | AnyRec, PastRec -> false
-                           | PastRec, NonFutuRec -> false
-                           | NonFutuRec, PastRec -> false
-                           | Unused, AnyRec -> false
-                           | AnyRec, Unused -> false
-                           | Unused, NonFutuRec -> false
-                           | NonFutuRec, Unused -> false
-                           | Unused, PastRec -> false
-                           | PastRec, Unused -> false
-                           | AnyRec, AnyRec -> true
-                           | NonFutuRec, NonFutuRec -> true
-                           | PastRec, PastRec -> true
-                           | Unused, Unused -> true;;
-
-let ceq_rec_safetya : (rec_safety -> rec_safety -> bool) option
-  = Some equal_rec_safety;;
-
-let ceq_rec_safety = ({ceq = ceq_rec_safetya} : rec_safety ceq);;
-
-let set_impl_rec_safetya : (rec_safety, set_impla) phantom = Phantom Set_DList;;
-
-let set_impl_rec_safety =
-  ({set_impl = set_impl_rec_safetya} : rec_safety set_impl);;
-
-let rec comparator_rec_safety x0 x1 = match x0, x1 with Unused, Unused -> Eqa
-                                | Unused, PastRec -> Lt
-                                | Unused, NonFutuRec -> Lt
-                                | Unused, AnyRec -> Lt
-                                | PastRec, Unused -> Gt
-                                | PastRec, PastRec -> Eqa
-                                | PastRec, NonFutuRec -> Lt
-                                | PastRec, AnyRec -> Lt
-                                | NonFutuRec, Unused -> Gt
-                                | NonFutuRec, PastRec -> Gt
-                                | NonFutuRec, NonFutuRec -> Eqa
-                                | NonFutuRec, AnyRec -> Lt
-                                | AnyRec, Unused -> Gt
-                                | AnyRec, PastRec -> Gt
-                                | AnyRec, NonFutuRec -> Gt
-                                | AnyRec, AnyRec -> Eqa;;
-
-let ccompare_rec_safetya : (rec_safety -> rec_safety -> ordera) option
-  = Some comparator_rec_safety;;
-
-let ccompare_rec_safety =
-  ({ccompare = ccompare_rec_safetya} : rec_safety ccompare);;
-
 let equal_string8 = ({equal = Stdlib.(=)} : string equal);;
 
 let ord_string8 = ({less_eq = Stdlib.(<=); less = Stdlib.(<)} : string ord);;
@@ -9175,6 +9123,8 @@ type 'a formulaa = Preda of string * trm list |
   Releasea of 'a formulaa * i * 'a formulaa | MatchFa of i * 'a formulaa regex |
   MatchPa of i * 'a formulaa regex |
   LetReca of string * 'a formulaa * 'a formulaa | TPa of trm | TSa of trm;;
+
+type rec_safety = Unused | PastRec | NonFutuRec | AnyRec;;
 
 type ('a, 'b) lex_token_ext = Lex_token_ext of 'a list * 'b;;
 
@@ -56898,103 +56848,14 @@ let rec pred_regex p x1 = match p, x1 with p, Skip a -> top_fun top_bool a
                      | p, Times (a, aa) -> pred_regex p a && pred_regex p aa
                      | p, Star a -> pred_regex p a;;
 
-let rec times_rec_safety x0 uu = match x0, uu with Unused, uu -> Unused
-                           | PastRec, Unused -> Unused
-                           | NonFutuRec, Unused -> Unused
-                           | AnyRec, Unused -> Unused
-                           | AnyRec, PastRec -> AnyRec
-                           | AnyRec, NonFutuRec -> AnyRec
-                           | AnyRec, AnyRec -> AnyRec
-                           | PastRec, AnyRec -> AnyRec
-                           | NonFutuRec, AnyRec -> AnyRec
-                           | PastRec, PastRec -> PastRec
-                           | PastRec, NonFutuRec -> PastRec
-                           | NonFutuRec, PastRec -> PastRec
-                           | NonFutuRec, NonFutuRec -> NonFutuRec;;
+let rec forget_polarity = function RUnused -> Unused
+                          | RPast -> PastRec
+                          | RAny -> AnyRec
+                          | RPos -> NonFutuRec
+                          | RNeg -> NonFutuRec
+                          | RNonFutu -> NonFutuRec;;
 
-let rec sup_rec_safety x0 uu = match x0, uu with AnyRec, uu -> AnyRec
-                         | Unused, AnyRec -> AnyRec
-                         | PastRec, AnyRec -> AnyRec
-                         | NonFutuRec, AnyRec -> AnyRec
-                         | NonFutuRec, Unused -> NonFutuRec
-                         | NonFutuRec, PastRec -> NonFutuRec
-                         | NonFutuRec, NonFutuRec -> NonFutuRec
-                         | Unused, NonFutuRec -> NonFutuRec
-                         | PastRec, NonFutuRec -> NonFutuRec
-                         | PastRec, Unused -> PastRec
-                         | PastRec, PastRec -> PastRec
-                         | Unused, PastRec -> PastRec
-                         | Unused, Unused -> Unused;;
-
-let rec frz_dep x y = (if equal_rec_safety x Unused then Unused else y);;
-
-let rec safe_letpast
-  p x1 = match p, x1 with p, Eq (t1, t2) -> Unused
-    | p, Less (t1, t2) -> Unused
-    | p, LessEq (t1, t2) -> Unused
-    | p, Pred (e, ts) ->
-        (if equal_proda equal_string8 equal_nat p (e, size_lista ts)
-          then NonFutuRec else Unused)
-    | p, Let (e, phi, psi) ->
-        sup_rec_safety
-          (times_rec_safety (safe_letpast (e, nfv phi) psi)
-            (safe_letpast p phi))
-          (if equal_proda equal_string8 equal_nat p (e, nfv phi) then Unused
-            else safe_letpast p psi)
-    | p, Frz (e, phi, psi) ->
-        sup_rec_safety
-          (frz_dep (safe_letpast (e, nfv phi) psi) (safe_letpast p phi))
-          (if equal_proda equal_string8 equal_nat p (e, nfv phi) then Unused
-            else safe_letpast p psi)
-    | p, LetPast (e, phi, psi) ->
-        (if equal_proda equal_string8 equal_nat p (e, nfv phi) then Unused
-          else sup_rec_safety
-                 (times_rec_safety (safe_letpast (e, nfv phi) psi)
-                   (safe_letpast p phi))
-                 (safe_letpast p psi))
-    | p, LetRec (e, phi, psi) ->
-        (if equal_proda equal_string8 equal_nat p (e, nfv phi) then Unused
-          else sup_rec_safety
-                 (times_rec_safety (safe_letpast (e, nfv phi) psi)
-                   (safe_letpast p phi))
-                 (safe_letpast p psi))
-    | p, Neg phi -> safe_letpast p phi
-    | p, Or (phi, psi) ->
-        sup_rec_safety (safe_letpast p phi) (safe_letpast p psi)
-    | p, And (phi, psi) ->
-        sup_rec_safety (safe_letpast p phi) (safe_letpast p psi)
-    | p, Ands l -> fold (comp sup_rec_safety (safe_letpast p)) l Unused
-    | p, Exists (ty, phi) -> safe_letpast p phi
-    | p, Agg (y, omega, b, f, phi) -> safe_letpast p phi
-    | p, Prev (i, phi) -> times_rec_safety PastRec (safe_letpast p phi)
-    | p, Next (i, phi) -> times_rec_safety AnyRec (safe_letpast p phi)
-    | p, Since (phi, i, psi) ->
-        sup_rec_safety (safe_letpast p phi)
-          (times_rec_safety (if memL i zero_nata then NonFutuRec else PastRec)
-            (safe_letpast p psi))
-    | p, Until (phi, i, psi) ->
-        times_rec_safety AnyRec
-          (sup_rec_safety (safe_letpast p phi) (safe_letpast p psi))
-    | p, Trigger (phi, i, psi) ->
-        sup_rec_safety (safe_letpast p phi) (safe_letpast p psi)
-    | p, Release (phi, i, psi) ->
-        times_rec_safety AnyRec
-          (sup_rec_safety (safe_letpast p phi) (safe_letpast p psi))
-    | p, MatchP (i, r) ->
-        fold sup_rec_safety
-          (csorted_list_of_set (ceq_rec_safety, ccompare_rec_safety)
-            (atms (ceq_rec_safety, ccompare_rec_safety, set_impl_rec_safety)
-              (map_regex (safe_letpast p) r)))
-          Unused
-    | p, MatchF (i, r) ->
-        times_rec_safety AnyRec
-          (fold sup_rec_safety
-            (csorted_list_of_set (ceq_rec_safety, ccompare_rec_safety)
-              (atms (ceq_rec_safety, ccompare_rec_safety, set_impl_rec_safety)
-                (map_regex (safe_letpast p) r)))
-            Unused)
-    | p, TP t -> Unused
-    | p, TS t -> Unused;;
+let rec safe_letpast p phi = forget_polarity (safe_letrec p phi);;
 
 let rec bounded x = snd (snd (rep_I x));;
 
