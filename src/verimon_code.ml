@@ -49,12 +49,6 @@ let int64_mask =
 
 end;; (*struct Uint*)
 
-module Config : sig
-  val generic_join : bool ref
-end = struct
-  let generic_join = ref false
-end
-
 module Uint32 : sig
   val less : int32 -> int32 -> bool
   val less_eq : int32 -> int32 -> bool
@@ -643,13 +637,13 @@ type 'a finite_UNIV = {finite_UNIV : ('a, bool) phantom};;
 let finite_UNIV _A = _A.finite_UNIV;;
 
 type 'a card_UNIV =
-  {finite_UNIV_card_UNIV : 'a finite_UNIV; card_UNIVa : ('a, nat) phantom};;
-let card_UNIVa _A = _A.card_UNIVa;;
+  {finite_UNIV_card_UNIV : 'a finite_UNIV; card_UNIV : ('a, nat) phantom};;
+let card_UNIV _A = _A.card_UNIV;;
 
 let finite_UNIV_nat = ({finite_UNIV = finite_UNIV_nata} : nat finite_UNIV);;
 
 let card_UNIV_nat =
-  ({finite_UNIV_card_UNIV = finite_UNIV_nat; card_UNIVa = card_UNIV_nata} :
+  ({finite_UNIV_card_UNIV = finite_UNIV_nat; card_UNIV = card_UNIV_nata} :
     nat card_UNIV);;
 
 let cEnum_nat :
@@ -1477,23 +1471,8 @@ let rec of_phantom (Phantom x) = x;;
 
 let rec finite_UNIV_seta _A = Phantom (of_phantom (finite_UNIV _A));;
 
-let rec power _A
-  a n = (if equal_nata n zero_nata then one _A.one_power
-          else times _A.times_power a (power _A a (minus_nata n one_nata)));;
-
-let rec card_UNIV_seta _A
-  = Phantom
-      (let c = of_phantom (card_UNIVa _A) in
-        (if equal_nata c zero_nata then zero_nata
-          else power power_nat (Nat (Z.of_int 2)) c));;
-
 let rec finite_UNIV_set _A =
   ({finite_UNIV = finite_UNIV_seta _A} : 'a set finite_UNIV);;
-
-let rec card_UNIV_set _A =
-  ({finite_UNIV_card_UNIV = (finite_UNIV_set _A.finite_UNIV_card_UNIV);
-     card_UNIVa = card_UNIV_seta _A}
-    : 'a set card_UNIV);;
 
 let rec set_less_eq_aux_Compl_fusion
   less proper_interval g1 g2 ao s1 s2 =
@@ -2010,284 +1989,6 @@ and cless_eq_set (_A1, _A2, _A3, _A4)
 let rec ccompare_set (_A1, _A2, _A3, _A4) =
   ({ccompare = ccompare_seta (_A1, _A2, _A3, _A4)} : 'a set ccompare);;
 
-let rec fold_fusion
-  g f s b =
-    (if has_next g s then (let (x, sa) = next g s in fold_fusion g f sa (f x b))
-      else b);;
-
-let rec length_last_fusion
-  g s = (if has_next g s
-          then (let (x, sa) = next g s in
-                 fold_fusion g (fun xa (n, _) -> (plus_nata n one_nata, xa)) sa
-                   (one_nata, x))
-          else (zero_nata, failwith "undefined"));;
-
-let rec card_UNIV _A = card_UNIVa _A;;
-
-let rec gen_length_fusion
-  g n s =
-    (if has_next g s then gen_length_fusion g (suc n) (snd (next g s)) else n);;
-
-let rec length_fusion g = gen_length_fusion g zero_nata;;
-
-let rec proper_interval_set_Compl_aux_fusion _A
-  less proper_interval g1 g2 ao n s1 s2 =
-    (if has_next g1 s1
-      then (let (x, s1a) = next g1 s1 in
-             (if has_next g2 s2
-               then (let (y, s2a) = next g2 s2 in
-                      (if less x y
-                        then proper_interval ao (Some x) ||
-                               proper_interval_set_Compl_aux_fusion _A less
-                                 proper_interval g1 g2 (Some x)
-                                 (plus_nata n one_nata) s1a s2
-                        else (if less y x
-                               then proper_interval ao (Some y) ||
-                                      proper_interval_set_Compl_aux_fusion _A
-less proper_interval g1 g2 (Some y) (plus_nata n one_nata) s1 s2a
-                               else proper_interval ao (Some x) &&
-                                      (let m =
- minus_nata (of_phantom (card_UNIV _A)) n in
-not (equal_nata (minus_nata m (length_fusion g2 s2a)) (Nat (Z.of_int 2))) ||
-  not (equal_nata (minus_nata m (length_fusion g1 s1a)) (Nat (Z.of_int 2)))))))
-               else (let m = minus_nata (of_phantom (card_UNIV _A)) n in
-                     let (len_x, xa) = length_last_fusion g1 s1 in
-                      not (equal_nata m len_x) &&
-                        (if equal_nata m (plus_nata len_x one_nata)
-                          then not (proper_interval (Some xa) None)
-                          else true))))
-      else (if has_next g2 s2
-             then (let (_, _) = next g2 s2 in
-                   let m = minus_nata (of_phantom (card_UNIV _A)) n in
-                   let (len_y, y) = length_last_fusion g2 s2 in
-                    not (equal_nata m len_y) &&
-                      (if equal_nata m (plus_nata len_y one_nata)
-                        then not (proper_interval (Some y) None) else true))
-             else less_nat (plus_nata n one_nata)
-                    (of_phantom (card_UNIV _A))));;
-
-let rec proper_interval_Compl_set_aux_fusion
-  less proper_interval g1 g2 ao s1 s2 =
-    has_next g1 s1 &&
-      (has_next g2 s2 &&
-        (let (x, s1a) = next g1 s1 in
-         let (y, s2a) = next g2 s2 in
-          (if less x y
-            then not (proper_interval ao (Some x)) &&
-                   proper_interval_Compl_set_aux_fusion less proper_interval g1
-                     g2 (Some x) s1a s2
-            else (if less y x
-                   then not (proper_interval ao (Some y)) &&
-                          proper_interval_Compl_set_aux_fusion less
-                            proper_interval g1 g2 (Some y) s1 s2a
-                   else not (proper_interval ao (Some x)) &&
-                          (has_next g2 s2a || has_next g1 s1a)))));;
-
-let rec exhaustive_above_fusion
-  proper_interval g y s =
-    (if has_next g s
-      then (let (x, sa) = next g s in
-             not (proper_interval (Some y) (Some x)) &&
-               exhaustive_above_fusion proper_interval g x sa)
-      else not (proper_interval (Some y) None));;
-
-let rec proper_interval_set_aux_fusion
-  less proper_interval g1 g2 s1 s2 =
-    has_next g2 s2 &&
-      (let (y, s2a) = next g2 s2 in
-        (if has_next g1 s1
-          then (let (x, s1a) = next g1 s1 in
-                 (if less x y then false
-                   else (if less y x
-                          then proper_interval (Some y) (Some x) ||
-                                 (has_next g2 s2a ||
-                                   not (exhaustive_above_fusion proper_interval
- g1 x s1a))
-                          else proper_interval_set_aux_fusion less
-                                 proper_interval g1 g2 s1a s2a)))
-          else has_next g2 s2a || proper_interval (Some y) None));;
-
-let rec length_last
-  = function [] -> (zero_nata, failwith "undefined")
-    | x :: xs ->
-        fold (fun xa (n, _) -> (plus_nata n one_nata, xa)) xs (one_nata, x);;
-
-let rec proper_interval_set_Compl_aux _A
-  less proper_interval ao n x4 x5 = match less, proper_interval, ao, n, x4, x5
-    with
-    less, proper_interval, ao, n, [], [] ->
-      less_nat (plus_nata n one_nata) (of_phantom (card_UNIV _A))
-    | less, proper_interval, ao, n, [], y :: ys ->
-        (let m = minus_nata (of_phantom (card_UNIV _A)) n in
-         let (len_y, ya) = length_last (y :: ys) in
-          not (equal_nata m len_y) &&
-            (if equal_nata m (plus_nata len_y one_nata)
-              then not (proper_interval (Some ya) None) else true))
-    | less, proper_interval, ao, n, x :: xs, [] ->
-        (let m = minus_nata (of_phantom (card_UNIV _A)) n in
-         let (len_x, xa) = length_last (x :: xs) in
-          not (equal_nata m len_x) &&
-            (if equal_nata m (plus_nata len_x one_nata)
-              then not (proper_interval (Some xa) None) else true))
-    | less, proper_interval, ao, n, x :: xs, y :: ys ->
-        (if less x y
-          then proper_interval ao (Some x) ||
-                 proper_interval_set_Compl_aux _A less proper_interval (Some x)
-                   (plus_nata n one_nata) xs (y :: ys)
-          else (if less y x
-                 then proper_interval ao (Some y) ||
-                        proper_interval_set_Compl_aux _A less proper_interval
-                          (Some y) (plus_nata n one_nata) (x :: xs) ys
-                 else proper_interval ao (Some x) &&
-                        (let m = minus_nata (of_phantom (card_UNIV _A)) n in
-                          not (equal_nata (minus_nata m (size_lista ys))
-                                (Nat (Z.of_int 2))) ||
-                            not (equal_nata (minus_nata m (size_lista xs))
-                                  (Nat (Z.of_int 2))))));;
-
-let rec proper_interval_Compl_set_aux
-  less proper_interval ao uu uv = match less, proper_interval, ao, uu, uv with
-    less, proper_interval, ao, x :: xs, y :: ys ->
-      (if less x y
-        then not (proper_interval ao (Some x)) &&
-               proper_interval_Compl_set_aux less proper_interval (Some x) xs
-                 (y :: ys)
-        else (if less y x
-               then not (proper_interval ao (Some y)) &&
-                      proper_interval_Compl_set_aux less proper_interval
-                        (Some y) (x :: xs) ys
-               else not (proper_interval ao (Some x)) &&
-                      (if null ys then not (null xs) else true)))
-    | less, proper_interval, ao, [], uv -> false
-    | less, proper_interval, ao, uu, [] -> false;;
-
-let rec exhaustive_above
-  proper_interval x xa2 = match proper_interval, x, xa2 with
-    proper_interval, x, [] -> not (proper_interval (Some x) None)
-    | proper_interval, x, y :: ys ->
-        not (proper_interval (Some x) (Some y)) &&
-          exhaustive_above proper_interval y ys;;
-
-let rec proper_interval_set_aux
-  less proper_interval xs x3 = match less, proper_interval, xs, x3 with
-    less, proper_interval, xs, [] -> false
-    | less, proper_interval, [], y :: ys ->
-        not (null ys) || proper_interval (Some y) None
-    | less, proper_interval, x :: xs, y :: ys ->
-        (if less x y then false
-          else (if less y x
-                 then proper_interval (Some y) (Some x) ||
-                        (not (null ys) ||
-                          not (exhaustive_above proper_interval x xs))
-                 else proper_interval_set_aux less proper_interval xs ys));;
-
-let rec cproper_interval_seta (_A1, _A2, _A3, _A4)
-  x0 x1 = match x0, x1 with
-    Some (Complement (RBT_set rbt1)), Some (RBT_set rbt2) ->
-      (match ccompare _A3.ccompare_cproper_interval
-        with None ->
-          failwith
-            "cproper_interval (Complement RBT_set) RBT_set: ccompare = None"
-            (fun _ ->
-              cproper_interval_seta (_A1, _A2, _A3, _A4)
-                (Some (Complement (RBT_set rbt1))) (Some (RBT_set rbt2)))
-        | Some c ->
-          finite (_A1.finite_UNIV_card_UNIV, _A2, _A3.ccompare_cproper_interval)
-            (top_set (_A2, _A3.ccompare_cproper_interval, _A4)) &&
-            proper_interval_Compl_set_aux_fusion (lt_of_comp c)
-              (cproper_interval _A3) rbt_keys_generator rbt_keys_generator None
-              (init _A3.ccompare_cproper_interval rbt1)
-              (init _A3.ccompare_cproper_interval rbt2))
-    | Some (RBT_set rbt1), Some (Complement (RBT_set rbt2)) ->
-        (match ccompare _A3.ccompare_cproper_interval
-          with None ->
-            failwith
-              "cproper_interval RBT_set (Complement RBT_set): ccompare = None"
-              (fun _ ->
-                cproper_interval_seta (_A1, _A2, _A3, _A4) (Some (RBT_set rbt1))
-                  (Some (Complement (RBT_set rbt2))))
-          | Some c ->
-            finite
-              (_A1.finite_UNIV_card_UNIV, _A2, _A3.ccompare_cproper_interval)
-              (top_set (_A2, _A3.ccompare_cproper_interval, _A4)) &&
-              proper_interval_set_Compl_aux_fusion _A1 (lt_of_comp c)
-                (cproper_interval _A3) rbt_keys_generator rbt_keys_generator
-                None zero_nata (init _A3.ccompare_cproper_interval rbt1)
-                (init _A3.ccompare_cproper_interval rbt2))
-    | Some (RBT_set rbt1), Some (RBT_set rbt2) ->
-        (match ccompare _A3.ccompare_cproper_interval
-          with None ->
-            failwith "cproper_interval RBT_set RBT_set: ccompare = None"
-              (fun _ ->
-                cproper_interval_seta (_A1, _A2, _A3, _A4) (Some (RBT_set rbt1))
-                  (Some (RBT_set rbt2)))
-          | Some c ->
-            finite
-              (_A1.finite_UNIV_card_UNIV, _A2, _A3.ccompare_cproper_interval)
-              (top_set (_A2, _A3.ccompare_cproper_interval, _A4)) &&
-              proper_interval_set_aux_fusion (lt_of_comp c)
-                (cproper_interval _A3) rbt_keys_generator rbt_keys_generator
-                (init _A3.ccompare_cproper_interval rbt1)
-                (init _A3.ccompare_cproper_interval rbt2))
-    | Some (Complement a), Some (Complement b) ->
-        (match ccompare _A3.ccompare_cproper_interval
-          with None ->
-            failwith "cproper_interval Complement Complement: ccompare = None"
-              (fun _ ->
-                cproper_interval_seta (_A1, _A2, _A3, _A4) (Some (Complement a))
-                  (Some (Complement b)))
-          | Some _ ->
-            cproper_interval_seta (_A1, _A2, _A3, _A4) (Some b) (Some a))
-    | Some (Complement a), Some b ->
-        (match ccompare _A3.ccompare_cproper_interval
-          with None ->
-            failwith "cproper_interval Complement1: ccompare = None"
-              (fun _ ->
-                cproper_interval_seta (_A1, _A2, _A3, _A4) (Some (Complement a))
-                  (Some b))
-          | Some c ->
-            finite
-              (_A1.finite_UNIV_card_UNIV, _A2, _A3.ccompare_cproper_interval)
-              (top_set (_A2, _A3.ccompare_cproper_interval, _A4)) &&
-              proper_interval_Compl_set_aux (lt_of_comp c)
-                (cproper_interval _A3) None
-                (csorted_list_of_set (_A2, _A3.ccompare_cproper_interval) a)
-                (csorted_list_of_set (_A2, _A3.ccompare_cproper_interval) b))
-    | Some a, Some (Complement b) ->
-        (match ccompare _A3.ccompare_cproper_interval
-          with None ->
-            failwith "cproper_interval Complement2: ccompare = None"
-              (fun _ ->
-                cproper_interval_seta (_A1, _A2, _A3, _A4) (Some a)
-                  (Some (Complement b)))
-          | Some c ->
-            finite
-              (_A1.finite_UNIV_card_UNIV, _A2, _A3.ccompare_cproper_interval)
-              (top_set (_A2, _A3.ccompare_cproper_interval, _A4)) &&
-              proper_interval_set_Compl_aux _A1 (lt_of_comp c)
-                (cproper_interval _A3) None zero_nata
-                (csorted_list_of_set (_A2, _A3.ccompare_cproper_interval) a)
-                (csorted_list_of_set (_A2, _A3.ccompare_cproper_interval) b))
-    | Some a, Some b ->
-        (match ccompare _A3.ccompare_cproper_interval
-          with None ->
-            failwith "cproper_interval: ccompare = None"
-              (fun _ ->
-                cproper_interval_seta (_A1, _A2, _A3, _A4) (Some a) (Some b))
-          | Some c ->
-            finite
-              (_A1.finite_UNIV_card_UNIV, _A2, _A3.ccompare_cproper_interval)
-              (top_set (_A2, _A3.ccompare_cproper_interval, _A4)) &&
-              proper_interval_set_aux (lt_of_comp c) (cproper_interval _A3)
-                (csorted_list_of_set (_A2, _A3.ccompare_cproper_interval) a)
-                (csorted_list_of_set (_A2, _A3.ccompare_cproper_interval) b));;
-
-let rec cproper_interval_set (_A1, _A2, _A3, _A4) =
-  ({ccompare_cproper_interval =
-      (ccompare_set (_A1.finite_UNIV_card_UNIV, _A2, _A3, _A4));
-     cproper_interval = cproper_interval_seta (_A1, _A2, _A3, _A4)}
-    : 'a set cproper_interval);;
-
 let rec equal_boola p pa = match p, pa with false, p -> not p
                       | true, p -> p
                       | p, false -> not p
@@ -2348,7 +2049,7 @@ let finite_UNIV_list =
   ({finite_UNIV = finite_UNIV_lista} : ('a list) finite_UNIV);;
 
 let card_UNIV_list =
-  ({finite_UNIV_card_UNIV = finite_UNIV_list; card_UNIVa = card_UNIV_lista} :
+  ({finite_UNIV_card_UNIV = finite_UNIV_list; card_UNIV = card_UNIV_lista} :
     ('a list) card_UNIV);;
 
 let cEnum_list :
@@ -3156,22 +2857,6 @@ let rec set_impl_proda _A _B
 let rec set_impl_prod _A _B =
   ({set_impl = set_impl_proda _A _B} : ('a * 'b) set_impl);;
 
-let rec finite_UNIV_proda _A _B
-  = Phantom (of_phantom (finite_UNIV _A) && of_phantom (finite_UNIV _B));;
-
-let rec card_UNIV_proda _A _B
-  = Phantom
-      (times_nata (of_phantom (card_UNIVa _A)) (of_phantom (card_UNIVa _B)));;
-
-let rec finite_UNIV_prod _A _B =
-  ({finite_UNIV = finite_UNIV_proda _A _B} : ('a * 'b) finite_UNIV);;
-
-let rec card_UNIV_prod _A _B =
-  ({finite_UNIV_card_UNIV =
-      (finite_UNIV_prod _A.finite_UNIV_card_UNIV _B.finite_UNIV_card_UNIV);
-     card_UNIVa = card_UNIV_proda _A _B}
-    : ('a * 'b) card_UNIV);;
-
 let rec mapa f x1 = match f, x1 with f, [] -> []
                | f, x21 :: x22 -> f x21 :: mapa f x22;;
 
@@ -3190,6 +2875,12 @@ let rec cEnum_prod _A _B
                        enum_ex_a (fun x -> enum_ex_b (fun y -> p (x, y))))))));;
 
 let rec cenum_prod _A _B = ({cEnum = cEnum_prod _A _B} : ('a * 'b) cenum);;
+
+let rec finite_UNIV_proda _A _B
+  = Phantom (of_phantom (finite_UNIV _A) && of_phantom (finite_UNIV _B));;
+
+let rec finite_UNIV_prod _A _B =
+  ({finite_UNIV = finite_UNIV_proda _A _B} : ('a * 'b) finite_UNIV);;
 
 let rec comparator_prod
   comp_a comp_b (x, xa) (y, ya) =
@@ -8651,6 +8342,30 @@ let rec equal_mtoka x0 x1 = match x0, x1 with AVG, MED -> false
 
 let equal_mtok = ({equal = equal_mtoka} : mtok equal);;
 
+type ('a, 'b) sum = Inl of 'a | Inr of 'b;;
+
+type 'a queue = Abs_queue of ('a list * 'a list);;
+
+type 'a dq = Dq of 'a list * 'a list * nat * nat;;
+
+type muaux_dq =
+  MU_dq of
+    (nat *
+      (nat queue *
+        (((event_data list) set * (nat, nat) sum) queue *
+          (nat *
+            ((event_data list) set *
+              (((event_data list), nat) mapping *
+                (((event_data list), (nat, nat) sum) mapping dq *
+                  (nat dq * (event_data list) set list))))))));;
+
+type 'a mbuf_t = MBuf2_t of 'a queue;;
+
+type mrg = MLft | MRgt | MBth;;
+
+type ejoin_plan = EJEq | EJEmp | EJSub of bool list | EJSup of bool list |
+  EJGen of mrg list * bool list * bool list;;
+
 type 'a tree = Leaf | Node of 'a tree * 'a * 'a tree;;
 
 type 'a wf_wbt = Abs_wf_wbt of ('a * nat) tree;;
@@ -8664,40 +8379,6 @@ type typea = IntT | StringT;;
 type aggaux = CntAux of ((event_data list), nat) mapping |
   SumAux of ((event_data list), (nat * Z.t)) mapping |
   RankAux of (((event_data list), list_aux) mapping * typea);;
-
-type ('a, 'b) sum = Inl of 'a | Inr of 'b;;
-
-type 'a queue = Abs_queue of ('a list * 'a list);;
-
-type 'a dq = Dq of 'a list * 'a list * nat * nat;;
-
-type muaux_dq =
-  MU_agg of
-    ((nat *
-       (nat queue *
-         (((event_data list) set * (nat, nat) sum) queue *
-           (nat *
-             ((event_data list) set *
-               (((event_data list), nat) mapping *
-                 ((nat, ((event_data list), (nat, nat) sum) mapping) mapping *
-                   ((nat, nat) mapping * (event_data list) set list)))))))) *
-      aggaux option)
-  | MU_dq of
-      (nat *
-        (nat queue *
-          (((event_data list) set * (nat, nat) sum) queue *
-            (nat *
-              ((event_data list) set *
-                (((event_data list), nat) mapping *
-                  (((event_data list), (nat, nat) sum) mapping dq *
-                    (nat dq * (event_data list) set list))))))));;
-
-type 'a mbuf_t = MBuf2_t of 'a queue;;
-
-type mrg = MLft | MRgt | MBth;;
-
-type ejoin_plan = EJEq | EJEmp | EJSub of bool list | EJSup of bool list |
-  EJGen of mrg list * bool list * bool list;;
 
 type 'a wf_set = Abs_wf_set of (nat list * ('a list) set);;
 
@@ -9604,34 +9285,6 @@ let rec integer_of_int (Int_of_integer k) = k;;
 
 let rec nat x = comp nat_of_integer integer_of_int x;;
 
-let rec list_ex p x1 = match p, x1 with p, [] -> false
-                  | p, x :: xs -> p x || list_ex p xs;;
-
-let rec dlist_ex _A x xc = list_ex x (list_of_dlist _A xc);;
-
-let rec rBT_Impl_rbt_ex
-  p x1 = match p, x1 with p, Empty -> false
-    | p, Branch (c, l, k, v, r) ->
-        p k v || (rBT_Impl_rbt_ex p l || rBT_Impl_rbt_ex p r);;
-
-let rec ex _A xb xc = rBT_Impl_rbt_ex xb (impl_ofa _A xc);;
-
-let rec bex (_A1, _A2)
-  x0 p = match x0, p with
-    RBT_set rbt, p ->
-      (match ccompare _A2
-        with None ->
-          failwith "Bex RBT_set: ccompare = None"
-            (fun _ -> bex (_A1, _A2) (RBT_set rbt) p)
-        | Some _ -> ex _A2 (fun k _ -> p k) rbt)
-    | DList_set dxs, p ->
-        (match ceq _A1
-          with None ->
-            failwith "Bex DList_set: ceq = None"
-              (fun _ -> bex (_A1, _A2) (DList_set dxs) p)
-          | Some _ -> dlist_ex _A1 p dxs)
-    | Set_Monad xs, p -> list_ex p xs;;
-
 let rec otxt s = [(fun cs -> String.of_seq (List.to_seq cs)) s];;
 
 let rec nth
@@ -9914,6 +9567,10 @@ let rec tup_get cs x i = the (map_of equal_nat (zip cs x) i);;
 let rec vala n cs x = mapa (tup_get cs x) (upt zero_nata n);;
 
 let rec len_of_dflt_size Type = nat_of_integer Uint.dflt_size;;
+
+let rec power _A
+  a n = (if equal_nata n zero_nata then one _A.one_power
+          else times _A.times_power a (power _A a (minus_nata n one_nata)));;
 
 let wivs_shift_integer : Z.t
   = power power_integer (Z.of_int 2) (len_of_dflt_size Type);;
@@ -10900,6 +10557,9 @@ let rec ty_of_sty = function SInt -> TInt
                     | SStr -> TString
                     | SFloat -> TFloat
                     | SRegexp -> TString;;
+
+let rec list_ex p x1 = match p, x1 with p, [] -> false
+                  | p, x :: xs -> p x || list_ex p xs;;
 
 let rec membera _A x0 y = match x0, y with [], y -> false
                      | x :: xs, y -> eq _A x y || membera _A xs y;;
@@ -57703,6 +57363,14 @@ let rec safe_dual
                  set_eq (cenum_nat, ceq_nat, ccompare_nat) (fvi zero_nata phi)
                    (fvi zero_nata psi))));;
 
+let rec exhaustive_above_fusion
+  proper_interval g y s =
+    (if has_next g s
+      then (let (x, sa) = next g s in
+             not (proper_interval (Some y) (Some x)) &&
+               exhaustive_above_fusion proper_interval g x sa)
+      else not (proper_interval (Some y) None));;
+
 let rec exhaustive_fusion
   proper_interval g s =
     has_next g s &&
@@ -57722,7 +57390,7 @@ let rec card (_A1, _A2, _A3)
   = function
     Complement a ->
       (let aa = card (_A1, _A2, _A3) a in
-       let s = of_phantom (card_UNIVa _A1) in
+       let s = of_phantom (card_UNIV _A1) in
         (if less_nat zero_nata s then minus_nata s aa
           else (if finite (_A1.finite_UNIV_card_UNIV, _A2, _A3) a then zero_nata
                  else failwith "card Complement: infinite"
@@ -57757,7 +57425,7 @@ let rec is_UNIV (_A1, _A2, _A3)
           of_phantom (finite_UNIV _A1.finite_UNIV_card_UNIV) &&
             exhaustive_fusion (cproper_interval _A3) rbt_keys_generator
               (init _A3.ccompare_cproper_interval rbt))
-    | a -> (let aa = of_phantom (card_UNIVa _A1) in
+    | a -> (let aa = of_phantom (card_UNIV _A1) in
             let b = card (_A1, _A2, _A3.ccompare_cproper_interval) a in
              (if less_nat zero_nata aa then equal_nata aa b
                else (if less_nat zero_nata b then false
@@ -58279,6 +57947,58 @@ let rec past_reach
     | TP t -> zero_enat
     | TS t -> zero_enat;;
 
+let ed_mempty_tstp : ((event_data list), (nat, nat) sum) mapping
+  = RBT_Mapping (emptyc (ccompare_list ccompare_event_data));;
+
+let dq_empty : 'a dq = Dq ([], [], zero_nata, zero_nata);;
+
+let rec dq_push
+  x d = (if null (dq_f d)
+          then Dq (rev (x :: dq_b d), [], plus_nata (dq_nb d) one_nata,
+                    zero_nata)
+          else Dq (dq_f d, x :: dq_b d, dq_nf d,
+                    plus_nata (dq_nb d) one_nata));;
+
+let rec init_dq
+  args =
+    (zero_nata,
+      (empty_queue,
+        (empty_queue,
+          (zero_nata,
+            (ed_bot,
+              (ed_mempty_nat,
+                (dq_push ed_mempty_tstp dq_empty, (dq_empty, []))))))));;
+
+let rec init_muaux_dq args = MU_dq (init_dq args);;
+
+let rec kinit_until
+  minit0 n agg phi i psi =
+    (let args =
+       (fun b ->
+         init_args i n (fvi_list zero_nata phi) (fvi_list zero_nata psi) b agg)
+       in
+      (if safe_formula phi
+        then MUntil
+               (args true, minit0 n phi, minit0 n psi, ([], []), [], zero_nata,
+                 init_muaux_dq (args true))
+        else (match phi with Pred (_, _) -> MRel ed_bot
+               | Let (_, _, _) -> MRel ed_bot | Frz (_, _, _) -> MRel ed_bot
+               | LetPast (_, _, _) -> MRel ed_bot | Eq (_, _) -> MRel ed_bot
+               | Less (_, _) -> MRel ed_bot | LessEq (_, _) -> MRel ed_bot
+               | Neg phia ->
+                 MUntil
+                   (args false, minit0 n phia, minit0 n psi, ([], []), [],
+                     zero_nata, init_muaux_dq (args false))
+               | Or (_, _) -> MRel ed_bot | And (_, _) -> MRel ed_bot
+               | Ands _ -> MRel ed_bot | Exists (_, _) -> MRel ed_bot
+               | Agg (_, _, _, _, _) -> MRel ed_bot | Prev (_, _) -> MRel ed_bot
+               | Next (_, _) -> MRel ed_bot | Since (_, _, _) -> MRel ed_bot
+               | Until (_, _, _) -> MRel ed_bot
+               | Trigger (_, _, _) -> MRel ed_bot
+               | Release (_, _, _) -> MRel ed_bot | MatchF (_, _) -> MRel ed_bot
+               | MatchP (_, _) -> MRel ed_bot | TP _ -> MRel ed_bot
+               | TS _ -> MRel ed_bot | LetRec (_, _, _) -> MRel ed_bot)));;
+
 let ed_mempty_rank : ((event_data list), list_aux) mapping
   = RBT_Mapping (emptyc (ccompare_list ccompare_event_data));;
 
@@ -58317,9 +58037,6 @@ let rec init_maggauxa
     (match init_maggaux args with (true, aux) -> Some aux
       | (false, _) -> None);;
 
-let ed_mempty_tstp : ((event_data list), (nat, nat) sum) mapping
-  = RBT_Mapping (emptyc (ccompare_list ccompare_event_data));;
-
 let empty : ('a, 'b) alist = Alist [];;
 
 let rec mapping_empty_choose _A
@@ -58330,93 +58047,6 @@ let rec mapping_empty _A = function Mapping_RBT -> RBT_Mapping (emptyc _A)
                            | Mapping_Assoc_List -> Assoc_List_Mapping empty
                            | Mapping_Mapping -> Mapping (fun _ -> None)
                            | Mapping_Choose -> mapping_empty_choose _A;;
-
-let rec updatea _A xc xd xe = Alist (update _A xc xd (impl_of xe));;
-
-let rec updateb (_A1, _A2)
-  k v x2 = match k, v, x2 with
-    k, v, RBT_Mapping t ->
-      (match ccompare _A1
-        with None ->
-          failwith "update RBT_Mapping: ccompare = None"
-            (fun _ -> updateb (_A1, _A2) k v (RBT_Mapping t))
-        | Some _ -> RBT_Mapping (insertb _A1 k v t))
-    | k, v, Assoc_List_Mapping al -> Assoc_List_Mapping (updatea _A2 k v al)
-    | k, v, Mapping m -> Mapping (fun_upd _A2 m k (Some v));;
-
-let rec init_mmuaux
-  args =
-    (zero_nata,
-      (empty_queue,
-        (empty_queue,
-          (zero_nata,
-            (ed_bot,
-              (ed_mempty_nat,
-                (updateb (ccompare_nat, equal_nat) zero_nata ed_mempty_tstp
-                   (mapping_empty ccompare_nat (of_phantom mapping_impl_nata)),
-                  (mapping_empty ccompare_nat (of_phantom mapping_impl_nata),
-                    []))))))));;
-
-let rec args_agg
-  (Args_ext (args_ivl, args_n, args_L, args_R, args_pos, args_agg, more)) =
-    args_agg;;
-
-let rec init_mmauaux
-  args =
-    (init_mmuaux args,
-      (match args_agg args with None -> None | Some a -> init_maggauxa a));;
-
-let dq_empty : 'a dq = Dq ([], [], zero_nata, zero_nata);;
-
-let rec dq_push
-  x d = (if null (dq_f d)
-          then Dq (rev (x :: dq_b d), [], plus_nata (dq_nb d) one_nata,
-                    zero_nata)
-          else Dq (dq_f d, x :: dq_b d, dq_nf d,
-                    plus_nata (dq_nb d) one_nata));;
-
-let rec init_dq
-  args =
-    (zero_nata,
-      (empty_queue,
-        (empty_queue,
-          (zero_nata,
-            (ed_bot,
-              (ed_mempty_nat,
-                (dq_push ed_mempty_tstp dq_empty, (dq_empty, []))))))));;
-
-let rec init_muaux_dq
-  args =
-    (if is_none (args_agg args) then MU_dq (init_dq args)
-      else MU_agg (init_mmauaux args));;
-
-let rec kinit_until
-  minit0 n agg phi i psi =
-    (let args =
-       (fun b ->
-         init_args i n (fvi_list zero_nata phi) (fvi_list zero_nata psi) b agg)
-       in
-      (if safe_formula phi
-        then MUntil
-               (args true, minit0 n phi, minit0 n psi, ([], []), [], zero_nata,
-                 init_muaux_dq (args true))
-        else (match phi with Pred (_, _) -> MRel ed_bot
-               | Let (_, _, _) -> MRel ed_bot | Frz (_, _, _) -> MRel ed_bot
-               | LetPast (_, _, _) -> MRel ed_bot | Eq (_, _) -> MRel ed_bot
-               | Less (_, _) -> MRel ed_bot | LessEq (_, _) -> MRel ed_bot
-               | Neg phia ->
-                 MUntil
-                   (args false, minit0 n phia, minit0 n psi, ([], []), [],
-                     zero_nata, init_muaux_dq (args false))
-               | Or (_, _) -> MRel ed_bot | And (_, _) -> MRel ed_bot
-               | Ands _ -> MRel ed_bot | Exists (_, _) -> MRel ed_bot
-               | Agg (_, _, _, _, _) -> MRel ed_bot | Prev (_, _) -> MRel ed_bot
-               | Next (_, _) -> MRel ed_bot | Since (_, _, _) -> MRel ed_bot
-               | Until (_, _, _) -> MRel ed_bot
-               | Trigger (_, _, _) -> MRel ed_bot
-               | Release (_, _, _) -> MRel ed_bot | MatchF (_, _) -> MRel ed_bot
-               | MatchP (_, _) -> MRel ed_bot | TP _ -> MRel ed_bot
-               | TS _ -> MRel ed_bot | LetRec (_, _, _) -> MRel ed_bot)));;
 
 let rec idx_create (_A1, _A2)
   cs i t =
@@ -58470,6 +58100,10 @@ let rec ed_init_mmsaux
               (ed_wf_table_of_set_args args ed_bot,
                 (ed_mempty_nat,
                   (ed_wf_table_of_set_args args ed_bot, ed_mempty_nat))))))));;
+
+let rec args_agg
+  (Args_ext (args_ivl, args_n, args_L, args_R, args_pos, args_agg, more)) =
+    args_agg;;
 
 let rec init_mmasaux
   args =
@@ -59167,6 +58801,19 @@ let rec eproj x0 xs = match x0, xs with [], xs -> []
                 | b :: bs, [] -> [];;
 
 let rec de_eidx msk t = edl_cluster (comp (fun a -> Some a) (eproj msk)) t;;
+
+let rec updatea _A xc xd xe = Alist (update _A xc xd (impl_of xe));;
+
+let rec updateb (_A1, _A2)
+  k v x2 = match k, v, x2 with
+    k, v, RBT_Mapping t ->
+      (match ccompare _A1
+        with None ->
+          failwith "update RBT_Mapping: ccompare = None"
+            (fun _ -> updateb (_A1, _A2) k v (RBT_Mapping t))
+        | Some _ -> RBT_Mapping (insertb _A1 k v t))
+    | k, v, Assoc_List_Mapping al -> Assoc_List_Mapping (updatea _A2 k v al)
+    | k, v, Mapping m -> Mapping (fun_upd _A2 m k (Some v));;
 
 let rec de_iensure1
   t msk i =
@@ -68133,6 +67780,102 @@ let rec umatch_table
               map_option (fun f -> mapa (fun c -> the (f c)) cs) (umatch tms x))
             (Complement q));;
 
+let rec upd_nested_step_dq (_B1, _B2)
+  base d f x dq =
+    (let (k, ka) = x in
+      (if less_eq_nat base k && less_nat (minus_nata k base) (dq_len dq)
+        then (let i = minus_nata k base in
+              let m = dq_nth dq i in
+               dq_upd dq i
+                 (match lookupa (_B1, _B2) m ka
+                   with None -> updateb (_B1, _B2) ka d m
+                   | Some v -> updateb (_B1, _B2) ka (f v) m))
+        else dq));;
+
+let rec until_step_dq (_A1, _A2, _A3)
+  pa d t0 p acc =
+    (let (tbl, (a2, res)) = acc in
+      (if pa (fst p)
+        then (insert ((ceq_list _A1), (ccompare_list _A2)) (snd p) tbl,
+               (upd_nested_step_dq ((ccompare_list _A2), (equal_list _A3)) t0 d
+                  (max_tstp d) p a2,
+                 (if equal_nata (fst p) t0
+                   then insert ((ceq_list _A1), (ccompare_list _A2)) (snd p) res
+                   else res)))
+        else acc));;
+
+let rec until_elem_step_dq (_A1, _A2, _A3)
+  a1_map l r pos tp len inz p d asa acc =
+    (let acca =
+       (if inz
+         then until_step_dq (_A1, _A2, _A3) p d (minus_nata tp len) (tp, asa)
+                acc
+         else acc)
+       in
+      (match
+        lookupa ((ccompare_list _A2), (equal_list _A3)) a1_map
+          (restrict l r asa)
+        with None ->
+          (if not pos
+            then until_step_dq (_A1, _A2, _A3) p d (minus_nata tp len)
+                   (minus_nata tp len, asa) acca
+            else acca)
+        | Some tpa ->
+          until_step_dq (_A1, _A2, _A3) p d (minus_nata tp len)
+            (if pos then (ed_max_nat (minus_nata tp len) tpa, asa)
+              else (ed_max_nat (minus_nata tp len) (plus_nata tpa one_nata),
+                     asa))
+            acca));;
+
+let rec tabulate (_A1, _A2, _A3)
+  xs f = fold (fun k -> updateb (_A1, _A2) k (f k)) xs (emptya (_A1, _A3));;
+
+let rec tstp_of_dq
+  tp len dq =
+    tabulate (ccompare_nat, equal_nat, mapping_impl_nat)
+      (upt (minus_nata tp len) tp)
+      (fun t -> dq_nth dq (minus_nata t (minus_nata tp len)));;
+
+let rec a2_of_dq
+  tp len dq =
+    tabulate (ccompare_nat, equal_nat, mapping_impl_nat)
+      (upt (minus_nata tp len) (plus_nata tp one_nata))
+      (fun t -> dq_nth dq (minus_nata t (minus_nata tp len)));;
+
+let rec uaux_of_dq
+  (tp, (tss, (tables, (len, (result, (a1_map, (a2_dq, (tstp_dq, donea)))))))) =
+    (tp, (tss, (tables,
+                 (len, (result,
+                         (a1_map,
+                           (a2_of_dq tp len a2_dq,
+                             (tstp_of_dq tp len tstp_dq, donea))))))));;
+
+let rec dq_of_list xs = Dq (xs, [], size_lista xs, zero_nata);;
+
+let rec dq_of_tstp
+  tp len m =
+    dq_of_list
+      (mapa (fun k ->
+              the (lookupa (ccompare_nat, equal_nat) m
+                    (plus_nata (minus_nata tp len) k)))
+        (upt zero_nata len));;
+
+let rec dq_of_a2
+  tp len m =
+    dq_of_list
+      (mapa (fun k ->
+              the (lookupa (ccompare_nat, equal_nat) m
+                    (plus_nata (minus_nata tp len) k)))
+        (upt zero_nata (plus_nata len one_nata)));;
+
+let rec dq_of_uaux
+  (tp, (tss, (tables, (len, (result, (a1_map, (a2_map, (tstp_map, donea))))))))
+    = (tp, (tss, (tables,
+                   (len, (result,
+                           (a1_map,
+                             (dq_of_a2 tp len a2_map,
+                               (dq_of_tstp tp len tstp_map, donea))))))));;
+
 let rec meval_trm
   cs x1 v = match cs, x1, v with cs, Var x, v -> tup_get cs v x
     | cs, Const x, v -> x
@@ -68149,343 +67892,6 @@ let rec meval_trm
         modulo_event_data (meval_trm cs x v) (meval_trm cs y v)
     | cs, F2i x, v -> EInt (integer_of_event_data (meval_trm cs x v))
     | cs, I2f x, v -> EFloat (double_of_event_data (meval_trm cs x v));;
-
-let rec agg_key k cs x = restrict (filtera (less_eq_nat k) cs) cs x;;
-
-let rec insert_rank
-  args typea t (v, m) =
-    (if v then (let group =
-                  agg_key (size_lista (aggargs_tys args)) (aggargs_cols args) t
-                  in
-                let term = meval_trm (aggargs_cols args) (aggargs_f args) t in
-                let (new_v, new_list) =
-                  (match (ed_lookup_rank m group, (term, typea))
-                    with (None, (EInt terma, IntT)) ->
-                      (true,
-                        LInt (int_insert_treelist terma int_empty_treelist))
-                    | (None, (EInt _, StringT)) ->
-                      (false, LInt int_empty_treelist)
-                    | (None, (EFloat _, _)) -> (false, LInt int_empty_treelist)
-                    | (None, (EString _, IntT)) ->
-                      (false, LInt int_empty_treelist)
-                    | (None, (EString terma, StringT)) ->
-                      (true,
-                        LString (s8_insert_treelist terma s8_empty_treelist))
-                    | (Some (LInt ta), (EInt terma, IntT)) ->
-                      (true, LInt (int_insert_treelist terma ta))
-                    | (Some (LInt _), (EInt _, StringT)) ->
-                      (false, LInt int_empty_treelist)
-                    | (Some (LInt _), (EFloat _, _)) ->
-                      (false, LInt int_empty_treelist)
-                    | (Some (LInt _), (EString _, _)) ->
-                      (false, LInt int_empty_treelist)
-                    | (Some (LString _), (EInt _, _)) ->
-                      (false, LInt int_empty_treelist)
-                    | (Some (LString _), (EFloat _, _)) ->
-                      (false, LInt int_empty_treelist)
-                    | (Some (LString _), (EString _, IntT)) ->
-                      (false, LInt int_empty_treelist)
-                    | (Some (LString ta), (EString terma, StringT)) ->
-                      (true, LString (s8_insert_treelist terma ta)))
-                  in
-                 (new_v,
-                   (if new_v then ed_update_rank group new_list m
-                     else ed_mempty_rank)))
-      else (v, m));;
-
-let rec insert_rank_cfc xb xc = Abs_comp_fun_commute (insert_rank xb xc);;
-
-let rec insert_sum
-  args t (v, m) =
-    (if v then (let group =
-                  agg_key (size_lista (aggargs_tys args)) (aggargs_cols args) t
-                  in
-                let term = meval_trm (aggargs_cols args) (aggargs_f args) t in
-                 (match (ed_lookup_sum m group, term)
-                   with (None, EInt i) ->
-                     (true, ed_update_sum group (one_nata, i) m)
-                   | (None, EFloat _) -> (false, ed_mempty_sum)
-                   | (None, EString _) -> (false, ed_mempty_sum)
-                   | (Some (cnt, agg_sum), EInt i) ->
-                     (true,
-                       ed_update_sum group
-                         (plus_nata cnt one_nata, Z.add agg_sum i) m)
-                   | (Some (_, _), EFloat _) -> (false, ed_mempty_sum)
-                   | (Some (_, _), EString _) -> (false, ed_mempty_sum)))
-      else (v, m));;
-
-let rec insert_sum_cfc xa = Abs_comp_fun_commute (insert_sum xa);;
-
-let rec insert_cnt
-  args t (v, m) =
-    (if v then (v, (let group =
-                      agg_key (size_lista (aggargs_tys args))
-                        (aggargs_cols args) t
-                      in
-                     (match ed_lookup_nat m group
-                       with None -> ed_update_nat group one_nata m
-                       | Some i ->
-                         ed_update_nat group (plus_nata i one_nata) m)))
-      else (v, m));;
-
-let rec insert_cnt_cfc xa = Abs_comp_fun_commute (insert_cnt xa);;
-
-let rec comp_fun_commute_apply (Abs_comp_fun_commute x) = x;;
-
-let rec set_fold_cfc (_A1, _A2)
-  f b x2 = match f, b, x2 with
-    f, b, RBT_set rbt ->
-      (match ccompare _A2
-        with None ->
-          failwith "set_fold_cfc RBT_set: ccompare = None"
-            (fun _ -> set_fold_cfc (_A1, _A2) f b (RBT_set rbt))
-        | Some _ -> foldb _A2 (comp_fun_commute_apply f) rbt b)
-    | f, b, DList_set dxs ->
-        (match ceq _A1
-          with None ->
-            failwith "set_fold_cfc DList_set: ceq = None"
-              (fun _ -> set_fold_cfc (_A1, _A2) f b (DList_set dxs))
-          | Some _ -> foldc _A1 (comp_fun_commute_apply f) dxs b)
-    | f, b, Set_Monad xs ->
-        (match ceq _A1
-          with None ->
-            failwith "set_fold_cfc Set_Monad: ceq = None"
-              (fun _ -> set_fold_cfc (_A1, _A2) f b (Set_Monad xs))
-          | Some eq -> fold (comp_fun_commute_apply f) (list_remdups eq xs) b)
-    | f, b, Collect_set p ->
-        failwith "set_fold_cfc not supported on Collect_set"
-          (fun _ -> set_fold_cfc (_A1, _A2) f b (Collect_set p))
-    | f, b, Complement a ->
-        failwith "set_fold_cfc not supported on Complement"
-          (fun _ -> set_fold_cfc (_A1, _A2) f b (Complement a));;
-
-let rec insert_maggaux
-  args data aux =
-    (match aux
-      with CntAux m ->
-        (let (v, ma) =
-           set_fold_cfc
-             ((ceq_list ceq_event_data), (ccompare_list ccompare_event_data))
-             (insert_cnt_cfc args) (true, m) data
-           in
-          (v, CntAux ma))
-      | SumAux m ->
-        (let (v, ma) =
-           set_fold_cfc
-             ((ceq_list ceq_event_data), (ccompare_list ccompare_event_data))
-             (insert_sum_cfc args) (true, m) data
-           in
-          (v, SumAux ma))
-      | RankAux (m, t) ->
-        (let (v, ma) =
-           set_fold_cfc
-             ((ceq_list ceq_event_data), (ccompare_list ccompare_event_data))
-             (insert_rank_cfc args t) (true, m) data
-           in
-          (v, RankAux (ma, t))));;
-
-let rec insert_maggauxa
-  args x xa2 = match args, x, xa2 with args, x, None -> None
-    | args, x, Some aux ->
-        (let (v, auxa) = insert_maggaux args x aux in
-          (if v && unbox ed_finite_v x then Some auxa else None));;
-
-let rec get_map_result (_A1, _A2, _A3)
-  m f = image ((ceq_list _A1), (ccompare_list _A2))
-          ((ceq_list _A1), (ccompare_list _A2), set_impl_list)
-          (fun k ->
-            (match lookupa ((ccompare_list _A2), (equal_list _A3)) m k
-              with None -> k | Some i -> f i :: k))
-          (keys (cenum_list, (ceq_list _A1), (ccompare_list _A2), set_impl_list)
-            m);;
-
-let rec result_maggaux
-  (Aggargs_ext (cs, n, g0, y, omega, tys, f, ())) aux =
-    (match aux
-      with CntAux m ->
-        (if g0 && unbox ed_set_eq_v (unbox ed_keys_nat_v m) ed_bot
-          then ed_singleton_table
-                 (eval_agg_op omega
-                   (set_empty
-                     ((ceq_prod ceq_event_data ceq_enat),
-                       (ccompare_prod ccompare_event_data ccompare_enat))
-                     (of_phantom
-                       (set_impl_proda set_impl_event_data set_impl_enat))))
-          else get_map_result
-                 (ceq_event_data, ccompare_event_data, equal_event_data) m
-                 (fun x -> EInt (integer_of_int (int_of_nat x))))
-      | SumAux m ->
-        (if g0 && unbox ed_set_eq_v (unbox ed_keys_sum_v m) ed_bot
-          then ed_singleton_table
-                 (eval_agg_op omega
-                   (set_empty
-                     ((ceq_prod ceq_event_data ceq_enat),
-                       (ccompare_prod ccompare_event_data ccompare_enat))
-                     (of_phantom
-                       (set_impl_proda set_impl_event_data set_impl_enat))))
-          else (match fst omega
-                 with Agg_Sum ->
-                   get_map_result
-                     (ceq_event_data, ccompare_event_data, equal_event_data) m
-                     (fun k -> EInt (snd k))
-                 | Agg_Avg ->
-                   get_map_result
-                     (ceq_event_data, ccompare_event_data, equal_event_data) m
-                     (fun x ->
-                       EFloat
-                         (Stdlib.(/.)
-                           (double_of_event_data
-                             (EInt (snd (let (xa, a) = x in
-  (int_of_nat xa, a)))))
-                           (double_of_int
-                             (fst (let (xa, a) = x in (int_of_nat xa, a))))))))
-      | RankAux (m, _) ->
-        (if g0 && unbox ed_set_eq_v (unbox ed_keys_rank_v m) ed_bot
-          then ed_singleton_table
-                 (eval_agg_op omega
-                   (set_empty
-                     ((ceq_prod ceq_event_data ceq_enat),
-                       (ccompare_prod ccompare_event_data ccompare_enat))
-                     (of_phantom
-                       (set_impl_proda set_impl_event_data set_impl_enat))))
-          else (match fst omega
-                 with Agg_Min ->
-                   get_map_result
-                     (ceq_event_data, ccompare_event_data, equal_event_data) m
-                     get_edata_min
-                 | Agg_Max ->
-                   get_map_result
-                     (ceq_event_data, ccompare_event_data, equal_event_data) m
-                     get_edata_max
-                 | Agg_Med ->
-                   get_map_result
-                     (ceq_event_data, ccompare_event_data, equal_event_data) m
-                     (fun k ->
-                       (let u = get_length k in
-                        let ua = divide_nat u (Nat (Z.of_int 2)) in
-                        let a =
-                          (if nat_dvd (Nat (Z.of_int 2)) u
-                            then Stdlib.(/.)
-                                   (Stdlib.(+.)
-                                     (double_of_event_data_agg
-                                       (get_edata_list k
- (minus_nata ua one_nata)))
-                                     (double_of_event_data_agg
-                                       (get_edata_list k ua)))
-                                   (double_of_int (Int_of_integer (Z.of_int 2)))
-                            else double_of_event_data_agg (get_edata_list k ua))
-                          in
-                         EFloat a)))));;
-
-let rec result_maggauxa args x1 = match args, x1 with args, None -> None
-                          | args, Some aux -> Some (result_maggaux args aux);;
-
-let rec delete_rank
-  args typea t (v, m) =
-    (if v then (let group =
-                  agg_key (size_lista (aggargs_tys args)) (aggargs_cols args) t
-                  in
-                let term = meval_trm (aggargs_cols args) (aggargs_f args) t in
-                let (a, b) =
-                  (match (ed_lookup_rank m group, (term, typea))
-                    with (None, (EInt _, IntT)) -> (true, m)
-                    | (None, (EInt _, StringT)) -> (false, ed_mempty_rank)
-                    | (None, (EFloat _, _)) -> (false, ed_mempty_rank)
-                    | (None, (EString _, IntT)) -> (false, ed_mempty_rank)
-                    | (None, (EString _, StringT)) -> (true, m)
-                    | (Some (LInt ta), (EInt terma, IntT)) ->
-                      (true,
-                        (let l = int_remove_treelist terma ta in
-                          (if equal_treelist (equal_integer, linorder_integer) l
-                                int_empty_treelist
-                            then ed_delete_rank group m
-                            else ed_update_rank group (LInt l) m)))
-                    | (Some (LInt _), (EInt _, StringT)) ->
-                      (false, ed_mempty_rank)
-                    | (Some (LInt _), (EFloat _, _)) -> (false, ed_mempty_rank)
-                    | (Some (LInt _), (EString _, _)) -> (false, ed_mempty_rank)
-                    | (Some (LString _), (EInt _, _)) -> (false, ed_mempty_rank)
-                    | (Some (LString _), (EFloat _, _)) ->
-                      (false, ed_mempty_rank)
-                    | (Some (LString _), (EString _, IntT)) ->
-                      (false, ed_mempty_rank)
-                    | (Some (LString ta), (EString terma, StringT)) ->
-                      (true,
-                        (let l = s8_remove_treelist terma ta in
-                          (if equal_treelist (equal_string8, linorder_string8) l
-                                s8_empty_treelist
-                            then ed_delete_rank group m
-                            else ed_update_rank group (LString l) m))))
-                  in
-                 (a, b))
-      else (v, m));;
-
-let rec delete_rank_cfc xb xc = Abs_comp_fun_commute (delete_rank xb xc);;
-
-let rec delete_sum
-  args t (v, m) =
-    (if v then (let group =
-                  agg_key (size_lista (aggargs_tys args)) (aggargs_cols args) t
-                  in
-                let term = meval_trm (aggargs_cols args) (aggargs_f args) t in
-                 (match (ed_lookup_sum m group, term)
-                   with (None, _) -> (false, ed_mempty_sum)
-                   | (Some (cnt, agg_sum), EInt i) ->
-                     (true,
-                       (if equal_nata cnt one_nata then ed_delete_sum group m
-                         else ed_update_sum group
-                                (minus_nata cnt one_nata, Z.sub agg_sum i) m))
-                   | (Some (_, _), EFloat _) -> (false, ed_mempty_sum)
-                   | (Some (_, _), EString _) -> (false, ed_mempty_sum)))
-      else (v, m));;
-
-let rec delete_sum_cfc xa = Abs_comp_fun_commute (delete_sum xa);;
-
-let rec delete_cnt
-  args t (v, m) =
-    (if v then (v, (let group =
-                      agg_key (size_lista (aggargs_tys args))
-                        (aggargs_cols args) t
-                      in
-                     (match ed_lookup_nat m group with None -> m
-                       | Some i ->
-                         (if equal_nata i one_nata then ed_delete_nat group m
-                           else ed_update_nat group (minus_nata i one_nata)
-                                  m))))
-      else (v, m));;
-
-let rec delete_cnt_cfc xa = Abs_comp_fun_commute (delete_cnt xa);;
-
-let rec delete_maggaux
-  args data aux =
-    (match aux
-      with CntAux m ->
-        (let (v, ma) =
-           set_fold_cfc
-             ((ceq_list ceq_event_data), (ccompare_list ccompare_event_data))
-             (delete_cnt_cfc args) (true, m) data
-           in
-          (v, CntAux ma))
-      | SumAux m ->
-        (let (v, ma) =
-           set_fold_cfc
-             ((ceq_list ceq_event_data), (ccompare_list ccompare_event_data))
-             (delete_sum_cfc args) (true, m) data
-           in
-          (v, SumAux ma))
-      | RankAux (m, t) ->
-        (let (v, ma) =
-           set_fold_cfc
-             ((ceq_list ceq_event_data), (ccompare_list ccompare_event_data))
-             (delete_rank_cfc args t) (true, m) data
-           in
-          (v, RankAux (ma, t))));;
-
-let rec delete_maggauxa
-  args x xa2 = match args, x, xa2 with args, x, None -> None
-    | args, x, Some aux ->
-        (match delete_maggaux args x aux with (true, auxa) -> Some auxa
-          | (false, _) -> None);;
 
 let rec add_to_rbt_compa (_B1, _B2, _B3)
   c = (fun (a, b) t ->
@@ -68526,6 +67932,8 @@ let rec images _A (_B1, _B2, _B3, _B4)
                 (rbt_set_to_rbt_comp (_B2, _B3.ccompare_cproper_interval, _B4) c
                   (impl_ofa (ccompare_prod _A _B3.ccompare_cproper_interval)
                     t)))));;
+
+let rec agg_key k cs x = restrict (filtera (less_eq_nat k) cs) cs x;;
 
 let rec eval_agg
   cs g0 omega tys f rel =
@@ -68601,6 +68009,108 @@ let rec eval_args_agg
   args x =
     (match args_agg args with None -> x
       | Some aggargs -> eval_aggargs aggargs x);;
+
+let rec eval_step_dq
+  args (tp, (tss, (tables,
+                    (len, (result, (a1_map, (a2_dq, (tstp_dq, donea))))))))
+    = (let (Some _, tssa) = safe_hd tss in
+       let m = dq_nth a2_dq zero_nata in
+       let i = args_ivl args in
+       let t = eval_args_agg args result in
+       let tssb = tl_queue tssa in
+       let (ts, tssc) =
+         (match safe_hd tssb with (None, tssc) -> (zero_nata, tssc)
+           | (Some ts, tssc) -> (ts, tssc))
+         in
+       let (tablesa, taken) =
+         takedropWhile_queue
+           (fun (_, tstp) ->
+             not (ts_tp_lt i ts (plus_nata (minus_nata tp len) one_nata) tstp))
+           tables
+         in
+       let to_del_approx =
+         sup_setb
+           (finite_UNIV_list, cenum_list, (ceq_list ceq_event_data),
+             (cproper_interval_list ccompare_event_data), set_impl_list)
+           (set ((ceq_set
+                   (cenum_list, (ceq_list ceq_event_data),
+                     (cproper_interval_list
+                       ccompare_event_data).ccompare_cproper_interval)),
+                  (ccompare_set
+                    (finite_UNIV_list, (ceq_list ceq_event_data),
+                      (cproper_interval_list ccompare_event_data),
+                      set_impl_list)),
+                  set_impl_set)
+             (mapa fst taken))
+         in
+       let to_del =
+         ed_filter
+           (fun x ->
+             (match ed_lookup_tstp m x with None -> false
+               | Some tstp ->
+                 not (ts_tp_lt i ts (plus_nata (minus_nata tp len) one_nata)
+                       tstp)))
+           to_del_approx
+         in
+       let ma = de_mapping_delete_set_tstp m to_del in
+       let a2_dqa = dq_tl a2_dq in
+       let maa = dq_nth a2_dqa zero_nata in
+       let resulta =
+         (if equal_nata len one_nata then ed_bot
+           else ed_union (ed_minus result to_del) (unbox ed_keys_tstp_v maa))
+         in
+       let a2_dqb =
+         dq_upd a2_dqa zero_nata
+           (if equal_nata len one_nata then ed_mempty_tstp
+             else ed_combine_tstp max_tstp ma maa)
+         in
+       let tstp_dqa = dq_tl tstp_dq in
+        (tp, (tssc,
+               (tablesa,
+                 (minus_nata len one_nata,
+                   (resulta, (a1_map, (a2_dqb, (tstp_dqa, t :: donea)))))))));;
+
+let rec shift_dq
+  args nt
+    (tp, (tss, (tables, (len, (result, (a1_map, (a2_dq, (tstp_dq, donea))))))))
+    = (let (tss_queue, tssa) =
+         takeWhile_queue (fun t -> not (memR (args_ivl args) (minus_nata nt t)))
+           tss
+         in
+        foldl (fun aux _ -> eval_step_dq args aux)
+          (tp, (tssa,
+                 (tables,
+                   (len, (result, (a1_map, (a2_dq, (tstp_dq, donea))))))))
+          (linearize tss_queue));;
+
+let rec upd_nested_step (_B1, _B2) (_C1, _C2, _C3)
+  d f x m =
+    (let (k, ka) = x in
+      (match lookupa (_B1, _B2) m k
+        with None ->
+          updateb (_B1, _B2) k (updateb (_C1, _C2) ka d (emptya (_C1, _C3))) m
+        | Some ma ->
+          (match lookupa (_C1, _C2) ma ka
+            with None -> updateb (_B1, _B2) k (updateb (_C1, _C2) ka d ma) m
+            | Some v ->
+              updateb (_B1, _B2) k (updateb (_C1, _C2) ka (f v) ma) m)));;
+
+let rec upd_nested_max_tstp_cfi (_A1, _A2) (_B1, _B2, _B3)
+  xa = Abs_comp_fun_idem
+         (upd_nested_step (_A1, _A2) (_B1, _B2, _B3) xa (max_tstp xa));;
+
+let rec upd_nested_max_tstp (_A1, _A2, _A3, _A4) (_B1, _B2, _B3, _B4, _B5)
+  m d x =
+    (if finite
+          ((finite_UNIV_prod _A1 _B1), (ceq_prod _A2 _B2),
+            (ccompare_prod _A3 _B3))
+          x
+      then set_fold_cfi ((ceq_prod _A2 _B2), (ccompare_prod _A3 _B3))
+             (upd_nested_max_tstp_cfi (_A3, _A4) (_B3, _B4, _B5) d) m x
+      else failwith "upd_nested_max_tstp: infinite"
+             (fun _ ->
+               upd_nested_max_tstp (_A1, _A2, _A3, _A4)
+                 (_B1, _B2, _B3, _B4, _B5) m d x));;
 
 let rec eval_step_mmuaux
   args (tp, (tss, (tables,
@@ -68678,156 +68188,6 @@ let rec eval_step_mmuaux
                  (minus_nata len one_nata,
                    (resulta,
                      (a1_map, (a2_mapb, (tstp_mapa, t :: donea)))))))));;
-
-let rec eval_step_mmauaux
-  args ((tp, (tss, (tables,
-                     (len, (result, (a1_map, (a2_map, (tstp_map, donea)))))))),
-         aggaux)
-    = (let (Some _, tssa) = safe_hd tss in
-        (match args_agg args
-          with None ->
-            (eval_step_mmuaux args
-               (tp, (tss, (tables,
-                            (len, (result,
-                                    (a1_map, (a2_map, (tstp_map, donea)))))))),
-              aggaux)
-          | Some aggargs ->
-            (let Some m =
-               lookupa (ccompare_nat, equal_nat) a2_map (minus_nata tp len) in
-             let i = args_ivl args in
-             let tssb = tl_queue tssa in
-             let (ts, tssc) =
-               (match safe_hd tssb with (None, tssc) -> (zero_nata, tssc)
-                 | (Some ts, tssc) -> (ts, tssc))
-               in
-             let (tablesa, taken) =
-               takedropWhile_queue
-                 (fun (_, tstp) ->
-                   not (ts_tp_lt i ts (plus_nata (minus_nata tp len) one_nata)
-                         tstp))
-                 tables
-               in
-             let to_del_approx =
-               sup_setb
-                 (finite_UNIV_list, cenum_list, (ceq_list ceq_event_data),
-                   (cproper_interval_list ccompare_event_data), set_impl_list)
-                 (set ((ceq_set
-                         (cenum_list, (ceq_list ceq_event_data),
-                           (cproper_interval_list
-                             ccompare_event_data).ccompare_cproper_interval)),
-                        (ccompare_set
-                          (finite_UNIV_list, (ceq_list ceq_event_data),
-                            (cproper_interval_list ccompare_event_data),
-                            set_impl_list)),
-                        set_impl_set)
-                   (mapa fst taken))
-               in
-             let to_del =
-               ed_filter
-                 (fun x ->
-                   (match ed_lookup_tstp m x with None -> false
-                     | Some tstp ->
-                       not (ts_tp_lt i ts
-                             (plus_nata (minus_nata tp len) one_nata) tstp)))
-                 to_del_approx
-               in
-             let ma = de_mapping_delete_set_tstp m to_del in
-             let resulta =
-               (if equal_nata len one_nata then ed_bot
-                 else ed_union (ed_minus result to_del)
-                        (let Some a =
-                           lookupa (ccompare_nat, equal_nat) a2_map
-                             (plus_nata (minus_nata tp len) one_nata)
-                           in
-                          keys (cenum_list, (ceq_list ceq_event_data),
-                                 (ccompare_list ccompare_event_data),
-                                 set_impl_list)
-                            a))
-               in
-             let to_ins =
-               (let Some mb =
-                  lookupa (ccompare_nat, equal_nat) a2_map
-                    (plus_nata (minus_nata tp len) one_nata)
-                  in
-                 mb)
-               in
-             let a2_mapa =
-               (if equal_nata len one_nata
-                 then updateb (ccompare_nat, equal_nat) tp ed_mempty_tstp a2_map
-                 else updateb (ccompare_nat, equal_nat)
-                        (plus_nata (minus_nata tp len) one_nata)
-                        (ed_combine_tstp max_tstp ma to_ins) a2_map)
-               in
-             let a2_mapb =
-               delete (ccompare_nat, equal_nat) (minus_nata tp len) a2_mapa in
-             let tstp_mapa =
-               delete (ccompare_nat, equal_nat) (minus_nata tp len) tstp_map in
-             let agg_result = result_maggauxa aggargs aggaux in
-             let t =
-               (match agg_result
-                 with None -> eval_args_agg args (unbox ed_keys_tstp_v m)
-                 | Some k -> k)
-               in
-             let to_insa =
-               filterc (ccompare_list ccompare_event_data)
-                 (fun k _ -> is_none (ed_lookup_tstp ma k)) to_ins
-               in
-             let a =
-               (if equal_nata len one_nata then init_maggauxa aggargs
-                 else insert_maggauxa aggargs (unbox ed_keys_tstp_v to_insa)
-                        (delete_maggauxa aggargs to_del aggaux))
-               in
-              ((tp, (tssc,
-                      (tablesa,
-                        (minus_nata len one_nata,
-                          (resulta,
-                            (a1_map, (a2_mapb, (tstp_mapa, t :: donea)))))))),
-                a))));;
-
-let rec shift_mmauaux
-  args nt
-    ((tp, (tss, (tables,
-                  (len, (result, (a1_map, (a2_map, (tstp_map, donea)))))))),
-      auxs)
-    = (let (tss_queue, tssa) =
-         takeWhile_queue (fun t -> not (memR (args_ivl args) (minus_nata nt t)))
-           tss
-         in
-        foldl (fun aux _ -> eval_step_mmauaux args aux)
-          ((tp, (tssa,
-                  (tables,
-                    (len, (result, (a1_map, (a2_map, (tstp_map, donea)))))))),
-            auxs)
-          (linearize tss_queue));;
-
-let rec upd_nested_step (_B1, _B2) (_C1, _C2, _C3)
-  d f x m =
-    (let (k, ka) = x in
-      (match lookupa (_B1, _B2) m k
-        with None ->
-          updateb (_B1, _B2) k (updateb (_C1, _C2) ka d (emptya (_C1, _C3))) m
-        | Some ma ->
-          (match lookupa (_C1, _C2) ma ka
-            with None -> updateb (_B1, _B2) k (updateb (_C1, _C2) ka d ma) m
-            | Some v ->
-              updateb (_B1, _B2) k (updateb (_C1, _C2) ka (f v) ma) m)));;
-
-let rec upd_nested_max_tstp_cfi (_A1, _A2) (_B1, _B2, _B3)
-  xa = Abs_comp_fun_idem
-         (upd_nested_step (_A1, _A2) (_B1, _B2, _B3) xa (max_tstp xa));;
-
-let rec upd_nested_max_tstp (_A1, _A2, _A3, _A4) (_B1, _B2, _B3, _B4, _B5)
-  m d x =
-    (if finite
-          ((finite_UNIV_prod _A1 _B1), (ceq_prod _A2 _B2),
-            (ccompare_prod _A3 _B3))
-          x
-      then set_fold_cfi ((ceq_prod _A2 _B2), (ccompare_prod _A3 _B3))
-             (upd_nested_max_tstp_cfi (_A3, _A4) (_B3, _B4, _B5) d) m x
-      else failwith "upd_nested_max_tstp: infinite"
-             (fun _ ->
-               upd_nested_max_tstp (_A1, _A2, _A3, _A4)
-                 (_B1, _B2, _B3, _B4, _B5) m d x));;
 
 let rec shift_mmuaux
   args nt (tp, (tss, (len, (result, (a1_map, (a2_map, (donea, done_length)))))))
@@ -69123,388 +68483,6 @@ let rec add_new_mmuaux
                          tmpa)),
                 (a1_mapa, (a2_mapa, (tstp_mapa, donea)))))))));;
 
-let rec to_add_set_fun _A (_B1, _B2, _B3)
-  a m elem s =
-    (if eq _A a (fst elem) && is_none (lookupa (_B2, _B3) m (snd elem))
-      then insert (_B1, _B2) (snd elem) s else s);;
-
-let rec to_add_set_cfi _A (_B1, _B2, _B3)
-  xb xc = Abs_comp_fun_idem (to_add_set_fun _A (_B1, _B2, _B3) xb xc);;
-
-let rec to_add_set (_A1, _A2, _A3, _A4) (_B1, _B2, _B3, _B4, _B5)
-  a m tmp =
-    (if finite
-          ((finite_UNIV_prod _A1 _B1), (ceq_prod _A2 _B2),
-            (ccompare_prod _A3 _B3))
-          tmp
-      then set_fold_cfi ((ceq_prod _A2 _B2), (ccompare_prod _A3 _B3))
-             (to_add_set_cfi _A4 (_B2, _B3, _B4) a m) (bot_set (_B2, _B3, _B5))
-             tmp
-      else failwith "to_add_set: infinite set"
-             (fun _ ->
-               to_add_set (_A1, _A2, _A3, _A4) (_B1, _B2, _B3, _B4, _B5) a m
-                 tmp));;
-
-let rec add_new_mmauaux
-  args rel1 rel2 nt (mmuaux, aggaux) =
-    (match args_agg args
-      with None ->
-        (let (tp, (tss, (tables,
-                          (len, (result,
-                                  (a1_map, (a2_map, (tstp_map, donea))))))))
-           = add_new_mmuaux args rel1 rel2 nt mmuaux in
-          ((tp, (tss, (tables,
-                        (len, (result,
-                                (a1_map, (a2_map, (tstp_map, donea)))))))),
-            aggaux))
-      | Some aggargs ->
-        (let (a, b) = shift_mmauaux args nt (mmuaux, aggaux) in
-          (let (tp, (tss, (tables,
-                            (len, (result,
-                                    (a1_map, (a2_map, (tstp_map, donea))))))))
-             = a in
-            (fun aggauxa ->
-              (let i = args_ivl args in
-               let pos = args_pos args in
-               let new_tstp = (if memL i zero_nata then Inr tp else Inl nt) in
-               let tstp_mapa = updateb (ccompare_nat, equal_nat) tp nt tstp_map
-                 in
-               let m =
-                 (let Some m =
-                    lookupa (ccompare_nat, equal_nat) a2_map (minus_nata tp len)
-                    in
-                   m)
-                 in
-               let tmp =
-                 sup_seta
-                   ((ceq_prod ceq_nat (ceq_list ceq_event_data)),
-                     (ccompare_prod ccompare_nat
-                       (ccompare_list ccompare_event_data)))
-                   (sup_setb
-                     ((finite_UNIV_prod finite_UNIV_nat finite_UNIV_list),
-                       (cenum_prod cenum_nat cenum_list),
-                       (ceq_prod ceq_nat (ceq_list ceq_event_data)),
-                       (cproper_interval_prod cproper_interval_nat
-                         (cproper_interval_list ccompare_event_data)),
-                       (set_impl_prod set_impl_nat set_impl_list))
-                     (image
-                       ((ceq_list ceq_event_data),
-                         (ccompare_list ccompare_event_data))
-                       ((ceq_set
-                          ((cenum_prod cenum_nat cenum_list),
-                            (ceq_prod ceq_nat (ceq_list ceq_event_data)),
-                            (cproper_interval_prod cproper_interval_nat
-                              (cproper_interval_list
-                                ccompare_event_data)).ccompare_cproper_interval)),
-                         (ccompare_set
-                           ((finite_UNIV_prod finite_UNIV_nat finite_UNIV_list),
-                             (ceq_prod ceq_nat (ceq_list ceq_event_data)),
-                             (cproper_interval_prod cproper_interval_nat
-                               (cproper_interval_list ccompare_event_data)),
-                             (set_impl_prod set_impl_nat set_impl_list))),
-                         set_impl_set)
-                       (fun asa ->
-                         (match
-                           ed_lookup_nat a1_map
-                             (restrict (args_L args) (args_R args) asa)
-                           with None ->
-                             (if not pos
-                               then insert
-                                      ((ceq_prod ceq_nat
- (ceq_list ceq_event_data)),
-(ccompare_prod ccompare_nat (ccompare_list ccompare_event_data)))
-                                      (minus_nata tp len, asa)
-                                      (set_empty
-((ceq_prod ceq_nat (ceq_list ceq_event_data)),
-  (ccompare_prod ccompare_nat (ccompare_list ccompare_event_data)))
-(of_phantom (set_impl_proda set_impl_nat set_impl_list)))
-                               else set_empty
-                                      ((ceq_prod ceq_nat
- (ceq_list ceq_event_data)),
-(ccompare_prod ccompare_nat (ccompare_list ccompare_event_data)))
-                                      (of_phantom
-(set_impl_proda set_impl_nat set_impl_list)))
-                           | Some tpa ->
-                             (if pos
-                               then insert
-                                      ((ceq_prod ceq_nat
- (ceq_list ceq_event_data)),
-(ccompare_prod ccompare_nat (ccompare_list ccompare_event_data)))
-                                      (ed_max_nat (minus_nata tp len) tpa, asa)
-                                      (set_empty
-((ceq_prod ceq_nat (ceq_list ceq_event_data)),
-  (ccompare_prod ccompare_nat (ccompare_list ccompare_event_data)))
-(of_phantom (set_impl_proda set_impl_nat set_impl_list)))
-                               else insert
-                                      ((ceq_prod ceq_nat
- (ceq_list ceq_event_data)),
-(ccompare_prod ccompare_nat (ccompare_list ccompare_event_data)))
-                                      (ed_max_nat (minus_nata tp len)
- (plus_nata tpa one_nata),
-asa)
-                                      (set_empty
-((ceq_prod ceq_nat (ceq_list ceq_event_data)),
-  (ccompare_prod ccompare_nat (ccompare_list ccompare_event_data)))
-(of_phantom (set_impl_proda set_impl_nat set_impl_list))))))
-                       rel2))
-                   (if memL i zero_nata
-                     then productc (ceq_nat, ccompare_nat, set_impl_nat)
-                            ((ceq_list ceq_event_data),
-                              (ccompare_list ccompare_event_data),
-                              set_impl_list)
-                            (insert (ceq_nat, ccompare_nat) tp
-                              (set_empty (ceq_nat, ccompare_nat)
-                                (of_phantom set_impl_nata)))
-                            rel2
-                     else set_empty
-                            ((ceq_prod ceq_nat (ceq_list ceq_event_data)),
-                              (ccompare_prod ccompare_nat
-                                (ccompare_list ccompare_event_data)))
-                            (of_phantom
-                              (set_impl_proda set_impl_nat set_impl_list)))
-                 in
-               let tmpa =
-                 filter
-                   ((ceq_prod ceq_nat (ceq_list ceq_event_data)),
-                     (ccompare_prod ccompare_nat
-                       (ccompare_list ccompare_event_data)))
-                   (fun (tpa, _) ->
-                     (let Some ts =
-                        lookupa (ccompare_nat, equal_nat) tstp_mapa tpa in
-                       memL i (minus_nata nt ts)))
-                   tmp
-                 in
-               let table =
-                 image ((ceq_prod ceq_nat (ceq_list ceq_event_data)),
-                         (ccompare_prod ccompare_nat
-                           (ccompare_list ccompare_event_data)))
-                   ((ceq_list ceq_event_data),
-                     (ccompare_list ccompare_event_data), set_impl_list)
-                   snd tmpa
-                 in
-               let tablesa =
-                 append_queue
-                   (table, (if memL i zero_nata then Inr tp else Inl nt)) tables
-                 in
-               let a2_mapa =
-                 updateb (ccompare_nat, equal_nat) (plus_nata tp one_nata)
-                   ed_mempty_tstp
-                   (upd_nested_max_tstp
-                     (finite_UNIV_nat, ceq_nat, ccompare_nat, equal_nat)
-                     (finite_UNIV_list, (ceq_list ceq_event_data),
-                       (ccompare_list ccompare_event_data),
-                       (equal_list equal_event_data), mapping_impl_list)
-                     a2_map new_tstp tmpa)
-                 in
-               let a1_mapa =
-                 (if pos
-                   then edl_mfilter_nat (fun asa _ -> ed_member asa rel1)
-                          (de_upd_set_nat a1_map (fun _ -> tp)
-                            (ed_minus rel1 (unbox ed_keys_nat_v a1_map)))
-                   else de_upd_set_nat a1_map (fun _ -> tp) rel1)
-                 in
-               let to_add =
-                 to_add_set (finite_UNIV_nat, ceq_nat, ccompare_nat, equal_nat)
-                   (finite_UNIV_list, (ceq_list ceq_event_data),
-                     (ccompare_list ccompare_event_data),
-                     (equal_list equal_event_data), set_impl_list)
-                   (minus_nata tp len) m tmpa
-                 in
-               let aggauxb = insert_maggauxa aggargs to_add aggauxa in
-               let tssa = append_queue nt tss in
-                ((plus_nata tp one_nata,
-                   (tssa,
-                     (tablesa,
-                       (plus_nata len one_nata,
-                         (ed_union result
-                            (image
-                              ((ceq_prod ceq_nat (ceq_list ceq_event_data)),
-                                (ccompare_prod ccompare_nat
-                                  (ccompare_list ccompare_event_data)))
-                              ((ceq_list ceq_event_data),
-                                (ccompare_list ccompare_event_data),
-                                set_impl_list)
-                              snd (filter
-                                    ((ceq_prod ceq_nat
-                                       (ceq_list ceq_event_data)),
-                                      (ccompare_prod ccompare_nat
-(ccompare_list ccompare_event_data)))
-                                    (fun (t, _) ->
-                                      equal_nata t (minus_nata tp len))
-                                    tmpa)),
-                           (a1_mapa, (a2_mapa, (tstp_mapa, donea)))))))),
-                  aggauxb))))
-            b));;
-
-let rec upd_nested_step_dq (_B1, _B2)
-  base d f x dq =
-    (let (k, ka) = x in
-      (if less_eq_nat base k && less_nat (minus_nata k base) (dq_len dq)
-        then (let i = minus_nata k base in
-              let m = dq_nth dq i in
-               dq_upd dq i
-                 (match lookupa (_B1, _B2) m ka
-                   with None -> updateb (_B1, _B2) ka d m
-                   | Some v -> updateb (_B1, _B2) ka (f v) m))
-        else dq));;
-
-let rec until_step_dq (_A1, _A2, _A3)
-  pa d t0 p acc =
-    (let (tbl, (a2, res)) = acc in
-      (if pa (fst p)
-        then (insert ((ceq_list _A1), (ccompare_list _A2)) (snd p) tbl,
-               (upd_nested_step_dq ((ccompare_list _A2), (equal_list _A3)) t0 d
-                  (max_tstp d) p a2,
-                 (if equal_nata (fst p) t0
-                   then insert ((ceq_list _A1), (ccompare_list _A2)) (snd p) res
-                   else res)))
-        else acc));;
-
-let rec until_elem_step_dq (_A1, _A2, _A3)
-  a1_map l r pos tp len inz p d asa acc =
-    (let acca =
-       (if inz
-         then until_step_dq (_A1, _A2, _A3) p d (minus_nata tp len) (tp, asa)
-                acc
-         else acc)
-       in
-      (match
-        lookupa ((ccompare_list _A2), (equal_list _A3)) a1_map
-          (restrict l r asa)
-        with None ->
-          (if not pos
-            then until_step_dq (_A1, _A2, _A3) p d (minus_nata tp len)
-                   (minus_nata tp len, asa) acca
-            else acca)
-        | Some tpa ->
-          until_step_dq (_A1, _A2, _A3) p d (minus_nata tp len)
-            (if pos then (ed_max_nat (minus_nata tp len) tpa, asa)
-              else (ed_max_nat (minus_nata tp len) (plus_nata tpa one_nata),
-                     asa))
-            acca));;
-
-let rec tabulate (_A1, _A2, _A3)
-  xs f = fold (fun k -> updateb (_A1, _A2) k (f k)) xs (emptya (_A1, _A3));;
-
-let rec tstp_of_dq
-  tp len dq =
-    tabulate (ccompare_nat, equal_nat, mapping_impl_nat)
-      (upt (minus_nata tp len) tp)
-      (fun t -> dq_nth dq (minus_nata t (minus_nata tp len)));;
-
-let rec a2_of_dq
-  tp len dq =
-    tabulate (ccompare_nat, equal_nat, mapping_impl_nat)
-      (upt (minus_nata tp len) (plus_nata tp one_nata))
-      (fun t -> dq_nth dq (minus_nata t (minus_nata tp len)));;
-
-let rec uaux_of_dq
-  (tp, (tss, (tables, (len, (result, (a1_map, (a2_dq, (tstp_dq, donea)))))))) =
-    (tp, (tss, (tables,
-                 (len, (result,
-                         (a1_map,
-                           (a2_of_dq tp len a2_dq,
-                             (tstp_of_dq tp len tstp_dq, donea))))))));;
-
-let rec dq_of_list xs = Dq (xs, [], size_lista xs, zero_nata);;
-
-let rec dq_of_tstp
-  tp len m =
-    dq_of_list
-      (mapa (fun k ->
-              the (lookupa (ccompare_nat, equal_nat) m
-                    (plus_nata (minus_nata tp len) k)))
-        (upt zero_nata len));;
-
-let rec dq_of_a2
-  tp len m =
-    dq_of_list
-      (mapa (fun k ->
-              the (lookupa (ccompare_nat, equal_nat) m
-                    (plus_nata (minus_nata tp len) k)))
-        (upt zero_nata (plus_nata len one_nata)));;
-
-let rec dq_of_uaux
-  (tp, (tss, (tables, (len, (result, (a1_map, (a2_map, (tstp_map, donea))))))))
-    = (tp, (tss, (tables,
-                   (len, (result,
-                           (a1_map,
-                             (dq_of_a2 tp len a2_map,
-                               (dq_of_tstp tp len tstp_map, donea))))))));;
-
-let rec eval_step_dq
-  args (tp, (tss, (tables,
-                    (len, (result, (a1_map, (a2_dq, (tstp_dq, donea))))))))
-    = (let (Some _, tssa) = safe_hd tss in
-       let m = dq_nth a2_dq zero_nata in
-       let i = args_ivl args in
-       let t = eval_args_agg args result in
-       let tssb = tl_queue tssa in
-       let (ts, tssc) =
-         (match safe_hd tssb with (None, tssc) -> (zero_nata, tssc)
-           | (Some ts, tssc) -> (ts, tssc))
-         in
-       let (tablesa, taken) =
-         takedropWhile_queue
-           (fun (_, tstp) ->
-             not (ts_tp_lt i ts (plus_nata (minus_nata tp len) one_nata) tstp))
-           tables
-         in
-       let to_del_approx =
-         sup_setb
-           (finite_UNIV_list, cenum_list, (ceq_list ceq_event_data),
-             (cproper_interval_list ccompare_event_data), set_impl_list)
-           (set ((ceq_set
-                   (cenum_list, (ceq_list ceq_event_data),
-                     (cproper_interval_list
-                       ccompare_event_data).ccompare_cproper_interval)),
-                  (ccompare_set
-                    (finite_UNIV_list, (ceq_list ceq_event_data),
-                      (cproper_interval_list ccompare_event_data),
-                      set_impl_list)),
-                  set_impl_set)
-             (mapa fst taken))
-         in
-       let to_del =
-         ed_filter
-           (fun x ->
-             (match ed_lookup_tstp m x with None -> false
-               | Some tstp ->
-                 not (ts_tp_lt i ts (plus_nata (minus_nata tp len) one_nata)
-                       tstp)))
-           to_del_approx
-         in
-       let ma = de_mapping_delete_set_tstp m to_del in
-       let a2_dqa = dq_tl a2_dq in
-       let maa = dq_nth a2_dqa zero_nata in
-       let resulta =
-         (if equal_nata len one_nata then ed_bot
-           else ed_union (ed_minus result to_del) (unbox ed_keys_tstp_v maa))
-         in
-       let a2_dqb =
-         dq_upd a2_dqa zero_nata
-           (if equal_nata len one_nata then ed_mempty_tstp
-             else ed_combine_tstp max_tstp ma maa)
-         in
-       let tstp_dqa = dq_tl tstp_dq in
-        (tp, (tssc,
-               (tablesa,
-                 (minus_nata len one_nata,
-                   (resulta, (a1_map, (a2_dqb, (tstp_dqa, t :: donea)))))))));;
-
-let rec shift_dq
-  args nt
-    (tp, (tss, (tables, (len, (result, (a1_map, (a2_dq, (tstp_dq, donea))))))))
-    = (let (tss_queue, tssa) =
-         takeWhile_queue (fun t -> not (memR (args_ivl args) (minus_nata nt t)))
-           tss
-         in
-        foldl (fun aux _ -> eval_step_dq args aux)
-          (tp, (tssa,
-                 (tables,
-                   (len, (result, (a1_map, (a2_dq, (tstp_dq, donea))))))))
-          (linearize tss_queue));;
-
 let rec add_new_dq
   args rel1 rel2 nt aux =
     (if unbox ed_finite_v rel2
@@ -69548,25 +68526,7 @@ let rec add_new_dq
       else dq_of_uaux (add_new_mmuaux args rel1 rel2 nt (uaux_of_dq aux)));;
 
 let rec add_new_muaux_dq
-  args rel1 rel2 nt x4 = match args, rel1, rel2, nt, x4 with
-    args, rel1, rel2, nt, MU_dq d -> MU_dq (add_new_dq args rel1 rel2 nt d)
-    | args, rel1, rel2, nt, MU_agg a ->
-        MU_agg (add_new_mmauaux args rel1 rel2 nt a);;
-
-let rec eval_mmauaux
-  args nt aux =
-    (let (a, b) = shift_mmauaux args nt aux in
-      (let (tp, (tss, (tables,
-                        (len, (result,
-                                (a1_map, (a2_map, (tstp_map, donea))))))))
-         = a in
-        (fun auxs ->
-          (rev donea,
-            ((tp, (tss, (tables,
-                          (len, (result,
-                                  (a1_map, (a2_map, (tstp_map, [])))))))),
-              auxs))))
-        b);;
+  args rel1 rel2 nt (MU_dq d) = MU_dq (add_new_dq args rel1 rel2 nt d);;
 
 let rec eval_dq
   args nt aux =
@@ -69578,10 +68538,7 @@ let rec eval_dq
                      (len, (result, (a1_map, (a2_dq, (tstp_dq, []))))))))));;
 
 let rec eval_muaux_dq
-  args nt x2 = match args, nt, x2 with
-    args, nt, MU_dq d -> (let (res, da) = eval_dq args nt d in (res, MU_dq da))
-    | args, nt, MU_agg a ->
-        (let (res, aa) = eval_mmauaux args nt a in (res, MU_agg aa));;
+  args nt (MU_dq d) = (let (res, da) = eval_dq args nt d in (res, MU_dq da));;
 
 let rec proj_tuple_in_join (_A1, _A2)
   pos l r asa t =
@@ -69854,6 +68811,144 @@ let rec result_nmtaux
                ed_union (ed_union tuple_in_once_keys hist_sat) since_sat));;
 
 let rec result_mmtaux args aux = result_nmtaux (trigger_args args) aux;;
+
+let rec insert_rank
+  args typea t (v, m) =
+    (if v then (let group =
+                  agg_key (size_lista (aggargs_tys args)) (aggargs_cols args) t
+                  in
+                let term = meval_trm (aggargs_cols args) (aggargs_f args) t in
+                let (new_v, new_list) =
+                  (match (ed_lookup_rank m group, (term, typea))
+                    with (None, (EInt terma, IntT)) ->
+                      (true,
+                        LInt (int_insert_treelist terma int_empty_treelist))
+                    | (None, (EInt _, StringT)) ->
+                      (false, LInt int_empty_treelist)
+                    | (None, (EFloat _, _)) -> (false, LInt int_empty_treelist)
+                    | (None, (EString _, IntT)) ->
+                      (false, LInt int_empty_treelist)
+                    | (None, (EString terma, StringT)) ->
+                      (true,
+                        LString (s8_insert_treelist terma s8_empty_treelist))
+                    | (Some (LInt ta), (EInt terma, IntT)) ->
+                      (true, LInt (int_insert_treelist terma ta))
+                    | (Some (LInt _), (EInt _, StringT)) ->
+                      (false, LInt int_empty_treelist)
+                    | (Some (LInt _), (EFloat _, _)) ->
+                      (false, LInt int_empty_treelist)
+                    | (Some (LInt _), (EString _, _)) ->
+                      (false, LInt int_empty_treelist)
+                    | (Some (LString _), (EInt _, _)) ->
+                      (false, LInt int_empty_treelist)
+                    | (Some (LString _), (EFloat _, _)) ->
+                      (false, LInt int_empty_treelist)
+                    | (Some (LString _), (EString _, IntT)) ->
+                      (false, LInt int_empty_treelist)
+                    | (Some (LString ta), (EString terma, StringT)) ->
+                      (true, LString (s8_insert_treelist terma ta)))
+                  in
+                 (new_v,
+                   (if new_v then ed_update_rank group new_list m
+                     else ed_mempty_rank)))
+      else (v, m));;
+
+let rec insert_rank_cfc xb xc = Abs_comp_fun_commute (insert_rank xb xc);;
+
+let rec insert_sum
+  args t (v, m) =
+    (if v then (let group =
+                  agg_key (size_lista (aggargs_tys args)) (aggargs_cols args) t
+                  in
+                let term = meval_trm (aggargs_cols args) (aggargs_f args) t in
+                 (match (ed_lookup_sum m group, term)
+                   with (None, EInt i) ->
+                     (true, ed_update_sum group (one_nata, i) m)
+                   | (None, EFloat _) -> (false, ed_mempty_sum)
+                   | (None, EString _) -> (false, ed_mempty_sum)
+                   | (Some (cnt, agg_sum), EInt i) ->
+                     (true,
+                       ed_update_sum group
+                         (plus_nata cnt one_nata, Z.add agg_sum i) m)
+                   | (Some (_, _), EFloat _) -> (false, ed_mempty_sum)
+                   | (Some (_, _), EString _) -> (false, ed_mempty_sum)))
+      else (v, m));;
+
+let rec insert_sum_cfc xa = Abs_comp_fun_commute (insert_sum xa);;
+
+let rec insert_cnt
+  args t (v, m) =
+    (if v then (v, (let group =
+                      agg_key (size_lista (aggargs_tys args))
+                        (aggargs_cols args) t
+                      in
+                     (match ed_lookup_nat m group
+                       with None -> ed_update_nat group one_nata m
+                       | Some i ->
+                         ed_update_nat group (plus_nata i one_nata) m)))
+      else (v, m));;
+
+let rec insert_cnt_cfc xa = Abs_comp_fun_commute (insert_cnt xa);;
+
+let rec comp_fun_commute_apply (Abs_comp_fun_commute x) = x;;
+
+let rec set_fold_cfc (_A1, _A2)
+  f b x2 = match f, b, x2 with
+    f, b, RBT_set rbt ->
+      (match ccompare _A2
+        with None ->
+          failwith "set_fold_cfc RBT_set: ccompare = None"
+            (fun _ -> set_fold_cfc (_A1, _A2) f b (RBT_set rbt))
+        | Some _ -> foldb _A2 (comp_fun_commute_apply f) rbt b)
+    | f, b, DList_set dxs ->
+        (match ceq _A1
+          with None ->
+            failwith "set_fold_cfc DList_set: ceq = None"
+              (fun _ -> set_fold_cfc (_A1, _A2) f b (DList_set dxs))
+          | Some _ -> foldc _A1 (comp_fun_commute_apply f) dxs b)
+    | f, b, Set_Monad xs ->
+        (match ceq _A1
+          with None ->
+            failwith "set_fold_cfc Set_Monad: ceq = None"
+              (fun _ -> set_fold_cfc (_A1, _A2) f b (Set_Monad xs))
+          | Some eq -> fold (comp_fun_commute_apply f) (list_remdups eq xs) b)
+    | f, b, Collect_set p ->
+        failwith "set_fold_cfc not supported on Collect_set"
+          (fun _ -> set_fold_cfc (_A1, _A2) f b (Collect_set p))
+    | f, b, Complement a ->
+        failwith "set_fold_cfc not supported on Complement"
+          (fun _ -> set_fold_cfc (_A1, _A2) f b (Complement a));;
+
+let rec insert_maggaux
+  args data aux =
+    (match aux
+      with CntAux m ->
+        (let (v, ma) =
+           set_fold_cfc
+             ((ceq_list ceq_event_data), (ccompare_list ccompare_event_data))
+             (insert_cnt_cfc args) (true, m) data
+           in
+          (v, CntAux ma))
+      | SumAux m ->
+        (let (v, ma) =
+           set_fold_cfc
+             ((ceq_list ceq_event_data), (ccompare_list ccompare_event_data))
+             (insert_sum_cfc args) (true, m) data
+           in
+          (v, SumAux ma))
+      | RankAux (m, t) ->
+        (let (v, ma) =
+           set_fold_cfc
+             ((ceq_list ceq_event_data), (ccompare_list ccompare_event_data))
+             (insert_rank_cfc args t) (true, m) data
+           in
+          (v, RankAux (ma, t))));;
+
+let rec insert_maggauxa
+  args x xa2 = match args, x, xa2 with args, x, None -> None
+    | args, x, Some aux ->
+        (let (v, auxa) = insert_maggaux args x aux in
+          (if v && unbox ed_finite_v x then Some auxa else None));;
 
 let rec wf_table_of_set_args (_A1, _A2)
   args x =
@@ -70168,6 +69263,113 @@ let rec add_new_ts_mmasauxa
                                (tuple_ina, (wf_table_since, tuple_since)))))))),
               insert_maggauxa aggargs
                 (ed_minus add (unbox ed_keys_nat_v tuple_in)) aggaux)));;
+
+let rec delete_rank
+  args typea t (v, m) =
+    (if v then (let group =
+                  agg_key (size_lista (aggargs_tys args)) (aggargs_cols args) t
+                  in
+                let term = meval_trm (aggargs_cols args) (aggargs_f args) t in
+                let (a, b) =
+                  (match (ed_lookup_rank m group, (term, typea))
+                    with (None, (EInt _, IntT)) -> (true, m)
+                    | (None, (EInt _, StringT)) -> (false, ed_mempty_rank)
+                    | (None, (EFloat _, _)) -> (false, ed_mempty_rank)
+                    | (None, (EString _, IntT)) -> (false, ed_mempty_rank)
+                    | (None, (EString _, StringT)) -> (true, m)
+                    | (Some (LInt ta), (EInt terma, IntT)) ->
+                      (true,
+                        (let l = int_remove_treelist terma ta in
+                          (if equal_treelist (equal_integer, linorder_integer) l
+                                int_empty_treelist
+                            then ed_delete_rank group m
+                            else ed_update_rank group (LInt l) m)))
+                    | (Some (LInt _), (EInt _, StringT)) ->
+                      (false, ed_mempty_rank)
+                    | (Some (LInt _), (EFloat _, _)) -> (false, ed_mempty_rank)
+                    | (Some (LInt _), (EString _, _)) -> (false, ed_mempty_rank)
+                    | (Some (LString _), (EInt _, _)) -> (false, ed_mempty_rank)
+                    | (Some (LString _), (EFloat _, _)) ->
+                      (false, ed_mempty_rank)
+                    | (Some (LString _), (EString _, IntT)) ->
+                      (false, ed_mempty_rank)
+                    | (Some (LString ta), (EString terma, StringT)) ->
+                      (true,
+                        (let l = s8_remove_treelist terma ta in
+                          (if equal_treelist (equal_string8, linorder_string8) l
+                                s8_empty_treelist
+                            then ed_delete_rank group m
+                            else ed_update_rank group (LString l) m))))
+                  in
+                 (a, b))
+      else (v, m));;
+
+let rec delete_rank_cfc xb xc = Abs_comp_fun_commute (delete_rank xb xc);;
+
+let rec delete_sum
+  args t (v, m) =
+    (if v then (let group =
+                  agg_key (size_lista (aggargs_tys args)) (aggargs_cols args) t
+                  in
+                let term = meval_trm (aggargs_cols args) (aggargs_f args) t in
+                 (match (ed_lookup_sum m group, term)
+                   with (None, _) -> (false, ed_mempty_sum)
+                   | (Some (cnt, agg_sum), EInt i) ->
+                     (true,
+                       (if equal_nata cnt one_nata then ed_delete_sum group m
+                         else ed_update_sum group
+                                (minus_nata cnt one_nata, Z.sub agg_sum i) m))
+                   | (Some (_, _), EFloat _) -> (false, ed_mempty_sum)
+                   | (Some (_, _), EString _) -> (false, ed_mempty_sum)))
+      else (v, m));;
+
+let rec delete_sum_cfc xa = Abs_comp_fun_commute (delete_sum xa);;
+
+let rec delete_cnt
+  args t (v, m) =
+    (if v then (v, (let group =
+                      agg_key (size_lista (aggargs_tys args))
+                        (aggargs_cols args) t
+                      in
+                     (match ed_lookup_nat m group with None -> m
+                       | Some i ->
+                         (if equal_nata i one_nata then ed_delete_nat group m
+                           else ed_update_nat group (minus_nata i one_nata)
+                                  m))))
+      else (v, m));;
+
+let rec delete_cnt_cfc xa = Abs_comp_fun_commute (delete_cnt xa);;
+
+let rec delete_maggaux
+  args data aux =
+    (match aux
+      with CntAux m ->
+        (let (v, ma) =
+           set_fold_cfc
+             ((ceq_list ceq_event_data), (ccompare_list ccompare_event_data))
+             (delete_cnt_cfc args) (true, m) data
+           in
+          (v, CntAux ma))
+      | SumAux m ->
+        (let (v, ma) =
+           set_fold_cfc
+             ((ceq_list ceq_event_data), (ccompare_list ccompare_event_data))
+             (delete_sum_cfc args) (true, m) data
+           in
+          (v, SumAux ma))
+      | RankAux (m, t) ->
+        (let (v, ma) =
+           set_fold_cfc
+             ((ceq_list ceq_event_data), (ccompare_list ccompare_event_data))
+             (delete_rank_cfc args t) (true, m) data
+           in
+          (v, RankAux (ma, t))));;
+
+let rec delete_maggauxa
+  args x xa2 = match args, x, xa2 with args, x, None -> None
+    | args, x, Some aux ->
+        (match delete_maggaux args x aux with (true, auxa) -> Some auxa
+          | (false, _) -> None);;
 
 let rec filter_cfi _B (_A1, _A2, _A3, _A4)
   xa = Abs_comp_fun_idem
@@ -70918,6 +70120,93 @@ let rec gc_join_mmasaux
                                    (wf_table_since, tuple_since)))))))),
                  aux));;
 
+let rec get_map_result (_A1, _A2, _A3)
+  m f = image ((ceq_list _A1), (ccompare_list _A2))
+          ((ceq_list _A1), (ccompare_list _A2), set_impl_list)
+          (fun k ->
+            (match lookupa ((ccompare_list _A2), (equal_list _A3)) m k
+              with None -> k | Some i -> f i :: k))
+          (keys (cenum_list, (ceq_list _A1), (ccompare_list _A2), set_impl_list)
+            m);;
+
+let rec result_maggaux
+  (Aggargs_ext (cs, n, g0, y, omega, tys, f, ())) aux =
+    (match aux
+      with CntAux m ->
+        (if g0 && unbox ed_set_eq_v (unbox ed_keys_nat_v m) ed_bot
+          then ed_singleton_table
+                 (eval_agg_op omega
+                   (set_empty
+                     ((ceq_prod ceq_event_data ceq_enat),
+                       (ccompare_prod ccompare_event_data ccompare_enat))
+                     (of_phantom
+                       (set_impl_proda set_impl_event_data set_impl_enat))))
+          else get_map_result
+                 (ceq_event_data, ccompare_event_data, equal_event_data) m
+                 (fun x -> EInt (integer_of_int (int_of_nat x))))
+      | SumAux m ->
+        (if g0 && unbox ed_set_eq_v (unbox ed_keys_sum_v m) ed_bot
+          then ed_singleton_table
+                 (eval_agg_op omega
+                   (set_empty
+                     ((ceq_prod ceq_event_data ceq_enat),
+                       (ccompare_prod ccompare_event_data ccompare_enat))
+                     (of_phantom
+                       (set_impl_proda set_impl_event_data set_impl_enat))))
+          else (match fst omega
+                 with Agg_Sum ->
+                   get_map_result
+                     (ceq_event_data, ccompare_event_data, equal_event_data) m
+                     (fun k -> EInt (snd k))
+                 | Agg_Avg ->
+                   get_map_result
+                     (ceq_event_data, ccompare_event_data, equal_event_data) m
+                     (fun x ->
+                       EFloat
+                         (Stdlib.(/.)
+                           (double_of_event_data
+                             (EInt (snd (let (xa, a) = x in
+  (int_of_nat xa, a)))))
+                           (double_of_int
+                             (fst (let (xa, a) = x in (int_of_nat xa, a))))))))
+      | RankAux (m, _) ->
+        (if g0 && unbox ed_set_eq_v (unbox ed_keys_rank_v m) ed_bot
+          then ed_singleton_table
+                 (eval_agg_op omega
+                   (set_empty
+                     ((ceq_prod ceq_event_data ceq_enat),
+                       (ccompare_prod ccompare_event_data ccompare_enat))
+                     (of_phantom
+                       (set_impl_proda set_impl_event_data set_impl_enat))))
+          else (match fst omega
+                 with Agg_Min ->
+                   get_map_result
+                     (ceq_event_data, ccompare_event_data, equal_event_data) m
+                     get_edata_min
+                 | Agg_Max ->
+                   get_map_result
+                     (ceq_event_data, ccompare_event_data, equal_event_data) m
+                     get_edata_max
+                 | Agg_Med ->
+                   get_map_result
+                     (ceq_event_data, ccompare_event_data, equal_event_data) m
+                     (fun k ->
+                       (let u = get_length k in
+                        let ua = divide_nat u (Nat (Z.of_int 2)) in
+                        let a =
+                          (if nat_dvd (Nat (Z.of_int 2)) u
+                            then Stdlib.(/.)
+                                   (Stdlib.(+.)
+                                     (double_of_event_data_agg
+                                       (get_edata_list k
+ (minus_nata ua one_nata)))
+                                     (double_of_event_data_agg
+                                       (get_edata_list k ua)))
+                                   (double_of_int (Int_of_integer (Z.of_int 2)))
+                            else double_of_event_data_agg (get_edata_list k ua))
+                          in
+                         EFloat a)))));;
+
 let rec result_mmasaux
   args ((nt, (gc, (data_prev,
                     (data_in,
@@ -70957,696 +70246,6 @@ let rec meval_since
     | args, rs, (v, (vb, ([], false))), aux ->
         (rev rs, ((v, (vb, ([], false))), aux));;
 
-let rec sorted_list_of_set (_A1, _A2, _A3, _A4)
-  = function
-    RBT_set rbt ->
-      (match ccompare _A2
-        with None ->
-          failwith "sorted_list_of_set RBT_set: ccompare = None"
-            (fun _ -> sorted_list_of_set (_A1, _A2, _A3, _A4) (RBT_set rbt))
-        | Some _ -> sort_key _A4 (fun x -> x) (keysb _A2 rbt))
-    | DList_set dxs ->
-        (match ceq _A1
-          with None ->
-            failwith "sorted_list_of_set DList_set: ceq = None"
-              (fun _ -> sorted_list_of_set (_A1, _A2, _A3, _A4) (DList_set dxs))
-          | Some _ -> sort_key _A4 (fun x -> x) (list_of_dlist _A1 dxs))
-    | Set_Monad xs -> sort_key _A4 (fun x -> x) (remdups _A3 xs);;
-
-let rec find_sub_in _A
-  x xa1 b = match x, xa1, b with x, [], b -> None
-    | xa, x :: xs, b ->
-        (if superset _A xa x || b && superset _A x xa then Some ([], (x, xs))
-          else (match find_sub_in _A xa xs b with None -> None
-                 | Some (ys, (z, zs)) -> Some (x :: ys, (z, zs))));;
-
-let rec find_sub_False _A
-  x0 ns = match x0, ns with [], ns -> None
-    | x :: xs, ns ->
-        (match find_sub_in _A x ns false
-          with None ->
-            (match find_sub_False _A xs ns with None -> None
-              | Some ((rs, (w, ws)), (ys, (z, zs))) ->
-                Some ((x :: rs, (w, ws)), (ys, (z, zs))))
-          | Some (ys, (z, zs)) -> Some (([], (x, xs)), (ys, (z, zs))));;
-
-let rec proj_list_3
-  xs (ys, (z, zs)) =
-    (take (size_lista ys) xs,
-      (nth xs (size_lista ys),
-        take (size_lista zs) (drop (plus_nata (size_lista ys) one_nata) xs)));;
-
-let rec dominate_False
-  a_pos l_pos a_neg l_neg =
-    (match find_sub_False equal_nat a_pos a_neg with None -> None
-      | Some (pos_split, neg_split) ->
-        Some ((pos_split, neg_split),
-               (proj_list_3 l_pos pos_split, proj_list_3 l_neg neg_split)));;
-
-let rec find_sub_True _A
-  = function [] -> None
-    | x :: xs ->
-        (match find_sub_in _A x xs true
-          with None ->
-            (match find_sub_True _A xs with None -> None
-              | Some (ys, (w, (ws, (z, zs)))) ->
-                Some (x :: ys, (w, (ws, (z, zs)))))
-          | Some (ys, (z, zs)) -> Some ([], (x, (ys, (z, zs)))));;
-
-let rec proj_list_5
-  xs (ys, (w, (ws, (z, zs)))) =
-    (take (size_lista ys) xs,
-      (nth xs (size_lista ys),
-        (take (size_lista ws) (drop (plus_nata (size_lista ys) one_nata) xs),
-          (nth xs
-             (plus_nata (plus_nata (size_lista ys) one_nata) (size_lista ws)),
-            drop (plus_nata
-                   (plus_nata (plus_nata (size_lista ys) one_nata)
-                     (size_lista ws))
-                   one_nata)
-              xs))));;
-
-let rec dominate_True
-  a_pos l_pos =
-    (match find_sub_True equal_nat a_pos with None -> None
-      | Some split -> Some (split, proj_list_5 l_pos split));;
-
-let rec inf_cfi _A
-  = Abs_comp_fun_idem (inf _A.semilattice_inf_lattice.inf_semilattice_inf);;
-
-let rec inf_setb (_A1, _A2, _A3, _A4, _A5)
-  a = (if finite
-            ((finite_UNIV_set _A1),
-              (ceq_set (_A2, _A3, _A4.ccompare_cproper_interval)),
-              (ccompare_set (_A1, _A3, _A4, _A5)))
-            a
-        then set_fold_cfi
-               ((ceq_set (_A2, _A3, _A4.ccompare_cproper_interval)),
-                 (ccompare_set (_A1, _A3, _A4, _A5)))
-               (inf_cfi (lattice_set (_A2, _A3, _A4.ccompare_cproper_interval)))
-               (top_set (_A3, _A4.ccompare_cproper_interval, _A5)) a
-        else failwith "Inf: infinite"
-               (fun _ -> inf_setb (_A1, _A2, _A3, _A4, _A5) a));;
-
-let rec proj _A (_B1, _B2, _B3)
-  (RBT_set t) =
-    (match ccompare _A
-      with None ->
-        failwith "proj: ccompare = None"
-          (fun _ -> proj _A (_B1, _B2, _B3) (RBT_set t))
-      | Some c ->
-        (match ccompare _B2
-          with None ->
-            failwith "proj: ccompare = None"
-              (fun _ -> proj _A (_B1, _B2, _B3) (RBT_set t))
-          | Some _ ->
-            (let m =
-               rbt_set_to_rbt_comp (_B1, _B2, _B3) c
-                 (impl_ofa (ccompare_prod _A _B2) t)
-               in
-              (fun a ->
-                (match rbt_comp_lookup c m a
-                  with None -> bot_set (_B1, _B2, _B3) | Some x -> x)))));;
-
-let rec squery_of_query (_A1, _A2)
-  i j q =
-    (i, (j, image ((ceq_prod (ceq_list ceq_nat)
-                     (ceq_set
-                       (cenum_list, (ceq_list _A1),
-                         (cproper_interval_list
-                           _A2).ccompare_cproper_interval))),
-                    (ccompare_prod (ccompare_list ccompare_nat)
-                      (ccompare_set
-                        (finite_UNIV_list, (ceq_list _A1),
-                          (cproper_interval_list _A2), set_impl_list))))
-              ((ceq_prod (ceq_list ceq_nat) ceq_fun),
-                (ccompare_prod (ccompare_list ccompare_nat) ccompare_fun),
-                (set_impl_prod set_impl_list set_impl_fun))
-              (fun (cs, t) ->
-                (cs, proj (ccompare_list _A2)
-                       ((ceq_list _A1), (ccompare_list _A2), set_impl_list)
-                       (image ((ceq_list _A1), (ccompare_list _A2))
-                         ((ceq_prod (ceq_list _A1) (ceq_list _A1)),
-                           (ccompare_prod (ccompare_list _A2)
-                             (ccompare_list _A2)),
-                           (set_impl_prod set_impl_list set_impl_list))
-                         (fun ta ->
-                           (restrict (filtera (fun c -> nat_member c i) cs) cs
-                              ta,
-                             restrict (filtera (fun c -> nat_member c j) cs) cs
-                               ta))
-                         t)))
-              q));;
-
-let rec query_of_squery (_A1, _A2)
-  (i, (j, sq)) t =
-    image ((ceq_prod (ceq_list ceq_nat) ceq_fun),
-            (ccompare_prod (ccompare_list ccompare_nat) ccompare_fun))
-      ((ceq_prod (ceq_list ceq_nat)
-         (ceq_set
-           (cenum_list, (ceq_list _A1),
-             (cproper_interval_list _A2).ccompare_cproper_interval))),
-        (ccompare_prod (ccompare_list ccompare_nat)
-          (ccompare_set
-            (finite_UNIV_list, (ceq_list _A1), (cproper_interval_list _A2),
-              set_impl_list))),
-        (set_impl_prod set_impl_list set_impl_set))
-      (fun (cs, f) ->
-        (filtera (fun c -> nat_member c j) cs,
-          f (restrict (filtera (fun c -> nat_member c i) cs)
-              (sorted_list_of_set
-                (ceq_nat, ccompare_nat, equal_nat, linorder_nat) i)
-              t)))
-      sq;;
-
-let rec remove_Union_cfi (_B1, _B2)
-  xa = Abs_comp_fun_idem (fun x a -> minus_set (_B1, _B2) a (xa x));;
-
-let rec remove_Union (_A1, _A2, _A3, _A4, _A5) (_B1, _B2, _B3)
-  a x b =
-    (if finite (_B1, _B2, _B3) x
-      then set_fold_cfi (_B2, _B3)
-             (remove_Union_cfi (_A3, _A4.ccompare_cproper_interval) b) a x
-      else minus_set (_A3, _A4.ccompare_cproper_interval) a
-             (sup_setb (_A1, _A2, _A3, _A4, _A5)
-               (image (_B2, _B3)
-                 ((ceq_set (_A2, _A3, _A4.ccompare_cproper_interval)),
-                   (ccompare_set (_A1, _A3, _A4, _A5)), set_impl_set)
-                 b x)));;
-
-let rec filterQueryNeg (_A1, _A2)
-  v q = filter
-          ((ceq_prod (ceq_list ceq_nat)
-             (ceq_set
-               (cenum_list, (ceq_list _A1),
-                 (cproper_interval_list _A2).ccompare_cproper_interval))),
-            (ccompare_prod (ccompare_list ccompare_nat)
-              (ccompare_set
-                (finite_UNIV_list, (ceq_list _A1), (cproper_interval_list _A2),
-                  set_impl_list))))
-          (fun (cs, _) ->
-            nat_subset (set (ceq_nat, ccompare_nat, set_impl_nat) cs) v)
-          q;;
-
-let rec projectTable (_A1, _A2)
-  v (cs, t) =
-    (filtera (fun c -> nat_member c v) cs,
-      image ((ceq_list _A1), (ccompare_list _A2))
-        ((ceq_list _A1), (ccompare_list _A2), set_impl_list)
-        (restrict (filtera (fun c -> nat_member c v) cs) cs) t);;
-
-let rec projectQuery (_A1, _A2)
-  v s = image ((ceq_prod (ceq_list ceq_nat)
-                 (ceq_set
-                   (cenum_list, (ceq_list _A1),
-                     (cproper_interval_list _A2).ccompare_cproper_interval))),
-                (ccompare_prod (ccompare_list ccompare_nat)
-                  (ccompare_set
-                    (finite_UNIV_list, (ceq_list _A1),
-                      (cproper_interval_list _A2), set_impl_list))))
-          ((ceq_prod (ceq_list ceq_nat)
-             (ceq_set
-               (cenum_list, (ceq_list _A1),
-                 (cproper_interval_list _A2).ccompare_cproper_interval))),
-            (ccompare_prod (ccompare_list ccompare_nat)
-              (ccompare_set
-                (finite_UNIV_list, (ceq_list _A1), (cproper_interval_list _A2),
-                  set_impl_list))),
-            (set_impl_prod set_impl_list set_impl_set))
-          (projectTable (_A1, _A2) v) s;;
-
-let rec filterQuery (_A1, _A2)
-  v q = filter
-          ((ceq_prod (ceq_list ceq_nat)
-             (ceq_set
-               (cenum_list, (ceq_list _A1),
-                 (cproper_interval_list _A2).ccompare_cproper_interval))),
-            (ccompare_prod (ccompare_list ccompare_nat)
-              (ccompare_set
-                (finite_UNIV_list, (ceq_list _A1), (cproper_interval_list _A2),
-                  set_impl_list))))
-          (fun (cs, _) ->
-            not (is_empty (card_UNIV_nat, ceq_nat, cproper_interval_nat)
-                  (inf_seta (ceq_nat, ccompare_nat)
-                    (set (ceq_nat, ccompare_nat, set_impl_nat) cs) v)))
-          q;;
-
-let rec arg_max_list _B
-  f x1 = match f, x1 with f, [x] -> x
-    | f, x :: y :: zs ->
-        (let m = arg_max_list _B f (y :: zs) in
-          (if less_eq _B.order_linorder.preorder_order.ord_preorder (f m) (f x)
-            then x else m));;
-
-let rec sum_cfc _B
-  xa = Abs_comp_fun_commute
-         (comp (plus _B.monoid_add_comm_monoid_add.semigroup_add_monoid_add.plus_semigroup_add)
-           xa);;
-
-let rec sum (_A1, _A2, _A3) _B
-  f a = (if finite (_A1, _A2, _A3) a
-          then set_fold_cfc (_A2, _A3) (sum_cfc _B f)
-                 (zero _B.monoid_add_comm_monoid_add.zero_monoid_add) a
-          else zero _B.monoid_add_comm_monoid_add.zero_monoid_add);;
-
-let rec score (_A1, _A2)
-  q i = sum ((finite_UNIV_prod finite_UNIV_list
-               (finite_UNIV_set finite_UNIV_list)),
-              (ceq_prod (ceq_list ceq_nat)
-                (ceq_set
-                  (cenum_list, (ceq_list _A1),
-                    (cproper_interval_list _A2).ccompare_cproper_interval))),
-              (ccompare_prod (ccompare_list ccompare_nat)
-                (ccompare_set
-                  (finite_UNIV_list, (ceq_list _A1),
-                    (cproper_interval_list _A2), set_impl_list))))
-          comm_monoid_add_nat
-          (fun (_, a) ->
-            card (card_UNIV_list, (ceq_list _A1), (ccompare_list _A2)) a)
-          (filter
-            ((ceq_prod (ceq_list ceq_nat)
-               (ceq_set
-                 (cenum_list, (ceq_list _A1),
-                   (cproper_interval_list _A2).ccompare_cproper_interval))),
-              (ccompare_prod (ccompare_list ccompare_nat)
-                (ccompare_set
-                  (finite_UNIV_list, (ceq_list _A1),
-                    (cproper_interval_list _A2), set_impl_list))))
-            (fun (sign, _) ->
-              nat_member i (set (ceq_nat, ccompare_nat, set_impl_nat) sign))
-            q);;
-
-let rec max_getIJ (_A1, _A2)
-  q_pos q_neg v =
-    (let x =
-       arg_max_list linorder_nat (score (_A1, _A2) q_pos)
-         (sorted_list_of_set (ceq_nat, ccompare_nat, equal_nat, linorder_nat) v)
-       in
-      (insert (ceq_nat, ccompare_nat) x
-         (set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)),
-        minus_set (ceq_nat, ccompare_nat) v
-          (insert (ceq_nat, ccompare_nat) x
-            (set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)))));;
-
-let rec merge
-  i j t1 t2 =
-    restrict
-      (sorted_list_of_set (ceq_nat, ccompare_nat, equal_nat, linorder_nat)
-        (sup_seta (ceq_nat, ccompare_nat) i j))
-      (sorted_list_of_set (ceq_nat, ccompare_nat, equal_nat, linorder_nat) i @
-        sorted_list_of_set (ceq_nat, ccompare_nat, equal_nat, linorder_nat) j)
-      (t1 @ t2);;
-
-let rec new_max_getIJ_genericJoin (_A1, _A2)
-  v q_pos q_neg =
-    (if less_eq_nat (card (card_UNIV_nat, ceq_nat, ccompare_nat) v) one_nata
-      then remove_Union
-             (finite_UNIV_list, cenum_list, (ceq_list _A1),
-               (cproper_interval_list _A2), set_impl_list)
-             ((finite_UNIV_prod finite_UNIV_list
-                (finite_UNIV_set finite_UNIV_list)),
-               (ceq_prod (ceq_list ceq_nat)
-                 (ceq_set
-                   (cenum_list, (ceq_list _A1),
-                     (cproper_interval_list _A2).ccompare_cproper_interval))),
-               (ccompare_prod (ccompare_list ccompare_nat)
-                 (ccompare_set
-                   (finite_UNIV_list, (ceq_list _A1),
-                     (cproper_interval_list _A2), set_impl_list))))
-             (inf_setb
-               (finite_UNIV_list, cenum_list, (ceq_list _A1),
-                 (cproper_interval_list _A2), set_impl_list)
-               (image
-                 ((ceq_prod (ceq_list ceq_nat)
-                    (ceq_set
-                      (cenum_list, (ceq_list _A1),
-                        (cproper_interval_list
-                          _A2).ccompare_cproper_interval))),
-                   (ccompare_prod (ccompare_list ccompare_nat)
-                     (ccompare_set
-                       (finite_UNIV_list, (ceq_list _A1),
-                         (cproper_interval_list _A2), set_impl_list))))
-                 ((ceq_set
-                    (cenum_list, (ceq_list _A1),
-                      (cproper_interval_list _A2).ccompare_cproper_interval)),
-                   (ccompare_set
-                     (finite_UNIV_list, (ceq_list _A1),
-                       (cproper_interval_list _A2), set_impl_list)),
-                   set_impl_set)
-                 (fun (_, x) -> x) q_pos))
-             q_neg (fun (_, x) -> x)
-      else (let (i, j) = max_getIJ (_A1, _A2) q_pos q_neg v in
-            let q_I_pos =
-              projectQuery (_A1, _A2) i (filterQuery (_A1, _A2) i q_pos) in
-            let q_I_neg = filterQueryNeg (_A1, _A2) i q_neg in
-            let r_I = new_max_getIJ_genericJoin (_A1, _A2) i q_I_pos q_I_neg in
-             (if is_empty
-                   (card_UNIV_list, (ceq_list _A1), (cproper_interval_list _A2))
-                   r_I
-               then set_empty ((ceq_list _A1), (ccompare_list _A2))
-                      (of_phantom set_impl_lista)
-               else (let q_J_neg =
-                       minus_set
-                         ((ceq_prod (ceq_list ceq_nat)
-                            (ceq_set
-                              (cenum_list, (ceq_list _A1),
-                                (cproper_interval_list
-                                  _A2).ccompare_cproper_interval))),
-                           (ccompare_prod (ccompare_list ccompare_nat)
-                             (ccompare_set
-                               (finite_UNIV_list, (ceq_list _A1),
-                                 (cproper_interval_list _A2), set_impl_list))))
-                         q_neg q_I_neg
-                       in
-                     let q_J_pos = filterQuery (_A1, _A2) j q_pos in
-                     let sQ_J_pos =
-                       squery_of_query (_A1, _A2) i j
-                         (image
-                           ((ceq_prod (ceq_list ceq_nat)
-                              (ceq_set
-                                (cenum_list, (ceq_list _A1),
-                                  (cproper_interval_list
-                                    _A2).ccompare_cproper_interval))),
-                             (ccompare_prod (ccompare_list ccompare_nat)
-                               (ccompare_set
-                                 (finite_UNIV_list, (ceq_list _A1),
-                                   (cproper_interval_list _A2),
-                                   set_impl_list))))
-                           ((ceq_prod (ceq_list ceq_nat)
-                              (ceq_set
-                                (cenum_list, (ceq_list _A1),
-                                  (cproper_interval_list
-                                    _A2).ccompare_cproper_interval))),
-                             (ccompare_prod (ccompare_list ccompare_nat)
-                               (ccompare_set
-                                 (finite_UNIV_list, (ceq_list _A1),
-                                   (cproper_interval_list _A2),
-                                   set_impl_list))),
-                             (set_impl_prod set_impl_list set_impl_set))
-                           (fun (cs, t) ->
-                             (let r =
-                                image ((ceq_list _A1), (ccompare_list _A2))
-                                  ((ceq_list _A1), (ccompare_list _A2),
-                                    set_impl_list)
-                                  (restrict
-                                    (filtera (fun c -> nat_member c i) cs)
-                                    (sorted_list_of_set
-                                      (ceq_nat, ccompare_nat, equal_nat,
-linorder_nat)
-                                      i))
-                                  r_I
-                                in
-                               (cs, filter ((ceq_list _A1), (ccompare_list _A2))
-                                      (fun ta ->
-member ((ceq_list _A1), (ccompare_list _A2))
-  (restrict (filtera (fun c -> nat_member c i) cs) cs ta) r)
-                                      t)))
-                           q_J_pos)
-                       in
-                     let sQ_J_neg =
-                       squery_of_query (_A1, _A2) i j
-                         (image
-                           ((ceq_prod (ceq_list ceq_nat)
-                              (ceq_set
-                                (cenum_list, (ceq_list _A1),
-                                  (cproper_interval_list
-                                    _A2).ccompare_cproper_interval))),
-                             (ccompare_prod (ccompare_list ccompare_nat)
-                               (ccompare_set
-                                 (finite_UNIV_list, (ceq_list _A1),
-                                   (cproper_interval_list _A2),
-                                   set_impl_list))))
-                           ((ceq_prod (ceq_list ceq_nat)
-                              (ceq_set
-                                (cenum_list, (ceq_list _A1),
-                                  (cproper_interval_list
-                                    _A2).ccompare_cproper_interval))),
-                             (ccompare_prod (ccompare_list ccompare_nat)
-                               (ccompare_set
-                                 (finite_UNIV_list, (ceq_list _A1),
-                                   (cproper_interval_list _A2),
-                                   set_impl_list))),
-                             (set_impl_prod set_impl_list set_impl_set))
-                           (fun (cs, t) ->
-                             (let r =
-                                image ((ceq_list _A1), (ccompare_list _A2))
-                                  ((ceq_list _A1), (ccompare_list _A2),
-                                    set_impl_list)
-                                  (restrict
-                                    (filtera (fun c -> nat_member c i) cs)
-                                    (sorted_list_of_set
-                                      (ceq_nat, ccompare_nat, equal_nat,
-linorder_nat)
-                                      i))
-                                  r_I
-                                in
-                               (cs, filter ((ceq_list _A1), (ccompare_list _A2))
-                                      (fun ta ->
-member ((ceq_list _A1), (ccompare_list _A2))
-  (restrict (filtera (fun c -> nat_member c i) cs) cs ta) r)
-                                      t)))
-                           q_J_neg)
-                       in
-                     let x =
-                       image ((ceq_list _A1), (ccompare_list _A2))
-                         ((ceq_prod (ceq_list _A1)
-                            (ceq_set
-                              (cenum_list, (ceq_list _A1),
-                                (cproper_interval_list
-                                  _A2).ccompare_cproper_interval))),
-                           (ccompare_prod (ccompare_list _A2)
-                             (ccompare_set
-                               (finite_UNIV_list, (ceq_list _A1),
-                                 (cproper_interval_list _A2), set_impl_list))),
-                           (set_impl_prod set_impl_list set_impl_set))
-                         (fun t ->
-                           (t, new_max_getIJ_genericJoin (_A1, _A2) j
-                                 (query_of_squery (_A1, _A2) sQ_J_pos t)
-                                 (query_of_squery (_A1, _A2) sQ_J_neg t)))
-                         r_I
-                       in
-                      sup_setb
-                        (finite_UNIV_list, cenum_list, (ceq_list _A1),
-                          (cproper_interval_list _A2), set_impl_list)
-                        (image
-                          ((ceq_prod (ceq_list _A1)
-                             (ceq_set
-                               (cenum_list, (ceq_list _A1),
-                                 (cproper_interval_list
-                                   _A2).ccompare_cproper_interval))),
-                            (ccompare_prod (ccompare_list _A2)
-                              (ccompare_set
-                                (finite_UNIV_list, (ceq_list _A1),
-                                  (cproper_interval_list _A2), set_impl_list))))
-                          ((ceq_set
-                             (cenum_list, (ceq_list _A1),
-                               (cproper_interval_list
-                                 _A2).ccompare_cproper_interval)),
-                            (ccompare_set
-                              (finite_UNIV_list, (ceq_list _A1),
-                                (cproper_interval_list _A2), set_impl_list)),
-                            set_impl_set)
-                          (fun (t, a) ->
-                            image ((ceq_list _A1), (ccompare_list _A2))
-                              ((ceq_list _A1), (ccompare_list _A2),
-                                set_impl_list)
-                              (merge i j t) a)
-                          x)))));;
-
-let rec new_max_getIJ_wrapperGenericJoin (_A1, _A2)
-  q_pos q_neg =
-    (if bex ((ceq_prod (ceq_list ceq_nat)
-               (ceq_set
-                 (cenum_list, (ceq_list _A1),
-                   (cproper_interval_list _A2).ccompare_cproper_interval))),
-              (ccompare_prod (ccompare_list ccompare_nat)
-                (ccompare_set
-                  (finite_UNIV_list, (ceq_list _A1),
-                    (cproper_interval_list _A2), set_impl_list))))
-          q_pos
-          (fun (_, a) ->
-            is_empty
-              (card_UNIV_list, (ceq_list _A1), (cproper_interval_list _A2))
-              a) ||
-          bex ((ceq_prod (ceq_list ceq_nat)
-                 (ceq_set
-                   (cenum_list, (ceq_list _A1),
-                     (cproper_interval_list _A2).ccompare_cproper_interval))),
-                (ccompare_prod (ccompare_list ccompare_nat)
-                  (ccompare_set
-                    (finite_UNIV_list, (ceq_list _A1),
-                      (cproper_interval_list _A2), set_impl_list))))
-            q_neg
-            (fun (a, x) ->
-              null a &&
-                not (is_empty
-                      (card_UNIV_list, (ceq_list _A1),
-                        (cproper_interval_list _A2))
-                      x))
-      then set_empty ((ceq_list _A1), (ccompare_list _A2))
-             (of_phantom set_impl_lista)
-      else (let q =
-              filter
-                ((ceq_prod (ceq_list ceq_nat)
-                   (ceq_set
-                     (cenum_list, (ceq_list _A1),
-                       (cproper_interval_list _A2).ccompare_cproper_interval))),
-                  (ccompare_prod (ccompare_list ccompare_nat)
-                    (ccompare_set
-                      (finite_UNIV_list, (ceq_list _A1),
-                        (cproper_interval_list _A2), set_impl_list))))
-                (fun (a, _) -> not (null a)) q_pos
-              in
-             (if is_empty
-                   ((card_UNIV_prod card_UNIV_list
-                      (card_UNIV_set card_UNIV_list)),
-                     (ceq_prod (ceq_list ceq_nat)
-                       (ceq_set
-                         (cenum_list, (ceq_list _A1),
-                           (cproper_interval_list
-                             _A2).ccompare_cproper_interval))),
-                     (cproper_interval_prod (cproper_interval_list ccompare_nat)
-                       (cproper_interval_set
-                         (card_UNIV_list, (ceq_list _A1),
-                           (cproper_interval_list _A2), set_impl_list))))
-                   q
-               then remove_Union
-                      (finite_UNIV_list, cenum_list, (ceq_list _A1),
-                        (cproper_interval_list _A2), set_impl_list)
-                      ((finite_UNIV_prod finite_UNIV_list
-                         (finite_UNIV_set finite_UNIV_list)),
-                        (ceq_prod (ceq_list ceq_nat)
-                          (ceq_set
-                            (cenum_list, (ceq_list _A1),
-                              (cproper_interval_list
-                                _A2).ccompare_cproper_interval))),
-                        (ccompare_prod (ccompare_list ccompare_nat)
-                          (ccompare_set
-                            (finite_UNIV_list, (ceq_list _A1),
-                              (cproper_interval_list _A2), set_impl_list))))
-                      (inf_setb
-                        (finite_UNIV_list, cenum_list, (ceq_list _A1),
-                          (cproper_interval_list _A2), set_impl_list)
-                        (image
-                          ((ceq_prod (ceq_list ceq_nat)
-                             (ceq_set
-                               (cenum_list, (ceq_list _A1),
-                                 (cproper_interval_list
-                                   _A2).ccompare_cproper_interval))),
-                            (ccompare_prod (ccompare_list ccompare_nat)
-                              (ccompare_set
-                                (finite_UNIV_list, (ceq_list _A1),
-                                  (cproper_interval_list _A2), set_impl_list))))
-                          ((ceq_set
-                             (cenum_list, (ceq_list _A1),
-                               (cproper_interval_list
-                                 _A2).ccompare_cproper_interval)),
-                            (ccompare_set
-                              (finite_UNIV_list, (ceq_list _A1),
-                                (cproper_interval_list _A2), set_impl_list)),
-                            set_impl_set)
-                          (fun (_, x) -> x) q_pos))
-                      q_neg (fun (_, x) -> x)
-               else (let v =
-                       sup_setb
-                         (finite_UNIV_nat, cenum_nat, ceq_nat,
-                           cproper_interval_nat, set_impl_nat)
-                         (image
-                           ((ceq_prod (ceq_list ceq_nat)
-                              (ceq_set
-                                (cenum_list, (ceq_list _A1),
-                                  (cproper_interval_list
-                                    _A2).ccompare_cproper_interval))),
-                             (ccompare_prod (ccompare_list ccompare_nat)
-                               (ccompare_set
-                                 (finite_UNIV_list, (ceq_list _A1),
-                                   (cproper_interval_list _A2),
-                                   set_impl_list))))
-                           ((ceq_set
-                              (cenum_nat, ceq_nat,
-                                cproper_interval_nat.ccompare_cproper_interval)),
-                             (ccompare_set
-                               (finite_UNIV_nat, ceq_nat, cproper_interval_nat,
-                                 set_impl_nat)),
-                             set_impl_set)
-                           (fun (a, _) ->
-                             set (ceq_nat, ccompare_nat, set_impl_nat) a)
-                           q)
-                       in
-                     let a =
-                       filter
-                         ((ceq_prod (ceq_list ceq_nat)
-                            (ceq_set
-                              (cenum_list, (ceq_list _A1),
-                                (cproper_interval_list
-                                  _A2).ccompare_cproper_interval))),
-                           (ccompare_prod (ccompare_list ccompare_nat)
-                             (ccompare_set
-                               (finite_UNIV_list, (ceq_list _A1),
-                                 (cproper_interval_list _A2), set_impl_list))))
-                         (fun (a, _) ->
-                           nat_subset
-                             (set (ceq_nat, ccompare_nat, set_impl_nat) a) v &&
-                             not (null a))
-                         q_neg
-                       in
-                      new_max_getIJ_genericJoin (_A1, _A2) v q a))));;
-
-let rec mmulti_joina (_A1, _A2)
-  a_pos a_neg l =
-    (let q =
-       set ((ceq_prod (ceq_list ceq_nat)
-              (ceq_set
-                (cenum_list, (ceq_list _A1),
-                  (cproper_interval_list _A2).ccompare_cproper_interval))),
-             (ccompare_prod (ccompare_list ccompare_nat)
-               (ccompare_set
-                 (finite_UNIV_list, (ceq_list _A1), (cproper_interval_list _A2),
-                   set_impl_list))),
-             (set_impl_prod set_impl_list set_impl_set))
-         (zip a_pos l)
-       in
-     let a =
-       set ((ceq_prod (ceq_list ceq_nat)
-              (ceq_set
-                (cenum_list, (ceq_list _A1),
-                  (cproper_interval_list _A2).ccompare_cproper_interval))),
-             (ccompare_prod (ccompare_list ccompare_nat)
-               (ccompare_set
-                 (finite_UNIV_list, (ceq_list _A1), (cproper_interval_list _A2),
-                   set_impl_list))),
-             (set_impl_prod set_impl_list set_impl_set))
-         (zip a_neg (drop (size_lista a_pos) l))
-       in
-      new_max_getIJ_wrapperGenericJoin (_A1, _A2) q a);;
-
-let rec mmulti_join_gen (_A1, _A2, _A3)
-  a_pos a_neg l =
-    (if not (equal_nata (plus_nata (size_lista a_pos) (size_lista a_neg))
-              (size_lista l))
-      then set_empty ((ceq_list _A1), (ccompare_list _A2))
-             (of_phantom set_impl_lista)
-      else (let l_pos = take (size_lista a_pos) l in
-            let l_neg = drop (size_lista a_pos) l in
-             (match dominate_True a_pos l_pos
-               with None ->
-                 (match dominate_False a_pos l_pos a_neg l_neg
-                   with None -> mmulti_joina (_A1, _A2) a_pos a_neg l
-                   | Some (((a_zs, (a_x, a_xs)), (a_ws, (a_y, a_ys))),
-                            ((zs, (x, xs)), (ws, (y, ys))))
-                     -> mmulti_join_gen (_A1, _A2, _A3) (a_zs @ a_x :: a_xs)
-                          (a_ws @ a_ys)
-                          ((zs @ bin_join (_A1, _A2, _A3) a_x x false a_y y ::
-                                   xs) @
-                            ws @ ys))
-               | Some ((a_zs, (a_x, (a_xs, (a_y, a_ys)))),
-                        (zs, (x, (xs, (y, ys)))))
-                 -> mmulti_join_gen (_A1, _A2, _A3)
-                      (a_zs @ cols_union a_x a_y :: a_xs @ a_ys) a_neg
-                      ((zs @ bin_join (_A1, _A2, _A3) a_x x true a_y y ::
-                               xs @ ys) @
-                        l_neg))));;
-
 let rec mmulti_join_pos (_A1, _A2, _A3)
   cs t x2 = match cs, t, x2 with cs, t, [] -> (cs, t)
     | csa, ta, (cs, t) :: l ->
@@ -71679,28 +70278,8 @@ let rec reorder (_A1, _A2)
 
 let rec mmulti_join (_A1, _A2, _A3)
   cs a_pos a_neg l =
-    (if !Config.generic_join
-      then reorder (_A1, _A2) cs
-             (sorted_list_of_set
-               (ceq_nat, ccompare_nat, equal_nat, linorder_nat)
-               (sup_setb
-                 (finite_UNIV_nat, cenum_nat, ceq_nat, cproper_interval_nat,
-                   set_impl_nat)
-                 (image ((ceq_list ceq_nat), (ccompare_list ccompare_nat))
-                   ((ceq_set
-                      (cenum_nat, ceq_nat,
-                        cproper_interval_nat.ccompare_cproper_interval)),
-                     (ccompare_set
-                       (finite_UNIV_nat, ceq_nat, cproper_interval_nat,
-                         set_impl_nat)),
-                     set_impl_set)
-                   (set (ceq_nat, ccompare_nat, set_impl_nat))
-                   (set ((ceq_list ceq_nat), (ccompare_list ccompare_nat),
-                          set_impl_list)
-                     a_pos))))
-             (mmulti_join_gen (_A1, _A2, _A3) a_pos a_neg l)
-      else (let (a, b) = mmulti_join_pw (_A1, _A2, _A3) a_pos a_neg l in
-             reorder (_A1, _A2) cs a b));;
+    (let (a, b) = mmulti_join_pw (_A1, _A2, _A3) a_pos a_neg l in
+      reorder (_A1, _A2) cs a b);;
 
 let rec eval_constraint
   cs (t1, (p, (c, t2))) x =
