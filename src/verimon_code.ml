@@ -3096,6 +3096,8 @@ let size _A = _A.size;;
 
 let size_mformula = ({size = size_mformulaa} : ('a, 'b, 'c) mformula size);;
 
+let equal_bytes = ({equal = String.equal} : string equal);;
+
 let rec less_eq_enat q x1 = match q, x1 with Enat m, Enat n -> less_eq_nat m n
                        | q, Infinity_enat -> true
                        | Infinity_enat, Enat n -> false;;
@@ -74387,7 +74389,7 @@ let rec fclose
 let rec fname
   k ts evs p = (if k p then F_NAME (ts, evs, p) else F_SKIP (ts, evs));;
 
-let rec fstep
+let rec fstep _A
   k t x2 = match k, t, x2 with
     k, t, F_INIT ->
       (match t with T_AT -> Some ([], F_TS) | T_LPAREN -> None
@@ -74431,7 +74433,9 @@ let rec fstep
           | T_RBRACE -> fclose t (Entry (ts, rev evs))
           | T_COMMA -> fclose t (Entry (ts, rev evs))
           | T_SEMICOLON -> fclose t (Entry (ts, rev evs))
-          | T_STR q -> Some ([], fname k ts evs q))
+          | T_STR q ->
+            Some ([], (if eq _A q p then F_NAME (ts, evs, q)
+                        else fname k ts evs q)))
     | k, t, F_FIELD1 (ts, evs, p) ->
         (match t with T_AT -> None | T_LPAREN -> None
           | T_RPAREN -> Some ([], F_TUPLES (ts, (p, []) :: evs, p))
@@ -74506,7 +74510,7 @@ let rec fstep
 
 let rec efeed_s
   k t pos ps sp acc =
-    (match fstep k t ps
+    (match fstep equal_bytes k t ps
       with None ->
         (O_ERROR (pos, E_TOKEN (expect_of ps, Some t)) :: acc, resync t)
       | Some (es, psa) ->
@@ -74571,7 +74575,9 @@ let rec efeed
               | T_RBRACE -> efeed_s k t pos ps sp acc
               | T_COMMA -> efeed_s k t pos ps sp acc
               | T_SEMICOLON -> efeed_s k t pos ps sp acc
-              | T_STR r -> (acc, Some (fname k ts evs r)))
+              | T_STR r ->
+                (acc, Some (if String.equal r q then F_NAME (ts, evs, r)
+                             else fname k ts evs r)))
           | F_FIELD1 (ts, evs, q) ->
             (match t with T_AT -> efeed_s k t pos ps sp acc
               | T_LPAREN -> efeed_s k t pos ps sp acc
@@ -75228,23 +75234,33 @@ let rec conv_fields_a
     | pf, [], uv, acc -> Inr (rev acc)
     | pf, uu, [], acc -> Inr (rev acc);;
 
-let rec conv_event
-  pf l e =
+let rec lsig_cached
+  l c q n =
+    (match c with None -> (let r = l (q, n) in (r, Some (q, (n, r))))
+      | Some (qa, (na, r)) ->
+        (if String.equal qa q && equal_nata na n then (r, c)
+          else (let ra = l (q, n) in (ra, Some (q, (n, ra))))));;
+
+let rec conv_event_c
+  pf l c e =
     (let (p, fs) = e in
      let q = (fun x -> x) p in
      let m = nat_of_integer (ilen Z.zero fs) in
-      (match l (q, m) with None -> Inl (VE_PREDICATE (p, m))
-        | Some tys ->
-          map_sum (fun (a, b) -> VE_FIELD (p, a, b)) (fun a -> (q, a))
-            (conv_fields_a pf tys fs [])));;
+     let (r, a) = lsig_cached l c q m in
+      ((match r with None -> Inl (VE_PREDICATE (p, m))
+         | Some tys ->
+           map_sum (fun (aa, b) -> VE_FIELD (p, aa, b)) (fun aa -> (q, aa))
+             (conv_fields_a pf tys fs [])),
+        a));;
 
-let rec conv_events_acc
-  pf l acc x3 = match pf, l, acc, x3 with pf, l, acc, [] -> Inr (rev acc)
-    | pf, l, acc, e :: es ->
-        (match conv_event pf l e with Inl a -> Inl a
-          | Inr x -> conv_events_acc pf l (x :: acc) es);;
+let rec conv_events_c
+  pf l c acc x4 = match pf, l, c, acc, x4 with
+    pf, l, c, acc, [] -> Inr (rev acc)
+    | pf, l, c, acc, e :: es ->
+        (match conv_event_c pf l c e with (Inl a, _) -> Inl a
+          | (Inr xa, x) -> conv_events_c pf l x (xa :: acc) es);;
 
-let rec conv_events pf l es = conv_events_acc pf l [] es;;
+let rec conv_events pf l es = conv_events_c pf l None [] es;;
 
 let rec pred_error
   s x1 = match s, x1 with s, [] -> None

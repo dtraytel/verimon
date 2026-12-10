@@ -376,6 +376,9 @@ definition start :: "integer \<Rightarrow> 's fpstate option \<Rightarrow> integ
 definition sk :: "(bytes \<Rightarrow> bool) \<Rightarrow> string \<Rightarrow> bool" where
   "sk k s = k (Abs_bytes s)"
 
+lemma inj_Rep_bytes: "inj Rep_bytes"
+  by (rule injI) (simp add: Rep_bytes_inject)
+
 lemma sk_Rep[simp]: "sk k (Rep_bytes x) = k x"
   by (simp add: sk_def Rep_bytes_inverse)
 
@@ -703,7 +706,7 @@ next
       by (cases "efeeds k (eres_tks ?r) (Some ps) sp []") auto
     have pr: "fparse_run (sk k) ts (map_fpstate Rep_bytes ps) =
       map_option (map_prod abs_items (map_fpstate Rep_bytes)) (fparse_run k (map fst (eres_tks ?r)) ps)"
-      using fparse_run_map[of "sk k" Rep_bytes "map fst (eres_tks ?r)" ps] ts by (simp add: eres_toks_tks)
+      using fparse_run_map[OF inj_Rep_bytes, of "sk k" "map fst (eres_tks ?r)" ps] ts by (simp add: eres_toks_tks)
     note E1 = efeeds_Some[OF e1]
     show ?thesis
     proof (cases "fparse_run k (map fst (eres_tks ?r)) ps")
@@ -843,7 +846,7 @@ proof (cases l)
     by (simp add: abs_l0_def pend_text_def pre_text_def rev_map)
   have pr: "fparse_run (sk k) [T_STR (Rep_bytes ?x)] (map_fpstate Rep_bytes ps) =
     map_option (map_prod abs_items (map_fpstate Rep_bytes)) (fparse_run k [T_STR ?x] ps)"
-    using fparse_run_map[of "sk k" Rep_bytes "[T_STR ?x]" ps] by simp
+    using fparse_run_map[OF inj_Rep_bytes, of "sk k" "[T_STR ?x]" ps] by simp
   show ?thesis
     using E_SIMPLE l pr
     by (auto simp: efinish_def fstream_finish_def fparse_from_def efeed_def efinish_p_def fparse_finish_map
