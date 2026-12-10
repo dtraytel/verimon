@@ -185,7 +185,7 @@ proof -
       init_mbuf2S init_mbuf2S"
     by (rule esince_rel_init[OF a eframe_dcols[OF dR] eframe_dcols[OF dL] sub])
   show ?thesis
-    by (simp add: ag sub Let_def del: init_mmasaux.simps)
+    by (simp add: ag sub Let_def del: init_mmsaux.simps)
       (rule EsSince[OF eframe_dcols[OF dR] _ _ sub ag(1,3,4) refl], use s1 s2 rl in \<open>simp_all add: ag\<close>)
 qed
 
@@ -350,7 +350,7 @@ proof -
     have d: "eof n ks (ecols ks) (MSince args \<phi> \<psi> init_mbuf2S (init_mmasaux args)) =
         ESince (eargs ?cR ?cL args) (eof nn kL ?cL \<phi>) (eof nn kR ?cR \<psi>) init_mebuf2S
           (udsx_init_agg (eargs ?cR ?cL args) ?p None)"
-      using True c by (simp add: ag sub Let_def del: init_mmasaux.simps)
+      using True c by (simp add: ag sub Let_def del: init_mmsaux.simps)
     show ?thesis unfolding d
       by (rule EsSinceFused[OF eframe_dcols[OF ek] _ _ sub ag(1,3,4) refl _ c(1) refl c(5) _ c(7)
             c(2)[symmetric] c(3,4)], use s1 s2 c(6) rla in \<open>simp_all add: ag\<close>)
@@ -360,7 +360,7 @@ proof -
         EAgg (aggargs_g0 ag) (aggargs_\<omega> ag) (reindex_trm ?cR (aggargs_f ag)) ?m (ins_pos ?g ?y)
           (ESince (eargs ?cR ?cL args) (eof nn kL ?cL \<phi>) (eof nn kR ?cR \<psi>) init_mebuf2S
             (udsx_init (eargs ?cR ?cL args) (emsk ?cR ?cL)))"
-      using False c by (simp add: ag sub Let_def del: init_mmasaux.simps)
+      using False c by (simp add: ag sub Let_def del: init_mmsaux.simps)
     show ?thesis unfolding d
       by (rule EsSinceAgg[OF eframe_dcols[OF ek] _ _ sub ag(1,3,4) refl _ c(1) refl c(5) _ c(7)
             c(2)[symmetric] c(3,4)], use s1 s2 c(6) rl in \<open>simp_all add: ag\<close>)
