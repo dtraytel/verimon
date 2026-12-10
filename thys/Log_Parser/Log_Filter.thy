@@ -41,6 +41,9 @@ definition fclose :: "'s token \<Rightarrow> 's item \<Rightarrow> ('s item list
    | T_RANGLE \<Rightarrow> Some ([e], F_CMD)
    | _ \<Rightarrow> None)"
 
+text \<open>After the tuples of a recorded predicate, a repetition of its name is recorded without
+  asking @{text k} again.\<close>
+
 fun fstep :: "('s \<Rightarrow> bool) \<Rightarrow> 's token \<Rightarrow> 's fpstate \<Rightarrow> ('s item list \<times> 's fpstate) option" where
   "fstep k t F_INIT = (case t of T_AT \<Rightarrow> Some ([], F_TS) | T_RANGLE \<Rightarrow> Some ([], F_CMD) | _ \<Rightarrow> None)"
 | "fstep k t F_TS = (case t of T_STR ts \<Rightarrow> Some ([], F_DB ts []) | _ \<Rightarrow> None)"
@@ -52,7 +55,7 @@ fun fstep :: "('s \<Rightarrow> bool) \<Rightarrow> 's token \<Rightarrow> 's fp
    | T_LPAREN \<Rightarrow> Some ([], F_FIELD1 ts evs p)
    | _ \<Rightarrow> fclose t (Entry ts (rev ((p, []) # evs))))"
 | "fstep k t (F_TUPLES ts evs p) = (case t of
-     T_STR q \<Rightarrow> Some ([], fname k ts evs q)
+     T_STR q \<Rightarrow> Some ([], if q = p then F_NAME ts evs q else fname k ts evs q)
    | T_LPAREN \<Rightarrow> Some ([], F_FIELD1 ts evs p)
    | _ \<Rightarrow> fclose t (Entry ts (rev evs)))"
 | "fstep k t (F_FIELD1 ts evs p) = (case t of
@@ -240,16 +243,18 @@ lemma fname_map: "map_fpstate f (fname (\<lambda>x. k (f x)) ts evs p) = fname k
   by (simp add: fname_def)
 
 lemma fstep_map:
-  "fstep k (map_token f t) (map_fpstate f st) =
+  assumes "inj f"
+  shows "fstep k (map_token f t) (map_fpstate f st) =
    map_option (map_prod (map (map_item f)) (map_fpstate f)) (fstep (\<lambda>x. k (f x)) t st)"
-  by (cases st; cases t) (auto simp: fname_def fclose_def rev_map)
+  using assms by (cases st; cases t) (auto simp: fname_def fclose_def rev_map inj_eq)
 
 lemma fparse_finish_map:
   "fparse_finish (map_fpstate f st) = map_option (map (map_item f)) (fparse_finish st)"
   by (cases st) (auto simp: rev_map)
 
 lemma fparse_run_map:
-  "fparse_run k (map (map_token f) ts) (map_fpstate f st) =
+  assumes "inj f"
+  shows "fparse_run k (map (map_token f) ts) (map_fpstate f st) =
    map_option (map_prod (map (map_item f)) (map_fpstate f)) (fparse_run (\<lambda>x. k (f x)) ts st)"
 proof (induction ts arbitrary: st)
   case (Cons t ts)
@@ -257,8 +262,8 @@ proof (induction ts arbitrary: st)
   proof (cases "fstep (\<lambda>x. k (f x)) t st")
     case (Some r)
     then show ?thesis
-      using Cons.IH by (cases r; cases "fparse_run (\<lambda>x. k (f x)) ts (snd r)") (auto simp: fstep_map map_option_case)
-  qed (simp add: fstep_map)
+      using Cons.IH by (cases r; cases "fparse_run (\<lambda>x. k (f x)) ts (snd r)") (auto simp: fstep_map[OF assms] map_option_case)
+  qed (simp add: fstep_map[OF assms])
 qed simp
 
 (*<*)

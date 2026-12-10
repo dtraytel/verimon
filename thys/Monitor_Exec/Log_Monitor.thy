@@ -206,7 +206,7 @@ fun conv_events_acc :: "(bytes \<Rightarrow> double option) \<Rightarrow> (Formu
 lemma conv_events_acc: "conv_events_acc pf L acc es = map_sum id ((@) (rev acc)) (conv_events pf L es)"
   by (induction pf L acc es rule: conv_events_acc.induct) (auto simp: map_sum_def split: sum.splits)
 
-lemma conv_events_code[code]: "conv_events pf L es = conv_events_acc pf L [] es"
+lemma conv_events_code: "conv_events pf L es = conv_events_acc pf L [] es"
   by (cases "conv_events pf L es") (simp_all add: conv_events_acc)
 
 text \<open>Errors are reported in MonPoly's order: undeclared predicates, then the timestamps' order,
@@ -587,6 +587,62 @@ qed
 lemma lsig_find_fast[code]: "lsig_find [] q n = None"
   "lsig_find ((p, tys) # S) q n = (if str8_eq p q \<and> ilen 0 tys = integer_of_nat n then Some tys else lsig_find S q n)"
   by (simp_all add: ilen integer_of_nat_eq_of_nat)
+
+text \<open>The events of a predicate usually come one after another, so the conversion keeps the last
+  lookup in the signature.\<close>
+
+type_synonym lcache = "(Formula.name \<times> nat \<times> ty list option) option"
+
+definition lcache_ok :: "(Formula.name \<times> nat \<Rightarrow> ty list option) \<Rightarrow> lcache \<Rightarrow> bool" where
+  "lcache_ok L c \<longleftrightarrow> (\<forall>q n r. c = Some (q, n, r) \<longrightarrow> r = L (q, n))"
+
+definition lsig_cached :: "(Formula.name \<times> nat \<Rightarrow> ty list option) \<Rightarrow> lcache \<Rightarrow> Formula.name \<Rightarrow> nat \<Rightarrow>
+    ty list option \<times> lcache" where
+  "lsig_cached L c q n = (case c of
+     Some (q', n', r) \<Rightarrow> if str8_eq q' q \<and> n' = n then (r, c) else (let r = L (q, n) in (r, Some (q, n, r)))
+   | None \<Rightarrow> (let r = L (q, n) in (r, Some (q, n, r))))"
+
+lemma lsig_cached: "lcache_ok L c \<Longrightarrow> lsig_cached L c q n = (r, c') \<Longrightarrow> r = L (q, n) \<and> lcache_ok L c'"
+  by (auto simp: lsig_cached_def lcache_ok_def str8_eq_def Let_def split: option.splits if_splits)
+
+definition conv_event_c :: "(bytes \<Rightarrow> double option) \<Rightarrow> (Formula.name \<times> nat \<Rightarrow> ty list option) \<Rightarrow> lcache \<Rightarrow>
+    bytes \<times> bytes list \<Rightarrow> (verror + Formula.event) \<times> lcache" where
+  "conv_event_c pf L c e = (case e of (p, fs) \<Rightarrow> let q = string8_of_bytes p; m = nat_of_integer (ilen 0 fs) in
+     (case lsig_cached L c q m of (r, c') \<Rightarrow> ((case r of
+       None \<Rightarrow> Inl (VE_PREDICATE p m)
+     | Some tys \<Rightarrow> map_sum (\<lambda>(i, t). VE_FIELD p i t) (Pair q) (conv_fields_a pf tys fs [])), c')))"
+
+lemma conv_event_c: "lcache_ok L c \<Longrightarrow> conv_event_c pf L c e = (x, c') \<Longrightarrow> x = conv_event pf L e \<and> lcache_ok L c'"
+proof -
+  assume ok: "lcache_ok L c" and e: "conv_event_c pf L c e = (x, c')"
+  obtain p fs where pfs: "e = (p, fs)"
+    by (cases e)
+  obtain r c'' where l: "lsig_cached L c (string8_of_bytes p) (nat_of_integer (ilen 0 fs)) = (r, c'')"
+    by (cases "lsig_cached L c (string8_of_bytes p) (nat_of_integer (ilen 0 fs))")
+  note R = lsig_cached[OF ok l]
+  show ?thesis
+    using e R unfolding conv_event_fast pfs by (auto simp: conv_event_c_def l Let_def split: option.splits)
+qed
+
+fun conv_events_c :: "(bytes \<Rightarrow> double option) \<Rightarrow> (Formula.name \<times> nat \<Rightarrow> ty list option) \<Rightarrow> lcache \<Rightarrow>
+    Formula.event list \<Rightarrow> (bytes \<times> bytes list) list \<Rightarrow> verror + Formula.event list" where
+  "conv_events_c pf L c acc [] = Inr (rev acc)"
+| "conv_events_c pf L c acc (e # es) = (case conv_event_c pf L c e of
+     (Inl err, _) \<Rightarrow> Inl err
+   | (Inr x, c') \<Rightarrow> conv_events_c pf L c' (x # acc) es)"
+
+lemma conv_events_c: "lcache_ok L c \<Longrightarrow> conv_events_c pf L c acc es = conv_events_acc pf L acc es"
+proof (induction es arbitrary: c acc)
+  case (Cons e es)
+  obtain x c' where e: "conv_event_c pf L c e = (x, c')"
+    by (cases "conv_event_c pf L c e")
+  note E = conv_event_c[OF Cons.prems e]
+  show ?case
+    using Cons.IH[OF conjunct2[OF E]] conjunct1[OF E] e by (cases "conv_event pf L e") simp_all
+qed simp
+
+lemma conv_events_cached[code]: "conv_events pf L es = conv_events_c pf L None [] es"
+  by (simp add: conv_events_c lcache_ok_def conv_events_code)
 
 lemma add_ev_fast[code]: "add_ev (p, vs) g = add_evk (p, nat_of_integer (ilen 0 vs)) vs g"
   by (simp add: add_ev_code ilen)

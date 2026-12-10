@@ -64,6 +64,24 @@ code_printing
 | constant bytes_concat \<rightharpoonup> (OCaml) "(String.concat \"\" _)"
 | constant bytes_empty \<rightharpoonup> (OCaml) "\"\""
 
+text \<open>Byte strings are equal if their OCaml strings are.\<close>
+
+instantiation bytes :: equal
+begin
+
+definition equal_bytes :: "bytes \<Rightarrow> bytes \<Rightarrow> bool" where
+  "equal_bytes a b \<longleftrightarrow> a = b"
+
+instance
+  by standard (simp add: equal_bytes_def)
+
+end
+
+declare [[code drop: "HOL.equal :: bytes \<Rightarrow> _"]]
+
+code_printing
+  constant "HOL.equal :: bytes \<Rightarrow> bytes \<Rightarrow> bool" \<rightharpoonup> (OCaml) "String.equal"
+
 subsection \<open>Scanning lexemes\<close>
 
 definition skips :: "elstate \<Rightarrow> char \<Rightarrow> bool" where
@@ -493,7 +511,7 @@ lemma efeed_fast[code]: "efeed k t pos p sp acc = (case p of
        | T_STR r \<Rightarrow> (acc, Some (fname k ts ((q, []) # evs) r))
        | _ \<Rightarrow> efeed_s k t pos ps sp acc)
      | F_TUPLES ts evs q \<Rightarrow> (case t of
-         T_STR r \<Rightarrow> (acc, Some (fname k ts evs r))
+         T_STR r \<Rightarrow> (acc, Some (if r = q then F_NAME ts evs r else fname k ts evs r))
        | T_LPAREN \<Rightarrow> (acc, Some (F_FIELD1 ts evs q))
        | _ \<Rightarrow> efeed_s k t pos ps sp acc)
      | F_FIELD1 ts evs q \<Rightarrow> (case t of
