@@ -617,15 +617,8 @@ subsection \<open>Combined structure\<close>
 lemma valid_init_muaux_dq:
   assumes LR: "set L \<subseteq> set R" "distinct L" "distinct R"
   shows "valid_muaux_dq (init_args I n L R pos aggargs) 0 (init_muaux_dq (init_args I n L R pos aggargs)) []"
-proof (cases "args_agg (init_args I n L R pos aggargs) = None")
-  case True
-  show ?thesis unfolding init_muaux_dq_def if_P[OF True] valid_muaux_dq.simps
-    using init_sim valid_init_mmuaux[OF LR] by blast
-next
-  case False
-  show ?thesis unfolding init_muaux_dq_def if_not_P[OF False] valid_muaux_dq.simps
-    by (rule valid_init_mmauaux[OF LR])
-qed
+  unfolding init_muaux_dq_def valid_muaux_dq.simps
+  using init_sim valid_init_mmuaux[OF LR] by blast
 
 lemma valid_add_new_muaux_dq:
   assumes "valid_muaux_dq args cur aux auxlist" "table (args_L args) rel1"
@@ -636,12 +629,6 @@ proof (cases aux)
   obtain a where rel: "rel_uaux d a" and valid: "valid_mmuaux args cur a auxlist" using assms(1) unfolding MU_dq by auto
   show ?thesis unfolding MU_dq add_new_muaux_dq.simps valid_muaux_dq.simps
     using add_new_sim[OF rel valid assms(4) assms(2,3)] valid_add_new_mmuaux[OF valid assms(2,3,4)] by blast
-next
-  case (MU_agg a)
-  obtain m x where a: "a = (m, x)" by (cases a)
-  show ?thesis
-    using valid_add_new_mmauaux[OF assms(1)[unfolded MU_agg a valid_muaux_dq.simps] assms(2,3,4)]
-    unfolding MU_agg a by simp
 qed
 
 subsection \<open>Pruning the left operand's map\<close>
@@ -751,9 +738,6 @@ proof (cases aux)
   case (MU_dq d)
   obtain a where rel: "rel_uaux d a" and valid: "valid_mmuaux args cur a auxlist" using assms unfolding MU_dq by auto
   show ?thesis unfolding MU_dq length_muaux_dq.simps length_sim[OF rel] by (rule valid_length_mmuaux[OF valid])
-next
-  case (MU_agg a)
-  then show ?thesis using assms by (cases a) (auto simp: valid_length_mmauaux)
 qed
 
 lemma valid_eval_muaux_dq:
@@ -769,14 +753,6 @@ proof (cases aux)
     by (rule valid_eval_mmuaux'[OF valid assms(2) _ assms(4)]) simp
   then show ?thesis unfolding ev valid_muaux_dq.simps
     using eval_sim[OF rel valid assms(2)] by (intro conjI exI[of _ "snd (eval_mmuaux' args nt a)"]) auto
-next
-  case (MU_agg a)
-  obtain m x where a: "a = (m, x)" by (cases a)
-  obtain a' where ev: "eval_mmauaux' args nt a = (res, a')" "aux' = MU_agg a'"
-    using assms(3) unfolding MU_agg by (auto split: prod.splits)
-  show ?thesis
-    using valid_eval_mmauaux[OF assms(1)[unfolded MU_agg a valid_muaux_dq.simps] assms(2) ev(1)[unfolded a] assms(4)]
-    unfolding ev(2) by simp
 qed
 
 interpretation dq_muaux: muaux valid_muaux_dq init_muaux_dq add_new_muaux_dq length_muaux_dq eval_muaux_dq

@@ -178,26 +178,24 @@ fun prune_a1_dq :: "args \<Rightarrow> 'a mmuaux_dq \<Rightarrow> 'a mmuaux_dq" 
       if \<not> args_pos args \<and> tp mod prune_period len = 0 then Mapping.filter (\<lambda>_ t. tp - len \<le> t) a1_map
       else a1_map, a2_dq, tstp_dq, done)"
 
-datatype muaux_dq = MU_agg mmauaux | MU_dq "event_data mmuaux_dq"
+text \<open>Aggregations over Until are evaluated anew at each output from the window's result.\<close>
+
+datatype muaux_dq = MU_dq "event_data mmuaux_dq"
 
 definition init_muaux_dq :: "args \<Rightarrow> muaux_dq" where
-  "init_muaux_dq args = (if args_agg args = None then MU_dq (init_dq args) else MU_agg (init_mmauaux args))"
+  "init_muaux_dq args = MU_dq (init_dq args)"
 
 fun add_new_muaux_dq :: "args \<Rightarrow> event_data table \<Rightarrow> event_data table \<Rightarrow> ts \<Rightarrow> muaux_dq \<Rightarrow> muaux_dq" where
   "add_new_muaux_dq args rel1 rel2 nt (MU_dq d) = MU_dq (add_new_dq args rel1 rel2 nt d)"
-| "add_new_muaux_dq args rel1 rel2 nt (MU_agg a) = MU_agg (add_new_mmauaux args rel1 rel2 nt a)"
 
 fun length_muaux_dq :: "args \<Rightarrow> muaux_dq \<Rightarrow> nat" where
   "length_muaux_dq args (MU_dq d) = length_dq args d"
-| "length_muaux_dq args (MU_agg a) = length_mmauaux args a"
 
 fun eval_muaux_dq :: "args \<Rightarrow> ts \<Rightarrow> muaux_dq \<Rightarrow> event_data table list \<times> muaux_dq" where
   "eval_muaux_dq args nt (MU_dq d) = (let (res, d') = eval_dq args nt d in (res, MU_dq d'))"
-| "eval_muaux_dq args nt (MU_agg a) = (let (res, a') = eval_mmauaux' args nt a in (res, MU_agg a'))"
 
 fun valid_muaux_dq :: "args \<Rightarrow> ts \<Rightarrow> muaux_dq \<Rightarrow> event_data muaux \<Rightarrow> bool" where
   "valid_muaux_dq args cur (MU_dq d) auxlist \<longleftrightarrow> (\<exists>a. rel_uaux d a \<and> valid_mmuaux args cur a auxlist)"
-| "valid_muaux_dq args cur (MU_agg a) auxlist \<longleftrightarrow> valid_mmauaux args cur a auxlist"
 
 lemma ID_ccompare_etuple_dq: "ID CCOMPARE(event_data tuple) \<noteq> None"
   by (simp add: ccompare_list_def ccompare_option_def ccompare_event_data_def ID_def split: option.splits)

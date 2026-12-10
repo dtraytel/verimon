@@ -31,12 +31,6 @@ type_synonym 'a mmtaux = "
   ('a table)                            \<comment> \<open>tuples satisfying \<psi> S_[0, \<infinity>] (\<psi> \<and> \<phi>)\<close>
 "
 
-fun mmtaux_data_prev :: "'a mmtaux \<Rightarrow> (ts \<times> 'a table \<times> 'a table) queue" where
-  "mmtaux_data_prev (_, _, _, _, data_prev, _) = data_prev"
-
-fun mmtaux_data_in :: "'a mmtaux \<Rightarrow> (ts \<times> 'a table) queue" where
-  "mmtaux_data_in (_, _, _, _, _, data_in, _) = data_in"
-
 definition ts_tuple_rel_binary :: "(ts \<times> 'a table \<times> 'a table) set \<Rightarrow> (ts \<times> 'a tuple \<times> 'a tuple) set" where
   "ts_tuple_rel_binary ys = {(t, as, bs). \<exists>X Y. as \<in> X \<and> bs \<in> Y \<and> (t, X, Y) \<in> ys}"
 

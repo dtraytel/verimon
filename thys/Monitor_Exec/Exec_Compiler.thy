@@ -229,11 +229,6 @@ definition eof_state :: "nat \<Rightarrow> cols \<Rightarrow> cols \<Rightarrow>
        emstate_m = eemb IxNone [] (eof n ks cs (mstate_m st)),
        emstate_n = n, emstate_cs = cs, emstate_t = mbuf_t_empty @@ mstate_t st \<rparr>"
 
-context verimon_spec
-begin
-
-end
-
 text \<open>The kernel's window initialisations are locale definitions; constants for the
   interpretation the kernel state uses give them code.\<close>
 

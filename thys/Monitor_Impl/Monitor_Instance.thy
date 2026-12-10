@@ -7,7 +7,7 @@ theory Monitor_Instance
     Optimized_Until_Deque
     "HOL-Library.Code_Target_Nat"
     Containers.Containers
-    "Generic_Join_Devel.Proj_Code"
+    "Monitor_Data_Structures.Proj_Code"
 begin
 (*>*)
 
@@ -234,67 +234,6 @@ derive (rbt) mapping_impl event_data
 
 subsection \<open>Instances of the algorithm\<close>
 
-type_synonym 'a vmsaux = "nat \<times> (nat \<times> 'a table) list"
-
-definition valid_vmsaux :: "args \<Rightarrow> nat \<Rightarrow> event_data vmsaux \<Rightarrow>
-  (nat \<times> event_data table) list \<Rightarrow> bool" where
-  "valid_vmsaux = (\<lambda>_ cur (t, aux) auxlist. t = cur \<and> aux = auxlist)"
-
-definition init_vmsaux :: "args \<Rightarrow> event_data vmsaux" where
-  "init_vmsaux = (\<lambda>_. (0, []))"
-
-definition add_new_ts_vmsaux :: "args \<Rightarrow> nat \<Rightarrow> event_data vmsaux \<Rightarrow> event_data vmsaux" where
-  "add_new_ts_vmsaux = (\<lambda>args nt (t, auxlist). (nt, filter (\<lambda>(t, rel).
-    memR (args_ivl args) (nt - t)) auxlist))"
-
-definition join_vmsaux :: "args \<Rightarrow> event_data table \<Rightarrow> event_data vmsaux \<Rightarrow> event_data vmsaux" where
-  "join_vmsaux = (\<lambda>args rel1 (t, auxlist). (t, map (\<lambda>(t, rel).
-    (t, join (args_R args) rel (args_pos args) (args_L args) rel1)) auxlist))"
-
-definition add_new_table_vmsaux :: "args \<Rightarrow> event_data table \<Rightarrow> event_data vmsaux \<Rightarrow>
-  event_data vmsaux" where
-  "add_new_table_vmsaux = (\<lambda>args rel2 (cur, auxlist). (cur, (case auxlist of
-    [] => [(cur, rel2)]
-  | ((t, y) # ts) \<Rightarrow> if t = cur then (t, y \<union> rel2) # ts else (cur, rel2) # auxlist)))"
-
-definition result_vmsaux :: "args \<Rightarrow> event_data vmsaux \<Rightarrow> event_data table" where
-  "result_vmsaux = (\<lambda>args (cur, auxlist). eval_args_agg args
-    (foldr (\<union>) [rel. (t, rel) \<leftarrow> auxlist, memL (args_ivl args) (cur - t)] {}))"
-
-type_synonym 'a vmuaux = "nat \<times> (nat \<times> 'a table \<times> 'a table) list"
-
-definition valid_vmuaux :: "args \<Rightarrow> nat \<Rightarrow> event_data vmuaux \<Rightarrow>
-  (nat \<times> event_data table \<times> event_data table) list \<Rightarrow> bool" where
-  "valid_vmuaux = (\<lambda>_ cur (t, aux) auxlist. t = cur \<and> aux = auxlist)"
-
-definition init_vmuaux :: "args \<Rightarrow> event_data vmuaux" where
-  "init_vmuaux = (\<lambda>_. (0, []))"
-
-definition add_new_vmuaux ::  "args \<Rightarrow> event_data table \<Rightarrow> event_data table \<Rightarrow> nat \<Rightarrow>
-  event_data vmuaux \<Rightarrow> event_data vmuaux" where
-  "add_new_vmuaux = (\<lambda>args rel1 rel2 nt (t, auxlist). (nt, update_until args rel1 rel2 nt auxlist))"
-
-definition length_vmuaux :: "args \<Rightarrow> event_data vmuaux \<Rightarrow> nat" where
-  "length_vmuaux = (\<lambda>_ (_, auxlist). length auxlist)"
-
-definition eval_vmuaux :: "args \<Rightarrow> nat \<Rightarrow> event_data vmuaux \<Rightarrow>
-  event_data table list \<times> event_data vmuaux" where
-  "eval_vmuaux = (\<lambda>args nt (t, auxlist).
-    (let (res, auxlist') = eval_until (args_ivl args) nt auxlist in (map (eval_args_agg args)res, (t, auxlist'))))"
-
-global_interpretation verimon_maux: maux_ops init_vmsaux add_new_ts_vmsaux join_vmsaux add_new_table_vmsaux result_vmsaux init_vmuaux add_new_vmuaux length_vmuaux eval_vmuaux init_mmtaux update_mmtaux result_mmtaux bin_join mmulti_join
-  defines vminit0 = "maux_ops.minit0 (init_vmsaux :: _ \<Rightarrow> event_data vmsaux) (init_vmuaux :: _ \<Rightarrow> event_data vmuaux) (init_mmtaux :: _ \<Rightarrow> event_data mmtaux) :: _ \<Rightarrow> ty Formula.formula \<Rightarrow> _"
-  and vminit = "maux_ops.minit (init_vmsaux :: _ \<Rightarrow> event_data vmsaux) (init_vmuaux :: _ \<Rightarrow> event_data vmuaux) (init_mmtaux :: _ \<Rightarrow> event_data mmtaux) :: ty Formula.formula \<Rightarrow> _"
-  and vminit_safe = "maux_ops.minit_safe (init_vmsaux :: _ \<Rightarrow> event_data vmsaux) (init_vmuaux :: _ \<Rightarrow> event_data vmuaux) (init_mmtaux :: _ \<Rightarrow> event_data mmtaux) :: ty Formula.formula \<Rightarrow> _"
-  and vmeval_since = "maux_ops.eval_since add_new_ts_vmsaux join_vmsaux add_new_table_vmsaux (result_vmsaux :: _ \<Rightarrow> event_data vmsaux \<Rightarrow> event_data table)"
-  and vmeval = "maux_ops.meval add_new_ts_vmsaux join_vmsaux add_new_table_vmsaux (result_vmsaux :: _ \<Rightarrow> event_data vmsaux \<Rightarrow> _) add_new_vmuaux (eval_vmuaux :: _ \<Rightarrow> _ \<Rightarrow> event_data vmuaux \<Rightarrow> _) update_mmtaux result_mmtaux bin_join mmulti_join"
-  and letpast_vmeval = "maux_ops.letpast_meval add_new_ts_vmsaux join_vmsaux add_new_table_vmsaux (result_vmsaux :: _ \<Rightarrow> event_data vmsaux \<Rightarrow> _) add_new_vmuaux (eval_vmuaux :: _ \<Rightarrow> _ \<Rightarrow> event_data vmuaux \<Rightarrow> _) update_mmtaux result_mmtaux bin_join mmulti_join"
-  and vmstep = "maux_ops.mstep add_new_ts_vmsaux join_vmsaux add_new_table_vmsaux (result_vmsaux :: _ \<Rightarrow> event_data vmsaux \<Rightarrow> _) add_new_vmuaux (eval_vmuaux :: _ \<Rightarrow> _ \<Rightarrow> event_data vmuaux \<Rightarrow> _) update_mmtaux result_mmtaux bin_join mmulti_join"
-  and vmsteps0_stateless = "maux_ops.msteps0_stateless add_new_ts_vmsaux join_vmsaux add_new_table_vmsaux (result_vmsaux :: _ \<Rightarrow> event_data vmsaux \<Rightarrow> _) add_new_vmuaux (eval_vmuaux :: _ \<Rightarrow> _ \<Rightarrow> event_data vmuaux \<Rightarrow> _) update_mmtaux result_mmtaux bin_join mmulti_join"
-  and vmsteps_stateless = "maux_ops.msteps_stateless add_new_ts_vmsaux join_vmsaux add_new_table_vmsaux (result_vmsaux :: _ \<Rightarrow> event_data vmsaux \<Rightarrow> _) add_new_vmuaux (eval_vmuaux :: _ \<Rightarrow> _ \<Rightarrow> event_data vmuaux \<Rightarrow> _) update_mmtaux result_mmtaux bin_join mmulti_join"
-  and vmonitor = "maux_ops.monitor init_vmsaux add_new_ts_vmsaux join_vmsaux add_new_table_vmsaux (result_vmsaux :: _ \<Rightarrow> event_data vmsaux \<Rightarrow> _) init_vmuaux add_new_vmuaux (eval_vmuaux :: _ \<Rightarrow> _ \<Rightarrow> event_data vmuaux \<Rightarrow> _) init_mmtaux update_mmtaux result_mmtaux bin_join mmulti_join"
-  .
-
 global_interpretation default_maux: maux_ops "init_mmasaux :: _ \<Rightarrow> mmasaux" add_new_ts_mmasaux gc_join_mmasaux add_new_table_mmasaux result_mmasaux "init_muaux_dq :: _ \<Rightarrow> muaux_dq" add_new_muaux_dq length_muaux_dq eval_muaux_dq init_mmtaux update_mmtaux result_mmtaux bin_join mmulti_join
   defines minit0 = "maux_ops.minit0 (init_mmasaux :: _ \<Rightarrow> mmasaux) (init_muaux_dq :: _ \<Rightarrow> muaux_dq) (init_mmtaux :: _ \<Rightarrow> event_data mmtaux) :: _ \<Rightarrow> ty Formula.formula \<Rightarrow> _"
   and minit = "maux_ops.minit (init_mmasaux :: _ \<Rightarrow> mmasaux) (init_muaux_dq :: _ \<Rightarrow> muaux_dq) (init_mmtaux :: _ \<Rightarrow> event_data mmtaux) :: ty Formula.formula \<Rightarrow> _"
@@ -401,9 +340,6 @@ definition "filter_join pos X m = Mapping.filter (join_filter_cond pos X) m"
 declare [[code drop: join_mmsaux]]
 declare join_mmsaux.simps[folded filter_join_def, code]
 
-declare [[code drop: New_max_getIJ_genericJoin New_max_getIJ_wrapperGenericJoin]]
-declare New_max.genericJoin_code[folded remove_Union_def, code]
-declare New_max.wrapperGenericJoin.simps[folded remove_Union_def, code]
 
 lemma group_images: "(\<lambda>k. let group = Set.filter (\<lambda>x. f x = k) rel in g k group) ` f ` rel =
     (\<lambda>(k, group). g k group) ` images ((\<lambda>t. (f t, t)) ` rel)"
@@ -665,42 +601,6 @@ lemma add_new_mmuaux_code[code]:
     tss = append_queue nt tss in
     (tp + 1, tss, tables, len + 1, result \<union> snd ` (Set.filter (\<lambda>(t, x). t = tp - len) tmp), a1_map, a2_map, tstp_map, done))" 
   by(auto simp: upd_nested_max_tstp_def add_new_mmuaux_def split:option.splits prod.splits)
-
-lemma add_new_mmauaux_code[code]:
-  "add_new_mmauaux args rel1 rel2 nt (mmuaux, aggaux) =
-    (case args_agg args of 
-     None \<Rightarrow> let (tp, tss, tables, len, result, a1_map, a2_map, tstp_map, done) = add_new_mmuaux args rel1 rel2 nt mmuaux in
-  ((tp, tss, tables, len, result, a1_map, a2_map, tstp_map, done), aggaux) |
-     Some aggargs \<Rightarrow>
-    (let ((tp, tss, tables, len, result, a1_map, a2_map, tstp_map, done), aggaux) = shift_mmauaux args nt (mmuaux, aggaux);
-    I = args_ivl args; pos = args_pos args;
-    new_tstp = (if memL I 0 then Inr tp else Inl nt);
-    tstp_map = Mapping.update tp nt tstp_map;
-    m = case Mapping.lookup a2_map (tp - len) of Some m \<Rightarrow> m;
-    tmp = \<Union>((\<lambda>as. case Mapping.lookup a1_map (restrict (args_L args) (args_R args) as) of None \<Rightarrow>
-      (if \<not>pos then {(tp - len, as)} else {})
-      | Some tp' \<Rightarrow> if pos then {(max (tp - len) tp', as)}
-      else {(max (tp - len) (tp' + 1), as)}) ` rel2) \<union> (if memL I 0 then {tp} \<times> rel2 else {});
-    tmp = Set.filter (\<lambda>(tp, as). case Mapping.lookup tstp_map tp of Some ts \<Rightarrow> memL I (nt - ts)) tmp;
-    table = snd ` tmp;
-    tables = append_queue (table, if memL I 0 then Inr tp else Inl nt) tables;
-    a2_map' = Mapping.update (tp + 1) Mapping.empty
-      (upd_nested_max_tstp a2_map new_tstp tmp);
-    a1_map = (if pos then Mapping.filter (\<lambda>as _. as \<in> rel1)
-      (upd_set a1_map (\<lambda>_. tp) (rel1 - Mapping.keys a1_map)) else upd_set a1_map (\<lambda>_. tp) rel1);
-    to_add = to_add_set (tp - len) m tmp;
-    aggaux = insert_maggaux' aggargs to_add aggaux;
-    tss = append_queue nt tss in
-    ((tp + 1, tss, tables, len + 1, result \<union> snd ` (Set.filter (\<lambda>(t, x). t = tp - len) tmp), a1_map, a2_map', tstp_map, done), aggaux)))"
-  by(auto simp add: to_add_set_def  upd_nested_max_tstp_def split:option.splits prod.splits)
-
-definition empty_db :: database where "empty_db = Mapping.empty"
-
-definition insert_into_db :: "string8 \<times> nat \<Rightarrow> event_data tuple \<Rightarrow> database \<Rightarrow> database" where
-  "insert_into_db p xs db = update_mapping_with (\<lambda>_ tbl _. map (Set.insert xs) tbl) p [{xs}] db"
-
-definition rbt_fold :: "_ \<Rightarrow> event_data tuple set_rbt \<Rightarrow> _ \<Rightarrow> _" where
-  "rbt_fold = RBT_Set2.fold"
 
 fun finite_multiset_insert_fun :: "event_data \<times> enat \<Rightarrow> bool \<Rightarrow> bool" where
   "finite_multiset_insert_fun (_, k) v = ((if k = Extended_Nat.infinity then False else True) \<and> v)"

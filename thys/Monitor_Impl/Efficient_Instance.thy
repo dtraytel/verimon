@@ -24,11 +24,6 @@ lemma rbt_set2_fold_code[code]:
   "RBT_Set2.fold f t = rbt_fold_key f (RBT_Mapping2.impl_of t)"
   by (rule ext) (simp add: rbt_fold_key_eq RBT_Set2.fold.rep_eq)
 
-declare [[code drop: rbt_fold]]
-
-lemma rbt_fold_code[code]: "rbt_fold f t = rbt_fold_key f (RBT_Mapping2.impl_of t)"
-  by (simp add: rbt_fold_def rbt_set2_fold_code)
-
 text \<open>Folds over a mapped list apply both functions per element without building the list,
   which also exposes point-free fold arguments to the monomorphic redirections.\<close>
 
@@ -107,19 +102,6 @@ declare [[code drop: rev]]
 
 lemma rev_code[code]: "rev xs = rev_prepend xs []"
   by (simp add: rev_prepend_eq)
-
-subsection \<open>Run-time join strategy\<close>
-
-text \<open>The unspecified @{const use_generic_join}, correct for both values, is read from a mutable
-  flag that the front end sets.\<close>
-
-code_printing code_module Config \<rightharpoonup> (OCaml)
-\<open>module Config : sig
-  val generic_join : bool ref
-end = struct
-  let generic_join = ref false
-end\<close>
-| constant use_generic_join \<rightharpoonup> (OCaml) "'!Config.generic'_join"
 
 subsection \<open>Since without join columns\<close>
 
