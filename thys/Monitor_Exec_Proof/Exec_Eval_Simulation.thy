@@ -91,7 +91,7 @@ lemma esince_relI:
    sorted tss \<Longrightarrow> \<forall>t \<in> set tss. cur \<le> t \<and> t \<le> tw \<Longrightarrow>
    esince_rel kR cR kL cL args tw aux daux (xs, ys, tss, sk)
      (map (etabc kL cL) xs, map (etabc kR cR) ys, tss, sk)"
-  unfolding esince_rel_def by (auto simp del: valid_mmasaux.simps)
+  unfolding esince_rel_def by (auto simp del: valid_mmsaux.simps)
 
 lemma esince_relE:
   assumes "esince_rel kR cR kL cL args tw aux daux (xs, ys, tss, sk) dbuf"
@@ -100,7 +100,7 @@ lemma esince_relE:
     and "list_all (ftable kL) xs" and "list_all (ftable kR) ys"
     and "sorted tss" and "\<forall>t \<in> set tss. cur \<le> t \<and> t \<le> tw"
     and "dbuf = (map (etabc kL cL) xs, map (etabc kR cR) ys, tss, sk)"
-  using assms unfolding esince_rel_def by (auto simp del: valid_mmasaux.simps)
+  using assms unfolding esince_rel_def by (auto simp del: valid_mmsaux.simps)
 
 lemma esince_relD_buf:
   "esince_rel kR cR kL cL args tw aux daux buf dbuf \<Longrightarrow>
