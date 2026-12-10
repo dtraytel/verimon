@@ -9,8 +9,10 @@ begin
 section \<open>Compilation of kernel formulas\<close>
 
 text \<open>The executable columns are the kernel's in ascending order.  Uncovered nodes compile to
-  \<open>EFail\<close>, which the caller rules out with @{const efail_nodes}.  A recursive definition
-  stays a kernel formula (\<open>EKernel\<close>).\<close>
+  \<open>EFail\<close>, which the caller rules out with @{const efail_nodes}.  A recursive definition runs
+  the kernel's fixpoint loop with the executable evaluator (\<open>ELetRec\<close>); its body and the
+  formula after \<open>IN\<close> are compiled, and either one with an uncovered node stays a kernel formula
+  (\<open>EKernel\<close>).\<close>
 
 subsection \<open>Compiler\<close>
 
@@ -197,7 +199,14 @@ function (sequential) eof ::
 | "eof n ks cs (MTP mt i) = (if ks = mtrm_ecols mt \<and> cs = ks then ETP mt i else EFail)"
 | "eof n ks cs (MTS mt) = (if ks = mtrm_ecols mt \<and> cs = ks then ETS mt else EFail)"
 | "eof n ks cs (MLetRec p m kks lin \<phi> \<psi> i ybuf) =
-     (if cs = ecols ks then EKernel n ks cs (MLetRec p m kks lin \<phi> \<psi> i ybuf) else EFail)"
+     (if cs = ecols ks then
+        (if ecols kks = [0..<m] then
+           (let \<phi>d = eof m kks [0..<m] \<phi>; \<psi>d = eof n ks cs \<psi> in
+            ELetRec p m lin
+              (if efail_nodes \<phi>d = 0 then \<phi>d else EKernel m kks [0..<m] \<phi>)
+              (if efail_nodes \<psi>d = 0 then \<psi>d else EKernel n ks cs \<psi>) i ybuf)
+         else EKernel n ks cs (MLetRec p m kks lin \<phi> \<psi> i ybuf))
+      else EFail)"
   by pat_completeness (simp_all only: prod.inject mformula.inject mformula.distinct simp_thms)
 
 termination eof

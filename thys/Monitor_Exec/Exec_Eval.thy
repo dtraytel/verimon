@@ -20,7 +20,8 @@ text \<open>
   An executable formula mirrors the kernel's @{typ "('msaux, 'muaux, 'mtaux) mformula"} node by
   node, with the data of the ascending representation; @{term EFail} marks an uncovered node.
   A node @{text EKernel} holds a kernel formula that the kernel itself evaluates; only its tables
-  change representation.
+  change representation.  A node @{text ELetRec} runs the kernel's fixpoint loop for a recursive
+  definition with this evaluator.
 \<close>
 
 datatype ('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula =
@@ -57,6 +58,8 @@ datatype ('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula =
       uebufn "ts mbuf_t" ts "event_data ml\<delta>aux"
   | EPlain 'p
   | EKernel nat cols cols "(mmasaux, muaux_dq, event_data mmtaux) mformula"
+  | ELetRec Formula.name nat bool "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula"
+      "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" nat "event_data table list"
 
 text \<open>The buffers are type parameters so that they do not count towards a formula's size, which
   @{text "LET PAST"} compares across a step.\<close>
@@ -90,6 +93,7 @@ fun efail_nodes :: "eformula \<Rightarrow> nat" where
      efail_nodes \<alpha> + efail_nodes \<phi> + efail_nodes \<psi>"
 | "efail_nodes (EMatchP m I mr mrs pls L dbuf nts daux) = sum_list (map efail_nodes L)"
 | "efail_nodes (EMatchF m I mr mrs pls L dbuf nts t daux) = sum_list (map efail_nodes L)"
+| "efail_nodes (ELetRec p m lin \<phi> \<psi> i ybuf) = efail_nodes \<phi> + efail_nodes \<psi>"
 | "efail_nodes \<phi> = 0"
 
 subsubsection \<open>Evaluation\<close>
@@ -228,6 +232,10 @@ function (sequential) eeval :: "nat \<Rightarrow> ts list \<Rightarrow> database
 | "eeval j ts db (EPlain x) = ([], EPlain x)"
 | "eeval j ts db (EKernel n ks cs \<phi>) =
      (let (xs, \<phi>') = meval j n ts db \<phi> in (map (etabc ks cs) xs, EKernel n ks cs \<phi>'))"
+| "eeval j ts db (ELetRec p m lin \<phi> \<psi> i ybuf) =
+     (let (xs, i, ybuf, \<phi>) = letrec_meval1 lin (eeval j) j (p, m) i ybuf ts db \<phi>;
+          (ys, \<psi>) = eeval j ts (Mapping.update (p, m) xs db) \<psi>
+      in (ys, ELetRec p m lin \<phi> \<psi> i ybuf))"
   by pat_completeness (simp_all only: prod.inject geformula.inject geformula.distinct simp_thms)
 
 subsubsection \<open>Termination\<close>
@@ -313,6 +321,18 @@ next
     using 21(3)[OF lp[symmetric] refl refl refl] \<psi>' by simp
   show ?case
     using size_\<phi>' size_\<psi>' by (simp add: eeval.psimps(21)[OF 21(1)] lp \<psi>')
+next
+  case (29 j ts db p m lin \<phi> \<psi> i ybuf) \<comment> \<open>\<^const>\<open>ELetRec\<close>\<close>
+  obtain xs i' ybuf' \<phi>' where lr: "letrec_meval1 lin (eeval j) j (p, m) i ybuf ts db \<phi> = (xs, i', ybuf', \<phi>')"
+    by (metis prod_cases4)
+  have size_\<phi>': "size \<phi>' = size \<phi>"
+    using size_letrec_meval1[of lin "eeval j" j "(p, m)" i ybuf ts db \<phi>] by (simp add: lr)
+  obtain ys \<psi>' where \<psi>': "eeval j ts (Mapping.update (p, m) xs db) \<psi> = (ys, \<psi>')"
+    by fastforce
+  have size_\<psi>': "size \<psi>' = size \<psi>"
+    using 29(3)[OF lr[symmetric] refl refl refl] \<psi>' by simp
+  show ?case
+    using size_\<phi>' size_\<psi>' by (simp add: eeval.psimps(29)[OF 29(1)] lr \<psi>')
 qed (auto simp only: prod.inject eeval.psimps Let_def snd_conv fst_conv
     geformula.size list.map map_map o_apply size_list_map size_frz_keep_st cong: size_list_cong
     split: prod.splits)
