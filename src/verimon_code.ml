@@ -8503,7 +8503,10 @@ type ('a, 'b, 'c, 'd, 'e, 'f) geformula = EFail | ERel of (event_data list) set
                         (((event_data list), nat) mapping *
                           ((event_data list) set *
                             (event_data list) set)))))))))))
-        mformula;;
+        mformula
+  | ELetRec of
+      string * nat * bool * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+        ('a, 'b, 'c, 'd, 'e, 'f) geformula * nat * (event_data list) set list;;
 
 let rec size_geformulaa
   = function EFail -> suc zero_nata
@@ -8573,7 +8576,10 @@ let rec size_geformulaa
     | EMatchF (x261, x262, x263, x264, x265, x266, x267, x268, x269, x2610) ->
         plus_nata (size_list size_geformulaa x266) (suc zero_nata)
     | EPlain x27 -> suc zero_nata
-    | EKernel (x281, x282, x283, x284) -> suc zero_nata;;
+    | EKernel (x281, x282, x283, x284) -> suc zero_nata
+    | ELetRec (x291, x292, x293, x294, x295, x296, x297) ->
+        plus_nata (plus_nata (size_geformulaa x294) (size_geformulaa x295))
+          (suc zero_nata);;
 
 let size_geformula =
   ({size = size_geformulaa} : ('a, 'b, 'c, 'd, 'e, 'f) geformula size);;
@@ -58890,7 +58896,8 @@ let rec is_pred
     | pm, EMatchP (v, va, vb, vc, vd, ve, vf, vg, vh) -> false
     | pm, EMatchF (v, va, vb, vc, vd, ve, vf, vg, vh, vi) -> false
     | pm, EPlain v -> false
-    | pm, EKernel (v, va, vb, vc) -> false;;
+    | pm, EKernel (v, va, vb, vc) -> false
+    | pm, ELetRec (v, va, vb, vc, vd, ve, vf) -> false;;
 
 let rec preq
   pm x1 = match pm, x1 with
@@ -58915,6 +58922,9 @@ let rec preq
         preq pm phi @
           (if equal_proda equal_string8 equal_nat (p, m) pm then []
             else preq pm psi)
+    | pm, ELetRec (p, m, lin, phi, psi, i, ybuf) ->
+        (if equal_proda equal_string8 equal_nat (p, m) pm then []
+          else preq pm psi)
     | pm, EFail -> []
     | pm, ERel v -> []
     | pm, EPredS (v, va) -> []
@@ -59019,7 +59029,9 @@ let rec eemb
                nts12, t12, aux12)
     | ix, rq, EPlain u -> EPlain (EPlain u)
     | ix, rq, EKernel (n15, ks15, cs15, chi_15) ->
-        EPlain (EKernel (n15, ks15, cs15, chi_15));;
+        EPlain (EKernel (n15, ks15, cs15, chi_15))
+    | ix, rq, ELetRec (p16, m16, l16, phi, psi, i16, b16) ->
+        ELetRec (p16, m16, l16, EPlain phi, eemb ix rq psi, i16, b16);;
 
 let rec equal_pred_mode x0 x1 = match x0, x1 with Simple, Match -> false
                           | Match, Simple -> false
@@ -59823,6 +59835,53 @@ let rec args_agg
   (Args_ext (args_ivl, args_n, args_L, args_R, args_pos, args_agg, more)) =
     args_agg;;
 
+let rec nat_sum_list xs = foldr plus_nata xs zero_nata;;
+
+let rec efail_nodes
+  = function EFail -> one_nata
+    | EAndRel (phi, conf) -> efail_nodes phi
+    | ENeg phi -> efail_nodes phi
+    | EExists (phi, b) -> efail_nodes phi
+    | EAgg (g0, omega, f, k, pos, phi) -> efail_nodes phi
+    | EOr (phi, psi, buf) -> plus_nata (efail_nodes phi) (efail_nodes psi)
+    | EAnd (pl, phi, pos, psi, buf) ->
+        plus_nata (efail_nodes phi) (efail_nodes psi)
+    | EPrev (i, phi, f, buf, nts) -> efail_nodes phi
+    | ENext (i, phi, f, nts) -> efail_nodes phi
+    | EAnds (ps, ns, l, buf) -> nat_sum_list (mapa efail_nodes l)
+    | ESince (args, phi, psi, buf, aux) ->
+        plus_nata (efail_nodes phi) (efail_nodes psi)
+    | EUntil (args, msk, phi, psi, buf, nts, t, aux) ->
+        plus_nata (efail_nodes phi) (efail_nodes psi)
+    | EAndAssign (p, t, phi) -> efail_nodes phi
+    | ELet (p, m, phi, psi) -> plus_nata (efail_nodes phi) (efail_nodes psi)
+    | EFrz (p, m, phi, psi, jfrz, jpsi0, jphi, alpha_s, rho, w, pR, tq, rb, d,
+             po, ng, lv, rho_L, sx, cS, rho_S, rho_E)
+        -> plus_nata (plus_nata (efail_nodes phi) (efail_nodes psi))
+             (efail_nodes rho)
+    | ELetPast (p, m, phi, psi, i, buf) ->
+        plus_nata (efail_nodes phi) (efail_nodes psi)
+    | ETrigger (dags, pl, phi, psi, dbuf, nts, daux) ->
+        plus_nata (efail_nodes phi) (efail_nodes psi)
+    | ERelease (dags, msk, phi, psi, dbuf, nts, t, daux) ->
+        plus_nata (efail_nodes phi) (efail_nodes psi)
+    | EAndTrigger (pl, alpha, dbuf1, dags, phi, psi, ebuf2, nts, daux) ->
+        plus_nata (plus_nata (efail_nodes alpha) (efail_nodes phi))
+          (efail_nodes psi)
+    | EMatchP (m, i, mr, mrs, pls, l, dbuf, nts, daux) ->
+        nat_sum_list (mapa efail_nodes l)
+    | EMatchF (m, i, mr, mrs, pls, l, dbuf, nts, t, daux) ->
+        nat_sum_list (mapa efail_nodes l)
+    | ELetRec (p, m, lin, phi, psi, i, ybuf) ->
+        plus_nata (efail_nodes phi) (efail_nodes psi)
+    | ERel v -> zero_nata
+    | EPredS (v, va) -> zero_nata
+    | EPredM (v, va, vb, vc) -> zero_nata
+    | ETP (v, va) -> zero_nata
+    | ETS v -> zero_nata
+    | EPlain v -> zero_nata
+    | EKernel (v, va, vb, vc) -> zero_nata;;
+
 let rec smp_cols = function [] -> []
                    | Var y :: ts -> y :: smp_cols ts
                    | Const v :: ts -> []
@@ -59884,7 +59943,8 @@ let rec eset_q
     | c, EMatchP (v, va, vb, vc, vd, ve, vf, vg, vh) -> None
     | c, EMatchF (v, va, vb, vc, vd, ve, vf, vg, vh, vi) -> None
     | c, EPlain v -> None
-    | c, EKernel (v, va, vb, vc) -> None;;
+    | c, EKernel (v, va, vb, vc) -> None
+    | c, ELetRec (v, va, vb, vc, vd, ve, vf) -> None;;
 
 let rec ins_pos cs y = size_lista (filtera (fun c -> less_nat c y) cs);;
 
@@ -60420,7 +60480,20 @@ nat_subset (fvi_trm zero_nata (aggargs_f ag))
           then ETS mt else EFail)
     | n, ks, cs, MLetRec (p, m, kks, lin, phi, psi, i, ybuf) ->
         (if equal_lista equal_nat cs (ecols ks)
-          then EKernel (n, ks, cs, MLetRec (p, m, kks, lin, phi, psi, i, ybuf))
+          then (if equal_lista equal_nat (ecols kks) (upt zero_nata m)
+                 then (let phi_d = eof m kks (upt zero_nata m) phi in
+                       let psi_d = eof n ks cs psi in
+                        ELetRec
+                          (p, m, lin,
+                            (if equal_nata (efail_nodes phi_d) zero_nata
+                              then phi_d
+                              else EKernel (m, kks, upt zero_nata m, phi)),
+                            (if equal_nata (efail_nodes psi_d) zero_nata
+                              then psi_d else EKernel (n, ks, cs, psi)),
+                            i, ybuf))
+                 else EKernel
+                        (n, ks, cs,
+                          MLetRec (p, m, kks, lin, phi, psi, i, ybuf)))
           else EFail);;
 
 let rec eof_state
@@ -63368,7 +63441,9 @@ let rec eabs
           (m12, i12, mr12, mrs12, pls12, mapa eabs ld12, nbuf12, nts12, t12,
             aux12)
     | EPlain x -> x
-    | EKernel (n15, ks15, cs15, chi_15) -> EKernel (n15, ks15, cs15, chi_15);;
+    | EKernel (n15, ks15, cs15, chi_15) -> EKernel (n15, ks15, cs15, chi_15)
+    | ELetRec (p16, m16, l16, phi, psi, i16, b16) ->
+        ELetRec (p16, m16, l16, eabs phi, eabs psi, i16, b16);;
 
 let rec eindex
   ix st = emstate_m_update (fun _ -> eemb ix [] (eabs (emstate_m st))) st;;
@@ -63412,51 +63487,6 @@ let rec vskip_fun
 
 let einit : Z.t * (elstate * (string fpstate option * Z.t))
   = (Z.zero, (E_INIT, (Some F_INIT, Z.zero)));;
-
-let rec nat_sum_list xs = foldr plus_nata xs zero_nata;;
-
-let rec efail_nodes
-  = function EFail -> one_nata
-    | EAndRel (phi, conf) -> efail_nodes phi
-    | ENeg phi -> efail_nodes phi
-    | EExists (phi, b) -> efail_nodes phi
-    | EAgg (g0, omega, f, k, pos, phi) -> efail_nodes phi
-    | EOr (phi, psi, buf) -> plus_nata (efail_nodes phi) (efail_nodes psi)
-    | EAnd (pl, phi, pos, psi, buf) ->
-        plus_nata (efail_nodes phi) (efail_nodes psi)
-    | EPrev (i, phi, f, buf, nts) -> efail_nodes phi
-    | ENext (i, phi, f, nts) -> efail_nodes phi
-    | EAnds (ps, ns, l, buf) -> nat_sum_list (mapa efail_nodes l)
-    | ESince (args, phi, psi, buf, aux) ->
-        plus_nata (efail_nodes phi) (efail_nodes psi)
-    | EUntil (args, msk, phi, psi, buf, nts, t, aux) ->
-        plus_nata (efail_nodes phi) (efail_nodes psi)
-    | EAndAssign (p, t, phi) -> efail_nodes phi
-    | ELet (p, m, phi, psi) -> plus_nata (efail_nodes phi) (efail_nodes psi)
-    | EFrz (p, m, phi, psi, jfrz, jpsi0, jphi, alpha_s, rho, w, pR, tq, rb, d,
-             po, ng, lv, rho_L, sx, cS, rho_S, rho_E)
-        -> plus_nata (plus_nata (efail_nodes phi) (efail_nodes psi))
-             (efail_nodes rho)
-    | ELetPast (p, m, phi, psi, i, buf) ->
-        plus_nata (efail_nodes phi) (efail_nodes psi)
-    | ETrigger (dags, pl, phi, psi, dbuf, nts, daux) ->
-        plus_nata (efail_nodes phi) (efail_nodes psi)
-    | ERelease (dags, msk, phi, psi, dbuf, nts, t, daux) ->
-        plus_nata (efail_nodes phi) (efail_nodes psi)
-    | EAndTrigger (pl, alpha, dbuf1, dags, phi, psi, ebuf2, nts, daux) ->
-        plus_nata (plus_nata (efail_nodes alpha) (efail_nodes phi))
-          (efail_nodes psi)
-    | EMatchP (m, i, mr, mrs, pls, l, dbuf, nts, daux) ->
-        nat_sum_list (mapa efail_nodes l)
-    | EMatchF (m, i, mr, mrs, pls, l, dbuf, nts, t, daux) ->
-        nat_sum_list (mapa efail_nodes l)
-    | ERel v -> zero_nata
-    | EPredS (v, va) -> zero_nata
-    | EPredM (v, va, vb, vc) -> zero_nata
-    | ETP (v, va) -> zero_nata
-    | ETS v -> zero_nata
-    | EPlain v -> zero_nata
-    | EKernel (v, va, vb, vc) -> zero_nata;;
 
 let rec wf_formula
   = function
@@ -71254,7 +71284,25 @@ let rec eeval
     | j, ts, db, EPlain x -> ([], EPlain x)
     | j, ts, db, EKernel (n, ks, cs, phi) ->
         (let (xs, phia) = meval j n ts db phi in
-          (mapa (eo_etabc ks cs) xs, EKernel (n, ks, cs, phia)));;
+          (mapa (eo_etabc ks cs) xs, EKernel (n, ks, cs, phia)))
+    | j, ts, db, ELetRec (p, m, lin, phi, psi, i, ybuf) ->
+        (let (xs, (ia, (ybufa, phia))) =
+           letrec_meval1
+             ((ccompare_prod ccompare_string8 ccompare_nat),
+               (equal_prod equal_string8 equal_nat))
+             (card_UNIV_list, (ceq_list ceq_event_data),
+               (cproper_interval_list ccompare_event_data), set_impl_list)
+             size_geformula lin (eeval j) j (p, m) i ybuf ts db phi
+           in
+         let (ys, psia) =
+           eeval j ts
+             (updateb
+               ((ccompare_prod ccompare_string8 ccompare_nat),
+                 (equal_prod equal_string8 equal_nat))
+               (p, m) xs db)
+             psi
+           in
+          (ys, ELetRec (p, m, lin, phia, psia, ia, ybufa)));;
 
 let rec mapping_rbt_insertwk _A
   xc xd xe xf =
@@ -72307,7 +72355,26 @@ let rec ieval
         map_prod (mapa itab) (fun a -> EPlain a) (eeval j ts (dabs db) x)
     | rq, j, ts, db, EKernel (n, ks, cs, chi) ->
         map_prod (mapa itab) (eemb IxNone [])
-          (eeval j ts (dabs db) (EKernel (n, ks, cs, chi)));;
+          (eeval j ts (dabs db) (EKernel (n, ks, cs, chi)))
+    | rq, j, ts, db, ELetRec (p, m, lin, phi, psi, i, ybuf) ->
+        (let (xs, (ia, (ybufa, phi_e))) =
+           letrec_meval1
+             ((ccompare_prod ccompare_string8 ccompare_nat),
+               (equal_prod equal_string8 equal_nat))
+             (card_UNIV_list, (ceq_list ceq_event_data),
+               (cproper_interval_list ccompare_event_data), set_impl_list)
+             size_geformula lin (eeval j) j (p, m) i ybuf ts (dabs db)
+             (eabs phi)
+           in
+         let (ys, psia) =
+           ieval rq j ts
+             (updateb
+               ((ccompare_prod ccompare_string8 ccompare_nat),
+                 (equal_prod equal_string8 equal_nat))
+               (p, m) (mapa itab xs) db)
+             psi
+           in
+          (ys, ELetRec (p, m, lin, EPlain phi_e, psia, ia, ybufa)));;
 
 let rec demb
   db = map_values (ccompare_prod ccompare_string8 ccompare_nat)
