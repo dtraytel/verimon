@@ -155,7 +155,11 @@ constants are moved inward (`push_ex`), and the right operands of releases are s
 syntactic sugar and folding of ground terms, not the rewrites into a monitorable formula, and
 not these; the monitor runs on the formula as given, after the multiway conversion of
 conjunctions unless `-no_mw` is given (`eminit_verimon_no_rw` and `prepare_verimon_no_rw` in
-`Monitor_Exec/Exec_Preparation`).
+`Monitor_Exec/Exec_Preparation`). What remains is the translation of the surface syntax into the
+core language (`IMPLIES`, `FORALL`, `ONCE`, ... in terms of the core operators) and the
+algorithm's own evaluation of `RELEASE`, which the multiway conversion and the monitor's
+initialization (`minit0`) express by a conjunction with its right operand and, for a nonzero
+lower bound, by the bounded encoding `release_safe_bounded`.
 
 `thys/MFODL_Parser/README.md` and `thys/VeriMon_CLI/README.md` list where VeriMon's reading of
 the inputs differs from MonPoly's.

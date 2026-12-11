@@ -52,12 +52,11 @@ Exec_Preparation.thy).  Each formula below is one that a rewrite changes; its ve
   @5 (time point 4): (1,1) (1,5)
   same with -no_rw
   same with -no_rw -no_mw
-  === P(x,y) RELEASE[0,2] Q(x,y)
+  === Q(x,y) AND (P(x,y) RELEASE[1,2] (Q(x,y) OR P(x,y)))
   @0 (time point 0): (1,2) (3,4)
   @1 (time point 1): (1,2) (3,4)
   @2 (time point 2): (1,5)
   @4 (time point 3): (2,2)
   @5 (time point 4): (1,1)
-  @9 (time point 5): (1,1)
   same with -no_rw
   same with -no_rw -no_mw

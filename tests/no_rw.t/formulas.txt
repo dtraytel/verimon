@@ -3,4 +3,4 @@ FRZ q(x) = a(x) IN ONCE[0,3] (q(x) AND b(x))
 EXISTS y. ONCE[0,3] P(x,y)
 P(x,y) AND x = 1
 (ONCE[0,3] P(x,y)) AND x = 1
-P(x,y) RELEASE[0,2] Q(x,y)
+Q(x,y) AND (P(x,y) RELEASE[1,2] (Q(x,y) OR P(x,y)))
