@@ -275,6 +275,8 @@ monitoring algorithm, the proofs below and the syntax are new.
 | `Monitor_Algorithm_Proof/Monitor_Correctness` | The invariant of `MLetRec` (rule `LetRec` of `wf_mformula`): the body's state is valid for every relation below the fixpoint (`letrec_below`). The loop (`letrec_meval0_correct`) terminates because the tuples found so far lie in the finite fixpoint; for a linear body, the tables found from the added tuples only cover what the whole table gives; the case of `meval_correct`. The loop is proved once for any step that answers the body's function on the subsets of the fixpoint (`letrec_fix_eq`), and a step of `MLetRec` also for another evaluator of the body that gives the same tables on the loop's calls (`letrec_meval1_correct_rel`) |
 | `Monitor_Exec/Exec_Eval`, `Exec_Compiler` | The executable monitor runs a `LetRec` by the algorithm's loop (`letrec_meval1`) with its own evaluator on the body and the rest (node `ELetRec`); a body or rest with an operator that it does not cover is run by the algorithm itself (node `EKernel`), converting only its tables |
 | `Monitor_Exec_Proof/Exec_Eval_Simulation` | The case of `ELetRec` (rule `EsLetRec` of the simulation): the executable body gives the algorithm's tables on each of the loop's calls (`kgood_MLetRec` in `Good_Kernel_Calls`), so the step simulates the algorithm's |
+| `Monitor_Exec/Closure_Linearization` | `sq_opt`, applied first in `eprep`: a body `c OR (EXISTS z. p(x, z) AND p(z, y))` (either order of the disjuncts and of the atoms, binary or multiway conjunction), where `c` refers to `p` at earlier time points only, becomes `LET __base(x, y) = c IN __base(x, y) OR (EXISTS z. p(x, z) AND __base(z, y))`, which is linear; applied only if the result is monitorable |
+| `Monitor_Exec_Proof/Closure_Linearization_Correctness` | The least relation closed under `c` and composition with itself is the least one closed under `c` and composition with `c` (`lfp_square_linear`); hence the two definitions agree at every time point (`letrec_sat_sq_lin`), and `sq_opt` keeps the free variables, satisfaction, progress, typing and monitorability (`sat_sq_opt`, `progress_sq_opt`, `wty_sq_opt`, `mmonitorable_sq_opt`); its result is linear (`letrec_linear_sq_lin`) |
 
 The analysis classifies, for each parameter `x` of `p`, where the values of `x` in the body's
 satisfying valuations come from (`bst G φ x`): from a finite set that does not depend on the
@@ -344,7 +346,11 @@ without indices, and the formula after `IN` is evaluated with indices; only a bo
 `IN` with an operator that the evaluator does not cover is left to the algorithm. The transitive
 closure of a chain of edges at one time point takes 0.02 s for 100 edges (about 5 000
 pairs), 0.08 s for 200 and 0.36 s for 400; before the semi-naive iteration, 200 edges took 7
-seconds. The non-linear variant takes 0.37 s for 100 edges and 3.3 s for 200.
+seconds. The closure by squaring now takes the time of the linear one (0.02 s for 100 edges,
+0.37 s for 400); evaluated naively, it took 0.36 s for 100 edges, 3.3 s for 200 and more than
+20 s for 400. The linear form costs more where the base relation is large and the paths are long,
+as each of its rounds scans the base relation: on a chain of 100 edges beside 100 000 disjoint
+edges it takes 2.7 s, against 1.8 s by squaring.
 
 
 Performance
