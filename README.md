@@ -270,10 +270,12 @@ monitoring algorithm, the proofs below and the syntax are new.
 | `MFODL_Logic/Safe_Finite` | Soundness of the analysis (`bst_sound`): on a trace with finite databases and finite relations for the other predicates, the fixpoint is finite at every time point (`letrec_bounded_finite`), so safe formulas keep finite sets of satisfying valuations (`safe_formula_finite`) |
 | `MFODL_Logic/Letrec_Linear` | The linearity check (`letrec_linear`, below) and its soundness: the body of a linear definition distributes over unions of the predicate's table at the current time point (`letrec_linear_union`) |
 | `MFODL_Logic/Multiway`, `Typing` | The multiway conversion, the typing rule, type inference (sound and complete) and type soundness |
-| `Monitor_Algorithm/Monitor` | `MLetRec`: the tables of `p` at a time point are computed from the empty table by evaluating the body on the tuples found so far, until nothing is added (`letrec_iter`, `letrec_meval0`); each round starts from the state the body had before. For a linear body, each round evaluates it on the tuples added by the previous one only (`letrec_iter_lin`, `letrec_fix`) |
+| `Monitor_Algorithm/Monitor` | `MLetRec`: the tables of `p` at a time point are computed from the empty table by evaluating the body on the tuples found so far, until nothing is added (`letrec_iter`, `letrec_meval0`); each round starts from the state the body had before, and an iteration that does not stop has no result (`letrec_iter` is a partial function in the option monad). For a linear body, each round evaluates it on the tuples added by the previous one only (`letrec_iter_lin`, `letrec_fix`) |
 | `Monitor_Algorithm_Proof/Progress` | The tables of `p` are known up to the first time point at which the body's is not, given `p` up to that time point (`letrec_progress`); bounds, monotonicity, eventual progress and independence of the trace's unread part |
 | `Monitor_Algorithm_Proof/Monitor_Correctness` | The invariant of `MLetRec` (rule `LetRec` of `wf_mformula`): the body's state is valid for every relation below the fixpoint (`letrec_below`). The loop (`letrec_meval0_correct`) terminates because the tuples found so far lie in the finite fixpoint; for a linear body, the tables found from the added tuples only cover what the whole table gives; the case of `meval_correct`. The loop is proved once for any step that answers the body's function on the subsets of the fixpoint (`letrec_fix_eq`), and a step of `MLetRec` also for another evaluator of the body that gives the same tables on the loop's calls (`letrec_meval1_correct_rel`) |
 | `Monitor_Exec/Exec_Eval`, `Exec_Compiler` | The executable monitor runs a `LetRec` by the algorithm's loop (`letrec_meval1`) with its own evaluator on the body and the rest (node `ELetRec`); a body or rest with an operator that it does not cover is run by the algorithm itself (node `EKernel`), converting only its tables |
+| `Monitor_Exec/Indexed_Eval` | The executable evaluator over indexed tables (`ieval`) runs a `LetRec`'s body itself: the first call on the indexed database, the rounds through the algorithm's `letrec_meval0` on a wrapper (`iwrap`) whose size is that of the body without indices (`isize`). In the body, a join operand that does not read the predicate gets its join's index once, when its table enters the join's buffer (`ipin`, `emen`) |
+| `Monitor_Exec_Proof/Indexed_Eval_Simulation` | Forgetting the indices gives `eeval`'s run (`ieval_eeval`, without premises); for `LetRec`, two runs of the loop whose steps agree up to a map of the body's state agree up to that map, also where an iteration does not stop (`letrec_iter_map`, `letrec_meval0_map`) |
 | `Monitor_Exec_Proof/Exec_Eval_Simulation` | The case of `ELetRec` (rule `EsLetRec` of the simulation): the executable body gives the algorithm's tables on each of the loop's calls (`kgood_MLetRec` in `Good_Kernel_Calls`), so the step simulates the algorithm's |
 | `Monitor_Exec/Closure_Linearization` | `sq_opt`, applied first in `eprep`: a body `c OR (EXISTS z. p(x, z) AND p(z, y))` (either order of the disjuncts and of the atoms, binary or multiway conjunction), where `c` refers to `p` at earlier time points only, becomes `LET __base(x, y) = c IN __base(x, y) OR (EXISTS z. p(x, z) AND __base(z, y))`, which is linear; applied only if the result is monitorable |
 | `Monitor_Exec_Proof/Closure_Linearization_Correctness` | The least relation closed under `c` and composition with itself is the least one closed under `c` and composition with `c` (`lfp_square_linear`); hence the two definitions agree at every time point (`letrec_sat_sq_lin`), and `sq_opt` keeps the free variables, satisfaction, progress, typing and monitorability (`sat_sq_opt`, `progress_sq_opt`, `wty_sq_opt`, `mmonitorable_sq_opt`); its result is linear (`letrec_linear_sq_lin`) |
@@ -339,24 +341,29 @@ correctness, `sat_sq_opt` and `progress_sq_opt`, rests on `lfp_square_linear`). 
 check (`letrec_linear_union`) is that a linear body evaluated on a union of tables of `p` gives
 at most the union of its results on each.
 
-The loop is the algorithm's (`letrec_meval1`), and the executable monitor runs it with its own
+The loop is the algorithm's (`letrec_meval0`), and the executable monitor runs it with its own
 evaluator on the body and on the formula after `IN` (node `ELetRec` in `Monitor_Exec/Exec_Eval`),
-so each round evaluates the body with the executable joins and windows of the other operators,
-without indices, and the formula after `IN` is evaluated with indices; only a body or formula after
-`IN` with an operator that the evaluator does not cover is left to the algorithm. The transitive
+over indexed tables (`ieval` in `Monitor_Exec/Indexed_Eval`): a window in the body keeps its index
+across the rounds and the time points, and a join operand of the body that does not refer to `p`
+gets the index its join probes once per time point, so that each round probes it with the new
+tuples only (`-index none` switches this off). Only a body or formula after `IN` with an operator
+that the evaluator does not cover is left to the algorithm. The transitive
 closure of a chain of edges at one time point takes 0.02 s for 100 edges (about 5 000
 pairs), 0.08 s for 200 and 0.36 s for 400; before the semi-naive iteration, 200 edges took 7
 seconds. The closure by squaring now takes the time of the linear one (0.02 s for 100 edges,
 0.37 s for 400); evaluated naively, it took 0.36 s for 100 edges, 3.3 s for 200 and more than
-20 s for 400. The linear form costs more where the base relation is large and the paths are long,
-as each of its rounds scans the base relation: on a chain of 100 edges beside 100 000 disjoint
-edges it takes 2.7 s, against 1.8 s by squaring.
+20 s for 400. Where the base relation is large and the paths are long, each round of the linear
+form probes the base relation's index: on a chain of 100 edges beside 100 000 disjoint edges it
+takes 0.97 s, against 1.8 s by squaring (2.7 s without the index). Reachability from one node,
+`LETREC r(y) = e(0, y) OR (EXISTS z. r(z) AND e(z, y)) IN r(y)`, takes 0.035 s on a chain of 4000
+edges (0.66 s before), and the same over `ONCE e` on a chain that grows by an edge per
+time point, for 400 time points, 0.29 s (0.91 s).
 
 
 Performance
 -----------
 
-`evaluation/perf` is a suite of 317 formulas in 34 groups on synthetic logs, each chosen to
+`evaluation/perf` is a suite of 327 formulas in 34 groups on synthetic logs, each chosen to
 exercise one operator or one shape of formula. It times VeriMon, and, for comparison, an
 installed MonPoly (`--monpoly`), and compares their verdicts; see `evaluation/perf/README.md`.
 On its latest recorded run against MonPoly, with the 285 formulas the suite had then, VeriMon
@@ -384,6 +391,13 @@ Since then, a LETREC's body is evaluated by the executable monitor instead of th
 (above). On the suite's `letrec` group, against the version before (CPU time, best of two runs
 of three), the formulas take 0.57 to 0.73 of the time, with the same verdicts; the control
 `lr-tc-grow`, whose closures have a few tuples each, takes 0.90, and the geometric mean is 0.67.
+
+A LETREC's body is now evaluated over indexed tables (above). On the `letrec` group, with four
+entries of single-source reachability added (`lr-reach1-*`), against the version before (CPU
+time, best of three, interleaved), the geometric mean is 0.64: the single-source entries take
+0.05 (plain edges) and 0.32 (a window, also LET-bound), `lr-tc2-iso` 0.35, the reachability over
+`ONCE e` on `grow` 0.88 to 0.90, and the others 0.89 to 1.03 (the naive `lr-cosucc-c100` 1.03).
+With `-index none` the geometric mean is 1.02.
 
 The preparation also moves an equality conjoined to a predicate, a window or a multiway
 conjunction into the predicates whose variable it constrains, where a constant instantiates the

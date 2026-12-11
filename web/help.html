@@ -279,7 +279,10 @@
       found so far until no tuple is added. If <i class="m">α</i> is linear in <code>p</code>
       (it reaches <code>p</code> at the current time point only through disjunctions, conjunctions
       whose other parts do not, <code>EXISTS</code>, <code>SINCE</code> and <code>LET</code>), each
-      round evaluates it on the tuples that the previous round added only. A transitive closure
+      round evaluates it on the tuples that the previous round added only, and a part of a
+      conjunction that does not refer to <code>p</code> is indexed once per time point, so that
+      the round's join probes it with these tuples (<code>-index none</code> switches this off).
+      A transitive closure
       written by squaring, <i class="m">β</i> <code>OR</code> (<code>EXISTS</code> <i class="m">z</i>.
       <code>p</code>(<i class="m">x</i>, <i class="m">z</i>) <code>AND</code> <code>p</code>(<i class="m">z</i>, <i class="m">y</i>))
       with <i class="m">β</i> referring to <code>p</code> at earlier time points only, is evaluated as

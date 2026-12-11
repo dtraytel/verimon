@@ -338,7 +338,8 @@ subsection \<open>Evaluator\<close>
 
 text \<open>A recursive definition's body is evaluated by @{text ieval} itself: first with the database
   as it is, so that its tables keep their indices, then in the rounds of @{const letrec_meval0}, on
-  the wrapper @{typ iwrap}.\<close>
+  the wrapper @{typ iwrap}.  A union whose consumer probes nothing forgets its operands' indices,
+  which would otherwise be extended by every round's tuples.\<close>
 
 declare letrec_meval0_cong[fundef_cong]
 
