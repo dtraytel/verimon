@@ -396,58 +396,8 @@ lemma Bex_pred_regex[code_unfold]: "Bex (regex.atms x) P \<longleftrightarrow> \
   by (induct x) auto
 
 
-derive (eq) ceq rec_safety
-derive ccompare rec_safety
-derive (dlist) set_impl rec_safety
-
-declare [[code drop: safe_letpast]]
-lemma safe_letpast_code[code]:
-  "safe_letpast p (Formula.Eq t1 t2) = Unused"
-  "safe_letpast p (Formula.Less t1 t2) = Unused"
-  "safe_letpast p (Formula.LessEq t1 t2) = Unused"
-  "safe_letpast p (Formula.Pred e ts) = (if p = (e, length ts) then NonFutuRec else Unused)"
-  "safe_letpast p (Formula.Let e \<phi> \<psi>) =
-      (safe_letpast (e, Formula.nfv \<phi>) \<psi> * safe_letpast p \<phi>) \<squnion>
-      (if p = (e, Formula.nfv \<phi>) then Unused else safe_letpast p \<psi>)"
-  "safe_letpast p (Formula.Frz e \<phi> \<psi>) =
-      (frz_dep (safe_letpast (e, Formula.nfv \<phi>) \<psi>) (safe_letpast p \<phi>)) \<squnion>
-      (if p = (e, Formula.nfv \<phi>) then Unused else safe_letpast p \<psi>)"
-  "safe_letpast p (Formula.LetPast e \<phi> \<psi>) =
-      (if p = (e, Formula.nfv \<phi>) then Unused else
-        (safe_letpast (e, Formula.nfv \<phi>) \<psi> * safe_letpast p \<phi>) \<squnion> safe_letpast p \<psi>)"
-  "safe_letpast p (Formula.LetRec e \<phi> \<psi>) =
-      (if p = (e, Formula.nfv \<phi>) then Unused else
-        (safe_letpast (e, Formula.nfv \<phi>) \<psi> * safe_letpast p \<phi>) \<squnion> safe_letpast p \<psi>)"
-  "safe_letpast p (Formula.Neg \<phi>) = safe_letpast p \<phi>"
-  "safe_letpast p (Formula.Or \<phi> \<psi>) = (safe_letpast p \<phi> \<squnion> safe_letpast p \<psi>)"
-  "safe_letpast p (Formula.And \<phi> \<psi>) = (safe_letpast p \<phi> \<squnion> safe_letpast p \<psi>)"
-  "safe_letpast p (Formula.Ands l) = \<Squnion> set (map (safe_letpast p) l)"
-  "safe_letpast p (Formula.Exists ty \<phi>) = safe_letpast p \<phi>"
-  "safe_letpast p (Formula.Agg y \<omega> b' f \<phi>) = safe_letpast p \<phi>"
-  "safe_letpast p (Formula.Prev I \<phi>) = PastRec * safe_letpast p \<phi>"
-  "safe_letpast p (Formula.Next I \<phi>) = AnyRec * safe_letpast p \<phi>"
-  "safe_letpast p (Formula.Since \<phi> I \<psi>) = safe_letpast p \<phi> \<squnion>
-    (if memL I 0 then NonFutuRec else PastRec) * safe_letpast p \<psi>"
-  "safe_letpast p (Formula.Until \<phi> I \<psi>) = AnyRec * (safe_letpast p \<phi> \<squnion> safe_letpast p \<psi>)"
-  "safe_letpast p (Formula.Trigger \<phi> I \<psi>) = safe_letpast p \<phi> \<squnion> safe_letpast p \<psi>"
-  "safe_letpast p (Formula.Release \<phi> I \<psi>) = AnyRec * (safe_letpast p \<phi> \<squnion> safe_letpast p \<psi>)"
-  "safe_letpast p (Formula.MatchP I r) = \<Squnion> Regex.atms (Regex.map_regex (safe_letpast p) r)"
-  "safe_letpast p (Formula.MatchF I r) =  AnyRec * \<Squnion> Regex.atms (Regex.map_regex (safe_letpast p) r)"
-  "safe_letpast p (Formula.TP t) = Unused"
-  "safe_letpast p (Formula.TS t) = Unused"
-  by (auto simp add: regex.set_map)
-
-lemma Sup_rec_safety_set[code_unfold]:
-  "\<Squnion> (set l :: rec_safety set) = fold (\<squnion>) l Unused"
-  by (simp add: Sup_rec_safety_def comp_fun_idem_on.fold_set_fold[OF comp_fun_idem_sup[unfolded comp_fun_idem_def']])
-
-lemma Sup_rec_safety_atms[code_unfold]:
-  "\<Squnion> (Regex.atms r :: rec_safety set) = fold (\<squnion>) (csorted_list_of_set (Regex.atms r)) Unused"
-  by (simp add: Sup_rec_safety_def csorted_list_of_set_def ccompare_rec_safety_def ID_def
-      linorder.set_sorted_list_of_set[OF comparator.linorder] comparator_rec_safety
-      flip: comp_fun_idem_on.fold_set_fold[OF comp_fun_idem_sup[unfolded comp_fun_idem_def']])
-
-text \<open>The modes of recursive definitions (\<^const>\<open>safe_letrec\<close>), likewise.\<close>
+text \<open>The suprema in the analysis of the modes of reference (\<^const>\<open>safe_letrec\<close>) are folds
+  over lists.\<close>
 
 derive (eq) ceq rec_mode
 derive ccompare rec_mode

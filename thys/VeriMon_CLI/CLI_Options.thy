@@ -59,7 +59,7 @@ definition opt_table :: "(string \<times> okind \<times> string) list" where
     (''-gc_space_overhead'', OInt, tab @ ''OCaml GC space_overhead in percent (default: 500); larger values trade memory for speed''),
     (''-gc_minor_heap'', OInt, tab @ ''OCaml GC minor_heap_size in words (default: 768k under OCaml 4, 4M under OCaml 5)''),
     (''-no_mw'', OFlag, tab @ ''No multi-way join''),
-    (''-index'', OSym [''none'', ''unbounded'', ''all''], tab @ ''Which Since and Until windows keep indexed tables for the joins that probe them (default: unbounded)''),
+    (''-index'', OSym [''none'', ''unbounded'', ''all''], tab @ ''Which Since and Until windows keep indexed tables for the joins that probe them (default: unbounded); none also leaves the joins in LETREC bodies without indices''),
     (''-generic_join'', OFlag, tab @ ''Deprecated, accepted and ignored''),
     (''-imperative_join'', OFlag, tab @ ''Deprecated, accepted and ignored''),
     (''-unfold_let'', OSym [''no'', ''full'', ''smart''], tab @ ''Accepted and ignored by the verified monitor''),

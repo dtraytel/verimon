@@ -1332,9 +1332,10 @@ text \<open>The table of a recursively defined predicate at a time point is the 
   on the tuples found so far, until no new tuple appears; @{term step} answers the body's table and
   what remains of the evaluation, or nothing if the body's table at the time point is not known
   yet.  No bound is computed: the iteration stops because the fixpoint is finite, which
-  @{const letrec_bounded} guarantees and only the correctness proof uses.\<close>
+  @{const letrec_bounded} guarantees and only the correctness proof uses; an iteration that does
+  not stop has no result.\<close>
 
-partial_function (tailrec) letrec_iter :: "('a set \<Rightarrow> ('a set \<times> 'r) option) \<Rightarrow> 'a set \<Rightarrow>
+partial_function (option) letrec_iter :: "('a set \<Rightarrow> ('a set \<times> 'r) option) \<Rightarrow> 'a set \<Rightarrow>
     ('a set \<times> 'r) option" where
   "letrec_iter step X = (case step X of
        None \<Rightarrow> None

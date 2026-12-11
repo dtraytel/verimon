@@ -14,7 +14,7 @@
     Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
     *)
 theory Rewriting
-  imports Formula
+  imports Safety
 begin
 
 section \<open>Rewriting and normalization of formulas\<close>
@@ -714,10 +714,10 @@ text \<open>A size that counts only formula constructors, so that shifting prese
 
 fun my_size :: "'a formula \<Rightarrow> nat" where
   "my_size (Pred r ts) = 1"
-| "my_size (Let p \<phi> \<psi>) = 1"
-| "my_size (Frz p \<phi> \<psi>) = 1"
-| "my_size (LetPast p \<phi> \<psi>) = 1"
-| "my_size (LetRec p \<phi> \<psi>) = 1"
+| "my_size (Let p \<phi> \<psi>) = 1 + my_size \<phi> + my_size \<psi>"
+| "my_size (Frz p \<phi> \<psi>) = 1 + my_size \<phi> + my_size \<psi>"
+| "my_size (LetPast p \<phi> \<psi>) = 1 + my_size \<phi> + my_size \<psi>"
+| "my_size (LetRec p \<phi> \<psi>) = 1 + my_size \<phi> + my_size \<psi>"
 | "my_size  (Eq t1 t2) = 1"
 | "my_size (Less t1 t2) = 1"
 | "my_size (LessEq t1 t2) = 1"
@@ -931,6 +931,14 @@ definition frz_ok :: "'a formula \<Rightarrow> bool" where
 
 subsubsection \<open>Rewrite rules\<close>
 
+text \<open>Under a bound predicate, the rewriting treats the definition and the body separately. It
+rewrites either only if it is future-bounded but not safe, so that a safe definition or body stays
+as it is. The definition is checked with a trivial body, so that the conditions on its recursion
+count as well.\<close>
+
+definition repairable :: "'a Formula.formula \<Rightarrow> bool" where
+  "repairable \<phi> \<longleftrightarrow> Safety.future_bounded \<phi> \<and> \<not> safe_formula \<phi>"
+
 text \<open>The rules propagate range restrictions (Mueller's thesis, Sect. 5.3.4), freezing instead of
 copying a conjunct. Unlike @{method auto}, @{method safe} scales to the many sequential equations.\<close>
 
@@ -1068,6 +1076,19 @@ function (sequential) rewrite :: "'a formula \<Rightarrow> argpos \<Rightarrow> 
 | "rewrite (MatchF I r) t = MatchF I (regex.map_regex (\<lambda>f. rewrite f Same) r)"
 | "rewrite (MatchP I r) t = MatchP I (regex.map_regex (\<lambda>f. rewrite f Same) r)"
 | "rewrite (Ands \<phi>s) t = Ands (map (\<lambda>r. rewrite r Same) \<phi>s)"
+
+| "rewrite (Let p \<phi> \<psi>) t = Let p
+     (if repairable (Formula.Let p (project \<phi>) Formula.TT) then rewrite \<phi> Same else \<phi>)
+     (if repairable (project \<psi>) then rewrite \<psi> Same else \<psi>)"
+| "rewrite (Frz p \<phi> \<psi>) t = Frz p
+     (if repairable (Formula.Frz p (project \<phi>) Formula.TT) then rewrite \<phi> Same else \<phi>)
+     (if repairable (project \<psi>) then rewrite \<psi> Same else \<psi>)"
+| "rewrite (LetPast p \<phi> \<psi>) t = LetPast p
+     (if repairable (Formula.LetPast p (project \<phi>) Formula.TT) then rewrite \<phi> Same else \<phi>)
+     (if repairable (project \<psi>) then rewrite \<psi> Same else \<psi>)"
+| "rewrite (LetRec p \<phi> \<psi>) t = LetRec p
+     (if repairable (Formula.LetRec p (project \<phi>) Formula.TT) then rewrite \<phi> Same else \<phi>)
+     (if repairable (project \<psi>) then rewrite \<psi> Same else \<psi>)"
 
 | "rewrite f t =  f"
   by pat_completeness safe

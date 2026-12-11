@@ -273,6 +273,32 @@ lemma progress_Until_cong:
   shows "progress \<sigma> P (Formula.Until \<phi> I \<psi>) j = progress \<sigma> P' (Formula.Until \<phi>' I \<psi>') j"
   using assms by (simp only: progress.simps)
 
+text \<open>The progress of a formula with a bound predicate depends only on the progress of the
+  definition and of the body under the maps that occur.\<close>
+
+lemma progress_binder_cong:
+  assumes \<phi>: "\<And>P. pred_mapping (\<lambda>x. x \<le> j) P \<Longrightarrow> progress \<sigma> P \<phi>' j = progress \<sigma> P \<phi> j"
+    and \<psi>: "\<And>P. pred_mapping (\<lambda>x. x \<le> j) P \<Longrightarrow> progress \<sigma> P \<psi>' j = progress \<sigma> P \<psi> j"
+    and n: "Formula.nfv \<phi>' = Formula.nfv \<phi>" and P: "pred_mapping (\<lambda>x. x \<le> j) P"
+  shows "progress \<sigma> P (Formula.Let p \<phi>' \<psi>') j = progress \<sigma> P (Formula.Let p \<phi> \<psi>) j"
+    and "progress \<sigma> P (Formula.Frz p \<phi>' \<psi>') j = progress \<sigma> P (Formula.Frz p \<phi> \<psi>) j"
+    and "progress \<sigma> P (Formula.LetPast p \<phi>' \<psi>') j = progress \<sigma> P (Formula.LetPast p \<phi> \<psi>) j"
+    and "progress \<sigma> P (Formula.LetRec p \<phi>' \<psi>') j = progress \<sigma> P (Formula.LetRec p \<phi> \<psi>) j"
+proof -
+  show "progress \<sigma> P (Formula.Let p \<phi>' \<psi>') j = progress \<sigma> P (Formula.Let p \<phi> \<psi>) j"
+    using P progress_le_gen[OF P, of \<sigma> \<phi>] by (simp add: n \<phi> \<psi>)
+  show "progress \<sigma> P (Formula.Frz p \<phi>' \<psi>') j = progress \<sigma> P (Formula.Frz p \<phi> \<psi>) j"
+    using P by (simp add: frz_progress_def n \<phi> \<psi> cong: conj_cong)
+  have "letpast_progress \<sigma> P pn \<phi>' j = letpast_progress \<sigma> P pn \<phi> j" for pn
+    unfolding letpast_progress_def using P by (simp add: \<phi> cong: conj_cong)
+  then show "progress \<sigma> P (Formula.LetPast p \<phi>' \<psi>') j = progress \<sigma> P (Formula.LetPast p \<phi> \<psi>) j"
+    using P letpast_progress_le[OF P, of \<sigma> "(p, Formula.nfv \<phi>)" \<phi>] by (simp add: n \<psi>)
+  have "letrec_progress \<sigma> P pn \<phi>' j = letrec_progress \<sigma> P pn \<phi> j" for pn
+    unfolding letrec_progress_def using P by (simp add: \<phi> not_le Suc_le_eq cong: disj_cong)
+  then show "progress \<sigma> P (Formula.LetRec p \<phi>' \<psi>') j = progress \<sigma> P (Formula.LetRec p \<phi> \<psi>) j"
+    using P letrec_progress_le[of \<sigma> P "(p, Formula.nfv \<phi>)" \<phi> j] by (simp add: n \<psi>)
+qed
+
 lemma progress_rewrite:
   "pred_mapping (\<lambda>x. x \<le> j) P \<Longrightarrow>
    progress \<sigma> P (project (rewrite \<phi> t)) j = progress \<sigma> P (project (fix_r \<phi> t)) j"
@@ -676,11 +702,78 @@ next
     using "28.IH"(1)[OF "28.prems"] "28.IH"(2)[OF "28.prems"]
       progress_release_safe_bounded_cong[OF "28.IH"(1)[OF "28.prems"] "28.IH"(2)[OF "28.prems"], of I]
     by simp
+next
+  case (38 p \<phi> \<psi> t)
+  show ?case
+    unfolding rewrite.simps fix_r.simps project.simps
+    by (rule progress_binder_cong(1)[OF _ _ _ "38.prems"])
+      (use "38.IH" in \<open>auto simp: nfv_project\<close>)
+next
+  case (39 p \<phi> \<psi> t)
+  show ?case
+    unfolding rewrite.simps fix_r.simps project.simps
+    by (rule progress_binder_cong(2)[OF _ _ _ "39.prems"])
+      (use "39.IH" in \<open>auto simp: nfv_project\<close>)
+next
+  case (40 p \<phi> \<psi> t)
+  show ?case
+    unfolding rewrite.simps fix_r.simps project.simps
+    by (rule progress_binder_cong(3)[OF _ _ _ "40.prems"])
+      (use "40.IH" in \<open>auto simp: nfv_project\<close>)
+next
+  case (41 p \<phi> \<psi> t)
+  show ?case
+    unfolding rewrite.simps fix_r.simps project.simps
+    by (rule progress_binder_cong(4)[OF _ _ _ "41.prems"])
+      (use "41.IH" in \<open>auto simp: nfv_project\<close>)
 qed (auto simp: once_def always_def eventually_def historically_def
     progress_regex_def regex.set_map image_image min.commute)
 
 lemma progress_rrewrite: "pred_mapping (\<lambda>x. x \<le> j) P \<Longrightarrow> progress \<sigma> P (rrewrite \<phi>) j = progress \<sigma> P \<phi> j"
   by (simp add: rrewrite_def progress_rewrite project_embed)
+
+
+subsection \<open> Order of conjuncts \<close>
+
+lemma Min_insert_min: "finite A \<Longrightarrow> Min (insert (min x y) A) = Min (insert x (insert y A))"
+  by (cases "A = {}") (simp_all add: min.assoc)
+
+lemma foldl_And_progress: "progress \<sigma> P (foldl Formula.And \<phi> \<phi>s) j =
+    Min (insert (progress \<sigma> P \<phi> j) ((\<lambda>\<psi>. progress \<sigma> P \<psi> j) ` set \<phi>s))"
+  by (induction \<phi>s arbitrary: \<phi>) (simp_all add: Min_insert_min)
+
+lemma conj_list_progress:
+  "\<phi>s \<noteq> [] \<Longrightarrow> progress \<sigma> P (conj_list \<phi>s) j = Min ((\<lambda>\<phi>. progress \<sigma> P \<phi> j) ` set \<phi>s)"
+  by (cases \<phi>s) (simp_all add: conj_list_def foldl_And_progress)
+
+lemma conjuncts_nonempty[simp]: "conjuncts \<phi> \<noteq> []"
+  by (induction \<phi> rule: conjuncts.induct) simp_all
+
+lemma conjuncts_progress:
+  "Min ((\<lambda>\<chi>. progress \<sigma> P \<chi> j) ` set (conjuncts \<phi>)) = progress \<sigma> P \<phi> j"
+  by (induction \<phi> rule: conjuncts.induct) (simp_all add: image_Un Min.union)
+
+lemma progress_order_conjuncts[simp]: "progress \<sigma> P (order_conjuncts \<phi>) j = progress \<sigma> P \<phi> j"
+proof (induction \<phi> arbitrary: P j rule: order_conjuncts.induct)
+  case (1 \<phi> \<psi>)
+  have "set (sched_conjuncts (map order_conjuncts (conjuncts (Formula.And \<phi> \<psi>)))) \<noteq> {}"
+    by (simp del: conjuncts.simps)
+  then have ne: "sched_conjuncts (map order_conjuncts (conjuncts (Formula.And \<phi> \<psi>))) \<noteq> []"
+    by (simp only: set_empty not_False_eq_True)
+  have "(\<lambda>\<chi>. progress \<sigma> P \<chi> j) ` order_conjuncts ` set (conjuncts (Formula.And \<phi> \<psi>)) =
+      (\<lambda>\<chi>. progress \<sigma> P \<chi> j) ` set (conjuncts (Formula.And \<phi> \<psi>))"
+    unfolding image_image by (rule image_cong[OF refl]) (rule "1.IH")
+  then have "progress \<sigma> P (order_conjuncts (Formula.And \<phi> \<psi>)) j =
+      Min ((\<lambda>\<chi>. progress \<sigma> P \<chi> j) ` set (conjuncts (Formula.And \<phi> \<psi>)))"
+    by (simp del: conjuncts.simps add: conj_list_progress[OF ne])
+  then show ?case
+    unfolding conjuncts_progress .
+next
+  case (16 \<phi> I \<psi>)
+  then show ?case
+    using progress_release_safe_bounded_cong[OF "16.IH"(1) "16.IH"(2), where I=I] by simp
+qed (auto simp: order_conjuncts_nfv letpast_progress_def letrec_progress_def frz_progress_def
+    progress_regex_def regex.set_map image_image)
 
 unbundle MFODL_no_notation
 

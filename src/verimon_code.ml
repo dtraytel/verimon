@@ -2916,58 +2916,6 @@ let rec cproper_interval_prod _A _B =
      cproper_interval = cproper_interval_proda _A _B}
     : ('a * 'b) cproper_interval);;
 
-type rec_safety = Unused | PastRec | NonFutuRec | AnyRec;;
-
-let rec equal_rec_safety x0 x1 = match x0, x1 with NonFutuRec, AnyRec -> false
-                           | AnyRec, NonFutuRec -> false
-                           | PastRec, AnyRec -> false
-                           | AnyRec, PastRec -> false
-                           | PastRec, NonFutuRec -> false
-                           | NonFutuRec, PastRec -> false
-                           | Unused, AnyRec -> false
-                           | AnyRec, Unused -> false
-                           | Unused, NonFutuRec -> false
-                           | NonFutuRec, Unused -> false
-                           | Unused, PastRec -> false
-                           | PastRec, Unused -> false
-                           | AnyRec, AnyRec -> true
-                           | NonFutuRec, NonFutuRec -> true
-                           | PastRec, PastRec -> true
-                           | Unused, Unused -> true;;
-
-let ceq_rec_safetya : (rec_safety -> rec_safety -> bool) option
-  = Some equal_rec_safety;;
-
-let ceq_rec_safety = ({ceq = ceq_rec_safetya} : rec_safety ceq);;
-
-let set_impl_rec_safetya : (rec_safety, set_impla) phantom = Phantom Set_DList;;
-
-let set_impl_rec_safety =
-  ({set_impl = set_impl_rec_safetya} : rec_safety set_impl);;
-
-let rec comparator_rec_safety x0 x1 = match x0, x1 with Unused, Unused -> Eqa
-                                | Unused, PastRec -> Lt
-                                | Unused, NonFutuRec -> Lt
-                                | Unused, AnyRec -> Lt
-                                | PastRec, Unused -> Gt
-                                | PastRec, PastRec -> Eqa
-                                | PastRec, NonFutuRec -> Lt
-                                | PastRec, AnyRec -> Lt
-                                | NonFutuRec, Unused -> Gt
-                                | NonFutuRec, PastRec -> Gt
-                                | NonFutuRec, NonFutuRec -> Eqa
-                                | NonFutuRec, AnyRec -> Lt
-                                | AnyRec, Unused -> Gt
-                                | AnyRec, PastRec -> Gt
-                                | AnyRec, NonFutuRec -> Gt
-                                | AnyRec, AnyRec -> Eqa;;
-
-let ccompare_rec_safetya : (rec_safety -> rec_safety -> ordera) option
-  = Some comparator_rec_safety;;
-
-let ccompare_rec_safety =
-  ({ccompare = ccompare_rec_safetya} : rec_safety ccompare);;
-
 let equal_string8 = ({equal = Stdlib.(=)} : string equal);;
 
 let ord_string8 = ({less_eq = Stdlib.(<=); less = Stdlib.(<)} : string ord);;
@@ -3000,6 +2948,441 @@ let mapping_impl_string8a : (string, mapping_impla) phantom
 
 let mapping_impl_string8 =
   ({mapping_impl = mapping_impl_string8a} : string mapping_impl);;
+
+type 'a tree = Leaf | Node of 'a tree * 'a * 'a tree;;
+
+type 'a wf_wbt = Abs_wf_wbt of ('a * nat) tree;;
+
+type 'a treelist = Collapse of 'a wf_wbt;;
+
+type list_aux = LInt of Z.t treelist | LString of string treelist;;
+
+type typea = IntT | StringT;;
+
+type 'a gagg = GCnt of (('a list), nat) mapping |
+  GSum of (('a list), (nat * Z.t)) mapping |
+  GRank of (('a list), list_aux) mapping * typea;;
+
+type ('a, 'b) sum = Inl of 'a | Inr of 'b;;
+
+type 'a queue = Abs_queue of ('a list * 'a list);;
+
+type 'a dq = Dq of 'a list * 'a list * nat * nat;;
+
+type uduaux_x =
+  UDUX_gen of
+    (nat *
+      (nat queue *
+        (((event_data list) set * (nat, nat) sum) queue *
+          (nat *
+            ((event_data list) set *
+              (((event_data list), nat) mapping *
+                (((event_data list), (nat, nat) sum) mapping dq *
+                  (nat dq * (event_data list) set list))))))))
+  | UDUX_win of
+      (nat queue *
+        ((nat * ((event_data list) set * bool)) queue *
+          ((nat * ((event_data list) set * bool)) queue *
+            (nat *
+              (bool *
+                ((((event_data list), nat) mapping * (event_data list) set) *
+                  (event_data list) set list))))))
+  | UDUX_wagg of
+      (bool * ((agg_type * ty) * (trm * (nat * nat)))) *
+        ((nat queue *
+           ((nat * ((event_data list) set * bool)) queue *
+             ((nat * ((event_data list) set * bool)) queue *
+               (nat *
+                 (bool *
+                   (((event_data list), nat) mapping *
+                     (event_data list) set list)))))) *
+          event_data gagg option);;
+
+type 'a itab =
+  Abs_itab of
+    (('a list) set *
+      ((bool list), (('a list), ('a list) set) mapping) mapping);;
+
+type iuduaux_x = IUDUX_u of uduaux_x |
+  IUDUX_win of
+    (nat queue *
+      ((nat * ((event_data list) set * bool)) queue *
+        ((nat * ((event_data list) set * bool)) queue *
+          (nat *
+            (bool *
+              ((((event_data list), nat) mapping * event_data itab) *
+                event_data itab list))))));;
+
+type ucrep = UFlat of ((event_data list), nat) mapping * event_data gagg option
+  | UNCnt of
+      ((event_data list), (nat * ((event_data list), nat) mapping)) mapping
+  | UNSum of
+      ((event_data list), ((nat * Z.t) * ((event_data list), nat) mapping))
+        mapping;;
+
+type ucache =
+  Abs_ucache of
+    (((trm * (bool * (mconstraint * trm))) option *
+       (bool * ((agg_type * ty) * (trm * (nat * nat))))) *
+      (ucrep * (event_data list) set));;
+
+type udsaux_x =
+  UDSX_gen of
+    (nat *
+      (nat *
+        (bool list *
+          ((nat * (event_data list) set) queue *
+            ((nat * (event_data list) set) queue *
+              ((event_data list) set *
+                (((event_data list), (event_data list) set) mapping *
+                  (((event_data list), nat) mapping *
+                    (((event_data list), (event_data list) set) mapping *
+                      ((event_data list), nat) mapping)))))))))
+  | UDSX_win of
+      (nat *
+        ((nat * (event_data list) set) queue *
+          ((nat * (event_data list) set) queue *
+            (((event_data list), nat) mapping * (event_data list) set))))
+  | UDSX_wagg of
+      (bool * ((agg_type * ty) * (trm * (nat * nat)))) *
+        (trm * (bool * (mconstraint * trm))) option *
+        ((nat *
+           ((nat * (event_data list) set) queue *
+             (nat * (event_data list) set) queue)) *
+          ucache);;
+
+type iudsaux_x = IUDSX_u of udsaux_x |
+  IUDSX_win of
+    (nat *
+      ((nat * (event_data list) set) queue *
+        ((nat * (event_data list) set) queue *
+          (((event_data list), nat) mapping * event_data itab))))
+  | IUDSX_gen of
+      (nat *
+        (nat *
+          (bool list *
+            ((nat * (event_data list) set) queue *
+              ((nat * (event_data list) set) queue *
+                (event_data itab *
+                  (((event_data list), (event_data list) set) mapping *
+                    (((event_data list), nat) mapping *
+                      (((event_data list), (event_data list) set) mapping *
+                        ((event_data list), nat) mapping)))))))));;
+
+type 'a mbuf_t = MBuf2_t of 'a queue;;
+
+type muaux_dq =
+  MU_dq of
+    (nat *
+      (nat queue *
+        (((event_data list) set * (nat, nat) sum) queue *
+          (nat *
+            ((event_data list) set *
+              (((event_data list), nat) mapping *
+                (((event_data list), (nat, nat) sum) mapping dq *
+                  (nat dq * (event_data list) set list))))))));;
+
+type mrg = MLft | MRgt | MBth;;
+
+type ejoin_plan = EJEq | EJEmp | EJSub of bool list | EJSup of bool list |
+  EJGen of mrg list * bool list * bool list;;
+
+type 'a wf_set = Abs_wf_set of (nat list * ('a list) set);;
+
+type 'a wf_idx =
+  Abs_wf_idx of (nat list * (nat list * (('a list), ('a list) set) mapping));;
+
+type 'a wf_table = Wf_table_of_wf_set of 'a wf_set |
+  Wf_table_of_idx of 'a wf_idx | Wf_table_of_set of nat list * ('a list) set |
+  Wf_table_of_keys of nat list * (('a list), nat) mapping;;
+
+type ('a, 'b, 'c, 'd, 'e, 'f) geformula = EFail | ERel of (event_data list) set
+  | EPredS of string * nat | EPredM of string * nat * trm list * nat list |
+  EAndRel of
+    ('a, 'b, 'c, 'd, 'e, 'f) geformula * (trm * (bool * (mconstraint * trm)))
+  | ENeg of ('a, 'b, 'c, 'd, 'e, 'f) geformula |
+  EExists of ('a, 'b, 'c, 'd, 'e, 'f) geformula * bool |
+  EAgg of
+    bool * (agg_type * ty) * trm * nat * nat *
+      ('a, 'b, 'c, 'd, 'e, 'f) geformula
+  | EOr of
+      ('a, 'b, 'c, 'd, 'e, 'f) geformula * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+        'a
+  | EAnd of
+      ejoin_plan * ('a, 'b, 'c, 'd, 'e, 'f) geformula * bool *
+        ('a, 'b, 'c, 'd, 'e, 'f) geformula * 'a
+  | EPrev of
+      i * ('a, 'b, 'c, 'd, 'e, 'f) geformula * bool *
+        (event_data list) set mbuf_t * nat mbuf_t
+  | ENext of i * ('a, 'b, 'c, 'd, 'e, 'f) geformula * bool * nat mbuf_t |
+  EAnds of
+    ejoin_plan list * ejoin_plan list *
+      ('a, 'b, 'c, 'd, 'e, 'f) geformula list * 'b
+  | ESince of
+      unit args_ext * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+        ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+        ((event_data list) set mbuf_t *
+          ((event_data list) set mbuf_t * (nat mbuf_t * bool))) *
+        'd
+  | EUntil of
+      unit args_ext * bool list * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+        ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+        ((event_data list) set mbuf_t * (event_data list) set mbuf_t) *
+        nat mbuf_t * nat * 'e
+  | EAndAssign of nat * trm * ('a, 'b, 'c, 'd, 'e, 'f) geformula |
+  ETP of mtrm * nat | ETS of mtrm |
+  ELet of
+    string * nat * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+      ('a, 'b, 'c, 'd, 'e, 'f) geformula
+  | EFrz of
+      string * nat * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+        ('a, 'b, 'c, 'd, 'e, 'f) geformula * nat * nat * nat *
+        (event_data list) set list * ('a, 'b, 'c, 'd, 'e, 'f) geformula * nat *
+        nat * nat list * (event_data list) set list * enat * bool * bool *
+        nat option * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+        ((event_data list) set, (event_data list) set) frz_sep * nat list *
+        ('a, 'b, 'c, 'd, 'e, 'f) geformula * ('a, 'b, 'c, 'd, 'e, 'f) geformula
+  | ELetPast of
+      string * nat * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+        ('a, 'b, 'c, 'd, 'e, 'f) geformula * nat * (event_data list) set option
+  | ETrigger of
+      unit args_ext * (nat option) list * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+        ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+        ((event_data list) set mbuf_t * (event_data list) set mbuf_t) *
+        nat mbuf_t *
+        (bool list *
+          (((nat *
+              (((event_data list) set * (event_data list) set) *
+                (event_data list) set)) list *
+             ((nat * ((event_data list) set * (event_data list) set)) list *
+               (event_data list) set option)) *
+            ((nat *
+               (((event_data list) set * (event_data list) set) *
+                 ((event_data list) set * (event_data list) set))) list *
+              ((nat * ((event_data list) set * (event_data list) set)) list *
+                ((event_data list) set * (event_data list) set) option))))
+  | ERelease of
+      unit args_ext * bool list * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+        ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+        ((event_data list) set mbuf_t * (event_data list) set mbuf_t) *
+        nat mbuf_t * nat *
+        (nat *
+          ((event_data list) set list *
+            ((nat *
+               (((event_data list) set * (event_data list) set) *
+                 ((event_data list) set * (event_data list) set))) list *
+              ((nat * ((event_data list) set * (event_data list) set)) list *
+                ((event_data list) set * (event_data list) set) option))))
+  | EAndTrigger of
+      ejoin_plan * ('a, 'b, 'c, 'd, 'e, 'f) geformula * 'c * unit args_ext *
+        ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+        ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+        ((event_data list) set mbuf_t * (event_data list) set mbuf_t) *
+        nat mbuf_t *
+        (bool list *
+          (((nat *
+              (((event_data list) set * (event_data list) set) *
+                (event_data list) set)) list *
+             ((nat * ((event_data list) set * (event_data list) set)) list *
+               (event_data list) set option)) *
+            ((nat *
+               (((event_data list) set * (event_data list) set) *
+                 ((event_data list) set * (event_data list) set))) list *
+              ((nat * ((event_data list) set * (event_data list) set)) list *
+                ((event_data list) set * (event_data list) set) option))))
+  | EMatchP of
+      nat * i * mregex * mregex list * ((nat option) list) list *
+        ('a, 'b, 'c, 'd, 'e, 'f) geformula list *
+        (event_data list) set mbuf_t list * nat mbuf_t *
+        (nat * (mregex, (event_data list) set) mapping) list
+  | EMatchF of
+      nat * i * mregex * mregex list * ((nat option) list) list *
+        ('a, 'b, 'c, 'd, 'e, 'f) geformula list *
+        (event_data list) set mbuf_t list * nat mbuf_t * nat *
+        (nat * ((event_data list) set list * (event_data list) set)) list
+  | EPlain of 'f |
+  EKernel of
+    nat * nat list * nat list *
+      ((nat *
+         (nat *
+           ((nat * (event_data list) set) queue *
+             ((nat * (event_data list) set) queue *
+               ((event_data list) set *
+                 (event_data wf_table *
+                   (((event_data list), nat) mapping *
+                     (event_data wf_table *
+                       ((event_data list), nat) mapping)))))))),
+        muaux_dq,
+        (nat *
+          (nat *
+            (nat *
+              (nat *
+                ((nat * ((event_data list) set * (event_data list) set)) queue *
+                  ((nat * (event_data list) set) queue *
+                    (((event_data list), nat) mapping *
+                      ((event_data list) set *
+                        (((event_data list), nat) mapping *
+                          ((event_data list) set *
+                            (event_data list) set)))))))))))
+        mformula
+  | ELetRec of
+      string * nat * bool * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+        ('a, 'b, 'c, 'd, 'e, 'f) geformula * nat * (event_data list) set list;;
+
+type iwrap =
+  IWrap of
+    (((bool * bool) * (event_data itab mbuf_t * event_data itab mbuf_t)),
+      (bool list * event_data itab mbuf_t list),
+      ((event_data list) set mbuf_t * ((event_data list) set option) mbuf_t),
+      iudsaux_x, iuduaux_x,
+      (((event_data list) set mbuf_t * (event_data list) set mbuf_t),
+        ((event_data list) set mbuf_t list),
+        ((event_data list) set mbuf_t * ((event_data list) set option) mbuf_t),
+        udsaux_x, uduaux_x, unit)
+        geformula)
+      geformula;;
+
+let rec unwrap (IWrap x) = x;;
+
+let rec size_geformulaa
+  = function EFail -> suc zero_nata
+    | ERel x2 -> suc zero_nata
+    | EPredS (x31, x32) -> suc zero_nata
+    | EPredM (x41, x42, x43, x44) -> suc zero_nata
+    | EAndRel (x51, x52) -> plus_nata (size_geformulaa x51) (suc zero_nata)
+    | ENeg x6 -> plus_nata (size_geformulaa x6) (suc zero_nata)
+    | EExists (x71, x72) -> plus_nata (size_geformulaa x71) (suc zero_nata)
+    | EAgg (x81, x82, x83, x84, x85, x86) ->
+        plus_nata (size_geformulaa x86) (suc zero_nata)
+    | EOr (x91, x92, x93) ->
+        plus_nata (plus_nata (size_geformulaa x91) (size_geformulaa x92))
+          (suc zero_nata)
+    | EAnd (x101, x102, x103, x104, x105) ->
+        plus_nata (plus_nata (size_geformulaa x102) (size_geformulaa x104))
+          (suc zero_nata)
+    | EPrev (x111, x112, x113, x114, x115) ->
+        plus_nata (size_geformulaa x112) (suc zero_nata)
+    | ENext (x121, x122, x123, x124) ->
+        plus_nata (size_geformulaa x122) (suc zero_nata)
+    | EAnds (x131, x132, x133, x134) ->
+        plus_nata (size_list size_geformulaa x133) (suc zero_nata)
+    | ESince (x141, x142, x143, x144, x145) ->
+        plus_nata (plus_nata (size_geformulaa x142) (size_geformulaa x143))
+          (suc zero_nata)
+    | EUntil (x151, x152, x153, x154, x155, x156, x157, x158) ->
+        plus_nata (plus_nata (size_geformulaa x153) (size_geformulaa x154))
+          (suc zero_nata)
+    | EAndAssign (x161, x162, x163) ->
+        plus_nata (size_geformulaa x163) (suc zero_nata)
+    | ETP (x171, x172) -> suc zero_nata
+    | ETS x18 -> suc zero_nata
+    | ELet (x191, x192, x193, x194) ->
+        plus_nata (plus_nata (size_geformulaa x193) (size_geformulaa x194))
+          (suc zero_nata)
+    | EFrz (x201, x202, x203, x204, x205, x206, x207, x208, x209, x2010, x2011,
+             x2012, x2013, x2014, x2015, x2016, x2017, x2018, x2019, x2020,
+             x2021, x2022)
+        -> plus_nata
+             (plus_nata
+               (plus_nata
+                 (plus_nata
+                   (plus_nata
+                     (plus_nata (size_geformulaa x203) (size_geformulaa x204))
+                     (size_geformulaa x209))
+                   (size_geformulaa x2018))
+                 (size_geformulaa x2021))
+               (size_geformulaa x2022))
+             (suc zero_nata)
+    | ELetPast (x211, x212, x213, x214, x215, x216) ->
+        plus_nata (plus_nata (size_geformulaa x213) (size_geformulaa x214))
+          (suc zero_nata)
+    | ETrigger (x221, x222, x223, x224, x225, x226, x227) ->
+        plus_nata (plus_nata (size_geformulaa x223) (size_geformulaa x224))
+          (suc zero_nata)
+    | ERelease (x231, x232, x233, x234, x235, x236, x237, x238) ->
+        plus_nata (plus_nata (size_geformulaa x233) (size_geformulaa x234))
+          (suc zero_nata)
+    | EAndTrigger (x241, x242, x243, x244, x245, x246, x247, x248, x249) ->
+        plus_nata
+          (plus_nata (plus_nata (size_geformulaa x242) (size_geformulaa x245))
+            (size_geformulaa x246))
+          (suc zero_nata)
+    | EMatchP (x251, x252, x253, x254, x255, x256, x257, x258, x259) ->
+        plus_nata (size_list size_geformulaa x256) (suc zero_nata)
+    | EMatchF (x261, x262, x263, x264, x265, x266, x267, x268, x269, x2610) ->
+        plus_nata (size_list size_geformulaa x266) (suc zero_nata)
+    | EPlain x27 -> suc zero_nata
+    | EKernel (x281, x282, x283, x284) -> suc zero_nata
+    | ELetRec (x291, x292, x293, x294, x295, x296, x297) ->
+        plus_nata (plus_nata (size_geformulaa x294) (size_geformulaa x295))
+          (suc zero_nata);;
+
+let rec foldr f x1 = match f, x1 with f, [] -> id
+                | f, x :: xs -> comp (f x) (foldr f xs);;
+
+let rec nat_sum_list xs = foldr plus_nata xs zero_nata;;
+
+let rec isize
+  = function EFail -> suc zero_nata
+    | ERel rel -> suc zero_nata
+    | EPredS (e1, a1) -> suc zero_nata
+    | EPredM (e2, a2, tms, cs) -> suc zero_nata
+    | EAndRel (phi, conf) -> plus_nata (isize phi) (suc zero_nata)
+    | ENeg phi -> plus_nata (isize phi) (suc zero_nata)
+    | EExists (phi, b) -> plus_nata (isize phi) (suc zero_nata)
+    | EAgg (g0, omega, f, k, n, phi) -> plus_nata (isize phi) (suc zero_nata)
+    | EOr (phi, psi, buf) ->
+        plus_nata (plus_nata (isize phi) (isize psi)) (suc zero_nata)
+    | EAnd (pl, phi, pos, psi, buf) ->
+        plus_nata (plus_nata (isize phi) (isize psi)) (suc zero_nata)
+    | EPrev (i1, phi, fst1, pbuf, nts1) -> plus_nata (isize phi) (suc zero_nata)
+    | ENext (i2, phi, fst2, nts2) -> plus_nata (isize phi) (suc zero_nata)
+    | EAnds (ps, ns, ld, dbuf) ->
+        plus_nata (nat_sum_list (mapa (fun x -> suc (isize x)) ld))
+          (suc zero_nata)
+    | ESince (dags1, phi, psi, sbuf, aux1) ->
+        plus_nata (plus_nata (isize phi) (isize psi)) (suc zero_nata)
+    | EUntil (dags2, msk2, phi, psi, ubuf, nts3, t3, aux3) ->
+        plus_nata (plus_nata (isize phi) (isize psi)) (suc zero_nata)
+    | EAndAssign (p4, trm, phi) -> plus_nata (isize phi) (suc zero_nata)
+    | ETP (mt5, i5) -> suc zero_nata
+    | ETS mt6 -> suc zero_nata
+    | ELet (p7, m7, phi, psi) ->
+        plus_nata (plus_nata (isize phi) (isize psi)) (suc zero_nata)
+    | EFrz (p13, m13, phi, psi, a13, b13, c13, d13, chi_1, e13, f13, g13, h13,
+             i13, j13, k13, l13, chi_2, n13, o13, chi_3, chi_4)
+        -> plus_nata
+             (plus_nata
+               (plus_nata
+                 (plus_nata
+                   (plus_nata (plus_nata (isize phi) (isize psi)) (isize chi_1))
+                   (isize chi_2))
+                 (isize chi_3))
+               (isize chi_4))
+             (suc zero_nata)
+    | ELetPast (p14, m14, phi, psi, i14, buf14) ->
+        plus_nata (plus_nata (isize phi) (isize psi)) (suc zero_nata)
+    | ETrigger (dags8, pls8, phi, psi, tbuf8, nts8, aux8) ->
+        plus_nata (plus_nata (isize phi) (isize psi)) (suc zero_nata)
+    | ERelease (dags9, msk9, phi, psi, rbuf, nts9, t9, aux9) ->
+        plus_nata (plus_nata (isize phi) (isize psi)) (suc zero_nata)
+    | EAndTrigger (pl10, alpha, abuf, dags10, phi, psi, tbuf10, nts10, aux10) ->
+        plus_nata (plus_nata (plus_nata (isize alpha) (isize phi)) (isize psi))
+          (suc zero_nata)
+    | EMatchP (m11, i11, mr11, mrs11, pls11, ld11, nbuf11, nts11, aux11) ->
+        plus_nata (nat_sum_list (mapa (fun x -> suc (isize x)) ld11))
+          (suc zero_nata)
+    | EMatchF (m12, i12, mr12, mrs12, pls12, ld12, nbuf12, nts12, t12, aux12) ->
+        plus_nata (nat_sum_list (mapa (fun x -> suc (isize x)) ld12))
+          (suc zero_nata)
+    | EPlain x -> size_geformulaa x
+    | EKernel (n15, ks15, cs15, chi_15) -> suc zero_nata
+    | ELetRec (p16, m16, l16, phi, psi, i16, b16) ->
+        plus_nata (plus_nata (isize phi) (isize psi)) (suc zero_nata);;
+
+let rec size_iwrapa w = isize (unwrap w);;
+
+let size_iwrap = ({size = size_iwrapa} : iwrap size);;
 
 type mtok = FALSE | TRUE | LPA | RPA | LSB | RSB | COM | SC | DOT | QM | LD |
   LESSEQ | EQa | LESS | GTR | GTREQ | STAR | LARROW | SUBSTRING | MATCHES | PLUS
@@ -8342,245 +8725,6 @@ let rec equal_mtoka x0 x1 = match x0, x1 with AVG, MED -> false
 
 let equal_mtok = ({equal = equal_mtoka} : mtok equal);;
 
-type ('a, 'b) sum = Inl of 'a | Inr of 'b;;
-
-type 'a queue = Abs_queue of ('a list * 'a list);;
-
-type 'a dq = Dq of 'a list * 'a list * nat * nat;;
-
-type muaux_dq =
-  MU_dq of
-    (nat *
-      (nat queue *
-        (((event_data list) set * (nat, nat) sum) queue *
-          (nat *
-            ((event_data list) set *
-              (((event_data list), nat) mapping *
-                (((event_data list), (nat, nat) sum) mapping dq *
-                  (nat dq * (event_data list) set list))))))));;
-
-type 'a mbuf_t = MBuf2_t of 'a queue;;
-
-type mrg = MLft | MRgt | MBth;;
-
-type ejoin_plan = EJEq | EJEmp | EJSub of bool list | EJSup of bool list |
-  EJGen of mrg list * bool list * bool list;;
-
-type 'a wf_set = Abs_wf_set of (nat list * ('a list) set);;
-
-type 'a wf_idx =
-  Abs_wf_idx of (nat list * (nat list * (('a list), ('a list) set) mapping));;
-
-type 'a wf_table = Wf_table_of_wf_set of 'a wf_set |
-  Wf_table_of_idx of 'a wf_idx | Wf_table_of_set of nat list * ('a list) set |
-  Wf_table_of_keys of nat list * (('a list), nat) mapping;;
-
-type ('a, 'b, 'c, 'd, 'e, 'f) geformula = EFail | ERel of (event_data list) set
-  | EPredS of string * nat | EPredM of string * nat * trm list * nat list |
-  EAndRel of
-    ('a, 'b, 'c, 'd, 'e, 'f) geformula * (trm * (bool * (mconstraint * trm)))
-  | ENeg of ('a, 'b, 'c, 'd, 'e, 'f) geformula |
-  EExists of ('a, 'b, 'c, 'd, 'e, 'f) geformula * bool |
-  EAgg of
-    bool * (agg_type * ty) * trm * nat * nat *
-      ('a, 'b, 'c, 'd, 'e, 'f) geformula
-  | EOr of
-      ('a, 'b, 'c, 'd, 'e, 'f) geformula * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
-        'a
-  | EAnd of
-      ejoin_plan * ('a, 'b, 'c, 'd, 'e, 'f) geformula * bool *
-        ('a, 'b, 'c, 'd, 'e, 'f) geformula * 'a
-  | EPrev of
-      i * ('a, 'b, 'c, 'd, 'e, 'f) geformula * bool *
-        (event_data list) set mbuf_t * nat mbuf_t
-  | ENext of i * ('a, 'b, 'c, 'd, 'e, 'f) geformula * bool * nat mbuf_t |
-  EAnds of
-    ejoin_plan list * ejoin_plan list *
-      ('a, 'b, 'c, 'd, 'e, 'f) geformula list * 'b
-  | ESince of
-      unit args_ext * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
-        ('a, 'b, 'c, 'd, 'e, 'f) geformula *
-        ((event_data list) set mbuf_t *
-          ((event_data list) set mbuf_t * (nat mbuf_t * bool))) *
-        'd
-  | EUntil of
-      unit args_ext * bool list * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
-        ('a, 'b, 'c, 'd, 'e, 'f) geformula *
-        ((event_data list) set mbuf_t * (event_data list) set mbuf_t) *
-        nat mbuf_t * nat * 'e
-  | EAndAssign of nat * trm * ('a, 'b, 'c, 'd, 'e, 'f) geformula |
-  ETP of mtrm * nat | ETS of mtrm |
-  ELet of
-    string * nat * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
-      ('a, 'b, 'c, 'd, 'e, 'f) geformula
-  | EFrz of
-      string * nat * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
-        ('a, 'b, 'c, 'd, 'e, 'f) geformula * nat * nat * nat *
-        (event_data list) set list * ('a, 'b, 'c, 'd, 'e, 'f) geformula * nat *
-        nat * nat list * (event_data list) set list * enat * bool * bool *
-        nat option * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
-        ((event_data list) set, (event_data list) set) frz_sep * nat list *
-        ('a, 'b, 'c, 'd, 'e, 'f) geformula * ('a, 'b, 'c, 'd, 'e, 'f) geformula
-  | ELetPast of
-      string * nat * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
-        ('a, 'b, 'c, 'd, 'e, 'f) geformula * nat * (event_data list) set option
-  | ETrigger of
-      unit args_ext * (nat option) list * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
-        ('a, 'b, 'c, 'd, 'e, 'f) geformula *
-        ((event_data list) set mbuf_t * (event_data list) set mbuf_t) *
-        nat mbuf_t *
-        (bool list *
-          (((nat *
-              (((event_data list) set * (event_data list) set) *
-                (event_data list) set)) list *
-             ((nat * ((event_data list) set * (event_data list) set)) list *
-               (event_data list) set option)) *
-            ((nat *
-               (((event_data list) set * (event_data list) set) *
-                 ((event_data list) set * (event_data list) set))) list *
-              ((nat * ((event_data list) set * (event_data list) set)) list *
-                ((event_data list) set * (event_data list) set) option))))
-  | ERelease of
-      unit args_ext * bool list * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
-        ('a, 'b, 'c, 'd, 'e, 'f) geformula *
-        ((event_data list) set mbuf_t * (event_data list) set mbuf_t) *
-        nat mbuf_t * nat *
-        (nat *
-          ((event_data list) set list *
-            ((nat *
-               (((event_data list) set * (event_data list) set) *
-                 ((event_data list) set * (event_data list) set))) list *
-              ((nat * ((event_data list) set * (event_data list) set)) list *
-                ((event_data list) set * (event_data list) set) option))))
-  | EAndTrigger of
-      ejoin_plan * ('a, 'b, 'c, 'd, 'e, 'f) geformula * 'c * unit args_ext *
-        ('a, 'b, 'c, 'd, 'e, 'f) geformula *
-        ('a, 'b, 'c, 'd, 'e, 'f) geformula *
-        ((event_data list) set mbuf_t * (event_data list) set mbuf_t) *
-        nat mbuf_t *
-        (bool list *
-          (((nat *
-              (((event_data list) set * (event_data list) set) *
-                (event_data list) set)) list *
-             ((nat * ((event_data list) set * (event_data list) set)) list *
-               (event_data list) set option)) *
-            ((nat *
-               (((event_data list) set * (event_data list) set) *
-                 ((event_data list) set * (event_data list) set))) list *
-              ((nat * ((event_data list) set * (event_data list) set)) list *
-                ((event_data list) set * (event_data list) set) option))))
-  | EMatchP of
-      nat * i * mregex * mregex list * ((nat option) list) list *
-        ('a, 'b, 'c, 'd, 'e, 'f) geformula list *
-        (event_data list) set mbuf_t list * nat mbuf_t *
-        (nat * (mregex, (event_data list) set) mapping) list
-  | EMatchF of
-      nat * i * mregex * mregex list * ((nat option) list) list *
-        ('a, 'b, 'c, 'd, 'e, 'f) geformula list *
-        (event_data list) set mbuf_t list * nat mbuf_t * nat *
-        (nat * ((event_data list) set list * (event_data list) set)) list
-  | EPlain of 'f |
-  EKernel of
-    nat * nat list * nat list *
-      ((nat *
-         (nat *
-           ((nat * (event_data list) set) queue *
-             ((nat * (event_data list) set) queue *
-               ((event_data list) set *
-                 (event_data wf_table *
-                   (((event_data list), nat) mapping *
-                     (event_data wf_table *
-                       ((event_data list), nat) mapping)))))))),
-        muaux_dq,
-        (nat *
-          (nat *
-            (nat *
-              (nat *
-                ((nat * ((event_data list) set * (event_data list) set)) queue *
-                  ((nat * (event_data list) set) queue *
-                    (((event_data list), nat) mapping *
-                      ((event_data list) set *
-                        (((event_data list), nat) mapping *
-                          ((event_data list) set *
-                            (event_data list) set)))))))))))
-        mformula
-  | ELetRec of
-      string * nat * bool * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
-        ('a, 'b, 'c, 'd, 'e, 'f) geformula * nat * (event_data list) set list;;
-
-let rec size_geformulaa
-  = function EFail -> suc zero_nata
-    | ERel x2 -> suc zero_nata
-    | EPredS (x31, x32) -> suc zero_nata
-    | EPredM (x41, x42, x43, x44) -> suc zero_nata
-    | EAndRel (x51, x52) -> plus_nata (size_geformulaa x51) (suc zero_nata)
-    | ENeg x6 -> plus_nata (size_geformulaa x6) (suc zero_nata)
-    | EExists (x71, x72) -> plus_nata (size_geformulaa x71) (suc zero_nata)
-    | EAgg (x81, x82, x83, x84, x85, x86) ->
-        plus_nata (size_geformulaa x86) (suc zero_nata)
-    | EOr (x91, x92, x93) ->
-        plus_nata (plus_nata (size_geformulaa x91) (size_geformulaa x92))
-          (suc zero_nata)
-    | EAnd (x101, x102, x103, x104, x105) ->
-        plus_nata (plus_nata (size_geformulaa x102) (size_geformulaa x104))
-          (suc zero_nata)
-    | EPrev (x111, x112, x113, x114, x115) ->
-        plus_nata (size_geformulaa x112) (suc zero_nata)
-    | ENext (x121, x122, x123, x124) ->
-        plus_nata (size_geformulaa x122) (suc zero_nata)
-    | EAnds (x131, x132, x133, x134) ->
-        plus_nata (size_list size_geformulaa x133) (suc zero_nata)
-    | ESince (x141, x142, x143, x144, x145) ->
-        plus_nata (plus_nata (size_geformulaa x142) (size_geformulaa x143))
-          (suc zero_nata)
-    | EUntil (x151, x152, x153, x154, x155, x156, x157, x158) ->
-        plus_nata (plus_nata (size_geformulaa x153) (size_geformulaa x154))
-          (suc zero_nata)
-    | EAndAssign (x161, x162, x163) ->
-        plus_nata (size_geformulaa x163) (suc zero_nata)
-    | ETP (x171, x172) -> suc zero_nata
-    | ETS x18 -> suc zero_nata
-    | ELet (x191, x192, x193, x194) ->
-        plus_nata (plus_nata (size_geformulaa x193) (size_geformulaa x194))
-          (suc zero_nata)
-    | EFrz (x201, x202, x203, x204, x205, x206, x207, x208, x209, x2010, x2011,
-             x2012, x2013, x2014, x2015, x2016, x2017, x2018, x2019, x2020,
-             x2021, x2022)
-        -> plus_nata
-             (plus_nata
-               (plus_nata
-                 (plus_nata
-                   (plus_nata
-                     (plus_nata (size_geformulaa x203) (size_geformulaa x204))
-                     (size_geformulaa x209))
-                   (size_geformulaa x2018))
-                 (size_geformulaa x2021))
-               (size_geformulaa x2022))
-             (suc zero_nata)
-    | ELetPast (x211, x212, x213, x214, x215, x216) ->
-        plus_nata (plus_nata (size_geformulaa x213) (size_geformulaa x214))
-          (suc zero_nata)
-    | ETrigger (x221, x222, x223, x224, x225, x226, x227) ->
-        plus_nata (plus_nata (size_geformulaa x223) (size_geformulaa x224))
-          (suc zero_nata)
-    | ERelease (x231, x232, x233, x234, x235, x236, x237, x238) ->
-        plus_nata (plus_nata (size_geformulaa x233) (size_geformulaa x234))
-          (suc zero_nata)
-    | EAndTrigger (x241, x242, x243, x244, x245, x246, x247, x248, x249) ->
-        plus_nata
-          (plus_nata (plus_nata (size_geformulaa x242) (size_geformulaa x245))
-            (size_geformulaa x246))
-          (suc zero_nata)
-    | EMatchP (x251, x252, x253, x254, x255, x256, x257, x258, x259) ->
-        plus_nata (size_list size_geformulaa x256) (suc zero_nata)
-    | EMatchF (x261, x262, x263, x264, x265, x266, x267, x268, x269, x2610) ->
-        plus_nata (size_list size_geformulaa x266) (suc zero_nata)
-    | EPlain x27 -> suc zero_nata
-    | EKernel (x281, x282, x283, x284) -> suc zero_nata
-    | ELetRec (x291, x292, x293, x294, x295, x296, x297) ->
-        plus_nata (plus_nata (size_geformulaa x294) (size_geformulaa x295))
-          (suc zero_nata);;
-
 let size_geformula =
   ({size = size_geformulaa} : ('a, 'b, 'c, 'd, 'e, 'f) geformula size);;
 
@@ -8753,10 +8897,6 @@ let ccompare_event_dataa : (event_data -> event_data -> ordera) option
 let ccompare_event_data =
   ({ccompare = ccompare_event_dataa} : event_data ccompare);;
 
-type 'a tree = Leaf | Node of 'a tree * 'a * 'a tree;;
-
-type 'a wf_wbt = Abs_wf_wbt of ('a * nat) tree;;
-
 let rec rep_wf_wbt _A (Abs_wf_wbt x) = x;;
 
 let rec equal_tree _A
@@ -8778,15 +8918,11 @@ let rec tree_inorder _A xa = inorder (rep_wf_wbt _A xa);;
 
 let rec empty_tree _A = Abs_wf_wbt Leaf;;
 
-type 'a treelist = Collapse of 'a wf_wbt;;
-
 let rec equal_treelist (_A1, _A2)
   (Collapse y1) (Collapse y2) =
     (if equal_wf_wbt (_A1, _A2) y2 (empty_tree _A2)
       then equal_wf_wbt (_A1, _A2) y1 (empty_tree _A2)
       else equal_lista _A1 (tree_inorder _A2 y1) (tree_inorder _A2 y2));;
-
-type list_aux = LInt of Z.t treelist | LString of string treelist;;
 
 let rec equal_list_auxa
   x0 x1 = match x0, x1 with LInt x1, LString x2 -> false
@@ -8920,117 +9056,11 @@ let ccompare_rec_mode = ({ccompare = ccompare_rec_modea} : rec_mode ccompare);;
 
 type int = Int_of_integer of Z.t;;
 
-type typea = IntT | StringT;;
-
-type 'a gagg = GCnt of (('a list), nat) mapping |
-  GSum of (('a list), (nat * Z.t)) mapping |
-  GRank of (('a list), list_aux) mapping * typea;;
-
-type uduaux_x =
-  UDUX_gen of
-    (nat *
-      (nat queue *
-        (((event_data list) set * (nat, nat) sum) queue *
-          (nat *
-            ((event_data list) set *
-              (((event_data list), nat) mapping *
-                (((event_data list), (nat, nat) sum) mapping dq *
-                  (nat dq * (event_data list) set list))))))))
-  | UDUX_win of
-      (nat queue *
-        ((nat * ((event_data list) set * bool)) queue *
-          ((nat * ((event_data list) set * bool)) queue *
-            (nat *
-              (bool *
-                ((((event_data list), nat) mapping * (event_data list) set) *
-                  (event_data list) set list))))))
-  | UDUX_wagg of
-      (bool * ((agg_type * ty) * (trm * (nat * nat)))) *
-        ((nat queue *
-           ((nat * ((event_data list) set * bool)) queue *
-             ((nat * ((event_data list) set * bool)) queue *
-               (nat *
-                 (bool *
-                   (((event_data list), nat) mapping *
-                     (event_data list) set list)))))) *
-          event_data gagg option);;
-
-type 'a itab =
-  Abs_itab of
-    (('a list) set *
-      ((bool list), (('a list), ('a list) set) mapping) mapping);;
-
-type iuduaux_x = IUDUX_u of uduaux_x |
-  IUDUX_win of
-    (nat queue *
-      ((nat * ((event_data list) set * bool)) queue *
-        ((nat * ((event_data list) set * bool)) queue *
-          (nat *
-            (bool *
-              ((((event_data list), nat) mapping * event_data itab) *
-                event_data itab list))))));;
-
-type ucrep = UFlat of ((event_data list), nat) mapping * event_data gagg option
-  | UNCnt of
-      ((event_data list), (nat * ((event_data list), nat) mapping)) mapping
-  | UNSum of
-      ((event_data list), ((nat * Z.t) * ((event_data list), nat) mapping))
-        mapping;;
-
-type ucache =
-  Abs_ucache of
-    (((trm * (bool * (mconstraint * trm))) option *
-       (bool * ((agg_type * ty) * (trm * (nat * nat))))) *
-      (ucrep * (event_data list) set));;
-
-type udsaux_x =
-  UDSX_gen of
-    (nat *
-      (nat *
-        (bool list *
-          ((nat * (event_data list) set) queue *
-            ((nat * (event_data list) set) queue *
-              ((event_data list) set *
-                (((event_data list), (event_data list) set) mapping *
-                  (((event_data list), nat) mapping *
-                    (((event_data list), (event_data list) set) mapping *
-                      ((event_data list), nat) mapping)))))))))
-  | UDSX_win of
-      (nat *
-        ((nat * (event_data list) set) queue *
-          ((nat * (event_data list) set) queue *
-            (((event_data list), nat) mapping * (event_data list) set))))
-  | UDSX_wagg of
-      (bool * ((agg_type * ty) * (trm * (nat * nat)))) *
-        (trm * (bool * (mconstraint * trm))) option *
-        ((nat *
-           ((nat * (event_data list) set) queue *
-             (nat * (event_data list) set) queue)) *
-          ucache);;
-
-type iudsaux_x = IUDSX_u of udsaux_x |
-  IUDSX_win of
-    (nat *
-      ((nat * (event_data list) set) queue *
-        ((nat * (event_data list) set) queue *
-          (((event_data list), nat) mapping * event_data itab))))
-  | IUDSX_gen of
-      (nat *
-        (nat *
-          (bool list *
-            ((nat * (event_data list) set) queue *
-              ((nat * (event_data list) set) queue *
-                (event_data itab *
-                  (((event_data list), (event_data list) set) mapping *
-                    (((event_data list), nat) mapping *
-                      (((event_data list), (event_data list) set) mapping *
-                        ((event_data list), nat) mapping)))))))));;
-
 type 'a emstate_ext =
   Emstate_ext of
     nat * nat *
-      ((event_data itab mbuf_t * event_data itab mbuf_t),
-        (event_data itab mbuf_t list),
+      (((bool * bool) * (event_data itab mbuf_t * event_data itab mbuf_t)),
+        (bool list * event_data itab mbuf_t list),
         ((event_data list) set mbuf_t * ((event_data list) set option) mbuf_t),
         iudsaux_x, iuduaux_x,
         (((event_data list) set mbuf_t * (event_data list) set mbuf_t),
@@ -9175,6 +9205,8 @@ type 'a formulaa = Preda of string * trm list |
   Releasea of 'a formulaa * i * 'a formulaa | MatchFa of i * 'a formulaa regex |
   MatchPa of i * 'a formulaa regex |
   LetReca of string * 'a formulaa * 'a formulaa | TPa of trm | TSa of trm;;
+
+type rec_safety = Unused | PastRec | NonFutuRec | AnyRec;;
 
 type ('a, 'b) lex_token_ext = Lex_token_ext of 'a list * 'b;;
 
@@ -9600,9 +9632,6 @@ let rec sub
 
 let rec foldl f a x2 = match f, a, x2 with f, a, [] -> a
                 | f, a, x :: xs -> foldl f (f a x) xs;;
-
-let rec foldr f x1 = match f, x1 with f, [] -> id
-                | f, x :: xs -> comp (f x) (foldr f xs);;
 
 let rec funpow
   n f = (if equal_nata n zero_nata then id
@@ -55222,7 +55251,15 @@ let opt_table : (char list * (okind * char list)) list
                   '\109'; '\032'; '\040'; '\100'; '\101'; '\102'; '\097';
                   '\117'; '\108'; '\116'; '\058'; '\032'; '\117'; '\110';
                   '\098'; '\111'; '\117'; '\110'; '\100'; '\101'; '\100';
-                  '\041']));
+                  '\041'; '\059'; '\032'; '\110'; '\111'; '\110'; '\101';
+                  '\032'; '\097'; '\108'; '\115'; '\111'; '\032'; '\108';
+                  '\101'; '\097'; '\118'; '\101'; '\115'; '\032'; '\116';
+                  '\104'; '\101'; '\032'; '\106'; '\111'; '\105'; '\110';
+                  '\115'; '\032'; '\105'; '\110'; '\032'; '\076'; '\069';
+                  '\084'; '\082'; '\069'; '\067'; '\032'; '\098'; '\111';
+                  '\100'; '\105'; '\101'; '\115'; '\032'; '\119'; '\105';
+                  '\116'; '\104'; '\111'; '\117'; '\116'; '\032'; '\105';
+                  '\110'; '\100'; '\105'; '\099'; '\101'; '\115']));
       (['\045'; '\103'; '\101'; '\110'; '\101'; '\114'; '\105'; '\099'; '\095';
          '\106'; '\111'; '\105'; '\110'],
         (OFlag,
@@ -56898,103 +56935,14 @@ let rec pred_regex p x1 = match p, x1 with p, Skip a -> top_fun top_bool a
                      | p, Times (a, aa) -> pred_regex p a && pred_regex p aa
                      | p, Star a -> pred_regex p a;;
 
-let rec times_rec_safety x0 uu = match x0, uu with Unused, uu -> Unused
-                           | PastRec, Unused -> Unused
-                           | NonFutuRec, Unused -> Unused
-                           | AnyRec, Unused -> Unused
-                           | AnyRec, PastRec -> AnyRec
-                           | AnyRec, NonFutuRec -> AnyRec
-                           | AnyRec, AnyRec -> AnyRec
-                           | PastRec, AnyRec -> AnyRec
-                           | NonFutuRec, AnyRec -> AnyRec
-                           | PastRec, PastRec -> PastRec
-                           | PastRec, NonFutuRec -> PastRec
-                           | NonFutuRec, PastRec -> PastRec
-                           | NonFutuRec, NonFutuRec -> NonFutuRec;;
+let rec forget_polarity = function RUnused -> Unused
+                          | RPast -> PastRec
+                          | RAny -> AnyRec
+                          | RPos -> NonFutuRec
+                          | RNeg -> NonFutuRec
+                          | RNonFutu -> NonFutuRec;;
 
-let rec sup_rec_safety x0 uu = match x0, uu with AnyRec, uu -> AnyRec
-                         | Unused, AnyRec -> AnyRec
-                         | PastRec, AnyRec -> AnyRec
-                         | NonFutuRec, AnyRec -> AnyRec
-                         | NonFutuRec, Unused -> NonFutuRec
-                         | NonFutuRec, PastRec -> NonFutuRec
-                         | NonFutuRec, NonFutuRec -> NonFutuRec
-                         | Unused, NonFutuRec -> NonFutuRec
-                         | PastRec, NonFutuRec -> NonFutuRec
-                         | PastRec, Unused -> PastRec
-                         | PastRec, PastRec -> PastRec
-                         | Unused, PastRec -> PastRec
-                         | Unused, Unused -> Unused;;
-
-let rec frz_dep x y = (if equal_rec_safety x Unused then Unused else y);;
-
-let rec safe_letpast
-  p x1 = match p, x1 with p, Eq (t1, t2) -> Unused
-    | p, Less (t1, t2) -> Unused
-    | p, LessEq (t1, t2) -> Unused
-    | p, Pred (e, ts) ->
-        (if equal_proda equal_string8 equal_nat p (e, size_lista ts)
-          then NonFutuRec else Unused)
-    | p, Let (e, phi, psi) ->
-        sup_rec_safety
-          (times_rec_safety (safe_letpast (e, nfv phi) psi)
-            (safe_letpast p phi))
-          (if equal_proda equal_string8 equal_nat p (e, nfv phi) then Unused
-            else safe_letpast p psi)
-    | p, Frz (e, phi, psi) ->
-        sup_rec_safety
-          (frz_dep (safe_letpast (e, nfv phi) psi) (safe_letpast p phi))
-          (if equal_proda equal_string8 equal_nat p (e, nfv phi) then Unused
-            else safe_letpast p psi)
-    | p, LetPast (e, phi, psi) ->
-        (if equal_proda equal_string8 equal_nat p (e, nfv phi) then Unused
-          else sup_rec_safety
-                 (times_rec_safety (safe_letpast (e, nfv phi) psi)
-                   (safe_letpast p phi))
-                 (safe_letpast p psi))
-    | p, LetRec (e, phi, psi) ->
-        (if equal_proda equal_string8 equal_nat p (e, nfv phi) then Unused
-          else sup_rec_safety
-                 (times_rec_safety (safe_letpast (e, nfv phi) psi)
-                   (safe_letpast p phi))
-                 (safe_letpast p psi))
-    | p, Neg phi -> safe_letpast p phi
-    | p, Or (phi, psi) ->
-        sup_rec_safety (safe_letpast p phi) (safe_letpast p psi)
-    | p, And (phi, psi) ->
-        sup_rec_safety (safe_letpast p phi) (safe_letpast p psi)
-    | p, Ands l -> fold (comp sup_rec_safety (safe_letpast p)) l Unused
-    | p, Exists (ty, phi) -> safe_letpast p phi
-    | p, Agg (y, omega, b, f, phi) -> safe_letpast p phi
-    | p, Prev (i, phi) -> times_rec_safety PastRec (safe_letpast p phi)
-    | p, Next (i, phi) -> times_rec_safety AnyRec (safe_letpast p phi)
-    | p, Since (phi, i, psi) ->
-        sup_rec_safety (safe_letpast p phi)
-          (times_rec_safety (if memL i zero_nata then NonFutuRec else PastRec)
-            (safe_letpast p psi))
-    | p, Until (phi, i, psi) ->
-        times_rec_safety AnyRec
-          (sup_rec_safety (safe_letpast p phi) (safe_letpast p psi))
-    | p, Trigger (phi, i, psi) ->
-        sup_rec_safety (safe_letpast p phi) (safe_letpast p psi)
-    | p, Release (phi, i, psi) ->
-        times_rec_safety AnyRec
-          (sup_rec_safety (safe_letpast p phi) (safe_letpast p psi))
-    | p, MatchP (i, r) ->
-        fold sup_rec_safety
-          (csorted_list_of_set (ceq_rec_safety, ccompare_rec_safety)
-            (atms (ceq_rec_safety, ccompare_rec_safety, set_impl_rec_safety)
-              (map_regex (safe_letpast p) r)))
-          Unused
-    | p, MatchF (i, r) ->
-        times_rec_safety AnyRec
-          (fold sup_rec_safety
-            (csorted_list_of_set (ceq_rec_safety, ccompare_rec_safety)
-              (atms (ceq_rec_safety, ccompare_rec_safety, set_impl_rec_safety)
-                (map_regex (safe_letpast p) r)))
-            Unused)
-    | p, TP t -> Unused
-    | p, TS t -> Unused;;
+let rec safe_letpast p phi = forget_polarity (safe_letrec p phi);;
 
 let rec bounded x = snd (snd (rep_I x));;
 
@@ -58739,6 +58687,16 @@ let rec mstate_i
   (Mstate_ext (mstate_i, mstate_j, mstate_m, mstate_n, mstate_t, more)) =
     mstate_i;;
 
+let rec equal_ipolicy x0 x1 = match x0, x1 with IxUnbounded, IxAll -> false
+                        | IxAll, IxUnbounded -> false
+                        | IxNone, IxAll -> false
+                        | IxAll, IxNone -> false
+                        | IxNone, IxUnbounded -> false
+                        | IxUnbounded, IxNone -> false
+                        | IxAll, IxAll -> true
+                        | IxUnbounded, IxUnbounded -> true
+                        | IxNone, IxNone -> true;;
+
 let rec edl_cluster
   f (RBT_set t) =
     RBT_Mapping
@@ -58924,7 +58882,7 @@ let rec preq
             else preq pm psi)
     | pm, ELetRec (p, m, lin, phi, psi, i, ybuf) ->
         (if equal_proda equal_string8 equal_nat (p, m) pm then []
-          else preq pm psi)
+          else preq pm phi @ preq pm psi)
     | pm, EFail -> []
     | pm, ERel v -> []
     | pm, EPredS (v, va) -> []
@@ -58952,6 +58910,108 @@ let rec ireq
     | IxUnbounded, args, rq -> (if bounded (args_ivl args) then [] else rq)
     | IxAll, args, rq -> rq;;
 
+let rec emen
+  s x1 = match s, x1 with s, EFail -> false
+    | s, ERel rel -> false
+    | s, ETP (mt, i) -> false
+    | s, ETS mt -> false
+    | s, EPredS (e, ar) ->
+        membera (equal_prod equal_string8 equal_nat) s (e, ar)
+    | s, EPredM (e, ar, tms, cs) ->
+        membera (equal_prod equal_string8 equal_nat) s (e, ar)
+    | s, EAndRel (phi, conf) -> emen s phi
+    | s, ENeg phi -> emen s phi
+    | s, EExists (phi, b) -> emen s phi
+    | s, EAgg (g0, omega, f, k, n, phi) -> emen s phi
+    | s, EAndAssign (p, t, phi) -> emen s phi
+    | s, EPrev (i, phi, f, buf, nts) -> emen s phi
+    | s, ENext (i, phi, f, nts) -> emen s phi
+    | s, EOr (phi, psi, buf) -> emen s phi || emen s psi
+    | s, EAnd (pl, phi, pos, psi, buf) -> emen s phi || emen s psi
+    | s, ESince (a, phi, psi, buf, aux) -> emen s phi || emen s psi
+    | s, EUntil (a, msk, phi, psi, buf, nts, t, aux) -> emen s phi || emen s psi
+    | s, EAnds (ps, ns, ld, b) -> list_ex (emen s) ld
+    | s, ELet (p, m, phi, psi) ->
+        emen s phi ||
+          emen (if emen s phi then (p, m) :: s
+                 else removeAll (equal_prod equal_string8 equal_nat) (p, m) s)
+            psi
+    | s, EFrz (v, va, vb, vc, vd, ve, vf, vg, vh, vi, vj, vk, vl, vm, vn, vo,
+                vp, vq, vr, vs, vt, vu)
+        -> true
+    | s, ELetPast (v, va, vb, vc, vd, ve) -> true
+    | s, ETrigger (v, va, vb, vc, vd, ve, vf) -> true
+    | s, ERelease (v, va, vb, vc, vd, ve, vf, vg) -> true
+    | s, EAndTrigger (v, va, vb, vc, vd, ve, vf, vg, vh) -> true
+    | s, EMatchP (v, va, vb, vc, vd, ve, vf, vg, vh) -> true
+    | s, EMatchF (v, va, vb, vc, vd, ve, vf, vg, vh, vi) -> true
+    | s, EPlain v -> true
+    | s, EKernel (v, va, vb, vc) -> true
+    | s, ELetRec (v, va, vb, vc, vd, ve, vf) -> true;;
+
+let rec eands_pins
+  s npos ld =
+    (let m = mapa (emen s) ld in
+      mapa (fun k ->
+             less_eq_nat k npos &&
+               (not (nth m k) &&
+                 (if equal_nata k zero_nata
+                   then less_nat one_nata (size_lista ld) && nth m one_nata
+                   else list_ex id (take k m))))
+        (upt zero_nata (size_lista ld)));;
+
+let rec ipin
+  s x1 = match s, x1 with
+    s, EAnd (pl, phi, pos, psi, (q, buf)) ->
+      EAnd (pl, ipin s phi, pos, ipin s psi,
+             ((not (emen s phi) && emen s psi, emen s phi && not (emen s psi)),
+               buf))
+    | s, EAnds (ps, ns, ld, (q, dbuf)) ->
+        EAnds (ps, ns, mapa (ipin s) ld,
+                (eands_pins s (size_lista ps) ld, dbuf))
+    | s, EOr (phi, psi, b) -> EOr (ipin s phi, ipin s psi, b)
+    | s, EExists (phi, b) -> EExists (ipin s phi, b)
+    | s, EAndRel (phi, c) -> EAndRel (ipin s phi, c)
+    | s, EAndAssign (p, t, phi) -> EAndAssign (p, t, ipin s phi)
+    | s, ELet (p, m, phi, psi) ->
+        ELet (p, m, ipin s phi,
+               ipin (if emen s phi then (p, m) :: s
+                      else removeAll (equal_prod equal_string8 equal_nat) (p, m)
+                             s)
+                 psi)
+    | s, EFail -> EFail
+    | s, ERel v -> ERel v
+    | s, EPredS (v, va) -> EPredS (v, va)
+    | s, EPredM (v, va, vb, vc) -> EPredM (v, va, vb, vc)
+    | s, ENeg v -> ENeg v
+    | s, EAgg (v, va, vb, vc, vd, ve) -> EAgg (v, va, vb, vc, vd, ve)
+    | s, EPrev (v, va, vb, vc, vd) -> EPrev (v, va, vb, vc, vd)
+    | s, ENext (v, va, vb, vc) -> ENext (v, va, vb, vc)
+    | s, ESince (v, va, vb, vc, vd) -> ESince (v, va, vb, vc, vd)
+    | s, EUntil (v, va, vb, vc, vd, ve, vf, vg) ->
+        EUntil (v, va, vb, vc, vd, ve, vf, vg)
+    | s, ETP (v, va) -> ETP (v, va)
+    | s, ETS v -> ETS v
+    | s, EFrz (v, va, vb, vc, vd, ve, vf, vg, vh, vi, vj, vk, vl, vm, vn, vo,
+                vp, vq, vr, vs, vt, vu)
+        -> EFrz (v, va, vb, vc, vd, ve, vf, vg, vh, vi, vj, vk, vl, vm, vn, vo,
+                  vp, vq, vr, vs, vt, vu)
+    | s, ELetPast (v, va, vb, vc, vd, ve) -> ELetPast (v, va, vb, vc, vd, ve)
+    | s, ETrigger (v, va, vb, vc, vd, ve, vf) ->
+        ETrigger (v, va, vb, vc, vd, ve, vf)
+    | s, ERelease (v, va, vb, vc, vd, ve, vf, vg) ->
+        ERelease (v, va, vb, vc, vd, ve, vf, vg)
+    | s, EAndTrigger (v, va, vb, vc, vd, ve, vf, vg, vh) ->
+        EAndTrigger (v, va, vb, vc, vd, ve, vf, vg, vh)
+    | s, EMatchP (v, va, vb, vc, vd, ve, vf, vg, vh) ->
+        EMatchP (v, va, vb, vc, vd, ve, vf, vg, vh)
+    | s, EMatchF (v, va, vb, vc, vd, ve, vf, vg, vh, vi) ->
+        EMatchF (v, va, vb, vc, vd, ve, vf, vg, vh, vi)
+    | s, EPlain v -> EPlain v
+    | s, EKernel (v, va, vb, vc) -> EKernel (v, va, vb, vc)
+    | s, ELetRec (v, va, vb, vc, vd, ve, vf) ->
+        ELetRec (v, va, vb, vc, vd, ve, vf);;
+
 let rec linearize x = (let (fs, ls) = rep_queue x in fs @ rev ls);;
 
 let rec mbuf_t_map
@@ -58972,10 +59032,10 @@ let rec eemb
     | ix, rq, EAgg (g0, omega, f, k, n, phi) ->
         EAgg (g0, omega, f, k, n, eemb ix [] phi)
     | ix, rq, EOr (phi, psi, buf) ->
-        EOr (eemb ix [] phi, eemb ix [] psi, eb2 buf)
+        EOr (eemb ix [] phi, eemb ix [] psi, ((false, false), eb2 buf))
     | ix, rq, EAnd (pl, phi, pos, psi, buf) ->
         EAnd (pl, eemb ix (jreq_l pl pos) phi, pos, eemb ix (jreq_r pl pos) psi,
-               eb2 buf)
+               ((false, false), eb2 buf))
     | ix, rq, EPrev (i1, phi, fst1, pbuf, nts1) ->
         EPrev (i1, eemb ix [] phi, fst1, pbuf, nts1)
     | ix, rq, ENext (i2, phi, fst2, nts2) ->
@@ -58984,7 +59044,7 @@ let rec eemb
         EAnds (ps, ns,
                 mapa (fun (a, b) -> eemb ix a b)
                   (zip (eands_req ps (size_lista ld)) ld),
-                ebn dbuf)
+                (replicate (size_lista dbuf) false, ebn dbuf))
     | ix, rq, ESince (dags1, phi, psi, sbuf, aux1) ->
         ESince
           (dags1, eemb ix [] phi, eemb ix [] psi, sbuf,
@@ -59031,7 +59091,11 @@ let rec eemb
     | ix, rq, EKernel (n15, ks15, cs15, chi_15) ->
         EPlain (EKernel (n15, ks15, cs15, chi_15))
     | ix, rq, ELetRec (p16, m16, l16, phi, psi, i16, b16) ->
-        ELetRec (p16, m16, l16, EPlain phi, eemb ix rq psi, i16, b16);;
+        ELetRec
+          (p16, m16, l16,
+            (if equal_ipolicy ix IxNone then eemb ix [] phi
+              else ipin [(p16, m16)] (eemb ix [] phi)),
+            eemb ix rq psi, i16, b16);;
 
 let rec equal_pred_mode x0 x1 = match x0, x1 with Simple, Match -> false
                           | Match, Simple -> false
@@ -59835,8 +59899,6 @@ let rec args_agg
   (Args_ext (args_ivl, args_n, args_L, args_R, args_pos, args_agg, more)) =
     args_agg;;
 
-let rec nat_sum_list xs = foldr plus_nata xs zero_nata;;
-
 let rec efail_nodes
   = function EFail -> one_nata
     | EAndRel (phi, conf) -> efail_nodes phi
@@ -60505,6 +60567,126 @@ let rec eof_state
 let rec eminit_safe
   phi = eof_state (nfv phi) (fvi_list zero_nata phi)
           (ecols (fvi_list zero_nata phi)) (minit_safe phi);;
+
+let rec is_pv
+  p a b phi =
+    (match phi
+      with Pred (q, ts) ->
+        Stdlib.(=) q p && equal_lista equal_trm ts [Var a; Var b]
+      | Let (_, _, _) -> false | Frz (_, _, _) -> false
+      | LetPast (_, _, _) -> false | Eq (_, _) -> false | Less (_, _) -> false
+      | LessEq (_, _) -> false | Neg _ -> false | Or (_, _) -> false
+      | And (_, _) -> false | Ands _ -> false | Exists (_, _) -> false
+      | Agg (_, _, _, _, _) -> false | Prev (_, _) -> false
+      | Next (_, _) -> false | Since (_, _, _) -> false
+      | Until (_, _, _) -> false | Trigger (_, _, _) -> false
+      | Release (_, _, _) -> false | MatchF (_, _) -> false
+      | MatchP (_, _) -> false | TP _ -> false | TS _ -> false
+      | LetRec (_, _, _) -> false);;
+
+let rec sq_pair
+  p alpha beta =
+    is_pv p one_nata zero_nata alpha &&
+      is_pv p zero_nata (Nat (Z.of_int 2)) beta ||
+      is_pv p zero_nata (Nat (Z.of_int 2)) alpha &&
+        is_pv p one_nata zero_nata beta;;
+
+let rec sq_step
+  p phi =
+    (match phi with Pred (_, _) -> None | Let (_, _, _) -> None
+      | Frz (_, _, _) -> None | LetPast (_, _, _) -> None | Eq (_, _) -> None
+      | Less (_, _) -> None | LessEq (_, _) -> None | Neg _ -> None
+      | Or (_, _) -> None | And (_, _) -> None | Ands _ -> None
+      | Exists (_, Pred (_, _)) -> None | Exists (_, Let (_, _, _)) -> None
+      | Exists (_, Frz (_, _, _)) -> None
+      | Exists (_, LetPast (_, _, _)) -> None | Exists (_, Eq (_, _)) -> None
+      | Exists (_, Less (_, _)) -> None | Exists (_, LessEq (_, _)) -> None
+      | Exists (_, Neg _) -> None | Exists (_, Or (_, _)) -> None
+      | Exists (t, And (alpha, beta)) ->
+        (if sq_pair p alpha beta then Some (t, false) else None)
+      | Exists (_, Ands []) -> None | Exists (_, Ands [_]) -> None
+      | Exists (t, Ands [alpha; beta]) ->
+        (if sq_pair p alpha beta then Some (t, true) else None)
+      | Exists (_, Ands (_ :: _ :: _ :: _)) -> None
+      | Exists (_, Exists (_, _)) -> None
+      | Exists (_, Agg (_, _, _, _, _)) -> None
+      | Exists (_, Prev (_, _)) -> None | Exists (_, Next (_, _)) -> None
+      | Exists (_, Since (_, _, _)) -> None
+      | Exists (_, Until (_, _, _)) -> None
+      | Exists (_, Trigger (_, _, _)) -> None
+      | Exists (_, Release (_, _, _)) -> None
+      | Exists (_, MatchF (_, _)) -> None | Exists (_, MatchP (_, _)) -> None
+      | Exists (_, TP _) -> None | Exists (_, TS _) -> None
+      | Exists (_, LetRec (_, _, _)) -> None | Agg (_, _, _, _, _) -> None
+      | Prev (_, _) -> None | Next (_, _) -> None | Since (_, _, _) -> None
+      | Until (_, _, _) -> None | Trigger (_, _, _) -> None
+      | Release (_, _, _) -> None | MatchF (_, _) -> None
+      | MatchP (_, _) -> None | TP _ -> None | TS _ -> None
+      | LetRec (_, _, _) -> None);;
+
+let sq_name : string = id "__base";;
+
+let rec sq_lin
+  p tm c =
+    (let a = Pred (p, [Var one_nata; Var zero_nata]) in
+     let b = Pred (sq_name, [Var zero_nata; Var (Nat (Z.of_int 2))]) in
+      Let (sq_name, c,
+            Or (Pred (sq_name, [Var zero_nata; Var one_nata]),
+                 Exists
+                   (fst tm, (if snd tm then Ands [a; b] else And (a, b))))));;
+
+let rec sq_ok
+  p c = not (Stdlib.(=) p sq_name) &&
+          (equal_nata (nfv c) (Nat (Z.of_int 2)) &&
+            less_eq_rec_safety (safe_letpast (p, Nat (Z.of_int 2)) c) PastRec);;
+
+let rec sq_body
+  p phi =
+    (match phi with Pred (_, _) -> phi | Let (_, _, _) -> phi
+      | Frz (_, _, _) -> phi | LetPast (_, _, _) -> phi | Eq (_, _) -> phi
+      | Less (_, _) -> phi | LessEq (_, _) -> phi | Neg _ -> phi
+      | Or (alpha, beta) ->
+        (match sq_step p beta
+          with None ->
+            (match sq_step p alpha with None -> phi
+              | Some tm -> (if sq_ok p beta then sq_lin p tm beta else phi))
+          | Some tm -> (if sq_ok p alpha then sq_lin p tm alpha else phi))
+      | And (_, _) -> phi | Ands _ -> phi | Exists (_, _) -> phi
+      | Agg (_, _, _, _, _) -> phi | Prev (_, _) -> phi | Next (_, _) -> phi
+      | Since (_, _, _) -> phi | Until (_, _, _) -> phi
+      | Trigger (_, _, _) -> phi | Release (_, _, _) -> phi
+      | MatchF (_, _) -> phi | MatchP (_, _) -> phi | TP _ -> phi | TS _ -> phi
+      | LetRec (_, _, _) -> phi);;
+
+let rec sq_rw
+  = function
+    LetRec (p, phi, psi) -> LetRec (p, sq_body p (sq_rw phi), sq_rw psi)
+    | Let (p, phi, psi) -> Let (p, sq_rw phi, sq_rw psi)
+    | Neg phi -> Neg (sq_rw phi)
+    | And (phi, psi) -> And (sq_rw phi, sq_rw psi)
+    | Or (phi, psi) -> Or (sq_rw phi, sq_rw psi)
+    | Ands l -> Ands (mapa sq_rw l)
+    | Exists (t, phi) -> Exists (t, sq_rw phi)
+    | Agg (y, omega, tys, f, phi) -> Agg (y, omega, tys, f, sq_rw phi)
+    | Prev (i, phi) -> Prev (i, sq_rw phi)
+    | Next (i, phi) -> Next (i, sq_rw phi)
+    | Since (phi, i, psi) -> Since (sq_rw phi, i, sq_rw psi)
+    | Until (phi, i, psi) -> Until (sq_rw phi, i, sq_rw psi)
+    | Pred (v, va) -> Pred (v, va)
+    | Frz (v, va, vb) -> Frz (v, va, vb)
+    | LetPast (v, va, vb) -> LetPast (v, va, vb)
+    | Eq (v, va) -> Eq (v, va)
+    | Less (v, va) -> Less (v, va)
+    | LessEq (v, va) -> LessEq (v, va)
+    | Trigger (v, va, vb) -> Trigger (v, va, vb)
+    | Release (v, va, vb) -> Release (v, va, vb)
+    | MatchF (v, va) -> MatchF (v, va)
+    | MatchP (v, va) -> MatchP (v, va)
+    | TP v -> TP v
+    | TS v -> TS v;;
+
+let rec sq_opt
+  phi = (let phia = sq_rw phi in (if mmonitorable phia then phia else phi));;
 
 let shr : string = id "__release";;
 
@@ -61318,7 +61500,7 @@ let rec frz_opt
   phi = (let phia = frz_rw [] phi in
           (if mmonitorable phia then phia else phi));;
 
-let rec eprep phi = share_opt (push_ex (frz_opt phi));;
+let rec eprep phi = share_opt (push_ex (frz_opt (sq_opt phi)));;
 
 let rec eminit_push phi = eminit_safe (eprep phi);;
 
@@ -61454,215 +61636,12 @@ let rec dual_since
     | TP v -> TP v
     | TS v -> TS v;;
 
-let rec elim_double_negation
-  = function Neg (Neg phi) -> elim_double_negation phi
-    | Let (p, phi, psi) ->
-        Let (p, elim_double_negation phi, elim_double_negation psi)
-    | Frz (p, phi, psi) ->
-        Frz (p, elim_double_negation phi, elim_double_negation psi)
-    | LetPast (p, phi, psi) ->
-        LetPast (p, elim_double_negation phi, elim_double_negation psi)
-    | Neg (Pred (v, va)) -> Neg (elim_double_negation (Pred (v, va)))
-    | Neg (Let (v, va, vb)) -> Neg (elim_double_negation (Let (v, va, vb)))
-    | Neg (Frz (v, va, vb)) -> Neg (elim_double_negation (Frz (v, va, vb)))
-    | Neg (LetPast (v, va, vb)) ->
-        Neg (elim_double_negation (LetPast (v, va, vb)))
-    | Neg (Eq (v, va)) -> Neg (elim_double_negation (Eq (v, va)))
-    | Neg (Less (v, va)) -> Neg (elim_double_negation (Less (v, va)))
-    | Neg (LessEq (v, va)) -> Neg (elim_double_negation (LessEq (v, va)))
-    | Neg (Or (v, va)) -> Neg (elim_double_negation (Or (v, va)))
-    | Neg (And (v, va)) -> Neg (elim_double_negation (And (v, va)))
-    | Neg (Ands v) -> Neg (elim_double_negation (Ands v))
-    | Neg (Exists (v, va)) -> Neg (elim_double_negation (Exists (v, va)))
-    | Neg (Agg (v, va, vb, vc, vd)) ->
-        Neg (elim_double_negation (Agg (v, va, vb, vc, vd)))
-    | Neg (Prev (v, va)) -> Neg (elim_double_negation (Prev (v, va)))
-    | Neg (Next (v, va)) -> Neg (elim_double_negation (Next (v, va)))
-    | Neg (Since (v, va, vb)) -> Neg (elim_double_negation (Since (v, va, vb)))
-    | Neg (Until (v, va, vb)) -> Neg (elim_double_negation (Until (v, va, vb)))
-    | Neg (Trigger (v, va, vb)) ->
-        Neg (elim_double_negation (Trigger (v, va, vb)))
-    | Neg (Release (v, va, vb)) ->
-        Neg (elim_double_negation (Release (v, va, vb)))
-    | Neg (MatchF (v, va)) -> Neg (elim_double_negation (MatchF (v, va)))
-    | Neg (MatchP (v, va)) -> Neg (elim_double_negation (MatchP (v, va)))
-    | Neg (TP v) -> Neg (elim_double_negation (TP v))
-    | Neg (TS v) -> Neg (elim_double_negation (TS v))
-    | Neg (LetRec (v, va, vb)) ->
-        Neg (elim_double_negation (LetRec (v, va, vb)))
-    | Or (phi, psi) -> Or (elim_double_negation phi, elim_double_negation psi)
-    | And (phi, psi) -> And (elim_double_negation phi, elim_double_negation psi)
-    | Ands l -> Ands (mapa elim_double_negation l)
-    | Exists (t, phi) -> Exists (t, elim_double_negation phi)
-    | Agg (y, omega, tys, f, phi) ->
-        Agg (y, omega, tys, f, elim_double_negation phi)
-    | Prev (i, phi) -> Prev (i, elim_double_negation phi)
-    | Next (i, phi) -> Next (i, elim_double_negation phi)
-    | Since (phi, i, psi) ->
-        Since (elim_double_negation phi, i, elim_double_negation psi)
-    | Until (phi, i, psi) ->
-        Until (elim_double_negation phi, i, elim_double_negation psi)
-    | MatchP (i, r) -> MatchP (i, map_regex elim_double_negation r)
-    | MatchF (i, r) -> MatchF (i, map_regex elim_double_negation r)
-    | LetRec (p, phi, psi) ->
-        LetRec (p, elim_double_negation phi, elim_double_negation psi)
-    | Pred (v, va) -> Pred (v, va)
-    | Eq (v, va) -> Eq (v, va)
-    | Less (v, va) -> Less (v, va)
-    | LessEq (v, va) -> LessEq (v, va)
-    | Trigger (v, va, vb) -> Trigger (v, va, vb)
-    | Release (v, va, vb) -> Release (v, va, vb)
-    | TP v -> TP v
-    | TS v -> TS v;;
-
-let rec st
-  t = (if is_empty (card_UNIV_nat, ceq_nat, cproper_interval_nat)
-            (fvi_trm zero_nata t)
-        then Const (eval_trm [] t) else t);;
-
-let rec simplify_terms
-  = function Pred (r, ts) -> Pred (r, mapa st ts)
-    | Let (p, phi, psi) -> Let (p, simplify_terms phi, simplify_terms psi)
-    | Frz (p, phi, psi) -> Frz (p, simplify_terms phi, simplify_terms psi)
-    | LetPast (p, phi, psi) ->
-        LetPast (p, simplify_terms phi, simplify_terms psi)
-    | Eq (t1, t2) -> Eq (st t1, st t2)
-    | Less (t1, t2) -> Less (st t1, st t2)
-    | LessEq (t1, t2) -> LessEq (st t1, st t2)
-    | Neg phi -> Neg (simplify_terms phi)
-    | Or (phi, psi) -> Or (simplify_terms phi, simplify_terms psi)
-    | And (phi, psi) -> And (simplify_terms phi, simplify_terms psi)
-    | Ands l -> Ands (mapa simplify_terms l)
-    | Exists (t, phi) -> Exists (t, simplify_terms phi)
-    | Agg (y, omega, tys, f, phi) -> Agg (y, omega, tys, f, simplify_terms phi)
-    | Prev (i, phi) -> Prev (i, simplify_terms phi)
-    | Next (i, phi) -> Next (i, simplify_terms phi)
-    | Since (phi, i, psi) -> Since (simplify_terms phi, i, simplify_terms psi)
-    | Until (phi, i, psi) -> Until (simplify_terms phi, i, simplify_terms psi)
-    | Trigger (phi, i, psi) ->
-        Trigger (simplify_terms phi, i, simplify_terms psi)
-    | Release (phi, i, psi) ->
-        Release (simplify_terms phi, i, simplify_terms psi)
-    | MatchP (i, r) -> MatchP (i, map_regex simplify_terms r)
-    | MatchF (i, r) -> MatchF (i, map_regex simplify_terms r)
-    | TP t -> TP (st t)
-    | TS t -> TS (st t)
-    | LetRec (p, phi, psi) ->
-        LetRec (p, simplify_terms phi, simplify_terms psi);;
-
-let rec push_negation
-  = function Neg (Neg phi) -> push_negation phi
-    | Neg (And (phi, psi)) ->
-        Or (push_negation (Neg phi), push_negation (Neg psi))
-    | Neg (Or (phi, psi)) ->
-        And (push_negation (Neg phi), push_negation (Neg psi))
-    | Let (p, phi, psi) -> Let (p, push_negation phi, push_negation psi)
-    | Frz (p, phi, psi) -> Frz (p, push_negation phi, push_negation psi)
-    | LetPast (p, phi, psi) -> LetPast (p, push_negation phi, push_negation psi)
-    | Neg (Pred (v, va)) -> Neg (push_negation (Pred (v, va)))
-    | Neg (Let (v, va, vb)) -> Neg (push_negation (Let (v, va, vb)))
-    | Neg (Frz (v, va, vb)) -> Neg (push_negation (Frz (v, va, vb)))
-    | Neg (LetPast (v, va, vb)) -> Neg (push_negation (LetPast (v, va, vb)))
-    | Neg (Eq (v, va)) -> Neg (push_negation (Eq (v, va)))
-    | Neg (Less (v, va)) -> Neg (push_negation (Less (v, va)))
-    | Neg (LessEq (v, va)) -> Neg (push_negation (LessEq (v, va)))
-    | Neg (Ands v) -> Neg (push_negation (Ands v))
-    | Neg (Exists (v, va)) -> Neg (push_negation (Exists (v, va)))
-    | Neg (Agg (v, va, vb, vc, vd)) ->
-        Neg (push_negation (Agg (v, va, vb, vc, vd)))
-    | Neg (Prev (v, va)) -> Neg (push_negation (Prev (v, va)))
-    | Neg (Next (v, va)) -> Neg (push_negation (Next (v, va)))
-    | Neg (Since (v, va, vb)) -> Neg (push_negation (Since (v, va, vb)))
-    | Neg (Until (v, va, vb)) -> Neg (push_negation (Until (v, va, vb)))
-    | Neg (Trigger (v, va, vb)) -> Neg (push_negation (Trigger (v, va, vb)))
-    | Neg (Release (v, va, vb)) -> Neg (push_negation (Release (v, va, vb)))
-    | Neg (MatchF (v, va)) -> Neg (push_negation (MatchF (v, va)))
-    | Neg (MatchP (v, va)) -> Neg (push_negation (MatchP (v, va)))
-    | Neg (TP v) -> Neg (push_negation (TP v))
-    | Neg (TS v) -> Neg (push_negation (TS v))
-    | Neg (LetRec (v, va, vb)) -> Neg (push_negation (LetRec (v, va, vb)))
-    | Or (phi, psi) -> Or (push_negation phi, push_negation psi)
-    | And (phi, psi) -> And (push_negation phi, push_negation psi)
-    | Ands l -> Ands (mapa push_negation l)
-    | Exists (t, phi) -> Exists (t, push_negation phi)
-    | Agg (y, omega, tys, f, phi) -> Agg (y, omega, tys, f, push_negation phi)
-    | Prev (i, phi) -> Prev (i, push_negation phi)
-    | Next (i, phi) -> Next (i, push_negation phi)
-    | Since (phi, i, psi) -> Since (push_negation phi, i, push_negation psi)
-    | Until (phi, i, psi) -> Until (push_negation phi, i, push_negation psi)
-    | MatchP (i, r) -> MatchP (i, map_regex push_negation r)
-    | MatchF (i, r) -> MatchF (i, map_regex push_negation r)
-    | LetRec (p, phi, psi) -> LetRec (p, push_negation phi, push_negation psi)
-    | Pred (v, va) -> Pred (v, va)
-    | Eq (v, va) -> Eq (v, va)
-    | Less (v, va) -> Less (v, va)
-    | LessEq (v, va) -> LessEq (v, va)
-    | Trigger (v, va, vb) -> Trigger (v, va, vb)
-    | Release (v, va, vb) -> Release (v, va, vb)
-    | TP v -> TP v
-    | TS v -> TS v;;
-
-let rec conjuncts = function And (phi, psi) -> conjuncts phi @ conjuncts psi
-                    | Pred (v, va) -> [Pred (v, va)]
-                    | Let (v, va, vb) -> [Let (v, va, vb)]
-                    | Frz (v, va, vb) -> [Frz (v, va, vb)]
-                    | LetPast (v, va, vb) -> [LetPast (v, va, vb)]
-                    | Eq (v, va) -> [Eq (v, va)]
-                    | Less (v, va) -> [Less (v, va)]
-                    | LessEq (v, va) -> [LessEq (v, va)]
-                    | Neg v -> [Neg v]
-                    | Or (v, va) -> [Or (v, va)]
-                    | Ands v -> [Ands v]
-                    | Exists (v, va) -> [Exists (v, va)]
-                    | Agg (v, va, vb, vc, vd) -> [Agg (v, va, vb, vc, vd)]
-                    | Prev (v, va) -> [Prev (v, va)]
-                    | Next (v, va) -> [Next (v, va)]
-                    | Since (v, va, vb) -> [Since (v, va, vb)]
-                    | Until (v, va, vb) -> [Until (v, va, vb)]
-                    | Trigger (v, va, vb) -> [Trigger (v, va, vb)]
-                    | Release (v, va, vb) -> [Release (v, va, vb)]
-                    | MatchF (v, va) -> [MatchF (v, va)]
-                    | MatchP (v, va) -> [MatchP (v, va)]
-                    | TP v -> [TP v]
-                    | TS v -> [TS v]
-                    | LetRec (v, va, vb) -> [LetRec (v, va, vb)];;
-
-let rec and_app phi psi = foldl (fun a b -> And (a, b)) phi (conjuncts psi);;
-
-let rec assoc_and
-  = function And (phi, psi) -> and_app (assoc_and phi) (assoc_and psi)
-    | Let (p, phi, psi) -> Let (p, assoc_and phi, assoc_and psi)
-    | Frz (p, phi, psi) -> Frz (p, assoc_and phi, assoc_and psi)
-    | LetPast (p, phi, psi) -> LetPast (p, assoc_and phi, assoc_and psi)
-    | Neg phi -> Neg (assoc_and phi)
-    | Or (phi, psi) -> Or (assoc_and phi, assoc_and psi)
-    | Ands l -> Ands (mapa assoc_and l)
-    | Exists (t, phi) -> Exists (t, assoc_and phi)
-    | Agg (y, omega, tys, f, phi) -> Agg (y, omega, tys, f, assoc_and phi)
-    | Prev (i, phi) -> Prev (i, assoc_and phi)
-    | Next (i, phi) -> Next (i, assoc_and phi)
-    | Since (phi, i, psi) -> Since (assoc_and phi, i, assoc_and psi)
-    | Until (phi, i, psi) -> Until (assoc_and phi, i, assoc_and psi)
-    | MatchP (i, r) -> MatchP (i, map_regex assoc_and r)
-    | MatchF (i, r) -> MatchF (i, map_regex assoc_and r)
-    | LetRec (p, phi, psi) -> LetRec (p, assoc_and phi, assoc_and psi)
-    | Pred (v, va) -> Pred (v, va)
-    | Eq (v, va) -> Eq (v, va)
-    | Less (v, va) -> Less (v, va)
-    | LessEq (v, va) -> LessEq (v, va)
-    | Trigger (v, va, vb) -> Trigger (v, va, vb)
-    | Release (v, va, vb) -> Release (v, va, vb)
-    | TP v -> TP v
-    | TS v -> TS v;;
-
-let rec normalize
-  x = comp (comp (comp assoc_and elim_double_negation) push_negation)
-        simplify_terms x;;
-
 let rec equal_argpos x0 x1 = match x0, x1 with Same, Swapped -> false
                        | Swapped, Same -> false
                        | Swapped, Swapped -> true
                        | Same, Same -> true;;
+
+let rec repairable phi = future_bounded phi && not (safe_formula phi);;
 
 let rec filter_comp_minus
   c t1 t2 =
@@ -62734,14 +62713,28 @@ let rec rewrite
     | MatchFa (i, r), t -> MatchFa (i, map_regex (fun f -> rewrite f Same) r)
     | MatchPa (i, r), t -> MatchPa (i, map_regex (fun f -> rewrite f Same) r)
     | Andsa phi_s, t -> Andsa (mapa (fun r -> rewrite r Same) phi_s)
+    | Leta (p, phi, psi), t ->
+        Leta (p, (if repairable (Let (p, project phi, tt)) then rewrite phi Same
+                   else phi),
+               (if repairable (project psi) then rewrite psi Same else psi))
+    | Frza (p, phi, psi), t ->
+        Frza (p, (if repairable (Frz (p, project phi, tt)) then rewrite phi Same
+                   else phi),
+               (if repairable (project psi) then rewrite psi Same else psi))
+    | LetPasta (p, phi, psi), t ->
+        LetPasta
+          (p, (if repairable (LetPast (p, project phi, tt))
+                then rewrite phi Same else phi),
+            (if repairable (project psi) then rewrite psi Same else psi))
+    | LetReca (p, phi, psi), t ->
+        LetReca
+          (p, (if repairable (LetRec (p, project phi, tt)) then rewrite phi Same
+                else phi),
+            (if repairable (project psi) then rewrite psi Same else psi))
     | Preda (v, va), t -> Preda (v, va)
-    | Leta (v, va, vb), t -> Leta (v, va, vb)
-    | Frza (v, va, vb), t -> Frza (v, va, vb)
-    | LetPasta (v, va, vb), t -> LetPasta (v, va, vb)
     | Eqb (v, va), t -> Eqb (v, va)
     | Lessa (v, va), t -> Lessa (v, va)
     | LessEqa (v, va), t -> LessEqa (v, va)
-    | LetReca (v, va, vb), t -> LetReca (v, va, vb)
     | TPa v, t -> TPa v
     | TSa v, t -> TSa v;;
 
@@ -62858,6 +62851,315 @@ let rec embed
     | TS t -> TSa t;;
 
 let rec rrewrite phi = project (rewrite (embed phi) Same);;
+
+let rec monitorable_variant
+  phi = (if mmonitorable phi then Some phi
+          else (let d_phi = dual_since phi in
+                 (if mmonitorable d_phi then Some d_phi
+                   else (let r_phi = rrewrite phi in
+                          (if mmonitorable r_phi then Some r_phi
+                            else None)))));;
+
+let rec conj_rank
+  phi = (if is_constraint phi then zero_nata
+          else (match phi with Pred (_, _) -> Nat (Z.of_int 2)
+                 | Let (_, _, _) -> Nat (Z.of_int 2)
+                 | Frz (_, _, _) -> Nat (Z.of_int 2)
+                 | LetPast (_, _, _) -> Nat (Z.of_int 2)
+                 | Eq (_, _) -> Nat (Z.of_int 2)
+                 | Less (_, _) -> Nat (Z.of_int 2)
+                 | LessEq (_, _) -> Nat (Z.of_int 2) | Neg _ -> one_nata
+                 | Or (_, _) -> Nat (Z.of_int 2)
+                 | And (_, _) -> Nat (Z.of_int 2) | Ands _ -> Nat (Z.of_int 2)
+                 | Exists (_, _) -> Nat (Z.of_int 2)
+                 | Agg (_, _, _, _, _) -> Nat (Z.of_int 2)
+                 | Prev (_, _) -> Nat (Z.of_int 2)
+                 | Next (_, _) -> Nat (Z.of_int 2)
+                 | Since (_, _, _) -> Nat (Z.of_int 2)
+                 | Until (_, _, _) -> Nat (Z.of_int 2)
+                 | Trigger (_, _, _) -> Nat (Z.of_int 2)
+                 | Release (_, _, _) -> Nat (Z.of_int 2)
+                 | MatchF (_, _) -> Nat (Z.of_int 2)
+                 | MatchP (_, _) -> Nat (Z.of_int 2) | TP _ -> Nat (Z.of_int 2)
+                 | TS _ -> Nat (Z.of_int 2)
+                 | LetRec (_, _, _) -> Nat (Z.of_int 2)));;
+
+let rec extract
+  p x1 = match p, x1 with p, [] -> None
+    | p, x :: xs ->
+        (if p x then Some ([], (x, xs))
+          else (match extract p xs with None -> None
+                 | Some (ys, (y, zs)) -> Some (x :: ys, (y, zs))));;
+
+let rec sched_assign
+  x phi_s =
+    (match extract (safe_assignment x) phi_s
+      with None -> sort_key linorder_nat conj_rank phi_s
+      | Some (phi_s1, (phi, phi_s2)) ->
+        phi ::
+          sched_assign (sup_seta (ceq_nat, ccompare_nat) x (fvi zero_nata phi))
+            (phi_s1 @ phi_s2));;
+
+let rec sched_conjuncts
+  phi_s =
+    (let (safe, rest) = partition safe_formula phi_s in
+      safe @
+        sched_assign
+          (sup_setb
+            (finite_UNIV_nat, cenum_nat, ceq_nat, cproper_interval_nat,
+              set_impl_nat)
+            (set ((ceq_set
+                    (cenum_nat, ceq_nat,
+                      cproper_interval_nat.ccompare_cproper_interval)),
+                   (ccompare_set
+                     (finite_UNIV_nat, ceq_nat, cproper_interval_nat,
+                       set_impl_nat)),
+                   set_impl_set)
+              (mapa (fvi zero_nata) safe)))
+          rest);;
+
+let rec conj_list
+  phi_s =
+    (match phi_s with [] -> tt
+      | a :: b -> foldl (fun aa ba -> And (aa, ba)) a b);;
+
+let rec conjuncts = function And (phi, psi) -> conjuncts phi @ conjuncts psi
+                    | Pred (v, va) -> [Pred (v, va)]
+                    | Let (v, va, vb) -> [Let (v, va, vb)]
+                    | Frz (v, va, vb) -> [Frz (v, va, vb)]
+                    | LetPast (v, va, vb) -> [LetPast (v, va, vb)]
+                    | Eq (v, va) -> [Eq (v, va)]
+                    | Less (v, va) -> [Less (v, va)]
+                    | LessEq (v, va) -> [LessEq (v, va)]
+                    | Neg v -> [Neg v]
+                    | Or (v, va) -> [Or (v, va)]
+                    | Ands v -> [Ands v]
+                    | Exists (v, va) -> [Exists (v, va)]
+                    | Agg (v, va, vb, vc, vd) -> [Agg (v, va, vb, vc, vd)]
+                    | Prev (v, va) -> [Prev (v, va)]
+                    | Next (v, va) -> [Next (v, va)]
+                    | Since (v, va, vb) -> [Since (v, va, vb)]
+                    | Until (v, va, vb) -> [Until (v, va, vb)]
+                    | Trigger (v, va, vb) -> [Trigger (v, va, vb)]
+                    | Release (v, va, vb) -> [Release (v, va, vb)]
+                    | MatchF (v, va) -> [MatchF (v, va)]
+                    | MatchP (v, va) -> [MatchP (v, va)]
+                    | TP v -> [TP v]
+                    | TS v -> [TS v]
+                    | LetRec (v, va, vb) -> [LetRec (v, va, vb)];;
+
+let rec order_conjuncts
+  = function
+    And (phi, psi) ->
+      conj_list
+        (sched_conjuncts (mapa order_conjuncts (conjuncts (And (phi, psi)))))
+    | Let (p, phi, psi) -> Let (p, order_conjuncts phi, order_conjuncts psi)
+    | Frz (p, phi, psi) -> Frz (p, order_conjuncts phi, order_conjuncts psi)
+    | LetPast (p, phi, psi) ->
+        LetPast (p, order_conjuncts phi, order_conjuncts psi)
+    | LetRec (p, phi, psi) ->
+        LetRec (p, order_conjuncts phi, order_conjuncts psi)
+    | Neg phi -> Neg (order_conjuncts phi)
+    | Or (phi, psi) -> Or (order_conjuncts phi, order_conjuncts psi)
+    | Ands l -> Ands (mapa order_conjuncts l)
+    | Exists (t, phi) -> Exists (t, order_conjuncts phi)
+    | Agg (y, omega, tys, f, phi) -> Agg (y, omega, tys, f, order_conjuncts phi)
+    | Prev (i, phi) -> Prev (i, order_conjuncts phi)
+    | Next (i, phi) -> Next (i, order_conjuncts phi)
+    | Since (phi, i, psi) -> Since (order_conjuncts phi, i, order_conjuncts psi)
+    | Until (phi, i, psi) -> Until (order_conjuncts phi, i, order_conjuncts psi)
+    | Trigger (phi, i, psi) ->
+        Trigger (order_conjuncts phi, i, order_conjuncts psi)
+    | Release (phi, i, psi) ->
+        Release (order_conjuncts phi, i, order_conjuncts psi)
+    | MatchP (i, r) -> MatchP (i, map_regex order_conjuncts r)
+    | MatchF (i, r) -> MatchF (i, map_regex order_conjuncts r)
+    | Pred (v, va) -> Pred (v, va)
+    | Eq (v, va) -> Eq (v, va)
+    | Less (v, va) -> Less (v, va)
+    | LessEq (v, va) -> LessEq (v, va)
+    | TP v -> TP v
+    | TS v -> TS v;;
+
+let rec elim_double_negation
+  = function Neg (Neg phi) -> elim_double_negation phi
+    | Let (p, phi, psi) ->
+        Let (p, elim_double_negation phi, elim_double_negation psi)
+    | Frz (p, phi, psi) ->
+        Frz (p, elim_double_negation phi, elim_double_negation psi)
+    | LetPast (p, phi, psi) ->
+        LetPast (p, elim_double_negation phi, elim_double_negation psi)
+    | Neg (Pred (v, va)) -> Neg (elim_double_negation (Pred (v, va)))
+    | Neg (Let (v, va, vb)) -> Neg (elim_double_negation (Let (v, va, vb)))
+    | Neg (Frz (v, va, vb)) -> Neg (elim_double_negation (Frz (v, va, vb)))
+    | Neg (LetPast (v, va, vb)) ->
+        Neg (elim_double_negation (LetPast (v, va, vb)))
+    | Neg (Eq (v, va)) -> Neg (elim_double_negation (Eq (v, va)))
+    | Neg (Less (v, va)) -> Neg (elim_double_negation (Less (v, va)))
+    | Neg (LessEq (v, va)) -> Neg (elim_double_negation (LessEq (v, va)))
+    | Neg (Or (v, va)) -> Neg (elim_double_negation (Or (v, va)))
+    | Neg (And (v, va)) -> Neg (elim_double_negation (And (v, va)))
+    | Neg (Ands v) -> Neg (elim_double_negation (Ands v))
+    | Neg (Exists (v, va)) -> Neg (elim_double_negation (Exists (v, va)))
+    | Neg (Agg (v, va, vb, vc, vd)) ->
+        Neg (elim_double_negation (Agg (v, va, vb, vc, vd)))
+    | Neg (Prev (v, va)) -> Neg (elim_double_negation (Prev (v, va)))
+    | Neg (Next (v, va)) -> Neg (elim_double_negation (Next (v, va)))
+    | Neg (Since (v, va, vb)) -> Neg (elim_double_negation (Since (v, va, vb)))
+    | Neg (Until (v, va, vb)) -> Neg (elim_double_negation (Until (v, va, vb)))
+    | Neg (Trigger (v, va, vb)) ->
+        Neg (elim_double_negation (Trigger (v, va, vb)))
+    | Neg (Release (v, va, vb)) ->
+        Neg (elim_double_negation (Release (v, va, vb)))
+    | Neg (MatchF (v, va)) -> Neg (elim_double_negation (MatchF (v, va)))
+    | Neg (MatchP (v, va)) -> Neg (elim_double_negation (MatchP (v, va)))
+    | Neg (TP v) -> Neg (elim_double_negation (TP v))
+    | Neg (TS v) -> Neg (elim_double_negation (TS v))
+    | Neg (LetRec (v, va, vb)) ->
+        Neg (elim_double_negation (LetRec (v, va, vb)))
+    | Or (phi, psi) -> Or (elim_double_negation phi, elim_double_negation psi)
+    | And (phi, psi) -> And (elim_double_negation phi, elim_double_negation psi)
+    | Ands l -> Ands (mapa elim_double_negation l)
+    | Exists (t, phi) -> Exists (t, elim_double_negation phi)
+    | Agg (y, omega, tys, f, phi) ->
+        Agg (y, omega, tys, f, elim_double_negation phi)
+    | Prev (i, phi) -> Prev (i, elim_double_negation phi)
+    | Next (i, phi) -> Next (i, elim_double_negation phi)
+    | Since (phi, i, psi) ->
+        Since (elim_double_negation phi, i, elim_double_negation psi)
+    | Until (phi, i, psi) ->
+        Until (elim_double_negation phi, i, elim_double_negation psi)
+    | MatchP (i, r) -> MatchP (i, map_regex elim_double_negation r)
+    | MatchF (i, r) -> MatchF (i, map_regex elim_double_negation r)
+    | LetRec (p, phi, psi) ->
+        LetRec (p, elim_double_negation phi, elim_double_negation psi)
+    | Pred (v, va) -> Pred (v, va)
+    | Eq (v, va) -> Eq (v, va)
+    | Less (v, va) -> Less (v, va)
+    | LessEq (v, va) -> LessEq (v, va)
+    | Trigger (v, va, vb) -> Trigger (v, va, vb)
+    | Release (v, va, vb) -> Release (v, va, vb)
+    | TP v -> TP v
+    | TS v -> TS v;;
+
+let rec st
+  t = (if is_empty (card_UNIV_nat, ceq_nat, cproper_interval_nat)
+            (fvi_trm zero_nata t)
+        then Const (eval_trm [] t) else t);;
+
+let rec simplify_terms
+  = function Pred (r, ts) -> Pred (r, mapa st ts)
+    | Let (p, phi, psi) -> Let (p, simplify_terms phi, simplify_terms psi)
+    | Frz (p, phi, psi) -> Frz (p, simplify_terms phi, simplify_terms psi)
+    | LetPast (p, phi, psi) ->
+        LetPast (p, simplify_terms phi, simplify_terms psi)
+    | Eq (t1, t2) -> Eq (st t1, st t2)
+    | Less (t1, t2) -> Less (st t1, st t2)
+    | LessEq (t1, t2) -> LessEq (st t1, st t2)
+    | Neg phi -> Neg (simplify_terms phi)
+    | Or (phi, psi) -> Or (simplify_terms phi, simplify_terms psi)
+    | And (phi, psi) -> And (simplify_terms phi, simplify_terms psi)
+    | Ands l -> Ands (mapa simplify_terms l)
+    | Exists (t, phi) -> Exists (t, simplify_terms phi)
+    | Agg (y, omega, tys, f, phi) -> Agg (y, omega, tys, f, simplify_terms phi)
+    | Prev (i, phi) -> Prev (i, simplify_terms phi)
+    | Next (i, phi) -> Next (i, simplify_terms phi)
+    | Since (phi, i, psi) -> Since (simplify_terms phi, i, simplify_terms psi)
+    | Until (phi, i, psi) -> Until (simplify_terms phi, i, simplify_terms psi)
+    | Trigger (phi, i, psi) ->
+        Trigger (simplify_terms phi, i, simplify_terms psi)
+    | Release (phi, i, psi) ->
+        Release (simplify_terms phi, i, simplify_terms psi)
+    | MatchP (i, r) -> MatchP (i, map_regex simplify_terms r)
+    | MatchF (i, r) -> MatchF (i, map_regex simplify_terms r)
+    | TP t -> TP (st t)
+    | TS t -> TS (st t)
+    | LetRec (p, phi, psi) ->
+        LetRec (p, simplify_terms phi, simplify_terms psi);;
+
+let rec push_negation
+  = function Neg (Neg phi) -> push_negation phi
+    | Neg (And (phi, psi)) ->
+        Or (push_negation (Neg phi), push_negation (Neg psi))
+    | Neg (Or (phi, psi)) ->
+        And (push_negation (Neg phi), push_negation (Neg psi))
+    | Let (p, phi, psi) -> Let (p, push_negation phi, push_negation psi)
+    | Frz (p, phi, psi) -> Frz (p, push_negation phi, push_negation psi)
+    | LetPast (p, phi, psi) -> LetPast (p, push_negation phi, push_negation psi)
+    | Neg (Pred (v, va)) -> Neg (push_negation (Pred (v, va)))
+    | Neg (Let (v, va, vb)) -> Neg (push_negation (Let (v, va, vb)))
+    | Neg (Frz (v, va, vb)) -> Neg (push_negation (Frz (v, va, vb)))
+    | Neg (LetPast (v, va, vb)) -> Neg (push_negation (LetPast (v, va, vb)))
+    | Neg (Eq (v, va)) -> Neg (push_negation (Eq (v, va)))
+    | Neg (Less (v, va)) -> Neg (push_negation (Less (v, va)))
+    | Neg (LessEq (v, va)) -> Neg (push_negation (LessEq (v, va)))
+    | Neg (Ands v) -> Neg (push_negation (Ands v))
+    | Neg (Exists (v, va)) -> Neg (push_negation (Exists (v, va)))
+    | Neg (Agg (v, va, vb, vc, vd)) ->
+        Neg (push_negation (Agg (v, va, vb, vc, vd)))
+    | Neg (Prev (v, va)) -> Neg (push_negation (Prev (v, va)))
+    | Neg (Next (v, va)) -> Neg (push_negation (Next (v, va)))
+    | Neg (Since (v, va, vb)) -> Neg (push_negation (Since (v, va, vb)))
+    | Neg (Until (v, va, vb)) -> Neg (push_negation (Until (v, va, vb)))
+    | Neg (Trigger (v, va, vb)) -> Neg (push_negation (Trigger (v, va, vb)))
+    | Neg (Release (v, va, vb)) -> Neg (push_negation (Release (v, va, vb)))
+    | Neg (MatchF (v, va)) -> Neg (push_negation (MatchF (v, va)))
+    | Neg (MatchP (v, va)) -> Neg (push_negation (MatchP (v, va)))
+    | Neg (TP v) -> Neg (push_negation (TP v))
+    | Neg (TS v) -> Neg (push_negation (TS v))
+    | Neg (LetRec (v, va, vb)) -> Neg (push_negation (LetRec (v, va, vb)))
+    | Or (phi, psi) -> Or (push_negation phi, push_negation psi)
+    | And (phi, psi) -> And (push_negation phi, push_negation psi)
+    | Ands l -> Ands (mapa push_negation l)
+    | Exists (t, phi) -> Exists (t, push_negation phi)
+    | Agg (y, omega, tys, f, phi) -> Agg (y, omega, tys, f, push_negation phi)
+    | Prev (i, phi) -> Prev (i, push_negation phi)
+    | Next (i, phi) -> Next (i, push_negation phi)
+    | Since (phi, i, psi) -> Since (push_negation phi, i, push_negation psi)
+    | Until (phi, i, psi) -> Until (push_negation phi, i, push_negation psi)
+    | MatchP (i, r) -> MatchP (i, map_regex push_negation r)
+    | MatchF (i, r) -> MatchF (i, map_regex push_negation r)
+    | LetRec (p, phi, psi) -> LetRec (p, push_negation phi, push_negation psi)
+    | Pred (v, va) -> Pred (v, va)
+    | Eq (v, va) -> Eq (v, va)
+    | Less (v, va) -> Less (v, va)
+    | LessEq (v, va) -> LessEq (v, va)
+    | Trigger (v, va, vb) -> Trigger (v, va, vb)
+    | Release (v, va, vb) -> Release (v, va, vb)
+    | TP v -> TP v
+    | TS v -> TS v;;
+
+let rec and_app phi psi = foldl (fun a b -> And (a, b)) phi (conjuncts psi);;
+
+let rec assoc_and
+  = function And (phi, psi) -> and_app (assoc_and phi) (assoc_and psi)
+    | Let (p, phi, psi) -> Let (p, assoc_and phi, assoc_and psi)
+    | Frz (p, phi, psi) -> Frz (p, assoc_and phi, assoc_and psi)
+    | LetPast (p, phi, psi) -> LetPast (p, assoc_and phi, assoc_and psi)
+    | Neg phi -> Neg (assoc_and phi)
+    | Or (phi, psi) -> Or (assoc_and phi, assoc_and psi)
+    | Ands l -> Ands (mapa assoc_and l)
+    | Exists (t, phi) -> Exists (t, assoc_and phi)
+    | Agg (y, omega, tys, f, phi) -> Agg (y, omega, tys, f, assoc_and phi)
+    | Prev (i, phi) -> Prev (i, assoc_and phi)
+    | Next (i, phi) -> Next (i, assoc_and phi)
+    | Since (phi, i, psi) -> Since (assoc_and phi, i, assoc_and psi)
+    | Until (phi, i, psi) -> Until (assoc_and phi, i, assoc_and psi)
+    | MatchP (i, r) -> MatchP (i, map_regex assoc_and r)
+    | MatchF (i, r) -> MatchF (i, map_regex assoc_and r)
+    | LetRec (p, phi, psi) -> LetRec (p, assoc_and phi, assoc_and psi)
+    | Pred (v, va) -> Pred (v, va)
+    | Eq (v, va) -> Eq (v, va)
+    | Less (v, va) -> Less (v, va)
+    | LessEq (v, va) -> LessEq (v, va)
+    | Trigger (v, va, vb) -> Trigger (v, va, vb)
+    | Release (v, va, vb) -> Release (v, va, vb)
+    | TP v -> TP v
+    | TS v -> TS v;;
+
+let rec normalize
+  x = comp (comp (comp assoc_and elim_double_negation) push_negation)
+        simplify_terms x;;
 
 let rec map_formula
   f x1 = match f, x1 with f, Pred (x11, x12) -> Pred (x11, x12)
@@ -63248,11 +63550,12 @@ let rec prepare_verimon
         (if mmonitorable phia then Inr phia
           else (if rw
                  then (let n_phi = normalize phia in
-                        (if mmonitorable n_phi then Inr n_phi
-                          else (let d_phi = dual_since n_phi in
-                                 (if mmonitorable d_phi then Inr d_phi
-                                   else (let r_phi = rrewrite n_phi in
-  (if mmonitorable r_phi then Inr r_phi else Inl "not monitorable"))))))
+                        (match monitorable_variant n_phi
+                          with None ->
+                            (match monitorable_variant (order_conjuncts n_phi)
+                              with None -> Inl "not monitorable"
+                              | Some a -> Inr a)
+                          | Some a -> Inr a))
                  else Inl "not monitorable")));;
 
 let rec get_and_list = function Ands l -> (if null l then [Ands l] else l)
@@ -63403,13 +63706,13 @@ let rec eabs
     | ENeg phi -> ENeg (eabs phi)
     | EExists (phi, b) -> EExists (eabs phi, b)
     | EAgg (g0, omega, f, k, n, phi) -> EAgg (g0, omega, f, k, n, eabs phi)
-    | EOr (phi, psi, buf) -> EOr (eabs phi, eabs psi, ib2 buf)
+    | EOr (phi, psi, buf) -> EOr (eabs phi, eabs psi, ib2 (snd buf))
     | EAnd (pl, phi, pos, psi, buf) ->
-        EAnd (pl, eabs phi, pos, eabs psi, ib2 buf)
+        EAnd (pl, eabs phi, pos, eabs psi, ib2 (snd buf))
     | EPrev (i1, phi, fst1, pbuf, nts1) ->
         EPrev (i1, eabs phi, fst1, pbuf, nts1)
     | ENext (i2, phi, fst2, nts2) -> ENext (i2, eabs phi, fst2, nts2)
-    | EAnds (ps, ns, ld, dbuf) -> EAnds (ps, ns, mapa eabs ld, ibn dbuf)
+    | EAnds (ps, ns, ld, dbuf) -> EAnds (ps, ns, mapa eabs ld, ibn (snd dbuf))
     | ESince (dags1, phi, psi, sbuf, aux1) ->
         ESince (dags1, eabs phi, eabs psi, sbuf, riu aux1)
     | EUntil (dags2, msk2, phi, psi, ubuf, nts3, t3, aux3) ->
@@ -72113,6 +72416,18 @@ let rec iunion (_A1, _A2)
               (fun msk m -> eidx_union (_A1, _A2) m (iindex (_A1, _A2) msk b))
               (iidxs a));;
 
+let rec ipinl
+  bs qs xss = match bs, qs, xss with
+    b :: bs, q :: qs, xs :: xss ->
+      (if b then mapa (de_iensure q) xs else xs) :: ipinl bs qs xss
+    | [], qs, xss -> xss
+    | bs, [], xss -> xss
+    | bs, qs, [] -> [];;
+
+let rec demb
+  db = map_values (ccompare_prod ccompare_string8 ccompare_nat)
+         (fun _ -> mapa itab) db;;
+
 let rec dabs
   db = map_values (ccompare_prod ccompare_string8 ccompare_nat)
          (fun _ -> mapa iset) db;;
@@ -72166,22 +72481,27 @@ let rec ieval
         (let (xs, phia) = ieval [] j ts db phi in
           (mapa (fun r -> de_itab (uagg g0 omega f k pos (de_iset r))) xs,
             EAgg (g0, omega, f, k, pos, phia)))
-    | rq, j, ts, db, EOr (phi, psi, buf) ->
+    | rq, j, ts, db, EOr (phi, psi, (q, buf)) ->
         (let (xs, phia) = ieval [] j ts db phi in
          let (ys, psia) = ieval [] j ts db psi in
          let (zs, bufa) =
-           mebuf2_take (iunion (ceq_event_data, ccompare_event_data))
+           mebuf2_take
+             (if null rq
+               then (fun a b -> de_itab (ed_union (de_iset a) (de_iset b)))
+               else iunion (ceq_event_data, ccompare_event_data))
              (mebuf2_add xs ys buf)
            in
-          (zs, EOr (phia, psia, bufa)))
-    | rq, j, ts, db, EAnd (pl, phi, pos, psi, buf) ->
+          (zs, EOr (phia, psia, (q, bufa))))
+    | rq, j, ts, db, EAnd (pl, phi, pos, psi, (q, buf)) ->
         (let (xs, phia) = ieval (jreq_l pl pos) j ts db phi in
          let (ys, psia) = ieval (jreq_r pl pos) j ts db psi in
          let (zs, bufa) =
            mebuf2_take (fun r1 r2 -> de_itab (de_ijoin pl r1 pos r2))
-             (mebuf2_add xs ys buf)
+             (mebuf2_add
+               (if fst q then mapa (de_iensure (jreq_l pl pos)) xs else xs)
+               (if snd q then mapa (de_iensure (jreq_r pl pos)) ys else ys) buf)
            in
-          (zs, EAnd (pl, phia, pos, psia, bufa)))
+          (zs, EAnd (pl, phia, pos, psia, (q, bufa))))
     | rq, j, ts, db, EPrev (i, phi, first, buf, nts) ->
         (let (xs, phia) = ieval [] j ts db phi in
          let xsa = mapa iset xs in
@@ -72205,7 +72525,7 @@ let rec ieval
            meprev_next i (mbuf_t_append mbuf_t_empty xsb) (mbuf_t_append nts ts)
            in
           (mapa itab zs, ENext (i, phia, firsta, ntsa)))
-    | rq, j, ts, db, EAnds (ps, ns, ld, dbuf) ->
+    | rq, j, ts, db, EAnds (ps, ns, ld, (pins, dbuf)) ->
         (let r =
            mapa (fun (q, a) -> ieval q j ts db a)
              (zip (eands_req ps (size_lista ld)) ld)
@@ -72214,9 +72534,12 @@ let rec ieval
            imebufn_take
              (fun asa zs -> mbuf_t_append zs [igmulti_join ps ns asa])
              mbuf_t_empty
-             (mapa (fun (a, b) -> mbuf_t_append a b) (zip dbuf (mapa fst r)))
+             (mapa (fun (a, b) -> mbuf_t_append a b)
+               (zip dbuf
+                 (ipinl pins (eands_req ps (size_lista ld)) (mapa fst r))))
            in
-          (mapa itab (rep_mbuf_t zs), EAnds (ps, ns, mapa snd r, dbufa)))
+          (mapa itab (rep_mbuf_t zs),
+            EAnds (ps, ns, mapa snd r, (pins, dbufa))))
     | rq, j, ts, db, ESince (dags, phi, psi, buf, aux) ->
         (let (xs, phia) = ieval [] j ts db phi in
          let (ys, psia) = ieval [] j ts db psi in
@@ -72357,14 +72680,31 @@ let rec ieval
         map_prod (mapa itab) (eemb IxNone [])
           (eeval j ts (dabs db) (EKernel (n, ks, cs, chi)))
     | rq, j, ts, db, ELetRec (p, m, lin, phi, psi, i, ybuf) ->
-        (let (xs, (ia, (ybufa, phi_e))) =
-           letrec_meval1
-             ((ccompare_prod ccompare_string8 ccompare_nat),
-               (equal_prod equal_string8 equal_nat))
-             (card_UNIV_list, (ceq_list ceq_event_data),
-               (cproper_interval_list ccompare_event_data), set_impl_list)
-             size_geformula lin (eeval j) j (p, m) i ybuf ts (dabs db)
-             (eabs phi)
+        (let (ys0, phi_0) =
+           ieval [] j ts
+             (updateb
+               ((ccompare_prod ccompare_string8 ccompare_nat),
+                 (equal_prod equal_string8 equal_nat))
+               (p, m) [] db)
+             phi
+           in
+         let (xs, (ia, (ybufa, w))) =
+           (if not (equal_nata (isize phi_0) (isize phi))
+             then ([], (i, (ybuf, IWrap phi)))
+             else letrec_meval0
+                    ((ccompare_prod ccompare_string8 ccompare_nat),
+                      (equal_prod equal_string8 equal_nat))
+                    (card_UNIV_list, (ceq_list ceq_event_data),
+                      (cproper_interval_list ccompare_event_data),
+                      set_impl_list)
+                    size_iwrap lin
+                    (fun tsa dba w ->
+                      map_prod (mapa iset) (fun a -> IWrap a)
+                        (ieval [] j tsa (demb dba) (unwrap w)))
+                    j (p, m) i (ybuf @ mapa iset ys0) []
+                    (map_values (ccompare_prod ccompare_string8 ccompare_nat)
+                      (fun _ _ -> []) db)
+                    (IWrap phi_0))
            in
          let (ys, psia) =
            ieval rq j ts
@@ -72374,11 +72714,7 @@ let rec ieval
                (p, m) (mapa itab xs) db)
              psi
            in
-          (ys, ELetRec (p, m, lin, EPlain phi_e, psia, ia, ybufa)));;
-
-let rec demb
-  db = map_values (ccompare_prod ccompare_string8 ccompare_nat)
-         (fun _ -> mapa itab) db;;
+          (ys, ELetRec (p, m, lin, unwrap w, psia, ia, ybufa)));;
 
 let rec emstep
   tdb st =

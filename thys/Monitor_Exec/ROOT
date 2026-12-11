@@ -33,6 +33,7 @@ session Monitor_Exec = Monitor_Impl +
     Exec_Compiler
     Freeze_Hoisting
     Release_Sharing
+    Closure_Linearization
     Exec_Preparation
     Monomorphic_Exec
     Monomorphic_Remainder
