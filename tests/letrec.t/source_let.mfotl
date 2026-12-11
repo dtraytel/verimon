@@ -1,0 +1,1 @@
+LET E(x, y) = ONCE e(x, y) IN LETREC r(y) = E(1, y) OR (EXISTS z. r(z) AND E(z, y)) IN r(y)

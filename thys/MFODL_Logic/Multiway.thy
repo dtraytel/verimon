@@ -414,47 +414,47 @@ lemma sf_letpast_cmultiway_subst7:
         sf_letpast_cmultiway_subst6)
 
 lemma safe_letpast_convert_multiway: "safe_letpast p (convert_multiway \<phi>) = safe_letpast p \<phi>"
-proof (induction p \<phi> rule: safe_letpast.induct)
-  case (5 p e \<phi> \<psi>)
-  then show?case 
+proof (induction \<phi> arbitrary: p)
+  case (Let e \<phi> \<psi>)
+  then show ?case
     by (auto simp add: contains_pred_convert_multiway nfv_convert_multiway)
 next
-  case (6 p e \<phi> \<psi>)
+  case (Frz e \<phi> \<psi>)
   then show ?case 
     by (auto simp add: contains_pred_convert_multiway nfv_convert_multiway)
 next
-  case (7 p e \<phi> \<psi>)
+  case (LetPast e \<phi> \<psi>)
   then show ?case 
     by (auto simp add: contains_pred_convert_multiway nfv_convert_multiway)
 next
-  case(10 p \<phi> \<psi>)
+  case (And \<phi> \<psi>)
   then show ?case
     by (intro sf_letpast_cmultiway_conj)
 next
-  case (19 p \<phi> I \<psi>)
+  case (Release \<phi> I \<psi>)
   have "safe_letpast p (convert_multiway (\<psi> \<and>\<^sub>F \<phi>)) = safe_letpast p \<psi> \<squnion> safe_letpast p \<phi>"
-    using sf_letpast_cmultiway_conj[of p \<psi> \<phi>] 19 by simp
+    using sf_letpast_cmultiway_conj[of p \<psi> \<phi>] Release by simp
   then have "memL I 0 \<Longrightarrow> safe_letpast p ((convert_multiway (\<psi> \<and>\<^sub>F \<phi>)) \<^bold>R I (convert_multiway \<psi>)) 
     = AnyRec * (safe_letpast p \<phi> \<squnion> safe_letpast p \<psi>)"
-    using 19 by (simp add: sup_commute sup_left_commute)
+    using Release by (simp add: sup_commute sup_left_commute)
   moreover have "\<not> memL I 0 \<Longrightarrow> safe_letpast p (convert_multiway (release_safe_bounded \<phi> I \<psi>)) 
     = AnyRec * (safe_letpast p \<phi> \<squnion> safe_letpast p \<psi>)"
-    using 19 by (clarsimp simp: release_safe_bounded_def mult_sup_distrib mult.assoc[symmetric]
+    using Release by (clarsimp simp: release_safe_bounded_def mult_sup_distrib mult.assoc[symmetric]
          sf_letpast_cmultiway_subst5 sf_letpast_cmultiway_subst7 sf_letpast_cmultiway_conj 
          bot_rec_safety_def[symmetric] simp del: convert_multiway.simps(10))
       (simp add: sup.commute)
   ultimately show ?case
     by simp
 next
-  case(20 p I r)
+  case (MatchF I r)
   then show ?case
     by (simp add: regex.set_map image_image cong: image_cong)
 next
-  case(21 p I r)
+  case (MatchP I r)
   then show ?case
     by (simp add: regex.set_map image_image cong: image_cong)
 next
-  case (24 p e \<phi> \<psi>)
+  case (LetRec e \<phi> \<psi>)
   then show ?case
     by (auto simp add: contains_pred_convert_multiway nfv_convert_multiway)
 qed (auto simp add: image_image)

@@ -84,7 +84,7 @@ setup \<open>mono
 
 subsection \<open>Regular expressions and predicate tables\<close>
 
-text \<open>The recursion check's set operations stay generic: @{typ rec_safety} lacks the container
+text \<open>The recursion check's set operations stay generic: @{typ rec_mode} lacks the container
   sorts.\<close>
 
 setup \<open>mono

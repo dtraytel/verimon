@@ -26,6 +26,7 @@ session Monitor_Exec_Proof = Monitor_Impl_Proof +
     Exec_Compiler_Correctness
     Freeze_Hoisting_Correctness
     Release_Sharing_Correctness
+    Closure_Linearization_Correctness
     Exec_Preparation_Correctness
     Log_Monitor_Correctness
     Log_Monitor_Online
