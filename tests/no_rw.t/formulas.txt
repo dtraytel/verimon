@@ -1,0 +1,6 @@
+LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND tc(z, y)) IN tc(x, y)
+FRZ q(x) = a(x) IN ONCE[0,3] (q(x) AND b(x))
+EXISTS y. ONCE[0,3] P(x,y)
+P(x,y) AND x = 1
+(ONCE[0,3] P(x,y)) AND x = 1
+P(x,y) RELEASE[0,2] Q(x,y)
