@@ -159,8 +159,8 @@ conjunctions unless `-no_mw` is given (`eminit_verimon_no_rw` and `prepare_verim
 core language (`IMPLIES`, `FORALL`, `ONCE`, ... in terms of the core operators) and the
 algorithm's own evaluation of `RELEASE`: with 0 in the interval, the multiway conversion and
 the monitor's initialization (`minit0`) conjoin the left operand with the right one; with a
-nonzero lower bound, the multiway conversion keeps the release and `minit0` evaluates the
-bounded encoding `release_safe_bounded`.
+nonzero lower bound, the release is the right operand of a conjunction, which `minit0`
+evaluates as one node (`MAndRelease`).
 
 `thys/MFODL_Parser/README.md` and `thys/VeriMon_CLI/README.md` list where VeriMon's reading of
 the inputs differs from MonPoly's.
@@ -179,6 +179,12 @@ whenever VeriMon starts monitoring:
   otherwise the verdicts output are exactly the time points below the monitor's progress, with
   the tuples of values of the free variables that satisfy the formula there on every trace that
   extends the prefix.
+
+The progress of a release (theory `Progress` in `thys/Monitor_Algorithm_Proof`) is that of an
+until for every interval: a time point is decided once a later time point lies past its window.
+For a release with a nonzero lower bound this is never below the progress of the bounded
+encoding `release_safe_bounded`, which the monitor evaluated before; the theorem thus promises
+these verdicts earlier, and at the end of a log also those the encoding never reached.
 
 The log is read without the events that VeriMon skips, those of declared predicates that do
 not occur in the formula (with `-nofilterrel`, no event is skipped); the verdicts do not depend

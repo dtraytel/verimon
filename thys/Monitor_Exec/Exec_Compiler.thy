@@ -12,7 +12,8 @@ text \<open>The executable columns are the kernel's in ascending order.  Uncover
   \<open>EFail\<close>, which the caller rules out with @{const efail_nodes}.  A recursive definition runs
   the kernel's fixpoint loop with the executable evaluator (\<open>ELetRec\<close>); its body and the
   formula after \<open>IN\<close> are compiled, and either one with an uncovered node stays a kernel formula
-  (\<open>EKernel\<close>).\<close>
+  (\<open>EKernel\<close>).  A conjunction with a release without 0 in its interval is a kernel formula
+  as well.\<close>
 
 subsection \<open>Compiler\<close>
 
@@ -207,6 +208,8 @@ function (sequential) eof ::
               (if efail_nodes \<psi>d = 0 then \<psi>d else EKernel n ks cs \<psi>) i ybuf)
          else EKernel n ks cs (MLetRec p m kks lin \<phi> \<psi> i ybuf))
       else EFail)"
+| "eof n ks cs (MAndRelease k \<alpha> buf1 args \<phi> \<psi> buf2 nts t aux) =
+     EKernel n ks cs (MAndRelease k \<alpha> buf1 args \<phi> \<psi> buf2 nts t aux)"
   by pat_completeness (simp_all only: prod.inject mformula.inject mformula.distinct simp_thms)
 
 termination eof

@@ -15,6 +15,7 @@ session Monitor_Algorithm_Proof (AFP) = Monitor_Exec +
     Correct_Until
     Correct_Trigger
     Correct_Release
+    Correct_And_Release
     Correct_Regex
     Correct_Agg
     Monitor_Correctness

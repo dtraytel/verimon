@@ -43,13 +43,6 @@ lemma eframe_fv_list: "eframe (Formula.fv_list \<phi>) (ecols (Formula.fv_list \
 
 subsection \<open>Initial state of the kernel\<close>
 
-lemma fv_list_and_release_safe_bounded:
-  "Formula.fv (Formula.Release \<phi>' I \<psi>') \<subseteq> Formula.fv \<phi> \<Longrightarrow>
-   Formula.fv_list (and_release_safe_bounded \<phi> \<phi>' I \<psi>')
-     = Formula.fv_list (Formula.And \<phi> (Formula.Release \<phi>' I \<psi>'))"
-  by (simp add: and_release_safe_bounded_def release_safe_bounded_def always_safe_bounded_def
-      cols_union_subset)
-
 lemma minit_safe_state:
   assumes "mmonitorable \<phi>"
   shows "mstate_n (minit_safe \<phi>) = Formula.nfv \<phi>"
@@ -661,15 +654,11 @@ next
   qed
 next
   case (And_Release \<phi> \<phi>' I \<psi>')
-  have m: "minit0 n (Formula.And \<phi> (Formula.Release \<phi>' I \<psi>')) =
-      minit0 n (and_release_safe_bounded \<phi> \<phi>' I \<psi>')"
-    using And_Release.hyps(6) by (simp add: safe_assignment_def safe_dual_def)
-  have e: "Formula.fv_list (Formula.And \<phi> (Formula.Release \<phi>' I \<psi>'))
-      = Formula.fv_list (and_release_safe_bounded \<phi> \<phi>' I \<psi>')"
-    by (rule fv_list_and_release_safe_bounded[OF And_Release.hyps(7), symmetric])
-  show ?case unfolding m e
-    by (rule And_Release.IH(1)[OF _ And_Release.prems(2)[unfolded m e]])
-      (use And_Release.prems(1) in \<open>simp add: release_fvi(3)\<close>)
+  obtain args where m: "minit0 n (Formula.And \<phi> (Formula.Release \<phi>' I \<psi>')) =
+      MAndRelease (Formula.fv_list \<phi>) (minit0 n \<phi>) ([], []) args (minit0 n \<phi>') (minit0 n \<psi>') ([], []) [] 0 []"
+    using And_Release.hyps(2,6) by (simp add: safe_assignment_def init_and_release_def)
+  show ?case
+    by (simp only: m eof.simps) (rule EsKernel[OF eframe_fv_list])
 next
   case (Ands l pos neg)
   have part: "pos = filter safe_formula l" and negd: "neg = filter (\<lambda>a. \<not> safe_formula a) l"

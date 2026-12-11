@@ -2718,7 +2718,13 @@ type ('a, 'b, 'c) mformula = MRel of (event_data list) set |
   | MTP of mtrm * nat | MTS of mtrm |
   MLetRec of
     string * nat * nat list * bool * ('a, 'b, 'c) mformula *
-      ('a, 'b, 'c) mformula * nat * (event_data list) set list;;
+      ('a, 'b, 'c) mformula * nat * (event_data list) set list
+  | MAndRelease of
+      nat list * ('a, 'b, 'c) mformula *
+        ((event_data list) set list * (nat list * (event_data list) set) list) *
+        unit args_ext * ('a, 'b, 'c) mformula * ('a, 'b, 'c) mformula *
+        ((event_data list) set list * (event_data list) set list) * nat list *
+        nat * (nat * ((event_data list) set * (event_data list) set)) list;;
 
 let rec size_list
   x xa1 = match x, xa1 with x, [] -> zero_nata
@@ -2790,7 +2796,12 @@ let rec size_mformulaa
     | MTS x24 -> zero_nata
     | MLetRec (x251, x252, x253, x254, x255, x256, x257, x258) ->
         plus_nata (plus_nata (size_mformulaa x255) (size_mformulaa x256))
-          (suc zero_nata);;
+          (suc zero_nata)
+    | MAndRelease (x261, x262, x263, x264, x265, x266, x267, x268, x269, x2610)
+        -> plus_nata
+             (plus_nata (plus_nata (size_mformulaa x262) (size_mformulaa x265))
+               (size_mformulaa x266))
+             (suc zero_nata);;
 
 type 'a size = {size : 'a -> nat};;
 let size _A = _A.size;;
@@ -58128,6 +58139,16 @@ let rec split_assignment
     | uu, TS v -> failwith "undefined"
     | uu, LetRec (v, va, vb) -> failwith "undefined";;
 
+let rec init_and_release
+  minit0 n alpha phi i psi =
+    (if safe_formula phi
+      then MAndRelease
+             (fvi_list zero_nata alpha, minit0 n alpha, ([], []),
+               init_args i n (fvi_list zero_nata phi) (fvi_list zero_nata psi)
+                 true None,
+               minit0 n phi, minit0 n psi, ([], []), [], zero_nata, [])
+      else MRel ed_bot);;
+
 let rec release_left
   phi psi =
     (if safe_formula phi then (phi, true)
@@ -58567,9 +58588,8 @@ false, fvi_list zero_nata psia, minit0 n psia, ([], []))
                                | Until (_, _, _) -> MRel ed_bot
                                | Trigger (a, b, c) ->
                                  kinit_and_trigger minit0 n None phi a b c
-                               | Release (phia, i, psia) ->
-                                 minit0 n
-                                   (and_release_safe_bounded phi phia i psia)
+                               | Release (a, b, c) ->
+                                 init_and_release minit0 n phi a b c
                                | MatchF (_, _) -> MRel ed_bot
                                | MatchP (_, _) -> MRel ed_bot
                                | TP _ -> MRel ed_bot | TS _ -> MRel ed_bot
@@ -60559,7 +60579,12 @@ nat_subset (fvi_trm zero_nata (aggargs_f ag))
                  else EKernel
                         (n, ks, cs,
                           MLetRec (p, m, kks, lin, phi, psi, i, ybuf)))
-          else EFail);;
+          else EFail)
+    | n, ks, cs, MAndRelease (k, alpha, buf1, args, phi, psi, buf2, nts, t, aux)
+        -> EKernel
+             (n, ks, cs,
+               MAndRelease
+                 (k, alpha, buf1, args, phi, psi, buf2, nts, t, aux));;
 
 let rec eof_state
   n ks cs st =
@@ -70203,6 +70228,38 @@ let rec mmulti_join (_A1, _A2, _A3)
     (let (a, b) = mmulti_join_pw (_A1, _A2, _A3) a_pos a_neg l in
       reorder (_A1, _A2) cs a b);;
 
+let rec rel_alive
+  = function [] -> ed_bot
+    | [(t, (l, r))] -> r
+    | (t, (l, r)) :: v :: va ->
+        ed_union (ed_inter r l) (ed_inter r (rel_alive (v :: va)));;
+
+let rec release_verdict
+  args aux =
+    (match aux with [] -> ([], ed_unit_table)
+      | (t, _) :: _ ->
+        (let i = args_ivl args in
+         let pre = takeWhile (fun (u, _) -> not (memL i (minus_nata u t))) aux
+           in
+         let win =
+           takeWhile (fun (u, _) -> memR i (minus_nata u t))
+             (dropWhile (fun (u, _) -> not (memL i (minus_nata u t))) aux)
+           in
+          (if null win then ([], ed_unit_table)
+            else (args_R args,
+                   ed_union (foldr (fun (_, (l, _)) -> ed_union l) pre ed_bot)
+                     (rel_alive win)))));;
+
+let rec eval_and_release
+  args nt aux =
+    (let k =
+       size_lista
+         (takeWhile (fun (t, _) -> not (memR (args_ivl args) (minus_nata nt t)))
+           aux)
+       in
+      (mapa (fun i -> release_verdict args (drop i aux)) (upt zero_nata k),
+        drop k aux));;
+
 let rec eval_constraint
   cs (t1, (p, (c, t2))) x =
     equal_boola (eval_constraint0 c (meval_trm cs t1 x) (meval_trm cs t2 x)) p;;
@@ -71281,7 +71338,33 @@ let rec meval
                (p, m) xs db)
              psi
            in
-          (zs, MLetRec (p, m, cs, lin, phia, psia, ia, ybufa)));;
+          (zs, MLetRec (p, m, cs, lin, phia, psia, ia, ybufa)))
+    | j, n, ts, db,
+        MAndRelease (v_alpha, alpha, buf1, args, phi, psi, buf2, nts, t, aux)
+        -> (let (asa, alphaa) = meval j n ts db alpha in
+            let (xs, phia) = meval j n ts db phi in
+            let (ys, psia) = meval j n ts db psi in
+            let (auxa, (buf2a, (nt, ntsa))) =
+              mbuf2t_take
+                (fun l r u auxa ->
+                  auxa @
+                    [(u, (reorder (ceq_event_data, ccompare_event_data)
+                            (args_R args) (args_L args) l,
+                           r))])
+                aux (mbuf2_add xs ys buf2) t (nts @ ts)
+              in
+            let (zs_rel, auxb) = eval_and_release args nt auxa in
+            let (zs, buf1a) =
+              mbuf2_take
+                (fun r1 (a, b) ->
+                  bin_join
+                    (ceq_event_data, ccompare_event_data, equal_event_data)
+                    v_alpha r1 true a b)
+                (mbuf2_add asa zs_rel buf1)
+              in
+             (zs, MAndRelease
+                    (v_alpha, alphaa, buf1a, args, phia, psia, buf2a, ntsa, nt,
+                      auxb)));;
 
 let rec uassign1 p t d = take p d @ umeval_trm t d :: drop p d;;
 

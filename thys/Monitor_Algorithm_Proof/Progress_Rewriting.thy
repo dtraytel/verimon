@@ -16,12 +16,6 @@ lemma safe_progress_get_and: "safe_formula \<phi> \<Longrightarrow>
   Min ((\<lambda>\<phi>. progress \<sigma> P \<phi> j) ` set (get_and_list \<phi>)) = progress \<sigma> P \<phi> j"
   by (induction \<phi> rule: get_and_list.induct) auto
 
-lemma progress_release_safe_bounded_cong:
-  assumes "progress \<sigma> P \<phi> j = progress \<sigma> P' \<phi>' j" "progress \<sigma> P \<psi> j = progress \<sigma> P' \<psi>' j"
-  shows "progress \<sigma> P (release_safe_bounded \<phi> I \<psi>) j = progress \<sigma> P' (release_safe_bounded \<phi>' I \<psi>') j"
-  using assms
-  by (simp only: progress.simps release_safe_bounded_def always_safe_bounded_def Formula.eventually_def once_def Formula.TT_def)
-
 lemma progress_convert_multiway: "safe_formula \<phi> 
   \<Longrightarrow> progress \<sigma> P (convert_multiway \<phi>) j = progress \<sigma> P \<phi> j"
 proof (induction \<phi> arbitrary: P rule: safe_formula_induct)
@@ -110,8 +104,6 @@ next
     convert_multiway \<phi> \<and>\<^sub>F ((convert_multiway \<phi>') \<^bold>R I (convert_multiway \<psi>'))"
     by (auto simp: safe_assignment_iff is_constraint_iff)
   with And_Release show ?case
-    using progress_release_safe_bounded_cong[of \<sigma> P "convert_multiway \<phi>'" j P \<phi>'
-        "convert_multiway \<psi>'" \<psi>' I]
     by simp
 next
   case (Ands l)
@@ -185,7 +177,7 @@ subsection \<open> Normalization \<close>
 declare progress_le_gen[simp]
 
 lemma progress_map_formula[simp]: "progress \<sigma> P (Formula.formula.map_formula f \<phi>) j = progress \<sigma> P \<phi> j"
-  by (induct \<phi> arbitrary: P j rule: formula_release_safe_bounded_induct)
+  by (induct \<phi> arbitrary: P j)
     (auto simp: letpast_progress_def letrec_progress_def frz_progress_def progress_regex_def regex.set_map image_image)
 lemma progress_neg_dual[simp]: "progress \<sigma> P (neg_dual \<phi>) j = progress \<sigma> P \<phi> j"
   by (cases \<phi>) (auto simp: neg_dual_def)
@@ -337,7 +329,6 @@ proof (induction \<phi> t arbitrary: P rule: rewrite.induct)
       by (simp add: Let_def)
     show ?thesis
       unfolding eq using "2.IH"(4)[OF False P] "2.IH"(5)[OF False refl P] "2.IH"(6)[OF False refl refl P]
-        progress_release_safe_bounded_cong[OF "2.IH"(5)[OF False refl P] "2.IH"(6)[OF False refl refl P], of I]
       by simp
   qed
 next
@@ -706,7 +697,6 @@ next
   case (28 \<phi> I \<psi> t)
   then show ?case
     using "28.IH"(1)[OF "28.prems"] "28.IH"(2)[OF "28.prems"]
-      progress_release_safe_bounded_cong[OF "28.IH"(1)[OF "28.prems"] "28.IH"(2)[OF "28.prems"], of I]
     by simp
 next
   case (38 p \<phi> \<psi> t)
@@ -777,7 +767,7 @@ proof (induction \<phi> arbitrary: P j rule: order_conjuncts.induct)
 next
   case (16 \<phi> I \<psi>)
   then show ?case
-    using progress_release_safe_bounded_cong[OF "16.IH"(1) "16.IH"(2), where I=I] by simp
+    by simp
 qed (auto simp: order_conjuncts_nfv letpast_progress_def letrec_progress_def frz_progress_def
     progress_regex_def regex.set_map image_image)
 

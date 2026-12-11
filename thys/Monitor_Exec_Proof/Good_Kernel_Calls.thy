@@ -362,20 +362,6 @@ proof -
     case Or
     with wf wty show ?thesis
       by (auto elim: wty_formula.cases)
-  next
-    case (And_Release I \<phi>1 \<psi>1 \<alpha>1)
-    then have \<chi>: "\<chi> = formula.And \<alpha>1 (formula.Release \<phi>1 I \<psi>1)"
-      and wfR: "kwf_mformula \<sigma> j0 P V n R (MOr k1 \<phi> k2 \<psi> buf) (and_release_safe_bounded \<alpha>1 \<phi>1 I \<psi>1)"
-      by simp_all
-    from wty have wty\<alpha>: "S, E \<turnstile> \<alpha>1" and wty\<phi>: "S, E \<turnstile> \<phi>1" and wty\<psi>: "S, E \<turnstile> \<psi>1"
-      unfolding \<chi> by (auto dest: wty_formulaD)
-    have "S, E \<turnstile> formula.And \<alpha>1 (formula.Neg (Formula.eventually I Formula.TT))"
-      "S, E \<turnstile> formula.And \<alpha>1 (release_safe_bounded \<phi>1 I \<psi>1)"
-      using wty\<alpha> wty\<phi> wty\<psi>
-      by (auto simp: Formula.eventually_def release_safe_bounded_def
-          always_safe_bounded_def once_def intro!: wty_formula.intros)
-    with wfR show ?thesis
-      by (auto simp: and_release_safe_bounded_def)
   qed simp_all
   then obtain a b where wfOr: "kwf_mformula \<sigma> j0 P V n R (MOr k1 \<phi> k2 \<psi> buf) (Formula.Or a b)"
     and wtya: "S, E \<turnstile> a" and wtyb: "S, E \<turnstile> b"

@@ -173,13 +173,9 @@ function (sequential) progress :: "(Formula.name \<times> nat \<rightharpoonup> 
 | "progress P (Formula.Until \<phi> I \<psi>) j =
     Inf {i. \<forall>k. k < j \<and> k \<le> min (progress P \<phi> j) (progress P \<psi> j) \<longrightarrow> memR I (\<tau> \<sigma> k - \<tau> \<sigma> i)}"
 | "progress P (Formula.Trigger \<phi> I \<psi>) j = min (progress P \<phi> j) (progress P \<psi> j)"
-| "progress P (Formula.Release \<phi> I \<psi>) j = (
-    \<comment> \<open>without 0 in the interval: progress of the rewriting\<close>
-    if mem I 0 \<or> \<not> bounded I then
-      Inf {i. \<forall>k. k < j \<and> k \<le> min (progress P \<phi> j) (progress P \<psi> j) \<longrightarrow> memR I (\<tau> \<sigma> k - \<tau> \<sigma> i)}
-    else
-      (progress P (release_safe_bounded \<phi> I \<psi>) j)
-    )"| "progress P (Formula.MatchP I r) j = min_regex_default (progress P) r j"
+| "progress P (Formula.Release \<phi> I \<psi>) j =
+    Inf {i. \<forall>k. k < j \<and> k \<le> min (progress P \<phi> j) (progress P \<psi> j) \<longrightarrow> memR I (\<tau> \<sigma> k - \<tau> \<sigma> i)}"
+| "progress P (Formula.MatchP I r) j = min_regex_default (progress P) r j"
 | "progress P (Formula.MatchF I r) j =
     Inf {i. \<forall>k. k < j \<and> k \<le> min_regex_default (progress P) r j \<longrightarrow> memR I (\<tau> \<sigma> k - \<tau> \<sigma> i)}"
 | "progress P (Formula.TP t) j = j"
@@ -255,12 +251,6 @@ lemma progress_eventually_or[simp]: "progress P (eventually I (Formula.Or \<phi>
   unfolding progress_eventually min_Inf[OF progress_eventually_nempty progress_eventually_nempty]
   by (cases "progress P \<phi> j \<le> progress P \<psi> j") (auto intro: arg_cong[where ?f=Inf])
 
-lemma progress_release_safe_bounded_evtl: 
-  "min (progress P (Formula.eventually I Formula.TT) j) (progress P (release_safe_bounded \<phi> I \<psi>) j)
-  = progress P (release_safe_bounded \<phi> I \<psi>) j"
-  unfolding release_safe_bounded_def
-  by (auto simp: progress_eventually)
-
 lemma progress_eventually_monos:
   assumes "progress P \<phi> j \<le> progress P' \<psi> j'" and "j \<le> j'"
   shows "(progress P (Formula.eventually I \<phi>) j) \<le> (progress P' (Formula.eventually I \<psi>) j')"
@@ -271,24 +261,6 @@ lemma progress_eventually_monos:
   using assms 
   by (auto simp: progress_eventually intro!: cInf_superset_mono
           elim!: allE[of "\<lambda>x. \<exists>k<j'. k \<le> _ \<and> \<not> memR _ (\<tau> \<sigma> k - \<tau> \<sigma> x)" j'])
-
-lemma progress_and_release_rewrite_bounded:
-  assumes "\<not> mem I 0" "bounded I"
-  shows "Progress.progress \<sigma> P (and_release_safe_bounded \<phi> \<phi>' I \<psi>') j 
-  = progress P (formula.And \<phi> (formula.Release \<phi>' I \<psi>')) j"
-proof -
-  have "progress P (formula.And \<phi> (formula.Release \<phi>' I \<psi>')) j 
-  = min (progress P \<phi> j) 
-      (min (progress P (Formula.eventually I Formula.TT) j) 
-          (progress P (release_safe_bounded \<phi>' I \<psi>') j))"
-    using assms
-    by (auto simp only: progress_release_safe_bounded_evtl[of P I j \<phi>' \<psi>'] 
-        progress.simps split: if_splits)
-  then show ?thesis
-    using assms
-    unfolding and_release_safe_bounded_def
-    by (auto simp: progress_eventually)
-qed
 
 definition "progress_regex P = min_regex_default (progress P)"
 definition "letpast_progress P p \<phi> j = \<Sqinter>{i. i \<le> j \<and> i = progress (P(p \<mapsto> i)) \<phi> j}"
@@ -365,89 +337,13 @@ next
         intro!: cInf_superset_mono)
 next
   case (Release \<phi> I \<psi>) case 1
-  show ?case
-  proof (cases "mem I 0 \<or> \<not> bounded I")
-    case True
-    then show ?thesis 
-      using Release 
-      by (auto intro!: cInf_lower)
-  next
-    case False
-    have fact1: "progress \<sigma> P (Formula.eventually I Formula.TT) j \<le> j"
-      by (simp add: progress_eventually) (rule cInf_lower; clarsimp)
-    have fact2: "(progress \<sigma> P (Formula.eventually I \<psi>') j) \<le> progress \<sigma> P \<psi>' j" 
-      for \<psi>' :: "'b Formula.formula"
-      by (simp add: progress_eventually) (rule cInf_lower; clarsimp)
-    hence "(progress \<sigma> P (always_safe_bounded I \<psi>) j) \<le> progress \<sigma> P \<psi> j"
-      by (clarsimp simp: always_safe_bounded_def)
-        (meson min_le_iff_disj)
-    thus ?thesis
-      using Release(1,3)[OF 1] 1 False fact1 fact2 min.coboundedI1
-      by (auto simp add: release_safe_bounded_def)
-  qed
+  then show ?case
+    by (auto intro!: cInf_lower)
 next
   case (Release \<phi> I \<psi>) case 2
-  show ?case 
-  proof (cases "mem I 0 \<or> \<not> bounded I")
-    case True
-    let ?A = "\<lambda>P j. {i. \<forall>k. k < j \<and> k \<le> min (progress \<sigma> P \<phi> j) (progress \<sigma> P \<psi> j)
-      \<longrightarrow> memR I (\<tau> \<sigma> k - \<tau> \<sigma> i)}"
-    have \<phi>: "progress \<sigma> P \<phi> j \<le> progress \<sigma> P' \<phi> j'"
-      and \<psi>: "progress \<sigma> P \<psi> j \<le> progress \<sigma> P' \<psi> j'"
-      using Release(2,4)[OF 2] by auto
-    have "?A P' j' \<subseteq> ?A P j"
-      using \<phi> \<psi> 2(1) by auto
-    moreover have "?A P' j' \<noteq> {}"
-      by (auto intro!: exI[of _ j'])
-    ultimately have "Inf (?A P j) \<le> Inf (?A P' j')"
-      by (intro cInf_superset_mono) auto
-    with True show ?thesis
-      by simp  next
-    case False
-    have fact1: "progress \<sigma> P (Formula.eventually I Formula.TT) j 
-      \<le> progress \<sigma> P' (Formula.eventually I Formula.TT) j'"
-      and fact2: "progress \<sigma> P (Formula.eventually (flip_int_less_lower I) \<phi>) j
-      \<le> progress \<sigma> P' (Formula.eventually (flip_int_less_lower I) \<phi>) j'"
-      using 2(1) False Release(2,4)[OF 2]
-      by (auto simp: progress_eventually intro!: cInf_superset_mono exI[of _ j'] 
-          elim!: allE[of "\<lambda>x. \<exists>k<j'. k \<le> _ \<and> \<not> memR _ (\<tau> \<sigma> k - \<tau> \<sigma> x)" j'])
-    have fact3: "(progress \<sigma> P (Formula.eventually I \<psi>') j) 
-        \<le> (progress \<sigma> P' (Formula.eventually I \<psi>') j')" 
-      and fact4: "(progress \<sigma> P (Formula.eventually (int_remove_lower_bound I) \<psi>') j) 
-        \<le> (progress \<sigma> P' (Formula.eventually (int_remove_lower_bound I) \<psi>') j')"
-      and fact5: "(progress \<sigma> P (Formula.eventually (flip_int_less_lower I) \<psi>') j) 
-        \<le> (progress \<sigma> P' (Formula.eventually (flip_int_less_lower I) \<psi>') j')"
-      if "progress \<sigma> P \<psi>' j \<le> progress \<sigma> P' \<psi>' j'"
-      for \<psi>' :: "'b Formula.formula"
-      using progress_eventually_monos[OF that 2(1)] 
-      by blast+
-    hence "(progress \<sigma> P (always_safe_bounded I \<psi>) j) 
-        \<le> (progress \<sigma> P' (always_safe_bounded I \<psi>) j')" 
-      using Release(2,4)[OF 2] 2(1) 
-      by (clarsimp simp: always_safe_bounded_def min_le_iff_disj)
-    moreover have "progress \<sigma> P (Formula.Next all (Formula.Until \<psi> (int_remove_lower_bound I) (Formula.And \<psi> \<phi>))) j
-      \<le> progress \<sigma> P' (Formula.Next all (Formula.Until \<psi> (int_remove_lower_bound I) (Formula.And \<psi> \<phi>))) j'"
-    proof -
-      let ?S = "\<lambda>P j. {i. \<forall>k. k < j \<and> k \<le> progress \<sigma> P \<psi> j \<and> k \<le> progress \<sigma> P \<phi> j
-        \<longrightarrow> memR (int_remove_lower_bound I) (\<tau> \<sigma> k - \<tau> \<sigma> i)}"
-      have "?S P' j' \<subseteq> ?S P j"
-        using Release(2,4)[OF 2] 2(1) by auto
-      moreover have "?S P' j' \<noteq> {}"
-        by (auto intro!: exI[of _ j'])
-      ultimately have "Inf (?S P j) \<le> Inf (?S P' j')"
-        by (intro cInf_superset_mono) auto
-      then show ?thesis
-        by (simp add: diff_le_mono)
-    qed
-    then have "progress \<sigma> P (Formula.eventually (flip_int_less_lower I)
-        (Formula.Next all (Formula.Until \<psi> (int_remove_lower_bound I) (Formula.And \<psi> \<phi>)))) j
-      \<le> progress \<sigma> P' (Formula.eventually (flip_int_less_lower I)
-        (Formula.Next all (Formula.Until \<psi> (int_remove_lower_bound I) (Formula.And \<psi> \<phi>)))) j'"
-      by (rule fact5)
-    ultimately show ?thesis
-      using False fact1 fact2
-      by (simp add: release_safe_bounded_def del: min.bounded_iff) (intro min.mono; assumption)
-  qed
+  with Release(2,4)[of j j' P P'] show ?case
+    by (auto 0 3 dest: memR_nonzeroD less_\<tau>D spec[of _ j']
+        intro!: cInf_superset_mono)
 next
   case (MatchF I r) case 1
   then show ?case
@@ -799,9 +695,7 @@ next
 next
   case (19 p \<phi> I \<psi>)
   then show ?case
-    by (auto simp: release_safe_bounded_def Formula.eventually_def
-        intro!: arg_cong2[where f=min])
-      (clarsimp simp: always_safe_bounded_def progress_eventually)
+    by (auto intro!: arg_cong2[where f=min])
 next
   case (24 p e \<phi> \<psi>)
   let ?en = "(e, Formula.nfv \<phi>)"
@@ -1900,7 +1794,7 @@ lemma progress_ge_gen:
   fixes \<phi> :: "'t Formula.formula"
   shows "Safety.future_bounded \<phi> \<Longrightarrow>
    \<exists>P j. dom P = S \<and> range_mapping i j P \<and> i \<le> progress \<sigma> P \<phi> j"
-proof (induction \<phi> arbitrary: i S rule: formula_release_safe_bounded_induct)
+proof (induction \<phi> arbitrary: i S)
   case (Pred e ts)
   then show ?case
     by (intro exI[of _ "\<lambda>e. if e \<in> S then Some i else None"])
@@ -2380,77 +2274,45 @@ next
       (auto elim!: pred_mapping_le intro: max_mapping_cobounded1 split: if_splits)
 next
   case (Release \<phi>1 I \<phi>2)
-  from Release(4) have "bounded (flip_int_double_upper I)"
-    by (transfer) auto
-  then obtain m where "\<not> memR (flip_int_double_upper I) m"
+  from Release.prems obtain m where "\<not> memR I m"
     by (auto simp: bounded_memR)
-
-  then obtain i' where "i < i'" and 1: "\<not> memR (flip_int_double_upper I) (\<tau> \<sigma> i' - \<tau> \<sigma> i)"
+  then obtain i' where "i < i'" and 1: "\<not> memR I (\<tau> \<sigma> i' - \<tau> \<sigma> i)"
     using ex_le_\<tau>[where x="\<tau> \<sigma> i + m" and s=\<sigma> and i="Suc i"]
     by atomize_elim (auto simp add: less_eq_Suc_le memR_antimono)
-  then have not_mem_I: "\<not> memR I (\<tau> \<sigma> i' - \<tau> \<sigma> i)"
-    using memR_flip_int_double_upper
-    by auto
-
-  show ?case
-  proof (cases "mem I 0 \<or> \<not> bounded I")
-    case True
-    obtain P1 j1 
-      where P1: "dom P1 = S" "range_mapping (Suc i') j1 P1" "Suc i' \<le> progress \<sigma> P1 \<phi>1 j1"
-      using Release(4) True
-      by (atomize_elim, intro Release(1)) 
-        (auto simp: pred_mapping_alt dom_def)
-    obtain P2 j2 
-      where P2: "dom P2 = S" "range_mapping (Suc i') j2 P2" "Suc i' \<le> progress \<sigma> P2 \<phi>2 j2"
-      using Release(4) True
-      by (atomize_elim, intro Release(2)) 
-        (auto simp: pred_mapping_alt dom_def)
-    let ?P12 = "max_mapping P1 P2"
-
-    have "i \<le> progress \<sigma> ?P12 (Formula.Release \<phi>1 I \<phi>2) (max j1 j2)"
-      unfolding progress.simps if_P[OF True]
-    proof (intro cInf_greatest, goal_cases nonempty greatest)
-      case nonempty
-      then show ?case
-        by (auto simp: trans_le_add1[OF \<tau>_mono] intro!: exI[of _ "max j1 j2"])
-    next
-      case (greatest x)
-      from P1(2,3) have "i' < j1"
-        by (auto simp: less_eq_Suc_le intro!: progress_le_gen elim!: order.trans pred_mapping_mono_strong)
-      then have "i' < max j1 j2" by simp
-      have "progress \<sigma> P1 \<phi>1 j1 \<le> progress \<sigma> ?P12 \<phi>1 (max j1 j2)"
-        using P1(1) P2(1) pred_mapping_max_mapping[of j1 P1 j2 P2] 
-          range_mapping_to_pred_mapping[OF P1(2)]
-          range_mapping_to_pred_mapping[OF P2(2)]
-        by (auto intro!: progress_mono_gen max_mapping_cobounded1)
-      moreover have "progress \<sigma> P2 \<phi>2 j2 \<le> progress \<sigma> ?P12 \<phi>2 (max j1 j2)"
-        using P1(1) P2(1) pred_mapping_max_mapping[of j1 P1 j2 P2] 
-          range_mapping_to_pred_mapping[OF P1(2)]
-          range_mapping_to_pred_mapping[OF P2(2)]
-        by (auto intro!: progress_mono_gen max_mapping_cobounded2)
-      ultimately have "i' \<le> min (progress \<sigma> ?P12 \<phi>1 (max j1 j2)) (progress \<sigma> ?P12 \<phi>2 (max j1 j2))"
-        using P1(3) P2(3) by simp
-      with greatest \<open>i' < max j1 j2\<close> have
-        "memR (flip_int_double_upper I) (\<tau> \<sigma> i' - \<tau> \<sigma> x) \<or> memR (I) (\<tau> \<sigma> i' - \<tau> \<sigma> x)"
-        by auto
-      with 1 not_mem_I have "\<tau> \<sigma> i < \<tau> \<sigma> x"
-        by (auto 0 3 elim: contrapos_np)
-      then show ?case by (auto dest!: less_\<tau>D)
-    qed
-    then show ?thesis
-      using P1 P2 \<open>i < i'\<close>
-      by (intro exI[of _ "max_mapping P1 P2"] exI[of _ "max j1 j2"]) (auto simp: range_mapping_relax)
+  from Release.prems obtain P1 j1 where P1: "dom P1 = S" "range_mapping (Suc i') j1 P1" "Suc i' \<le> progress \<sigma> P1 \<phi>1 j1"
+    by (atomize_elim, intro Release(1)) (auto simp: pred_mapping_alt dom_def)
+  from Release.prems obtain P2 j2 where P2: "dom P2 = S" "range_mapping (Suc i') j2 P2" "Suc i' \<le> progress \<sigma> P2 \<phi>2 j2"
+    by (atomize_elim, intro Release(2)) (auto simp: pred_mapping_alt dom_def)
+  let ?P12 = "max_mapping P1 P2"
+  have "i \<le> progress \<sigma> ?P12 (Formula.Release \<phi>1 I \<phi>2) (max j1 j2)"
+    unfolding progress.simps
+  proof (intro cInf_greatest, goal_cases nonempty greatest)
+    case nonempty
+    then show ?case
+      by (auto simp: trans_le_add1[OF \<tau>_mono] intro!: exI[of _ "max j1 j2"])
   next
-    case False
-    have "\<not> memL I 0"
-      using False memR_zero by blast
-    then have "bounded (flip_int_less_lower I)"
-      using flip_int_less_lower_props by blast
-    with Release(4) False have future_bounded: "Safety.future_bounded (release_safe_bounded \<phi>1 I \<phi>2)"
-      by (simp add: release_safe_bounded_def)
-    show ?thesis 
-      using Release(3)[OF False future_bounded] False by auto
+    case (greatest x)
+    from P1(2,3) have "i' < j1"
+      by (auto simp: less_eq_Suc_le intro!: progress_le_gen elim!: order.trans pred_mapping_mono_strong)
+    then have "i' < max j1 j2" by simp
+    have "progress \<sigma> P1 \<phi>1 j1 \<le> progress \<sigma> ?P12 \<phi>1 (max j1 j2)"
+      using P1 P2
+      by (auto intro!: progress_mono_gen max_mapping_cobounded1)
+         (auto simp: range_mapping_to_pred_mapping pred_mapping_max_mapping)
+    moreover have "progress \<sigma> P2 \<phi>2 j2 \<le> progress \<sigma> ?P12 \<phi>2 (max j1 j2)"
+      using P1 P2
+      by (auto intro!: progress_mono_gen max_mapping_cobounded2)
+         (auto simp: range_mapping_to_pred_mapping pred_mapping_max_mapping)
+    ultimately have "i' \<le> min (progress \<sigma> ?P12 \<phi>1 (max j1 j2)) (progress \<sigma> ?P12 \<phi>2 (max j1 j2))"
+      using P1(3) P2(3) by simp
+    with greatest \<open>i' < max j1 j2\<close> have "memR I (\<tau> \<sigma> i' - \<tau> \<sigma> x)"
+      by simp
+    with 1 have "\<tau> \<sigma> i < \<tau> \<sigma> x"
+      by (auto 0 3 elim: contrapos_np)
+    then show ?case by (auto dest!: less_\<tau>D)
   qed
+  with P1 P2 \<open>i < i'\<close> show ?case
+    by (intro exI[of _ "max_mapping P1 P2"] exI[of _ "max j1 j2"]) (auto simp: range_mapping_relax)
 next
   case (MatchP I r)
   then show ?case
@@ -2591,53 +2453,23 @@ next
     qed simp
   qed (simp add: bounded_memR)
 next
-  case (Release \<phi> I \<psi> P j)
+  case (Release \<phi>1 I \<phi>2)
   have *: "i \<le> j - 1 \<longleftrightarrow> i < j" if "j \<noteq> 0" for i
     using that by auto
   with Release show ?case
-  proof (cases "mem I 0 \<or> \<not> bounded I")
-    case mem: True
-    show ?thesis
-      using mem Release
-    proof (cases "bounded I")
-      case True
-      then show ?thesis
-        using mem
-      proof (cases "j")
-        case (Suc n)
-        with * Release show ?thesis
-          using \<tau>_mono[THEN trans_le_add1] mem
-          by (auto 6 0
-              intro!: box_equals[OF arg_cong[where f=Inf]
-                cInf_restrict_nat[symmetric, where x=n] 
-                cInf_restrict_nat[symmetric, where x=n]])
-      qed (simp add: Release)
-    qed (auto simp add: bounded_memR)
-  next
-    case False
-    have obs: "progress \<sigma> P \<psi>' j = progress \<sigma>' P \<psi>' j 
-    \<Longrightarrow> progress \<sigma> P (Formula.eventually J \<psi>') j = progress \<sigma>' P (Formula.eventually J \<psi>') j"
-      for \<psi>':: "'c Formula.formula" and J
-      using Release.prems
-      by (auto simp: fun_eq_iff progress_eventually 
-          intro!: arg_cong[where f="(\<lambda>X. \<Sqinter> X)"] 
-          arg_cong[where f=Collect] iff_allI)
-        (metis memR_nonzeroD less_\<tau>D  order.strict_trans zero_less_diff)+
-    have "progress \<sigma> P Formula.TT j = progress \<sigma>' P Formula.TT j"
-      by auto
-    moreover have "progress \<sigma> P (formula.Until \<psi> (int_remove_lower_bound I) (formula.And \<psi> \<phi>)) j 
-      = progress \<sigma>' P (formula.Until \<psi> (int_remove_lower_bound I) (formula.And \<psi> \<phi>)) j"
-      using Release.prems
-      by (auto simp: fun_eq_iff intro!: arg_cong[where f="(\<lambda>X. \<Sqinter> X)"] 
-          arg_cong[where f=Collect])
-        (metis Release.IH less_\<tau>D less_or_eq_imp_le memR_nonzeroD 
-          order_less_le_trans zero_less_diff)+
-    ultimately show ?thesis 
-      using Release False obs
-      by (auto simp: release_safe_bounded_def always_safe_bounded_def
-          simp del: progress.simps(16)
-          intro!: arg_cong2[where f=min] arg_cong[where f="\<lambda>x. x - Suc 0"])
-  qed
+  proof (cases "bounded I")
+    case True
+    then show ?thesis
+    proof (cases "j")
+      case (Suc n)
+      with * Release show ?thesis
+        using \<tau>_mono[THEN trans_le_add1]
+        by (auto 6 0
+            intro!: box_equals[OF arg_cong[where f=Inf]
+              cInf_restrict_nat[symmetric, where x=n] 
+              cInf_restrict_nat[symmetric, where x=n]])
+    qed simp
+  qed (simp add: bounded_memR)
 next
   case (MatchP I r P j)
   have *: "i \<le> j - 1 \<longleftrightarrow> i < j" if "j \<noteq> 0" for i
@@ -2669,7 +2501,7 @@ lemma sat_prefix_conv_gen:
     (\<And>p n v i \<phi>. (p, n) \<in> dom V \<Longrightarrow> i < the (P (p, n)) \<Longrightarrow> n = length v \<Longrightarrow>
       the (V (p, n)) v i = the (V' (p, n)) v i) \<Longrightarrow>
     Formula.sat \<sigma> V v i \<phi> \<longleftrightarrow> Formula.sat \<sigma>' V' v i \<phi>"
-proof (induction \<phi> arbitrary: P V V' v i rule: formula_release_safe_bounded_induct)
+proof (induction \<phi> arbitrary: P V V' v i)
   case (Pred e ts)
   let ?en = "(e, length ts)"
   from Pred.prems(1,4) have "i < plen \<pi>"
@@ -3052,244 +2884,74 @@ next
     unfolding sat.simps by (simp add: \<tau>_eq sat_\<phi> sat_\<psi>)
 next
   case (Release \<phi> I \<psi>)
+  from Release.prems have [simp]: "bounded I"
+    by (cases "bounded I") (auto simp: bounded_memR Inf_UNIV_nat)
+  from Release.prems obtain j where "\<not> memR I (\<tau> \<sigma> j - \<tau> \<sigma> i)"
+    "j \<le> progress \<sigma> P \<phi> (plen \<pi>)" "j \<le> progress \<sigma> P \<psi> (plen \<pi>)"
+    by atomize_elim (auto 0 4 simp add: less_eq_Suc_le not_le intro: Suc_leI dest: spec[of _ "i"]
+      dest!: le_cInf_iff[THEN iffD1, rotated -1])
+  then have 1: "k < progress \<sigma> P \<phi> (plen \<pi>)" and 2: "k < progress \<sigma> P \<psi> (plen \<pi>)"
+    if "memR I (\<tau> \<sigma> k - \<tau> \<sigma> i)" for k
+    using that
+    by (auto 0 3 elim!: order.strict_trans2[rotated] elim: contrapos_np intro!: less_\<tau>D[of \<sigma> k j])
+  have 3: "k < plen \<pi>" if "memR I (\<tau> \<sigma> k - \<tau> \<sigma> i)" for k
+    using 1[OF that] progress_le_gen[OF Release.prems(4)] by (rule order.strict_trans2)
 
- have \<tau>_prefix_diff_conv: "\<And>k i. k < plen \<pi> \<Longrightarrow> (\<tau> \<sigma> k - \<tau> \<sigma> i) = (\<tau> \<sigma>' k - \<tau> \<sigma>' i)"
-  proof -
-    fix k i
-    assume assm: "k < plen \<pi>"
-    {
-      assume "i \<le> k"
-      then have "(\<tau> \<sigma> k - \<tau> \<sigma> i) = (\<tau> \<sigma>' k - \<tau> \<sigma>' i)"
-        using assm \<tau>_prefix_conv[OF assms(1,2)]
-        by auto
-    }
-    moreover {
-      assume "i > k"
-      then have
-        "\<tau> \<sigma> k - \<tau> \<sigma> i = 0"
-        "\<tau> \<sigma>' k - \<tau> \<sigma>' i = 0"
-        by auto
-      then have "(\<tau> \<sigma> k - \<tau> \<sigma> i) = (\<tau> \<sigma>' k - \<tau> \<sigma>' i)"
-        by auto
-    }
-    ultimately show "(\<tau> \<sigma> k - \<tau> \<sigma> i) = (\<tau> \<sigma>' k - \<tau> \<sigma>' i)" 
-      using not_le_imp_less by blast
+  from Release.prems have "i < progress \<sigma>' P (Formula.Release \<phi> I \<psi>) (plen \<pi>)"
+    unfolding progress_prefix_conv[OF assms(1,2)] by simp
+  then obtain j where "\<not> memR I (\<tau> \<sigma>' j - \<tau> \<sigma>' i)"
+    "j \<le> progress \<sigma>' P \<phi> (plen \<pi>)" "j \<le> progress \<sigma>' P \<psi> (plen \<pi>)"
+    by atomize_elim (auto 0 4 simp add: less_eq_Suc_le not_le intro: Suc_leI dest: spec[of _ "i"]
+      dest!: le_cInf_iff[THEN iffD1, rotated -1])
+  then have 11: "k < progress \<sigma> P \<phi> (plen \<pi>)" and 21: "k < progress \<sigma> P \<psi> (plen \<pi>)"
+    if "memR I (\<tau> \<sigma>' k - \<tau> \<sigma>' i)" for k
+    unfolding progress_prefix_conv[OF assms(1,2)]
+    using that
+    by (auto 0 3 elim!: order.strict_trans2[rotated] elim: contrapos_np intro!: less_\<tau>D[of \<sigma>' k j])
+  have 31: "k < plen \<pi>" if "memR I (\<tau> \<sigma>' k - \<tau> \<sigma>' i)" for k
+    using 11[OF that] progress_le_gen[OF Release.prems(4)] by (rule order.strict_trans2)
+
+  have \<tau>_eq: "\<tau> \<sigma> k = \<tau> \<sigma>' k" if "memR I (\<tau> \<sigma> k - \<tau> \<sigma> i)" for k
+    using that by (rule \<tau>_prefix_conv[OF assms(1,2) 3])
+  have \<tau>_eq': "\<tau> \<sigma> k = \<tau> \<sigma>' k" if "memR I (\<tau> \<sigma>' k - \<tau> \<sigma>' i)" for k
+    using that by (rule \<tau>_prefix_conv[OF assms(1,2) 31])
+  have i_in: "memR I (\<tau> \<sigma> i - \<tau> \<sigma> i)" "memR I (\<tau> \<sigma>' i - \<tau> \<sigma>' i)"
+    by auto
+  have memR_iff: "memR I (\<tau> \<sigma> k - \<tau> \<sigma> i) \<longleftrightarrow> memR I (\<tau> \<sigma>' k - \<tau> \<sigma>' i)" for k
+  proof
+    assume a: "memR I (\<tau> \<sigma> k - \<tau> \<sigma> i)"
+    then show "memR I (\<tau> \<sigma>' k - \<tau> \<sigma>' i)"
+      unfolding \<tau>_eq[OF a] \<tau>_eq[OF i_in(1)] .
+  next
+    assume a: "memR I (\<tau> \<sigma>' k - \<tau> \<sigma>' i)"
+    then show "memR I (\<tau> \<sigma> k - \<tau> \<sigma> i)"
+      unfolding \<tau>_eq'[OF a, symmetric] \<tau>_eq'[OF i_in(2), symmetric] .
   qed
-
-  show ?case
-  proof (cases "mem I 0 \<or> \<not> bounded I")
+  have memR_le: "memR I (\<tau> \<sigma> k - \<tau> \<sigma> i)" if "memR I (\<tau> \<sigma> j - \<tau> \<sigma> i)" "k \<le> j" for j k
+    using that(1) diff_le_mono[OF \<tau>_mono[OF that(2)]] by (rule memR_antimono)
+  have sat1: "Formula.sat \<sigma> V v k \<phi> \<longleftrightarrow> Formula.sat \<sigma>' V' v k \<phi>"
+    if "memR I (\<tau> \<sigma> k - \<tau> \<sigma> i)" for k
+    using that by (rule Release.IH(1)[OF 1 Release.prems(2-5)])
+  have sat2: "Formula.sat \<sigma> V v k \<psi> \<longleftrightarrow> Formula.sat \<sigma>' V' v k \<psi>"
+    if "memR I (\<tau> \<sigma> k - \<tau> \<sigma> i)" for k
+    using that by (rule Release.IH(2)[OF 2 Release.prems(2-5)])
+  have "(mem I (\<tau> \<sigma> j - \<tau> \<sigma> i) \<longrightarrow> Formula.sat \<sigma> V v j \<psi> \<or> (\<exists>k\<in>{i..<j}. Formula.sat \<sigma> V v k \<phi>)) \<longleftrightarrow>
+    (mem I (\<tau> \<sigma>' j - \<tau> \<sigma>' i) \<longrightarrow> Formula.sat \<sigma>' V' v j \<psi> \<or> (\<exists>k\<in>{i..<j}. Formula.sat \<sigma>' V' v k \<phi>))"
+    if "i \<le> j" for j
+  proof (cases "memR I (\<tau> \<sigma> j - \<tau> \<sigma> i)")
     case True
-    from Release.prems True have [simp]: "bounded I"
-      by (cases "bounded I") (auto simp: bounded_memR Inf_UNIV_nat)
-    from Release.prems True obtain j where "\<not> memR I (\<tau> \<sigma> j - \<tau> \<sigma> i)"
-      "j \<le> progress \<sigma> P \<phi> (plen \<pi>)" "j \<le> progress \<sigma> P \<psi> (plen \<pi>)"
-      by atomize_elim (auto 0 4 simp add: less_eq_Suc_le not_le intro: Suc_leI dest: spec[of _ "i"]
-        dest!: le_cInf_iff[THEN iffD1, rotated -1])
-    then have 1: "k < progress \<sigma> P \<phi> (plen \<pi>)" and 2: "k < progress \<sigma> P \<psi> (plen \<pi>)"
-      if "memR I (\<tau> \<sigma> k - \<tau> \<sigma> i)" for k
-      using that
-      by (auto 0 3 elim!: order.strict_trans2[rotated] elim: contrapos_np intro!: less_\<tau>D[of \<sigma> k j])
-    have 3: "k < plen \<pi>" if "memR I (\<tau> \<sigma> k - \<tau> \<sigma> i)" for k
-      using 1[OF that] progress_le_gen[OF Release.prems(4)] by (rule order.strict_trans2)
-
-    from Release.prems have "i < progress \<sigma>' P (Formula.Release \<phi> I \<psi>) (plen \<pi>)"
-      unfolding progress_prefix_conv[OF assms(1,2)] by simp
-    with True obtain j where "\<not> memR I (\<tau> \<sigma>' j - \<tau> \<sigma>' i)"
-      "j \<le> progress \<sigma>' P \<phi> (plen \<pi>)" "j \<le> progress \<sigma>' P \<psi> (plen \<pi>)"
-      by atomize_elim (auto 0 4 simp add: less_eq_Suc_le not_le intro: Suc_leI dest: spec[of _ "i"]
-        dest!: le_cInf_iff[THEN iffD1, rotated -1])
-    then have 11: "k < progress \<sigma> P \<phi> (plen \<pi>)" and 21: "k < progress \<sigma> P \<psi> (plen \<pi>)"
-      if "memR I (\<tau> \<sigma>' k - \<tau> \<sigma>' i)" for k
-      unfolding progress_prefix_conv[OF assms(1,2)]
-      using that
-      by (auto 0 3 elim!: order.strict_trans2[rotated] elim: contrapos_np intro!: less_\<tau>D[of \<sigma>' k j])
-    have 31: "k < plen \<pi>" if "memR I (\<tau> \<sigma>' k - \<tau> \<sigma>' i)" for k
-      using 11[OF that] progress_le_gen[OF Release.prems(4)] by (rule order.strict_trans2)
-
-    have \<tau>_eq: "\<tau> \<sigma> k = \<tau> \<sigma>' k" if "memR I (\<tau> \<sigma> k - \<tau> \<sigma> i)" for k
-      using that by (rule \<tau>_prefix_conv[OF assms(1,2) 3])
-    have \<tau>_eq': "\<tau> \<sigma> k = \<tau> \<sigma>' k" if "memR I (\<tau> \<sigma>' k - \<tau> \<sigma>' i)" for k
-      using that by (rule \<tau>_prefix_conv[OF assms(1,2) 31])
-    have i_in: "memR I (\<tau> \<sigma> i - \<tau> \<sigma> i)" "memR I (\<tau> \<sigma>' i - \<tau> \<sigma>' i)"
-      using True by auto
-    have memR_iff: "memR I (\<tau> \<sigma> k - \<tau> \<sigma> i) \<longleftrightarrow> memR I (\<tau> \<sigma>' k - \<tau> \<sigma>' i)" for k
-    proof
-      assume a: "memR I (\<tau> \<sigma> k - \<tau> \<sigma> i)"
-      then show "memR I (\<tau> \<sigma>' k - \<tau> \<sigma>' i)"
-        unfolding \<tau>_eq[OF a] \<tau>_eq[OF i_in(1)] .
-    next
-      assume a: "memR I (\<tau> \<sigma>' k - \<tau> \<sigma>' i)"
-      then show "memR I (\<tau> \<sigma> k - \<tau> \<sigma> i)"
-        unfolding \<tau>_eq'[OF a, symmetric] \<tau>_eq'[OF i_in(2), symmetric] .
-    qed
-    have memR_le: "memR I (\<tau> \<sigma> k - \<tau> \<sigma> i)" if "memR I (\<tau> \<sigma> j - \<tau> \<sigma> i)" "k \<le> j" for j k
-      using that(1) diff_le_mono[OF \<tau>_mono[OF that(2)]] by (rule memR_antimono)
-    have sat1: "Formula.sat \<sigma> V v k \<phi> \<longleftrightarrow> Formula.sat \<sigma>' V' v k \<phi>"
-      if "memR I (\<tau> \<sigma> k - \<tau> \<sigma> i)" for k
-      using that by (rule Release.IH(1)[OF True 1 Release.prems(2-5)])
-    have sat2: "Formula.sat \<sigma> V v k \<psi> \<longleftrightarrow> Formula.sat \<sigma>' V' v k \<psi>"
-      if "memR I (\<tau> \<sigma> k - \<tau> \<sigma> i)" for k
-      using that by (rule Release.IH(2)[OF True 2 Release.prems(2-5)])
-    have "(mem I (\<tau> \<sigma> j - \<tau> \<sigma> i) \<longrightarrow> Formula.sat \<sigma> V v j \<psi> \<or> (\<exists>k\<in>{i..<j}. Formula.sat \<sigma> V v k \<phi>)) \<longleftrightarrow>
-      (mem I (\<tau> \<sigma>' j - \<tau> \<sigma>' i) \<longrightarrow> Formula.sat \<sigma>' V' v j \<psi> \<or> (\<exists>k\<in>{i..<j}. Formula.sat \<sigma>' V' v k \<phi>))"
-      if "i \<le> j" for j
-    proof (cases "memR I (\<tau> \<sigma> j - \<tau> \<sigma> i)")
-      case True
-      have "Formula.sat \<sigma> V v k \<phi> \<longleftrightarrow> Formula.sat \<sigma>' V' v k \<phi>" if "k < j" for k
-        using sat1[OF memR_le[OF True]] that by simp
-      then show ?thesis
-        using \<tau>_eq[OF i_in(1)] \<tau>_eq[OF True] sat2[OF True]
-        by (auto simp: Bex_def)
-    next
-      case False
-      then show ?thesis
-        using memR_iff[of j] by auto
-    qed
+    have "Formula.sat \<sigma> V v k \<phi> \<longleftrightarrow> Formula.sat \<sigma>' V' v k \<phi>" if "k < j" for k
+      using sat1[OF memR_le[OF True]] that by simp
     then show ?thesis
-      unfolding sat.simps by (auto 0 4)
-  next    case False
-    then have i_le: "i < progress \<sigma> P (release_safe_bounded \<phi> I \<psi>) (plen \<pi>)"
-      using Release(4)
-      by auto
-
-    have rewrite_conds: "bounded I" "\<not> mem I 0"
-      using False
-      by auto
-    
-    have sat_safe_bounded_eq: "\<And>v. Formula.sat \<sigma> V v i (release_safe_bounded \<phi> I \<psi>) 
-      = Formula.sat \<sigma>' V' v i (release_safe_bounded \<phi> I \<psi>)"
-      using Release(3)[OF False i_le] Release(4-)
-      by auto
-
-    show ?thesis
-    proof (cases "\<exists>j\<in>{i..<plen \<pi>}. mem I (\<tau> \<sigma> j - \<tau> \<sigma> i)")
-      case True
-      then have "\<exists>j\<in>{i..<plen \<pi>}. mem I (\<tau> \<sigma>' j - \<tau> \<sigma>' i)"
-        using \<tau>_prefix_diff_conv
-        by auto
-      then have
-        "Formula.sat \<sigma> V v i (Formula.eventually I Formula.TT)"
-        "Formula.sat \<sigma>' V' v i (Formula.eventually I Formula.TT)"
-        using True
-        by auto
-      then have r:
-        "Formula.sat \<sigma> V v i (formula.Release \<phi> I \<psi>) = Formula.sat \<sigma> V v i (release_safe_bounded \<phi> I \<psi>)"
-        "Formula.sat \<sigma>' V' v i (formula.Release \<phi> I \<psi>) = Formula.sat \<sigma>' V' v i (release_safe_bounded \<phi> I \<psi>)"
-        using sat_release_rewrite[OF rewrite_conds, of _ _ v i \<phi> \<psi>]
-        by auto
-      
-      show ?thesis
-        using sat_safe_bounded_eq[of v]
-        unfolding r
-        by blast
-    next
-      case int_props: False
-      then have int_props:
-        "\<forall>j\<in>{i..<plen \<pi>}. \<not>mem I (\<tau> \<sigma> j - \<tau> \<sigma> i)"
-        "\<forall>j\<in>{i..<plen \<pi>}. \<not>mem I (\<tau> \<sigma>' j - \<tau> \<sigma>' i)"
-        using \<tau>_prefix_diff_conv
-        by auto
-      define event_TT where "event_TT = ((Formula.eventually I Formula.TT):: ty Formula.formula)"
-      have "i < progress \<sigma> P (release_safe_bounded \<phi> I \<psi>) (plen \<pi>)"
-        using False Release(4)
-        by auto
-      then have i_le: "i < progress \<sigma> P event_TT (plen \<pi>)"
-        unfolding release_safe_bounded_def event_TT_def
-        by auto
-      moreover have "progress \<sigma> P event_TT (plen \<pi>) = progress \<sigma>' P event_TT (plen \<pi>)"
-        by (meson assms(1) assms(2) progress_prefix_conv)
-      ultimately have i_le': "i < progress \<sigma>' P event_TT (plen \<pi>)"
-        by auto
-
-      have "\<And>j. mem I (\<tau> \<sigma> j - \<tau> \<sigma> i) \<Longrightarrow> j < plen \<pi>"
-      proof -
-        fix j
-        assume mem: "mem I (\<tau> \<sigma> j - \<tau> \<sigma> i)"
-        {
-          assume assm: "j \<ge> plen \<pi>"
-          have "{i. \<forall>k. k < plen \<pi> \<longrightarrow> memR I (\<tau> \<sigma> k - \<tau> \<sigma> i)} 
-            = {i. \<forall>k. k < plen \<pi> \<and> k \<le> plen \<pi> \<longrightarrow> memR I (\<tau> \<sigma> k - \<tau> \<sigma> i)}"
-            by auto
-          have "\<And>k. k < plen \<pi> \<Longrightarrow> memR I (\<tau> \<sigma> k - \<tau> \<sigma> i)"
-          proof -
-            fix k
-            assume "k < plen \<pi>"
-            then have "k < j"
-              using assm
-              by auto
-            then have "\<tau> \<sigma> k \<le> \<tau> \<sigma> j"
-              by auto
-            then show "memR I (\<tau> \<sigma> k - \<tau> \<sigma> i)"
-              using mem
-              by auto
-          qed
-          then have "i \<in> {i. \<forall>k. k < plen \<pi> \<longrightarrow> memR I (\<tau> \<sigma> k - \<tau> \<sigma> i)}"
-            by auto
-          then have "i \<ge> progress \<sigma> P event_TT (plen \<pi>)"
-            unfolding progress_eventually progress_TT event_TT_def
-            by (auto simp add: cInf_lower)
-          then have "False"
-            using i_le leD 
-            by blast
-        }
-        then show "j < plen \<pi>"
-          using not_le
-          by blast
-      qed
-      then have "\<forall>j\<ge>plen \<pi>. \<not>mem I (\<tau> \<sigma> j - \<tau> \<sigma> i)"
-        using leD
-        by blast
-      then have not_mem_\<sigma>: "\<forall>j\<ge>i. \<not> mem I (\<tau> \<sigma> j - \<tau> \<sigma> i)"
-        using int_props
-        by auto
-
-      have "\<And>j. mem I (\<tau> \<sigma>' j - \<tau> \<sigma>' i) \<Longrightarrow> j < plen \<pi>"
-      proof -
-        fix j
-        assume mem: "mem I (\<tau> \<sigma>' j - \<tau> \<sigma>' i)"
-        {
-          assume assm: "j \<ge> plen \<pi>"
-          have "{i. \<forall>k. k < plen \<pi> \<longrightarrow> memR I (\<tau> \<sigma>' k - \<tau> \<sigma>' i)} 
-            = {i. \<forall>k. k < plen \<pi> \<and> k \<le> plen \<pi> \<longrightarrow> memR I (\<tau> \<sigma>' k - \<tau> \<sigma>' i)}"
-            by auto
-          have "\<And>k. k < plen \<pi> \<Longrightarrow> memR I (\<tau> \<sigma>' k - \<tau> \<sigma>' i)"
-          proof -
-            fix k
-            assume "k < plen \<pi>"
-            then have "k < j"
-              using assm
-              by auto
-            then have "\<tau> \<sigma>' k \<le> \<tau> \<sigma>' j"
-              by auto
-            then show "memR I (\<tau> \<sigma>' k - \<tau> \<sigma>' i)"
-              using mem
-              by auto
-          qed
-          then have "i \<in> {i. \<forall>k. k < plen \<pi> \<longrightarrow> memR I (\<tau> \<sigma>' k - \<tau> \<sigma>' i)}"
-            by auto
-          then have "i \<ge> progress \<sigma>' P event_TT (plen \<pi>)"
-            unfolding progress_eventually progress_TT event_TT_def
-            by (auto simp add: cInf_lower)
-          then have "False"
-            using i_le' leD
-            by blast
-        }
-        then show "j < plen \<pi>"
-          using not_le
-          by blast
-      qed
-      then have "\<forall>j\<ge>plen \<pi>. \<not>mem I (\<tau> \<sigma>' j - \<tau> \<sigma>' i)"
-        using leD
-        by blast
-      then have not_mem_\<sigma>': "\<forall>j\<ge>i. \<not> mem I (\<tau> \<sigma>' j - \<tau> \<sigma>' i)"
-        using int_props
-        by auto
-
-      show ?thesis
-        using not_mem_\<sigma> not_mem_\<sigma>'
-        by auto
-    qed
+      using \<tau>_eq[OF i_in(1)] \<tau>_eq[OF True] sat2[OF True]
+      by (auto simp: Bex_def)
+  next
+    case False
+    then show ?thesis
+      using memR_iff[of j] by auto
   qed
+  then show ?case
+    unfolding sat.simps by (auto 0 4)
 next
   case (MatchP I r)
   then have "i < plen \<pi>"
