@@ -772,9 +772,6 @@ fun fix_r :: "'a formula \<Rightarrow> argpos \<Rightarrow> 'a formula"
 lemma not_swapped: "t \<noteq> Swapped \<Longrightarrow> t = Same" 
   by (induction t) auto
 
-lemma fix_r_Same: "fix_r \<phi> Same = \<phi>"
-  by (cases \<phi>) simp_all
-
 declare regex.map_cong[fundef_cong]
 
 lemma my_size_list_estimation[termination_simp]: 
@@ -934,9 +931,10 @@ definition frz_ok :: "'a formula \<Rightarrow> bool" where
 
 subsubsection \<open>Rewrite rules\<close>
 
-text \<open>The rewriting can only make a formula safe.  It leaves the definition and the body of a
-bound predicate as they are unless they are future-bounded and not safe.  For the definition, the
-conditions on the recursion count as well, which is why it is taken with a trivial body.\<close>
+text \<open>Under a bound predicate, the rewriting treats the definition and the body separately. It
+rewrites either only if it is future-bounded but not safe, so that a safe definition or body stays
+as it is. The definition is checked with a trivial body, so that the conditions on its recursion
+count as well.\<close>
 
 definition repairable :: "'a Formula.formula \<Rightarrow> bool" where
   "repairable \<phi> \<longleftrightarrow> Safety.future_bounded \<phi> \<and> \<not> safe_formula \<phi>"

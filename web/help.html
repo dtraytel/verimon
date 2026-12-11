@@ -263,7 +263,12 @@
       that is not in <span class="mv" style="font-style:normal">ℳ</span> is rewritten into an equivalent one: negations are pushed inwards,
       conjunctions nested to the left, temporal operators with negated operands replaced by their
       duals, and conjuncts that bind variables propagated into temporal operators (using
-      <code>FRZ</code>). If none of these is in <span class="mv" style="font-style:normal">ℳ</span>, the formula is marked with the telescope. A
+      <code>FRZ</code>), disjunctions and quantifiers, also inside the definitions and bodies of
+      <code>LET</code>, <code>LETPAST</code>, <code>LETREC</code> and <code>FRZ</code>. If none of
+      these is in <span class="mv" style="font-style:normal">ℳ</span>, they are tried again with the conjuncts of each conjunction in an
+      order that binds every variable before it is used: <i class="m">x</i> = <i class="m">y</i> + 1 <code>AND</code>
+      <code>r</code>(<i class="m">y</i>) becomes <code>r</code>(<i class="m">y</i>) <code>AND</code> <i class="m">x</i> = <i class="m">y</i> + 1. If
+      that does not help either, the formula is marked with the telescope. A
       policy <code>p</code>(<i class="m">x</i>) <code>IMPLIES</code> <code>ONCE</code> <code>q</code>(<i class="m">x</i>) is not monitorable, but its negation is: tick
       <b>negate</b> to see its violations.</p>
     <p>MonPoly's <code>SUBSTRING</code>, <code>MATCHES</code>, regular expression constants

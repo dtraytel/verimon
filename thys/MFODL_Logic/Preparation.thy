@@ -180,7 +180,7 @@ declare sched_assign.simps[simp del]
 
 definition sched_conjuncts :: "'t Formula.formula list \<Rightarrow> 't Formula.formula list" where
   "sched_conjuncts \<phi>s = (case partition safe_formula \<phi>s of
-     (safe, rest) \<Rightarrow> safe @ sched_assign (\<Union>(Formula.fv ` set safe)) rest)"
+     (safe, rest) \<Rightarrow> safe @ sched_assign (\<Union>(set (map Formula.fv safe))) rest)"
 
 definition conj_list :: "'t Formula.formula list \<Rightarrow> 't Formula.formula" where
   "conj_list \<phi>s = (case \<phi>s of [] \<Rightarrow> Formula.TT | \<phi> # \<phi>s \<Rightarrow> foldl Formula.And \<phi> \<phi>s)"

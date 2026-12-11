@@ -136,8 +136,16 @@ past and future temporal operators with intervals (`PREV`, `NEXT`, `ONCE`, `EVEN
 bounded), the regular expressions of `MATCHF` and `MATCHP`, aggregations (`CNT`, `SUM`, `AVG`,
 `MIN`, `MAX`, `MED`), and `LET`, `LETPAST` and `LETREC` definitions (the last is VeriMon's own,
 see "Recursive definitions" below). A formula is monitorable if VeriMon
-can compute its finite set of satisfying valuations at each time point; otherwise it rewrites
-the formula, and reports that it is not monitorable if no rewrite helps.
+can compute its finite set of satisfying valuations at each time point. Otherwise VeriMon tries
+equivalent formulas in turn (`prepare_verimon` in `MFODL_Logic/Preparation`): the normalized
+formula (negations pushed inwards, conjunctions nested to the left), the normalized formula
+with the temporal operators that have a negated operand replaced by their duals, and the
+normalized formula with the conjuncts that bind variables propagated into temporal operators,
+disjunctions and quantifiers, also inside the definition and the body of a LET, LETPAST, LETREC
+or FRZ. If none of them is monitorable, it tries the three again with the conjuncts of each
+conjunction put in an order that binds every variable before it is used (`x = y + 1 AND R(y)`
+becomes `R(y) AND x = y + 1`), and reports that the formula is not monitorable if that does not
+help either.
 `thys/MFODL_Parser/README.md` and `thys/VeriMon_CLI/README.md` list where VeriMon's reading of
 the inputs differs from MonPoly's.
 

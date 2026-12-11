@@ -707,25 +707,25 @@ next
   show ?case
     unfolding rewrite.simps fix_r.simps project.simps
     by (rule progress_binder_cong(1)[OF _ _ _ "38.prems"])
-      (use "38.IH" in \<open>auto simp: nfv_project fix_r_Same\<close>)
+      (use "38.IH" in \<open>auto simp: nfv_project\<close>)
 next
   case (39 p \<phi> \<psi> t)
   show ?case
     unfolding rewrite.simps fix_r.simps project.simps
     by (rule progress_binder_cong(2)[OF _ _ _ "39.prems"])
-      (use "39.IH" in \<open>auto simp: nfv_project fix_r_Same\<close>)
+      (use "39.IH" in \<open>auto simp: nfv_project\<close>)
 next
   case (40 p \<phi> \<psi> t)
   show ?case
     unfolding rewrite.simps fix_r.simps project.simps
     by (rule progress_binder_cong(3)[OF _ _ _ "40.prems"])
-      (use "40.IH" in \<open>auto simp: nfv_project fix_r_Same\<close>)
+      (use "40.IH" in \<open>auto simp: nfv_project\<close>)
 next
   case (41 p \<phi> \<psi> t)
   show ?case
     unfolding rewrite.simps fix_r.simps project.simps
     by (rule progress_binder_cong(4)[OF _ _ _ "41.prems"])
-      (use "41.IH" in \<open>auto simp: nfv_project fix_r_Same\<close>)
+      (use "41.IH" in \<open>auto simp: nfv_project\<close>)
 qed (auto simp: once_def always_def eventually_def historically_def
     progress_regex_def regex.set_map image_image min.commute)
 

@@ -61315,215 +61315,12 @@ let rec dual_since
     | TP v -> TP v
     | TS v -> TS v;;
 
-let rec elim_double_negation
-  = function Neg (Neg phi) -> elim_double_negation phi
-    | Let (p, phi, psi) ->
-        Let (p, elim_double_negation phi, elim_double_negation psi)
-    | Frz (p, phi, psi) ->
-        Frz (p, elim_double_negation phi, elim_double_negation psi)
-    | LetPast (p, phi, psi) ->
-        LetPast (p, elim_double_negation phi, elim_double_negation psi)
-    | Neg (Pred (v, va)) -> Neg (elim_double_negation (Pred (v, va)))
-    | Neg (Let (v, va, vb)) -> Neg (elim_double_negation (Let (v, va, vb)))
-    | Neg (Frz (v, va, vb)) -> Neg (elim_double_negation (Frz (v, va, vb)))
-    | Neg (LetPast (v, va, vb)) ->
-        Neg (elim_double_negation (LetPast (v, va, vb)))
-    | Neg (Eq (v, va)) -> Neg (elim_double_negation (Eq (v, va)))
-    | Neg (Less (v, va)) -> Neg (elim_double_negation (Less (v, va)))
-    | Neg (LessEq (v, va)) -> Neg (elim_double_negation (LessEq (v, va)))
-    | Neg (Or (v, va)) -> Neg (elim_double_negation (Or (v, va)))
-    | Neg (And (v, va)) -> Neg (elim_double_negation (And (v, va)))
-    | Neg (Ands v) -> Neg (elim_double_negation (Ands v))
-    | Neg (Exists (v, va)) -> Neg (elim_double_negation (Exists (v, va)))
-    | Neg (Agg (v, va, vb, vc, vd)) ->
-        Neg (elim_double_negation (Agg (v, va, vb, vc, vd)))
-    | Neg (Prev (v, va)) -> Neg (elim_double_negation (Prev (v, va)))
-    | Neg (Next (v, va)) -> Neg (elim_double_negation (Next (v, va)))
-    | Neg (Since (v, va, vb)) -> Neg (elim_double_negation (Since (v, va, vb)))
-    | Neg (Until (v, va, vb)) -> Neg (elim_double_negation (Until (v, va, vb)))
-    | Neg (Trigger (v, va, vb)) ->
-        Neg (elim_double_negation (Trigger (v, va, vb)))
-    | Neg (Release (v, va, vb)) ->
-        Neg (elim_double_negation (Release (v, va, vb)))
-    | Neg (MatchF (v, va)) -> Neg (elim_double_negation (MatchF (v, va)))
-    | Neg (MatchP (v, va)) -> Neg (elim_double_negation (MatchP (v, va)))
-    | Neg (TP v) -> Neg (elim_double_negation (TP v))
-    | Neg (TS v) -> Neg (elim_double_negation (TS v))
-    | Neg (LetRec (v, va, vb)) ->
-        Neg (elim_double_negation (LetRec (v, va, vb)))
-    | Or (phi, psi) -> Or (elim_double_negation phi, elim_double_negation psi)
-    | And (phi, psi) -> And (elim_double_negation phi, elim_double_negation psi)
-    | Ands l -> Ands (mapa elim_double_negation l)
-    | Exists (t, phi) -> Exists (t, elim_double_negation phi)
-    | Agg (y, omega, tys, f, phi) ->
-        Agg (y, omega, tys, f, elim_double_negation phi)
-    | Prev (i, phi) -> Prev (i, elim_double_negation phi)
-    | Next (i, phi) -> Next (i, elim_double_negation phi)
-    | Since (phi, i, psi) ->
-        Since (elim_double_negation phi, i, elim_double_negation psi)
-    | Until (phi, i, psi) ->
-        Until (elim_double_negation phi, i, elim_double_negation psi)
-    | MatchP (i, r) -> MatchP (i, map_regex elim_double_negation r)
-    | MatchF (i, r) -> MatchF (i, map_regex elim_double_negation r)
-    | LetRec (p, phi, psi) ->
-        LetRec (p, elim_double_negation phi, elim_double_negation psi)
-    | Pred (v, va) -> Pred (v, va)
-    | Eq (v, va) -> Eq (v, va)
-    | Less (v, va) -> Less (v, va)
-    | LessEq (v, va) -> LessEq (v, va)
-    | Trigger (v, va, vb) -> Trigger (v, va, vb)
-    | Release (v, va, vb) -> Release (v, va, vb)
-    | TP v -> TP v
-    | TS v -> TS v;;
-
-let rec st
-  t = (if is_empty (card_UNIV_nat, ceq_nat, cproper_interval_nat)
-            (fvi_trm zero_nata t)
-        then Const (eval_trm [] t) else t);;
-
-let rec simplify_terms
-  = function Pred (r, ts) -> Pred (r, mapa st ts)
-    | Let (p, phi, psi) -> Let (p, simplify_terms phi, simplify_terms psi)
-    | Frz (p, phi, psi) -> Frz (p, simplify_terms phi, simplify_terms psi)
-    | LetPast (p, phi, psi) ->
-        LetPast (p, simplify_terms phi, simplify_terms psi)
-    | Eq (t1, t2) -> Eq (st t1, st t2)
-    | Less (t1, t2) -> Less (st t1, st t2)
-    | LessEq (t1, t2) -> LessEq (st t1, st t2)
-    | Neg phi -> Neg (simplify_terms phi)
-    | Or (phi, psi) -> Or (simplify_terms phi, simplify_terms psi)
-    | And (phi, psi) -> And (simplify_terms phi, simplify_terms psi)
-    | Ands l -> Ands (mapa simplify_terms l)
-    | Exists (t, phi) -> Exists (t, simplify_terms phi)
-    | Agg (y, omega, tys, f, phi) -> Agg (y, omega, tys, f, simplify_terms phi)
-    | Prev (i, phi) -> Prev (i, simplify_terms phi)
-    | Next (i, phi) -> Next (i, simplify_terms phi)
-    | Since (phi, i, psi) -> Since (simplify_terms phi, i, simplify_terms psi)
-    | Until (phi, i, psi) -> Until (simplify_terms phi, i, simplify_terms psi)
-    | Trigger (phi, i, psi) ->
-        Trigger (simplify_terms phi, i, simplify_terms psi)
-    | Release (phi, i, psi) ->
-        Release (simplify_terms phi, i, simplify_terms psi)
-    | MatchP (i, r) -> MatchP (i, map_regex simplify_terms r)
-    | MatchF (i, r) -> MatchF (i, map_regex simplify_terms r)
-    | TP t -> TP (st t)
-    | TS t -> TS (st t)
-    | LetRec (p, phi, psi) ->
-        LetRec (p, simplify_terms phi, simplify_terms psi);;
-
-let rec push_negation
-  = function Neg (Neg phi) -> push_negation phi
-    | Neg (And (phi, psi)) ->
-        Or (push_negation (Neg phi), push_negation (Neg psi))
-    | Neg (Or (phi, psi)) ->
-        And (push_negation (Neg phi), push_negation (Neg psi))
-    | Let (p, phi, psi) -> Let (p, push_negation phi, push_negation psi)
-    | Frz (p, phi, psi) -> Frz (p, push_negation phi, push_negation psi)
-    | LetPast (p, phi, psi) -> LetPast (p, push_negation phi, push_negation psi)
-    | Neg (Pred (v, va)) -> Neg (push_negation (Pred (v, va)))
-    | Neg (Let (v, va, vb)) -> Neg (push_negation (Let (v, va, vb)))
-    | Neg (Frz (v, va, vb)) -> Neg (push_negation (Frz (v, va, vb)))
-    | Neg (LetPast (v, va, vb)) -> Neg (push_negation (LetPast (v, va, vb)))
-    | Neg (Eq (v, va)) -> Neg (push_negation (Eq (v, va)))
-    | Neg (Less (v, va)) -> Neg (push_negation (Less (v, va)))
-    | Neg (LessEq (v, va)) -> Neg (push_negation (LessEq (v, va)))
-    | Neg (Ands v) -> Neg (push_negation (Ands v))
-    | Neg (Exists (v, va)) -> Neg (push_negation (Exists (v, va)))
-    | Neg (Agg (v, va, vb, vc, vd)) ->
-        Neg (push_negation (Agg (v, va, vb, vc, vd)))
-    | Neg (Prev (v, va)) -> Neg (push_negation (Prev (v, va)))
-    | Neg (Next (v, va)) -> Neg (push_negation (Next (v, va)))
-    | Neg (Since (v, va, vb)) -> Neg (push_negation (Since (v, va, vb)))
-    | Neg (Until (v, va, vb)) -> Neg (push_negation (Until (v, va, vb)))
-    | Neg (Trigger (v, va, vb)) -> Neg (push_negation (Trigger (v, va, vb)))
-    | Neg (Release (v, va, vb)) -> Neg (push_negation (Release (v, va, vb)))
-    | Neg (MatchF (v, va)) -> Neg (push_negation (MatchF (v, va)))
-    | Neg (MatchP (v, va)) -> Neg (push_negation (MatchP (v, va)))
-    | Neg (TP v) -> Neg (push_negation (TP v))
-    | Neg (TS v) -> Neg (push_negation (TS v))
-    | Neg (LetRec (v, va, vb)) -> Neg (push_negation (LetRec (v, va, vb)))
-    | Or (phi, psi) -> Or (push_negation phi, push_negation psi)
-    | And (phi, psi) -> And (push_negation phi, push_negation psi)
-    | Ands l -> Ands (mapa push_negation l)
-    | Exists (t, phi) -> Exists (t, push_negation phi)
-    | Agg (y, omega, tys, f, phi) -> Agg (y, omega, tys, f, push_negation phi)
-    | Prev (i, phi) -> Prev (i, push_negation phi)
-    | Next (i, phi) -> Next (i, push_negation phi)
-    | Since (phi, i, psi) -> Since (push_negation phi, i, push_negation psi)
-    | Until (phi, i, psi) -> Until (push_negation phi, i, push_negation psi)
-    | MatchP (i, r) -> MatchP (i, map_regex push_negation r)
-    | MatchF (i, r) -> MatchF (i, map_regex push_negation r)
-    | LetRec (p, phi, psi) -> LetRec (p, push_negation phi, push_negation psi)
-    | Pred (v, va) -> Pred (v, va)
-    | Eq (v, va) -> Eq (v, va)
-    | Less (v, va) -> Less (v, va)
-    | LessEq (v, va) -> LessEq (v, va)
-    | Trigger (v, va, vb) -> Trigger (v, va, vb)
-    | Release (v, va, vb) -> Release (v, va, vb)
-    | TP v -> TP v
-    | TS v -> TS v;;
-
-let rec conjuncts = function And (phi, psi) -> conjuncts phi @ conjuncts psi
-                    | Pred (v, va) -> [Pred (v, va)]
-                    | Let (v, va, vb) -> [Let (v, va, vb)]
-                    | Frz (v, va, vb) -> [Frz (v, va, vb)]
-                    | LetPast (v, va, vb) -> [LetPast (v, va, vb)]
-                    | Eq (v, va) -> [Eq (v, va)]
-                    | Less (v, va) -> [Less (v, va)]
-                    | LessEq (v, va) -> [LessEq (v, va)]
-                    | Neg v -> [Neg v]
-                    | Or (v, va) -> [Or (v, va)]
-                    | Ands v -> [Ands v]
-                    | Exists (v, va) -> [Exists (v, va)]
-                    | Agg (v, va, vb, vc, vd) -> [Agg (v, va, vb, vc, vd)]
-                    | Prev (v, va) -> [Prev (v, va)]
-                    | Next (v, va) -> [Next (v, va)]
-                    | Since (v, va, vb) -> [Since (v, va, vb)]
-                    | Until (v, va, vb) -> [Until (v, va, vb)]
-                    | Trigger (v, va, vb) -> [Trigger (v, va, vb)]
-                    | Release (v, va, vb) -> [Release (v, va, vb)]
-                    | MatchF (v, va) -> [MatchF (v, va)]
-                    | MatchP (v, va) -> [MatchP (v, va)]
-                    | TP v -> [TP v]
-                    | TS v -> [TS v]
-                    | LetRec (v, va, vb) -> [LetRec (v, va, vb)];;
-
-let rec and_app phi psi = foldl (fun a b -> And (a, b)) phi (conjuncts psi);;
-
-let rec assoc_and
-  = function And (phi, psi) -> and_app (assoc_and phi) (assoc_and psi)
-    | Let (p, phi, psi) -> Let (p, assoc_and phi, assoc_and psi)
-    | Frz (p, phi, psi) -> Frz (p, assoc_and phi, assoc_and psi)
-    | LetPast (p, phi, psi) -> LetPast (p, assoc_and phi, assoc_and psi)
-    | Neg phi -> Neg (assoc_and phi)
-    | Or (phi, psi) -> Or (assoc_and phi, assoc_and psi)
-    | Ands l -> Ands (mapa assoc_and l)
-    | Exists (t, phi) -> Exists (t, assoc_and phi)
-    | Agg (y, omega, tys, f, phi) -> Agg (y, omega, tys, f, assoc_and phi)
-    | Prev (i, phi) -> Prev (i, assoc_and phi)
-    | Next (i, phi) -> Next (i, assoc_and phi)
-    | Since (phi, i, psi) -> Since (assoc_and phi, i, assoc_and psi)
-    | Until (phi, i, psi) -> Until (assoc_and phi, i, assoc_and psi)
-    | MatchP (i, r) -> MatchP (i, map_regex assoc_and r)
-    | MatchF (i, r) -> MatchF (i, map_regex assoc_and r)
-    | LetRec (p, phi, psi) -> LetRec (p, assoc_and phi, assoc_and psi)
-    | Pred (v, va) -> Pred (v, va)
-    | Eq (v, va) -> Eq (v, va)
-    | Less (v, va) -> Less (v, va)
-    | LessEq (v, va) -> LessEq (v, va)
-    | Trigger (v, va, vb) -> Trigger (v, va, vb)
-    | Release (v, va, vb) -> Release (v, va, vb)
-    | TP v -> TP v
-    | TS v -> TS v;;
-
-let rec normalize
-  x = comp (comp (comp assoc_and elim_double_negation) push_negation)
-        simplify_terms x;;
-
 let rec equal_argpos x0 x1 = match x0, x1 with Same, Swapped -> false
                        | Swapped, Same -> false
                        | Swapped, Swapped -> true
                        | Same, Same -> true;;
+
+let rec repairable phi = future_bounded phi && not (safe_formula phi);;
 
 let rec filter_comp_minus
   c t1 t2 =
@@ -62595,14 +62392,28 @@ let rec rewrite
     | MatchFa (i, r), t -> MatchFa (i, map_regex (fun f -> rewrite f Same) r)
     | MatchPa (i, r), t -> MatchPa (i, map_regex (fun f -> rewrite f Same) r)
     | Andsa phi_s, t -> Andsa (mapa (fun r -> rewrite r Same) phi_s)
+    | Leta (p, phi, psi), t ->
+        Leta (p, (if repairable (Let (p, project phi, tt)) then rewrite phi Same
+                   else phi),
+               (if repairable (project psi) then rewrite psi Same else psi))
+    | Frza (p, phi, psi), t ->
+        Frza (p, (if repairable (Frz (p, project phi, tt)) then rewrite phi Same
+                   else phi),
+               (if repairable (project psi) then rewrite psi Same else psi))
+    | LetPasta (p, phi, psi), t ->
+        LetPasta
+          (p, (if repairable (LetPast (p, project phi, tt))
+                then rewrite phi Same else phi),
+            (if repairable (project psi) then rewrite psi Same else psi))
+    | LetReca (p, phi, psi), t ->
+        LetReca
+          (p, (if repairable (LetRec (p, project phi, tt)) then rewrite phi Same
+                else phi),
+            (if repairable (project psi) then rewrite psi Same else psi))
     | Preda (v, va), t -> Preda (v, va)
-    | Leta (v, va, vb), t -> Leta (v, va, vb)
-    | Frza (v, va, vb), t -> Frza (v, va, vb)
-    | LetPasta (v, va, vb), t -> LetPasta (v, va, vb)
     | Eqb (v, va), t -> Eqb (v, va)
     | Lessa (v, va), t -> Lessa (v, va)
     | LessEqa (v, va), t -> LessEqa (v, va)
-    | LetReca (v, va, vb), t -> LetReca (v, va, vb)
     | TPa v, t -> TPa v
     | TSa v, t -> TSa v;;
 
@@ -62719,6 +62530,315 @@ let rec embed
     | TS t -> TSa t;;
 
 let rec rrewrite phi = project (rewrite (embed phi) Same);;
+
+let rec monitorable_variant
+  phi = (if mmonitorable phi then Some phi
+          else (let d_phi = dual_since phi in
+                 (if mmonitorable d_phi then Some d_phi
+                   else (let r_phi = rrewrite phi in
+                          (if mmonitorable r_phi then Some r_phi
+                            else None)))));;
+
+let rec conj_rank
+  phi = (if is_constraint phi then zero_nata
+          else (match phi with Pred (_, _) -> Nat (Z.of_int 2)
+                 | Let (_, _, _) -> Nat (Z.of_int 2)
+                 | Frz (_, _, _) -> Nat (Z.of_int 2)
+                 | LetPast (_, _, _) -> Nat (Z.of_int 2)
+                 | Eq (_, _) -> Nat (Z.of_int 2)
+                 | Less (_, _) -> Nat (Z.of_int 2)
+                 | LessEq (_, _) -> Nat (Z.of_int 2) | Neg _ -> one_nata
+                 | Or (_, _) -> Nat (Z.of_int 2)
+                 | And (_, _) -> Nat (Z.of_int 2) | Ands _ -> Nat (Z.of_int 2)
+                 | Exists (_, _) -> Nat (Z.of_int 2)
+                 | Agg (_, _, _, _, _) -> Nat (Z.of_int 2)
+                 | Prev (_, _) -> Nat (Z.of_int 2)
+                 | Next (_, _) -> Nat (Z.of_int 2)
+                 | Since (_, _, _) -> Nat (Z.of_int 2)
+                 | Until (_, _, _) -> Nat (Z.of_int 2)
+                 | Trigger (_, _, _) -> Nat (Z.of_int 2)
+                 | Release (_, _, _) -> Nat (Z.of_int 2)
+                 | MatchF (_, _) -> Nat (Z.of_int 2)
+                 | MatchP (_, _) -> Nat (Z.of_int 2) | TP _ -> Nat (Z.of_int 2)
+                 | TS _ -> Nat (Z.of_int 2)
+                 | LetRec (_, _, _) -> Nat (Z.of_int 2)));;
+
+let rec extract
+  p x1 = match p, x1 with p, [] -> None
+    | p, x :: xs ->
+        (if p x then Some ([], (x, xs))
+          else (match extract p xs with None -> None
+                 | Some (ys, (y, zs)) -> Some (x :: ys, (y, zs))));;
+
+let rec sched_assign
+  x phi_s =
+    (match extract (safe_assignment x) phi_s
+      with None -> sort_key linorder_nat conj_rank phi_s
+      | Some (phi_s1, (phi, phi_s2)) ->
+        phi ::
+          sched_assign (sup_seta (ceq_nat, ccompare_nat) x (fvi zero_nata phi))
+            (phi_s1 @ phi_s2));;
+
+let rec sched_conjuncts
+  phi_s =
+    (let (safe, rest) = partition safe_formula phi_s in
+      safe @
+        sched_assign
+          (sup_setb
+            (finite_UNIV_nat, cenum_nat, ceq_nat, cproper_interval_nat,
+              set_impl_nat)
+            (set ((ceq_set
+                    (cenum_nat, ceq_nat,
+                      cproper_interval_nat.ccompare_cproper_interval)),
+                   (ccompare_set
+                     (finite_UNIV_nat, ceq_nat, cproper_interval_nat,
+                       set_impl_nat)),
+                   set_impl_set)
+              (mapa (fvi zero_nata) safe)))
+          rest);;
+
+let rec conj_list
+  phi_s =
+    (match phi_s with [] -> tt
+      | a :: b -> foldl (fun aa ba -> And (aa, ba)) a b);;
+
+let rec conjuncts = function And (phi, psi) -> conjuncts phi @ conjuncts psi
+                    | Pred (v, va) -> [Pred (v, va)]
+                    | Let (v, va, vb) -> [Let (v, va, vb)]
+                    | Frz (v, va, vb) -> [Frz (v, va, vb)]
+                    | LetPast (v, va, vb) -> [LetPast (v, va, vb)]
+                    | Eq (v, va) -> [Eq (v, va)]
+                    | Less (v, va) -> [Less (v, va)]
+                    | LessEq (v, va) -> [LessEq (v, va)]
+                    | Neg v -> [Neg v]
+                    | Or (v, va) -> [Or (v, va)]
+                    | Ands v -> [Ands v]
+                    | Exists (v, va) -> [Exists (v, va)]
+                    | Agg (v, va, vb, vc, vd) -> [Agg (v, va, vb, vc, vd)]
+                    | Prev (v, va) -> [Prev (v, va)]
+                    | Next (v, va) -> [Next (v, va)]
+                    | Since (v, va, vb) -> [Since (v, va, vb)]
+                    | Until (v, va, vb) -> [Until (v, va, vb)]
+                    | Trigger (v, va, vb) -> [Trigger (v, va, vb)]
+                    | Release (v, va, vb) -> [Release (v, va, vb)]
+                    | MatchF (v, va) -> [MatchF (v, va)]
+                    | MatchP (v, va) -> [MatchP (v, va)]
+                    | TP v -> [TP v]
+                    | TS v -> [TS v]
+                    | LetRec (v, va, vb) -> [LetRec (v, va, vb)];;
+
+let rec order_conjuncts
+  = function
+    And (phi, psi) ->
+      conj_list
+        (sched_conjuncts (mapa order_conjuncts (conjuncts (And (phi, psi)))))
+    | Let (p, phi, psi) -> Let (p, order_conjuncts phi, order_conjuncts psi)
+    | Frz (p, phi, psi) -> Frz (p, order_conjuncts phi, order_conjuncts psi)
+    | LetPast (p, phi, psi) ->
+        LetPast (p, order_conjuncts phi, order_conjuncts psi)
+    | LetRec (p, phi, psi) ->
+        LetRec (p, order_conjuncts phi, order_conjuncts psi)
+    | Neg phi -> Neg (order_conjuncts phi)
+    | Or (phi, psi) -> Or (order_conjuncts phi, order_conjuncts psi)
+    | Ands l -> Ands (mapa order_conjuncts l)
+    | Exists (t, phi) -> Exists (t, order_conjuncts phi)
+    | Agg (y, omega, tys, f, phi) -> Agg (y, omega, tys, f, order_conjuncts phi)
+    | Prev (i, phi) -> Prev (i, order_conjuncts phi)
+    | Next (i, phi) -> Next (i, order_conjuncts phi)
+    | Since (phi, i, psi) -> Since (order_conjuncts phi, i, order_conjuncts psi)
+    | Until (phi, i, psi) -> Until (order_conjuncts phi, i, order_conjuncts psi)
+    | Trigger (phi, i, psi) ->
+        Trigger (order_conjuncts phi, i, order_conjuncts psi)
+    | Release (phi, i, psi) ->
+        Release (order_conjuncts phi, i, order_conjuncts psi)
+    | MatchP (i, r) -> MatchP (i, map_regex order_conjuncts r)
+    | MatchF (i, r) -> MatchF (i, map_regex order_conjuncts r)
+    | Pred (v, va) -> Pred (v, va)
+    | Eq (v, va) -> Eq (v, va)
+    | Less (v, va) -> Less (v, va)
+    | LessEq (v, va) -> LessEq (v, va)
+    | TP v -> TP v
+    | TS v -> TS v;;
+
+let rec elim_double_negation
+  = function Neg (Neg phi) -> elim_double_negation phi
+    | Let (p, phi, psi) ->
+        Let (p, elim_double_negation phi, elim_double_negation psi)
+    | Frz (p, phi, psi) ->
+        Frz (p, elim_double_negation phi, elim_double_negation psi)
+    | LetPast (p, phi, psi) ->
+        LetPast (p, elim_double_negation phi, elim_double_negation psi)
+    | Neg (Pred (v, va)) -> Neg (elim_double_negation (Pred (v, va)))
+    | Neg (Let (v, va, vb)) -> Neg (elim_double_negation (Let (v, va, vb)))
+    | Neg (Frz (v, va, vb)) -> Neg (elim_double_negation (Frz (v, va, vb)))
+    | Neg (LetPast (v, va, vb)) ->
+        Neg (elim_double_negation (LetPast (v, va, vb)))
+    | Neg (Eq (v, va)) -> Neg (elim_double_negation (Eq (v, va)))
+    | Neg (Less (v, va)) -> Neg (elim_double_negation (Less (v, va)))
+    | Neg (LessEq (v, va)) -> Neg (elim_double_negation (LessEq (v, va)))
+    | Neg (Or (v, va)) -> Neg (elim_double_negation (Or (v, va)))
+    | Neg (And (v, va)) -> Neg (elim_double_negation (And (v, va)))
+    | Neg (Ands v) -> Neg (elim_double_negation (Ands v))
+    | Neg (Exists (v, va)) -> Neg (elim_double_negation (Exists (v, va)))
+    | Neg (Agg (v, va, vb, vc, vd)) ->
+        Neg (elim_double_negation (Agg (v, va, vb, vc, vd)))
+    | Neg (Prev (v, va)) -> Neg (elim_double_negation (Prev (v, va)))
+    | Neg (Next (v, va)) -> Neg (elim_double_negation (Next (v, va)))
+    | Neg (Since (v, va, vb)) -> Neg (elim_double_negation (Since (v, va, vb)))
+    | Neg (Until (v, va, vb)) -> Neg (elim_double_negation (Until (v, va, vb)))
+    | Neg (Trigger (v, va, vb)) ->
+        Neg (elim_double_negation (Trigger (v, va, vb)))
+    | Neg (Release (v, va, vb)) ->
+        Neg (elim_double_negation (Release (v, va, vb)))
+    | Neg (MatchF (v, va)) -> Neg (elim_double_negation (MatchF (v, va)))
+    | Neg (MatchP (v, va)) -> Neg (elim_double_negation (MatchP (v, va)))
+    | Neg (TP v) -> Neg (elim_double_negation (TP v))
+    | Neg (TS v) -> Neg (elim_double_negation (TS v))
+    | Neg (LetRec (v, va, vb)) ->
+        Neg (elim_double_negation (LetRec (v, va, vb)))
+    | Or (phi, psi) -> Or (elim_double_negation phi, elim_double_negation psi)
+    | And (phi, psi) -> And (elim_double_negation phi, elim_double_negation psi)
+    | Ands l -> Ands (mapa elim_double_negation l)
+    | Exists (t, phi) -> Exists (t, elim_double_negation phi)
+    | Agg (y, omega, tys, f, phi) ->
+        Agg (y, omega, tys, f, elim_double_negation phi)
+    | Prev (i, phi) -> Prev (i, elim_double_negation phi)
+    | Next (i, phi) -> Next (i, elim_double_negation phi)
+    | Since (phi, i, psi) ->
+        Since (elim_double_negation phi, i, elim_double_negation psi)
+    | Until (phi, i, psi) ->
+        Until (elim_double_negation phi, i, elim_double_negation psi)
+    | MatchP (i, r) -> MatchP (i, map_regex elim_double_negation r)
+    | MatchF (i, r) -> MatchF (i, map_regex elim_double_negation r)
+    | LetRec (p, phi, psi) ->
+        LetRec (p, elim_double_negation phi, elim_double_negation psi)
+    | Pred (v, va) -> Pred (v, va)
+    | Eq (v, va) -> Eq (v, va)
+    | Less (v, va) -> Less (v, va)
+    | LessEq (v, va) -> LessEq (v, va)
+    | Trigger (v, va, vb) -> Trigger (v, va, vb)
+    | Release (v, va, vb) -> Release (v, va, vb)
+    | TP v -> TP v
+    | TS v -> TS v;;
+
+let rec st
+  t = (if is_empty (card_UNIV_nat, ceq_nat, cproper_interval_nat)
+            (fvi_trm zero_nata t)
+        then Const (eval_trm [] t) else t);;
+
+let rec simplify_terms
+  = function Pred (r, ts) -> Pred (r, mapa st ts)
+    | Let (p, phi, psi) -> Let (p, simplify_terms phi, simplify_terms psi)
+    | Frz (p, phi, psi) -> Frz (p, simplify_terms phi, simplify_terms psi)
+    | LetPast (p, phi, psi) ->
+        LetPast (p, simplify_terms phi, simplify_terms psi)
+    | Eq (t1, t2) -> Eq (st t1, st t2)
+    | Less (t1, t2) -> Less (st t1, st t2)
+    | LessEq (t1, t2) -> LessEq (st t1, st t2)
+    | Neg phi -> Neg (simplify_terms phi)
+    | Or (phi, psi) -> Or (simplify_terms phi, simplify_terms psi)
+    | And (phi, psi) -> And (simplify_terms phi, simplify_terms psi)
+    | Ands l -> Ands (mapa simplify_terms l)
+    | Exists (t, phi) -> Exists (t, simplify_terms phi)
+    | Agg (y, omega, tys, f, phi) -> Agg (y, omega, tys, f, simplify_terms phi)
+    | Prev (i, phi) -> Prev (i, simplify_terms phi)
+    | Next (i, phi) -> Next (i, simplify_terms phi)
+    | Since (phi, i, psi) -> Since (simplify_terms phi, i, simplify_terms psi)
+    | Until (phi, i, psi) -> Until (simplify_terms phi, i, simplify_terms psi)
+    | Trigger (phi, i, psi) ->
+        Trigger (simplify_terms phi, i, simplify_terms psi)
+    | Release (phi, i, psi) ->
+        Release (simplify_terms phi, i, simplify_terms psi)
+    | MatchP (i, r) -> MatchP (i, map_regex simplify_terms r)
+    | MatchF (i, r) -> MatchF (i, map_regex simplify_terms r)
+    | TP t -> TP (st t)
+    | TS t -> TS (st t)
+    | LetRec (p, phi, psi) ->
+        LetRec (p, simplify_terms phi, simplify_terms psi);;
+
+let rec push_negation
+  = function Neg (Neg phi) -> push_negation phi
+    | Neg (And (phi, psi)) ->
+        Or (push_negation (Neg phi), push_negation (Neg psi))
+    | Neg (Or (phi, psi)) ->
+        And (push_negation (Neg phi), push_negation (Neg psi))
+    | Let (p, phi, psi) -> Let (p, push_negation phi, push_negation psi)
+    | Frz (p, phi, psi) -> Frz (p, push_negation phi, push_negation psi)
+    | LetPast (p, phi, psi) -> LetPast (p, push_negation phi, push_negation psi)
+    | Neg (Pred (v, va)) -> Neg (push_negation (Pred (v, va)))
+    | Neg (Let (v, va, vb)) -> Neg (push_negation (Let (v, va, vb)))
+    | Neg (Frz (v, va, vb)) -> Neg (push_negation (Frz (v, va, vb)))
+    | Neg (LetPast (v, va, vb)) -> Neg (push_negation (LetPast (v, va, vb)))
+    | Neg (Eq (v, va)) -> Neg (push_negation (Eq (v, va)))
+    | Neg (Less (v, va)) -> Neg (push_negation (Less (v, va)))
+    | Neg (LessEq (v, va)) -> Neg (push_negation (LessEq (v, va)))
+    | Neg (Ands v) -> Neg (push_negation (Ands v))
+    | Neg (Exists (v, va)) -> Neg (push_negation (Exists (v, va)))
+    | Neg (Agg (v, va, vb, vc, vd)) ->
+        Neg (push_negation (Agg (v, va, vb, vc, vd)))
+    | Neg (Prev (v, va)) -> Neg (push_negation (Prev (v, va)))
+    | Neg (Next (v, va)) -> Neg (push_negation (Next (v, va)))
+    | Neg (Since (v, va, vb)) -> Neg (push_negation (Since (v, va, vb)))
+    | Neg (Until (v, va, vb)) -> Neg (push_negation (Until (v, va, vb)))
+    | Neg (Trigger (v, va, vb)) -> Neg (push_negation (Trigger (v, va, vb)))
+    | Neg (Release (v, va, vb)) -> Neg (push_negation (Release (v, va, vb)))
+    | Neg (MatchF (v, va)) -> Neg (push_negation (MatchF (v, va)))
+    | Neg (MatchP (v, va)) -> Neg (push_negation (MatchP (v, va)))
+    | Neg (TP v) -> Neg (push_negation (TP v))
+    | Neg (TS v) -> Neg (push_negation (TS v))
+    | Neg (LetRec (v, va, vb)) -> Neg (push_negation (LetRec (v, va, vb)))
+    | Or (phi, psi) -> Or (push_negation phi, push_negation psi)
+    | And (phi, psi) -> And (push_negation phi, push_negation psi)
+    | Ands l -> Ands (mapa push_negation l)
+    | Exists (t, phi) -> Exists (t, push_negation phi)
+    | Agg (y, omega, tys, f, phi) -> Agg (y, omega, tys, f, push_negation phi)
+    | Prev (i, phi) -> Prev (i, push_negation phi)
+    | Next (i, phi) -> Next (i, push_negation phi)
+    | Since (phi, i, psi) -> Since (push_negation phi, i, push_negation psi)
+    | Until (phi, i, psi) -> Until (push_negation phi, i, push_negation psi)
+    | MatchP (i, r) -> MatchP (i, map_regex push_negation r)
+    | MatchF (i, r) -> MatchF (i, map_regex push_negation r)
+    | LetRec (p, phi, psi) -> LetRec (p, push_negation phi, push_negation psi)
+    | Pred (v, va) -> Pred (v, va)
+    | Eq (v, va) -> Eq (v, va)
+    | Less (v, va) -> Less (v, va)
+    | LessEq (v, va) -> LessEq (v, va)
+    | Trigger (v, va, vb) -> Trigger (v, va, vb)
+    | Release (v, va, vb) -> Release (v, va, vb)
+    | TP v -> TP v
+    | TS v -> TS v;;
+
+let rec and_app phi psi = foldl (fun a b -> And (a, b)) phi (conjuncts psi);;
+
+let rec assoc_and
+  = function And (phi, psi) -> and_app (assoc_and phi) (assoc_and psi)
+    | Let (p, phi, psi) -> Let (p, assoc_and phi, assoc_and psi)
+    | Frz (p, phi, psi) -> Frz (p, assoc_and phi, assoc_and psi)
+    | LetPast (p, phi, psi) -> LetPast (p, assoc_and phi, assoc_and psi)
+    | Neg phi -> Neg (assoc_and phi)
+    | Or (phi, psi) -> Or (assoc_and phi, assoc_and psi)
+    | Ands l -> Ands (mapa assoc_and l)
+    | Exists (t, phi) -> Exists (t, assoc_and phi)
+    | Agg (y, omega, tys, f, phi) -> Agg (y, omega, tys, f, assoc_and phi)
+    | Prev (i, phi) -> Prev (i, assoc_and phi)
+    | Next (i, phi) -> Next (i, assoc_and phi)
+    | Since (phi, i, psi) -> Since (assoc_and phi, i, assoc_and psi)
+    | Until (phi, i, psi) -> Until (assoc_and phi, i, assoc_and psi)
+    | MatchP (i, r) -> MatchP (i, map_regex assoc_and r)
+    | MatchF (i, r) -> MatchF (i, map_regex assoc_and r)
+    | LetRec (p, phi, psi) -> LetRec (p, assoc_and phi, assoc_and psi)
+    | Pred (v, va) -> Pred (v, va)
+    | Eq (v, va) -> Eq (v, va)
+    | Less (v, va) -> Less (v, va)
+    | LessEq (v, va) -> LessEq (v, va)
+    | Trigger (v, va, vb) -> Trigger (v, va, vb)
+    | Release (v, va, vb) -> Release (v, va, vb)
+    | TP v -> TP v
+    | TS v -> TS v;;
+
+let rec normalize
+  x = comp (comp (comp assoc_and elim_double_negation) push_negation)
+        simplify_terms x;;
 
 let rec map_formula
   f x1 = match f, x1 with f, Pred (x11, x12) -> Pred (x11, x12)
@@ -63109,11 +63229,12 @@ let rec prepare_verimon
         (if mmonitorable phia then Inr phia
           else (if rw
                  then (let n_phi = normalize phia in
-                        (if mmonitorable n_phi then Inr n_phi
-                          else (let d_phi = dual_since n_phi in
-                                 (if mmonitorable d_phi then Inr d_phi
-                                   else (let r_phi = rrewrite n_phi in
-  (if mmonitorable r_phi then Inr r_phi else Inl "not monitorable"))))))
+                        (match monitorable_variant n_phi
+                          with None ->
+                            (match monitorable_variant (order_conjuncts n_phi)
+                              with None -> Inl "not monitorable"
+                              | Some a -> Inr a)
+                          | Some a -> Inr a))
                  else Inl "not monitorable")));;
 
 let rec get_and_list = function Ands l -> (if null l then [Ands l] else l)
