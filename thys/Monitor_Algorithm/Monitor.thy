@@ -921,8 +921,9 @@ lemma (in mtaux_ops) init_trigger_cong[fundef_cong]:
   using assms
   by (auto simp: init_trigger_def split: formula.splits)
 
-text \<open>An unsafe left operand of a release is conjoined with the right one, which is equivalent with
-0 in the interval (@{thm [source] sat_release_conj_0}).\<close>
+text \<open>A conjunction with a release whose interval does not contain 0 is one node. A release
+without 0 in its interval is safe only in such a conjunction; elsewhere, and with an unsafe left
+operand, the initial state is the empty table, which only unsafe input reaches.\<close>
 
 definition init_and_release :: "(nat \<Rightarrow> 't Formula.formula \<Rightarrow> ('msaux, 'muaux, 'mtaux) mformula) \<Rightarrow>
     nat \<Rightarrow> 't Formula.formula \<Rightarrow> 't Formula.formula \<Rightarrow> \<I> \<Rightarrow> 't Formula.formula \<Rightarrow>
@@ -939,6 +940,9 @@ lemma init_and_release_cong[fundef_cong]:
   shows "init_and_release minit0 n \<alpha> \<phi> I \<psi> = init_and_release minit0' n \<alpha> \<phi> I \<psi>"
   using assms
   by (simp add: init_and_release_def)
+
+text \<open>An unsafe left operand of a release with 0 in its interval is conjoined with the right one,
+which is equivalent (@{thm [source] sat_release_conj_0}).\<close>
 
 definition release_left :: "'t Formula.formula \<Rightarrow> 't Formula.formula \<Rightarrow> 't Formula.formula \<times> bool" where
   "release_left \<phi> \<psi> = (if safe_formula \<phi> then (\<phi>, True) else (case \<phi> of
@@ -1031,8 +1035,7 @@ function (in maux_ops) (sequential) minit0 :: "nat \<Rightarrow> ty Formula.form
     then
       MRelease (init_args I n (Formula.fv_list (fst (release_left \<phi> \<psi>))) (Formula.fv_list \<psi>)
         (snd (release_left \<phi> \<psi>)) None) (minit0 n (fst (release_left \<phi> \<psi>))) (minit0 n \<psi>) ([], []) [] 0 []
-    else
-      minit0 n (release_safe_bounded \<phi> I \<psi>))"
+    else MRel empty_table)"
 | "minit0 n (Formula.MatchP I r) =
     (let (mr, \<phi>s) = to_mregex r
     in MMatchP I (Formula.fv_list (Formula.MatchP I r)) (map Formula.fv_list \<phi>s) mr
@@ -1083,16 +1086,11 @@ next
     using size'_release_left[of \<phi> \<psi> I]
     by simp
 next
-  case (8 \<phi> I \<psi>)
-  then show ?case 
-    using size'_release_aux(3)[of \<phi> I \<psi>]
-    by simp
-next
-  case (9 r r' \<phi>s r'' \<phi>s' \<phi>)
+  case (8 r r' \<phi>s r'' \<phi>s' \<phi>)
   then show ?case 
     by (clarsimp  dest!: to_mregex_ok[OF sym] atms_size')
 next
-  case (10 r r' \<phi>s r'' \<phi>s' \<phi>)
+  case (9 r r' \<phi>s r'' \<phi>s' \<phi>)
   then show ?case 
     by (clarsimp  dest!: to_mregex_ok[OF sym] atms_size')
 qed

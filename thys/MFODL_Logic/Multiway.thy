@@ -62,6 +62,10 @@ proof (induction \<phi> rule: get_and_list.induct)
   then show ?case using posneg using Bex_set_list_ex by fastforce
 qed auto
 
+text \<open>Safe conjuncts become one multiway conjunction. A conjunct trigger or release stays the right
+operand of a binary conjunction, which the monitor evaluates in one node. A release with 0 in its
+interval gets the left operand @{text "\<psi> \<and> \<phi>"}, which is equivalent there and safe.\<close>
+
 function (sequential) convert_multiway :: "'t Formula.formula \<Rightarrow> 't Formula.formula" 
   where "convert_multiway (Formula.Pred p ts) = (Formula.Pred p ts)"
   | "convert_multiway (Formula.Eq t u) = (Formula.Eq t u)"

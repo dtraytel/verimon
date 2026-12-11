@@ -8,8 +8,8 @@ begin
 
 section \<open>Sharing the release's right operand\<close>
 
-text \<open>@{const convert_multiway} and @{const and_release_safe_bounded} copy a release's right
-  operand; binding it with @{const Formula.Let} to a fresh predicate evaluates it once.\<close>
+text \<open>For a release with 0 in its interval, @{const convert_multiway} copies the right operand
+  into the left one; binding it with @{const Formula.Let} to a fresh predicate evaluates it once.\<close>
 
 fun occurs :: "Formula.name \<times> nat \<Rightarrow> 't Formula.formula \<Rightarrow> bool" where
   "occurs pn (Formula.Pred e ts) = ((e, length ts) = pn)"

@@ -1521,11 +1521,6 @@ next
   from fv_packagg_less[OF valid this \<open>args_n args = n\<close> Since.IH(2)] show ?case .
 qed (auto simp: fvi_Suc split: if_splits)
 
-lemma (in maux) wf_mformula_release: "wf_mformula \<sigma> j P V n R \<phi> (release_safe_0 \<phi>' I \<psi>') 
-  \<Longrightarrow> (case \<phi> of (MOr cs1 \<alpha> cs2 \<beta> buf) \<Rightarrow> True | _ \<Rightarrow> False)"
-  by (cases rule: wf_mformula.cases) 
-    (auto simp add: release_safe_0_def packagg_def split: if_splits option.splits)
-
 subsection \<open>Correctness of initialisation\<close>
 
 lemma (in maux) wf_minit0_op:
@@ -2312,19 +2307,7 @@ proof (induction i ys xs "(p, m)" ts db \<phi> arbitrary: p i' buf' ys' \<phi>f 
   qed
 qed
 
-subsection \<open>Release states and the freeze queue\<close>
-
-lemma (in maux) wf_mformula_and_release_safe_bddE:
-  "wf_mformula \<sigma> j P V n R \<phi>\<^sub>M (and_release_safe_bounded \<alpha>' \<phi>' I \<psi>') 
-  \<Longrightarrow> \<exists>cs1 \<phi>\<^sub>M' cs2 \<psi>\<^sub>M' buf1 buf2. \<phi>\<^sub>M = MOr cs1 \<phi>\<^sub>M' cs2 \<psi>\<^sub>M' (buf1, buf2)"
-  by (erule wf_mformula.cases; clarsimp simp: and_release_safe_bounded_def
-      packagg_def split: option.splits if_splits)
-
-lemma (in maux) wf_mformula_and_release_safe0E:
-  "wf_mformula \<sigma> j P V n R \<phi>\<^sub>M (release_safe_0 \<phi>' I \<psi>') 
-  \<Longrightarrow> \<exists>cs1 \<phi>\<^sub>M' cs2 \<psi>\<^sub>M' buf1 buf2. \<phi>\<^sub>M = MOr cs1 \<phi>\<^sub>M' cs2 \<psi>\<^sub>M' (buf1, buf2)"
-  by (erule wf_mformula.cases; clarsimp simp: release_safe_0_def
-      packagg_def split: option.splits if_splits)
+subsection \<open>The freeze queue\<close>
 
 unbundle MFODL_notation
 
@@ -2968,8 +2951,7 @@ proof (induction \<phi> arbitrary: db P P' V n R \<phi>' j \<delta> S E rule: mf
   obtain t1 and t2 where cases: "?case1 t1 t2"
     using MRel(1)
     by (cases rule: wf_mformula.cases)
-      (auto simp: and_release_safe_bounded_def release_safe_0_def always_safe_0_def
-        elim: wf_mformula.cases)
+      (auto elim: wf_mformula.cases)
   moreover have "?case1 t1 t2 \<Longrightarrow> ?case"
     by (auto split: prod.splits intro!: qtable_eq_relI wf_mformula.Eq)
   ultimately show ?case
@@ -2980,12 +2962,10 @@ next
   have inits: "\<phi>' = p \<dagger> ts" "\<forall>x\<in>FV (p \<dagger> ts). x < n" 
     "\<forall>t\<in>set ts. trm.is_Var t \<or> trm.is_Const t"
     using MPred(1) 
-    by (cases rule: wf_mformula.cases, 
-        auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)+
+    by (cases rule: wf_mformula.cases, auto)+
   have wfmf: "wf_mformula \<sigma> (j + \<delta>) P' V n R (MPred p ts mode) (p \<dagger> ts)"
     "MPred p ts mode = MPred p ts (pred_mode_of n ts)"
-    using MPred(1) by (cases rule: wf_mformula.cases, auto intro!: wf_mformula.Pred
-        dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)+
+    using MPred(1) by (cases rule: wf_mformula.cases, auto intro!: wf_mformula.Pred)+
   have mode: "is_copy_pattern n ts \<or> is_simple_pattern ts 0" if "mode \<noteq> Match"
     using that wfmf(2) by (auto simp: pred_mode_of_def split: if_splits)
   show ?case
@@ -3095,7 +3075,7 @@ next
     fb1: "Safety.future_bounded \<phi>1'" and
     cs: "cs = Formula.fv_list \<phi>1'"
     by (cases rule: wf_mformula.cases) 
-      (auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)
+      auto
   from MLet.prems(3) Let obtain E' where
     wty1: "S, E' \<turnstile> \<phi>1'" and
     wty2: "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1')), E \<turnstile> \<phi>2'"
@@ -3148,7 +3128,7 @@ next
         list_all2 (\<lambda>k (yS, yE). frz_row \<sigma> V n R p \<phi>1 \<psi>1 (frz_ext \<sigma> V \<phi>1 NS wS (\<lambda>v k. v \<in> L))
           (frz_ext \<sigma> V \<phi>1 NE wE (\<lambda>_ _. False)) k yS yE) [min jfrz0 pX..<pX] buf)"
     by (cases rule: wf_mformula.cases)
-      ((auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E); blast)
+      (auto; blast)
   note sep_ok = sep_ok0[rule_format] and stock_inv = stock_inv0[rule_format] and sep_inv = sep_inv0[rule_format]
   have fin_val: "frz_fin m (frz_val \<sigma> V \<phi>1 L)" for L
     by (rule frz_fin_val[OF MFrz.prems(2) safe1 fb1 fv(2,1)])
@@ -4606,7 +4586,7 @@ next
       and fb1: "Safety.future_bounded \<phi>1'"
       and cs: "cs = Formula.fv_list \<phi>1'"
     by (cases rule: wf_mformula.cases)
-      (auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)
+      auto
   from MLetPast.prems(3) LetPast obtain E' 
     where wty1: "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1')), E' \<turnstile> \<phi>1'" 
       and wty2: "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1')), E \<turnstile> \<phi>2'"
@@ -4749,7 +4729,7 @@ next
     safe: "safe_formula \<phi>''" and
     cs: "cs = Formula.fv_list \<phi>''"
     by (cases rule: wf_mformula.cases)
-      (auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)
+      auto
   from MAndAssign.prems(3) obtain "S, E \<turnstile> \<phi>''" and "S, E \<turnstile> \<psi>''"
     by (cases rule: wty_formula.cases) (auto simp: \<phi>'_eq)
   with wf_\<phi> wf_envs obtain xs \<phi>\<^sub>n where
@@ -4839,7 +4819,7 @@ next
       and pos_nmem: "\<not> mem I 0 \<longrightarrow> args_pos args"
       and aux: "wf_trigger_aux \<sigma> V R args \<gamma> \<beta> aux (progress \<sigma> P (\<alpha> \<^bold>T I \<beta>) j)"
     by (cases rule: wf_mformula.cases)
-      (auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)    
+      auto
   have "S, E \<turnstile> \<phi>" "S, E \<turnstile> \<alpha>" "S, E \<turnstile> \<beta>" "S, E \<turnstile> \<gamma>"
     using wty_formula_AndD[OF MAndTrigger.prems(3)[unfolded z_eq]]
       wty_formula_TriggerD[of S E \<alpha> I \<beta>] pos wty_formula_NegD[of S E \<gamma>]
@@ -5313,7 +5293,7 @@ next
     safe: "safe_formula \<phi>''" and
     cs: "cs = Formula.fv_list \<phi>''"
     by (cases rule: wf_mformula.cases)
-      (auto simp: conf dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)
+      (auto simp: conf)
   from MAndRel.prems(3) obtain "S, E \<turnstile> \<phi>''" and "S, E \<turnstile> \<psi>''"
     by (cases rule: wty_formula.cases) (auto simp: \<phi>'_eq)
   with wf_\<phi> MAndRel.prems(2) obtain xs \<phi>\<^sub>n where
@@ -5369,7 +5349,7 @@ next
       and cs: "cs = Formula.fv_list (Formula.Ands l')"
       and \<phi>'_eq: "\<phi>' = Formula.Ands l'"
     by (cases rule: wf_mformula.cases) 
-      (auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)
+      auto
   have progress_eq: "progress \<sigma> P'  (\<And>\<^sub>F l') (j + \<delta>) =
       Mini (progress \<sigma> P (\<And>\<^sub>F l') j) (map (\<lambda>\<psi>. progress \<sigma> P' \<psi> (j + \<delta>)) (pos @ map remove_neg neg))"
     using \<open>pos \<noteq> []\<close> posneg
@@ -5545,7 +5525,7 @@ next
   from MNeg.prems obtain \<phi>'' where \<phi>'_eq: "\<phi>' = formula.Neg \<phi>''"
     and wf: "wf_mformula \<sigma> j P V n R \<phi> \<phi>''" and fv: "fv \<phi>'' = {}" and safe: "safe_formula \<phi>''"
     by (cases rule: wf_mformula.cases) 
-      (auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)
+      auto
   from fv have fvl: "Formula.fv_list \<phi>'' = []"
     using set_fvi_list[of 0 \<phi>''] by (simp del: set_fvi_list)
   from MNeg.prems(3) have "S, E \<turnstile> \<phi>''"
@@ -5562,7 +5542,7 @@ next
     and wf: "wf_mformula \<sigma> j P V (Suc n) (lift_envs R) \<phi> \<phi>''" and safe: "safe_formula \<phi>''"
     and cs: "cs = Formula.fv_list \<phi>''"
     by (cases rule: wf_mformula.cases)
-      (auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)
+      auto
   from MExists.prems(3) obtain t' where wty: "S, case_nat t' E \<turnstile> \<phi>''"
     by (cases rule: wty_formula.cases) (auto simp: \<phi>'_eq)
   obtain xs \<phi>n where eq_\<phi>: "meval (j + \<delta>) (Suc n) (map (\<tau> \<sigma>) [j ..< j + \<delta>]) db \<phi> = (xs, \<phi>n)"
@@ -5878,8 +5858,7 @@ next
     "args_R args = Formula.fv_list \<psi>''" "args_pos args = pos"
     "mem_restr R = mem_restr (lift_envs' (length (agg_tys args)) R')" "agg_n args = n'"
     by (cases rule: wf_mformula.cases)
-      (auto simp: Sincep_def 
-        dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E split: if_splits)
+      (auto simp: Sincep_def split: if_splits)
 
   obtain E' where wty_Since: "S, E' \<turnstile> Formula.Since \<phi>''' I \<psi>''"
   proof (cases "args_agg args")
@@ -5953,7 +5932,7 @@ next
     and length_aux: "progress \<sigma> P (Formula.Until \<phi>''' I \<psi>'') j + length_muaux args aux =
       min (progress \<sigma> P \<phi>'' j) (progress \<sigma> P \<psi>'' j)"
     by (cases rule: wf_mformula.cases) 
-      (auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)
+      auto
   obtain E' where wty_Until: "S, E' \<turnstile> Formula.Until \<phi>''' I \<psi>''"
   proof (cases "args_agg args")
     case None
@@ -6055,7 +6034,7 @@ next
       and fv_l_n: "\<forall>x\<in>fv \<beta>. x < n"
       and mem0: "mem I 0"
     by (cases rule: wf_mformula.cases)
-      (auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)
+      auto
 
   have "S, E \<turnstile> \<alpha>" "S, E \<turnstile> \<beta>" "S, E \<turnstile> \<gamma>"
     using wty_formula_TriggerD[OF MTrigger.prems(3)[unfolded phi'_eq]] 
@@ -6480,7 +6459,7 @@ next
     and cs: "cs = regex_cols r"
     and dss: "dss = map Formula.fv_list \<psi>s"
     by (cases rule: wf_mformula.cases)
-      (auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)
+      auto
   have wty: "\<forall>\<psi>\<in>set \<psi>s. S, E \<turnstile> \<psi>"
   proof
     fix \<psi>
@@ -6545,7 +6524,7 @@ next
     and cs: "cs = regex_cols r"
     and dss: "dss = map Formula.fv_list \<psi>s"
     by (cases rule: wf_mformula.cases)
-      (auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)
+      auto
   have wty: "\<forall>\<psi>\<in>set \<psi>s. S, E \<turnstile> \<psi>"
   proof
     fix \<psi>
@@ -6726,7 +6705,7 @@ next
   then obtain t where "\<forall>x\<in>fv_trm t. x < n" "Formula.is_Var t \<or> Formula.is_Const t"
     "mt = mtrm_of_trm t" "\<phi>' = Formula.TP t" "i = j"
     by (cases rule: wf_mformula.cases) 
-      (auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)
+      auto
   then show ?case
     by (auto simp add: list.rel_map intro!: wf_mformula.MTP list.rel_refl qtable_eval_mtrm)
 next
@@ -6734,7 +6713,7 @@ next
   then obtain t where "\<forall>x\<in>fv_trm t. x < n" "Formula.is_Var t \<or> Formula.is_Const t"
     "mt = mtrm_of_trm t" "\<phi>' = Formula.TS t"
     by (cases rule: wf_mformula.cases) 
-      (auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)
+      auto
   then show ?case
     by (auto simp add: list.rel_map intro!: wf_mformula.MTS list.rel_refl qtable_eval_mtrm)
 next
@@ -6758,7 +6737,7 @@ next
     and cs: "cs = Formula.fv_list \<phi>1'"
     and linp: "lin \<Longrightarrow> letrec_linear ?pn \<phi>1'"
     by (cases rule: wf_mformula.cases)
-      (auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)
+      auto
   have lin': "lin \<longrightarrow> letrec_linear ?pn \<phi>1'"
     using linp by blast
   define L where "L = letrec_sat m (letrec_F \<sigma> V ?pn \<phi>1')"

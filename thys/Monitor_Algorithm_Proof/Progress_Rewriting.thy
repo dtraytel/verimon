@@ -324,12 +324,13 @@ proof (induction \<phi> t arbitrary: P rule: rewrite.induct)
     finally show ?thesis .
   next
     case False
-    then have eq: "rewrite (And \<alpha> (Release \<beta> I \<gamma>)) t =
-      And (rewrite \<alpha> Same) (Release (rewrite \<beta> Same) I (rewrite \<gamma> Same))"
-      by (simp add: Let_def)
+    then have eq: "rewrite (And \<alpha> (Release \<beta> I \<gamma>)) t = (if \<not> mem I 0 \<and> is_FF \<beta>
+      then And (rewrite \<alpha> Same) (Release (And (rewrite \<gamma> Same) (rewrite \<beta> Same)) I (rewrite \<gamma> Same))
+      else And (rewrite \<alpha> Same) (Release (rewrite \<beta> Same) I (rewrite \<gamma> Same)))"
+      by (auto simp: Let_def)
     show ?thesis
       unfolding eq using "2.IH"(4)[OF False P] "2.IH"(5)[OF False refl P] "2.IH"(6)[OF False refl refl P]
-      by simp
+      by (simp add: min.commute min.left_commute)
   qed
 next
   case (3 \<alpha> \<beta> I \<gamma> t)
@@ -355,12 +356,13 @@ next
     finally show ?thesis .
   next
     case False
-    then have eq: "rewrite (And \<alpha> (Trigger \<beta> I \<gamma>)) t =
-      And (rewrite \<alpha> Same) (Trigger (rewrite \<beta> Same) I (rewrite \<gamma> Same))"
-      by (simp add: Let_def)
+    then have eq: "rewrite (And \<alpha> (Trigger \<beta> I \<gamma>)) t = (if \<not> mem I 0 \<and> is_FF \<beta>
+      then And (rewrite \<alpha> Same) (Trigger (And (rewrite \<gamma> Same) (rewrite \<beta> Same)) I (rewrite \<gamma> Same))
+      else And (rewrite \<alpha> Same) (Trigger (rewrite \<beta> Same) I (rewrite \<gamma> Same)))"
+      by (auto simp: Let_def)
     show ?thesis
       unfolding eq using "3.IH"(4)[OF False P] "3.IH"(5)[OF False refl P] "3.IH"(6)[OF False refl refl P]
-      by simp
+      by (simp add: min.commute min.left_commute)
   qed
 next
   case (4 \<alpha> k \<beta> t)

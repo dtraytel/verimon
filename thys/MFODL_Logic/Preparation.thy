@@ -789,7 +789,7 @@ next
   next
     case False
     with 2 w\<alpha> w\<beta> w\<gamma> show ?thesis
-      by (auto intro!: wty_formula.intros)
+      by (auto simp: Let_def intro!: wty_formula.intros)
   qed
 next
   case (3 \<alpha> \<beta> I \<gamma> t)
@@ -816,7 +816,7 @@ next
   next
     case False
     with 3 w\<alpha> w\<beta> w\<gamma> show ?thesis
-      by (auto intro!: wty_formula.intros)
+      by (auto simp: Let_def intro!: wty_formula.intros)
   qed
 next
   case (4 \<alpha> k \<beta> t)

@@ -58686,7 +58686,7 @@ false, fvi_list zero_nata psia, minit0 n psia, ([], []))
                     (fvi_list zero_nata psi) (snd (release_left phi psi)) None,
                    minit0 n (fst (release_left phi psi)), minit0 n psi,
                    ([], []), [], zero_nata, [])
-          else minit0 n (release_safe_bounded phi i psi))
+          else MRel ed_bot)
     | n, MatchP (i, r) ->
         (let (mr, phi_s) = to_mregex r in
           MMatchP
@@ -62264,6 +62264,64 @@ let rec frz_ok
     nat_subset (unbox nat_atLeastLessThan_v zero_nata (nfva alpha))
       (fvia zero_nata alpha);;
 
+let rec is_FF
+  phi = (match phi with Preda (_, _) -> false | Leta (_, _, _) -> false
+          | Frza (_, _, _) -> false | LetPasta (_, _, _) -> false
+          | Eqb (Var _, _) -> false | Eqb (Const _, Var _) -> false
+          | Eqb (Const c, Const d) -> not (equal_event_dataa c d)
+          | Eqb (Const _, Plus (_, _)) -> false
+          | Eqb (Const _, Minus (_, _)) -> false
+          | Eqb (Const _, UMinus _) -> false
+          | Eqb (Const _, Mult (_, _)) -> false
+          | Eqb (Const _, Div (_, _)) -> false
+          | Eqb (Const _, Mod (_, _)) -> false | Eqb (Const _, F2i _) -> false
+          | Eqb (Const _, I2f _) -> false | Eqb (Plus (_, _), _) -> false
+          | Eqb (Minus (_, _), _) -> false | Eqb (UMinus _, _) -> false
+          | Eqb (Mult (_, _), _) -> false | Eqb (Div (_, _), _) -> false
+          | Eqb (Mod (_, _), _) -> false | Eqb (F2i _, _) -> false
+          | Eqb (I2f _, _) -> false | Lessa (_, _) -> false
+          | LessEqa (_, _) -> false | Nega (Preda (_, _)) -> false
+          | Nega (Leta (_, _, _)) -> false | Nega (Frza (_, _, _)) -> false
+          | Nega (LetPasta (_, _, _)) -> false | Nega (Eqb (Var _, _)) -> false
+          | Nega (Eqb (Const _, Var _)) -> false
+          | Nega (Eqb (Const c, Const a)) -> equal_event_dataa c a
+          | Nega (Eqb (Const _, Plus (_, _))) -> false
+          | Nega (Eqb (Const _, Minus (_, _))) -> false
+          | Nega (Eqb (Const _, UMinus _)) -> false
+          | Nega (Eqb (Const _, Mult (_, _))) -> false
+          | Nega (Eqb (Const _, Div (_, _))) -> false
+          | Nega (Eqb (Const _, Mod (_, _))) -> false
+          | Nega (Eqb (Const _, F2i _)) -> false
+          | Nega (Eqb (Const _, I2f _)) -> false
+          | Nega (Eqb (Plus (_, _), _)) -> false
+          | Nega (Eqb (Minus (_, _), _)) -> false
+          | Nega (Eqb (UMinus _, _)) -> false
+          | Nega (Eqb (Mult (_, _), _)) -> false
+          | Nega (Eqb (Div (_, _), _)) -> false
+          | Nega (Eqb (Mod (_, _), _)) -> false | Nega (Eqb (F2i _, _)) -> false
+          | Nega (Eqb (I2f _, _)) -> false | Nega (Lessa (_, _)) -> false
+          | Nega (LessEqa (_, _)) -> false | Nega (Nega _) -> false
+          | Nega (Ora (_, _)) -> false | Nega (Anda (_, _)) -> false
+          | Nega (Andsa _) -> false | Nega (Existsa (_, _)) -> false
+          | Nega (Agga (_, _, _, _, _)) -> false | Nega (Preva (_, _)) -> false
+          | Nega (Nexta (_, _)) -> false | Nega (Once (_, _)) -> false
+          | Nega (Eventually (_, _)) -> false
+          | Nega (Historically (_, _)) -> false | Nega (Always (_, _)) -> false
+          | Nega (Sincea (_, _, _)) -> false | Nega (Untila (_, _, _)) -> false
+          | Nega (Triggera (_, _, _)) -> false
+          | Nega (Releasea (_, _, _)) -> false | Nega (MatchFa (_, _)) -> false
+          | Nega (MatchPa (_, _)) -> false | Nega (LetReca (_, _, _)) -> false
+          | Nega (TPa _) -> false | Nega (TSa _) -> false | Ora (_, _) -> false
+          | Anda (_, _) -> false | Andsa _ -> false | Existsa (_, _) -> false
+          | Agga (_, _, _, _, _) -> false | Preva (_, _) -> false
+          | Nexta (_, _) -> false | Once (_, _) -> false
+          | Eventually (_, _) -> false | Historically (_, _) -> false
+          | Always (_, _) -> false | Sincea (_, _, _) -> false
+          | Untila (_, _, _) -> false | Triggera (_, _, _) -> false
+          | Releasea (_, _, _) -> false | MatchFa (_, _) -> false
+          | MatchPa (_, _) -> false | LetReca (_, _, _) -> false
+          | TPa _ -> false | TSa _ -> false);;
+
 let rec fix_r
   r uu = match r, uu with Sincea (l, i, r), Swapped -> Sincea (r, i, l)
     | Untila (l, i, r), Swapped -> Untila (r, i, l)
@@ -62319,7 +62377,10 @@ let rec rewrite
           else (let alphaa = rewrite alpha Same in
                 let betaa = rewrite beta Same in
                 let gammaa = rewrite gamma Same in
-                 Anda (alphaa, Releasea (betaa, i, gammaa))))
+                 (if not (memL i zero_nata && memR i zero_nata) && is_FF beta
+                   then Anda (alphaa,
+                               Releasea (Anda (gammaa, betaa), i, gammaa))
+                   else Anda (alphaa, Releasea (betaa, i, gammaa)))))
     | Anda (alpha, Triggera (beta, i, gamma)), t ->
         (if prop_cond alpha beta && frz_ok alpha
           then (let alphaa = rewrite alpha Same in
@@ -62333,7 +62394,10 @@ let rec rewrite
           else (let alphaa = rewrite alpha Same in
                 let betaa = rewrite beta Same in
                 let gammaa = rewrite gamma Same in
-                 Anda (alphaa, Triggera (betaa, i, gammaa))))
+                 (if not (memL i zero_nata && memR i zero_nata) && is_FF beta
+                   then Anda (alphaa,
+                               Triggera (Anda (gammaa, betaa), i, gammaa))
+                   else Anda (alphaa, Triggera (betaa, i, gammaa)))))
     | Anda (alpha, Existsa (k, beta)), t ->
         (if prop_cond alpha beta
           then Existsa (k, rewrite (Anda (shiftI_r zero_nata alpha, beta)) Same)
