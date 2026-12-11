@@ -118,7 +118,7 @@ default systems `monpoly,verimon`). The suite took 75 s of wall time.
 | timeouts (5 s) | none |
 | verdict disagreements | none |
 
-MonPoly does not monitor 21 of the formulas (the `andtrigger` and `vm_only` groups, among them
+MonPoly does not monitor 21 of those 285 formulas (the `andtrigger` and `vm_only` groups, among them
 `der-equiv` and `lp-chain`), which VeriMon runs in 0.2 to 0.8 s. The largest ratios are
 `frz-neglag` (1.37), `frz-agg` (1.24), `frz-sincelag` (1.23) and `pol-sincefutb` (1.20); every
 other formula is at most 1.13x. The fastest formulas relative to MonPoly are `frz-nested` (0.04),
