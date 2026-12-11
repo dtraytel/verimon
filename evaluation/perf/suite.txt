@@ -363,7 +363,7 @@ probe-since-c   | miss | C(x) AND ((NOT B(x,y)) SINCE A(x,y))        | unary gua
 probe-ev50-c    | miss | C(x) AND EVENTUALLY[0,50] A(x,y)            | unary guard, bounded future window
 probe-let-c     | miss | LET P(x,y) = ONCE A(x,y) IN C(x) AND P(x,y) | the window bound by LET
 
-## letrec: LETREC, recursion within a time point, on the graph logs over e(x,y) (chain100/200/400, rand200, grow); MonPoly has no LETREC, so the verified monitor's times alone
+## letrec: LETREC, recursion within a time point, on the graph logs over e(x,y) (chain100/200/400/4000, rand200, iso100k, grow, gchain400); MonPoly has no LETREC, so the verified monitor's times alone
 lr-tc-c100     | chain100 | LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND e(z, y)) IN tc(x, y)  | linear transitive closure, a chain of 100 edges: 100 rounds, 5050 pairs
 lr-tc-c200     | chain200 | LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND e(z, y)) IN tc(x, y)  | 200 edges
 lr-tc-c400     | chain400 | LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND e(z, y)) IN tc(x, y)  | 400 edges, 80200 pairs
@@ -382,6 +382,10 @@ lr-const-rand  | rand200  | LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND
 lr-tc-grow     | grow     | LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND e(z, y)) IN tc(x, y)  | control: 3 edges per time point, the closure of each time point's own edges
 lr-reach-grow  | grow     | LETREC r(x, y) = (ONCE e(x, y)) OR (EXISTS z. r(x, z) AND (ONCE e(z, y))) IN r(x, y) | reachability over all edges so far (600 by the end, over 600 nodes), recomputed at every time point
 lr-reach2-grow | grow     | LETREC r(x, y) = (ONCE e(x, y)) OR (EXISTS z. r(x, z) AND r(z, y)) IN r(x, y) | the same by squaring
+lr-reach1-c4000  | chain4000 | LETREC r(y) = e(0, y) OR (EXISTS z. r(z) AND e(z, y)) IN r(y) | single-source reachability on a chain of 4000 edges: 4000 rounds, each a one-tuple delta against the edge relation
+lr-reach1l-c4000 | chain4000 | LETREC r(x) = e(x, 4000) OR (EXISTS z. e(x, z) AND r(z)) IN r(x) | the mirror: the edge relation is the first operand of the join
+lr-reach1-gchain | gchain400 | LETREC r(y) = (ONCE e(0, y)) OR (EXISTS z. r(z) AND (ONCE e(z, y))) IN r(y) | single-source reachability over a chain that grows by one edge per time point: the window is joined in every round
+lr-reach1-let    | gchain400 | LET E(x, y) = ONCE e(x, y) IN LETREC r(y) = E(0, y) OR (EXISTS z. r(z) AND E(z, y)) IN r(y) | the same with the window bound by an outer LET
 
 ## cstr: a comparison conjoined to a SINCE, UNTIL or ONCE whose right operand binds its variables, which the preparation moves into that operand
 cstr-once50    | base  | (ONCE[0,50] A(x,y)) AND x < y            | the filter runs on each new A table, not on the window at every time point

@@ -2949,6 +2949,441 @@ let mapping_impl_string8a : (string, mapping_impla) phantom
 let mapping_impl_string8 =
   ({mapping_impl = mapping_impl_string8a} : string mapping_impl);;
 
+type 'a tree = Leaf | Node of 'a tree * 'a * 'a tree;;
+
+type 'a wf_wbt = Abs_wf_wbt of ('a * nat) tree;;
+
+type 'a treelist = Collapse of 'a wf_wbt;;
+
+type list_aux = LInt of Z.t treelist | LString of string treelist;;
+
+type typea = IntT | StringT;;
+
+type 'a gagg = GCnt of (('a list), nat) mapping |
+  GSum of (('a list), (nat * Z.t)) mapping |
+  GRank of (('a list), list_aux) mapping * typea;;
+
+type ('a, 'b) sum = Inl of 'a | Inr of 'b;;
+
+type 'a queue = Abs_queue of ('a list * 'a list);;
+
+type 'a dq = Dq of 'a list * 'a list * nat * nat;;
+
+type uduaux_x =
+  UDUX_gen of
+    (nat *
+      (nat queue *
+        (((event_data list) set * (nat, nat) sum) queue *
+          (nat *
+            ((event_data list) set *
+              (((event_data list), nat) mapping *
+                (((event_data list), (nat, nat) sum) mapping dq *
+                  (nat dq * (event_data list) set list))))))))
+  | UDUX_win of
+      (nat queue *
+        ((nat * ((event_data list) set * bool)) queue *
+          ((nat * ((event_data list) set * bool)) queue *
+            (nat *
+              (bool *
+                ((((event_data list), nat) mapping * (event_data list) set) *
+                  (event_data list) set list))))))
+  | UDUX_wagg of
+      (bool * ((agg_type * ty) * (trm * (nat * nat)))) *
+        ((nat queue *
+           ((nat * ((event_data list) set * bool)) queue *
+             ((nat * ((event_data list) set * bool)) queue *
+               (nat *
+                 (bool *
+                   (((event_data list), nat) mapping *
+                     (event_data list) set list)))))) *
+          event_data gagg option);;
+
+type 'a itab =
+  Abs_itab of
+    (('a list) set *
+      ((bool list), (('a list), ('a list) set) mapping) mapping);;
+
+type iuduaux_x = IUDUX_u of uduaux_x |
+  IUDUX_win of
+    (nat queue *
+      ((nat * ((event_data list) set * bool)) queue *
+        ((nat * ((event_data list) set * bool)) queue *
+          (nat *
+            (bool *
+              ((((event_data list), nat) mapping * event_data itab) *
+                event_data itab list))))));;
+
+type ucrep = UFlat of ((event_data list), nat) mapping * event_data gagg option
+  | UNCnt of
+      ((event_data list), (nat * ((event_data list), nat) mapping)) mapping
+  | UNSum of
+      ((event_data list), ((nat * Z.t) * ((event_data list), nat) mapping))
+        mapping;;
+
+type ucache =
+  Abs_ucache of
+    (((trm * (bool * (mconstraint * trm))) option *
+       (bool * ((agg_type * ty) * (trm * (nat * nat))))) *
+      (ucrep * (event_data list) set));;
+
+type udsaux_x =
+  UDSX_gen of
+    (nat *
+      (nat *
+        (bool list *
+          ((nat * (event_data list) set) queue *
+            ((nat * (event_data list) set) queue *
+              ((event_data list) set *
+                (((event_data list), (event_data list) set) mapping *
+                  (((event_data list), nat) mapping *
+                    (((event_data list), (event_data list) set) mapping *
+                      ((event_data list), nat) mapping)))))))))
+  | UDSX_win of
+      (nat *
+        ((nat * (event_data list) set) queue *
+          ((nat * (event_data list) set) queue *
+            (((event_data list), nat) mapping * (event_data list) set))))
+  | UDSX_wagg of
+      (bool * ((agg_type * ty) * (trm * (nat * nat)))) *
+        (trm * (bool * (mconstraint * trm))) option *
+        ((nat *
+           ((nat * (event_data list) set) queue *
+             (nat * (event_data list) set) queue)) *
+          ucache);;
+
+type iudsaux_x = IUDSX_u of udsaux_x |
+  IUDSX_win of
+    (nat *
+      ((nat * (event_data list) set) queue *
+        ((nat * (event_data list) set) queue *
+          (((event_data list), nat) mapping * event_data itab))))
+  | IUDSX_gen of
+      (nat *
+        (nat *
+          (bool list *
+            ((nat * (event_data list) set) queue *
+              ((nat * (event_data list) set) queue *
+                (event_data itab *
+                  (((event_data list), (event_data list) set) mapping *
+                    (((event_data list), nat) mapping *
+                      (((event_data list), (event_data list) set) mapping *
+                        ((event_data list), nat) mapping)))))))));;
+
+type 'a mbuf_t = MBuf2_t of 'a queue;;
+
+type muaux_dq =
+  MU_dq of
+    (nat *
+      (nat queue *
+        (((event_data list) set * (nat, nat) sum) queue *
+          (nat *
+            ((event_data list) set *
+              (((event_data list), nat) mapping *
+                (((event_data list), (nat, nat) sum) mapping dq *
+                  (nat dq * (event_data list) set list))))))));;
+
+type mrg = MLft | MRgt | MBth;;
+
+type ejoin_plan = EJEq | EJEmp | EJSub of bool list | EJSup of bool list |
+  EJGen of mrg list * bool list * bool list;;
+
+type 'a wf_set = Abs_wf_set of (nat list * ('a list) set);;
+
+type 'a wf_idx =
+  Abs_wf_idx of (nat list * (nat list * (('a list), ('a list) set) mapping));;
+
+type 'a wf_table = Wf_table_of_wf_set of 'a wf_set |
+  Wf_table_of_idx of 'a wf_idx | Wf_table_of_set of nat list * ('a list) set |
+  Wf_table_of_keys of nat list * (('a list), nat) mapping;;
+
+type ('a, 'b, 'c, 'd, 'e, 'f) geformula = EFail | ERel of (event_data list) set
+  | EPredS of string * nat | EPredM of string * nat * trm list * nat list |
+  EAndRel of
+    ('a, 'b, 'c, 'd, 'e, 'f) geformula * (trm * (bool * (mconstraint * trm)))
+  | ENeg of ('a, 'b, 'c, 'd, 'e, 'f) geformula |
+  EExists of ('a, 'b, 'c, 'd, 'e, 'f) geformula * bool |
+  EAgg of
+    bool * (agg_type * ty) * trm * nat * nat *
+      ('a, 'b, 'c, 'd, 'e, 'f) geformula
+  | EOr of
+      ('a, 'b, 'c, 'd, 'e, 'f) geformula * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+        'a
+  | EAnd of
+      ejoin_plan * ('a, 'b, 'c, 'd, 'e, 'f) geformula * bool *
+        ('a, 'b, 'c, 'd, 'e, 'f) geformula * 'a
+  | EPrev of
+      i * ('a, 'b, 'c, 'd, 'e, 'f) geformula * bool *
+        (event_data list) set mbuf_t * nat mbuf_t
+  | ENext of i * ('a, 'b, 'c, 'd, 'e, 'f) geformula * bool * nat mbuf_t |
+  EAnds of
+    ejoin_plan list * ejoin_plan list *
+      ('a, 'b, 'c, 'd, 'e, 'f) geformula list * 'b
+  | ESince of
+      unit args_ext * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+        ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+        ((event_data list) set mbuf_t *
+          ((event_data list) set mbuf_t * (nat mbuf_t * bool))) *
+        'd
+  | EUntil of
+      unit args_ext * bool list * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+        ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+        ((event_data list) set mbuf_t * (event_data list) set mbuf_t) *
+        nat mbuf_t * nat * 'e
+  | EAndAssign of nat * trm * ('a, 'b, 'c, 'd, 'e, 'f) geformula |
+  ETP of mtrm * nat | ETS of mtrm |
+  ELet of
+    string * nat * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+      ('a, 'b, 'c, 'd, 'e, 'f) geformula
+  | EFrz of
+      string * nat * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+        ('a, 'b, 'c, 'd, 'e, 'f) geformula * nat * nat * nat *
+        (event_data list) set list * ('a, 'b, 'c, 'd, 'e, 'f) geformula * nat *
+        nat * nat list * (event_data list) set list * enat * bool * bool *
+        nat option * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+        ((event_data list) set, (event_data list) set) frz_sep * nat list *
+        ('a, 'b, 'c, 'd, 'e, 'f) geformula * ('a, 'b, 'c, 'd, 'e, 'f) geformula
+  | ELetPast of
+      string * nat * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+        ('a, 'b, 'c, 'd, 'e, 'f) geformula * nat * (event_data list) set option
+  | ETrigger of
+      unit args_ext * (nat option) list * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+        ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+        ((event_data list) set mbuf_t * (event_data list) set mbuf_t) *
+        nat mbuf_t *
+        (bool list *
+          (((nat *
+              (((event_data list) set * (event_data list) set) *
+                (event_data list) set)) list *
+             ((nat * ((event_data list) set * (event_data list) set)) list *
+               (event_data list) set option)) *
+            ((nat *
+               (((event_data list) set * (event_data list) set) *
+                 ((event_data list) set * (event_data list) set))) list *
+              ((nat * ((event_data list) set * (event_data list) set)) list *
+                ((event_data list) set * (event_data list) set) option))))
+  | ERelease of
+      unit args_ext * bool list * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+        ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+        ((event_data list) set mbuf_t * (event_data list) set mbuf_t) *
+        nat mbuf_t * nat *
+        (nat *
+          ((event_data list) set list *
+            ((nat *
+               (((event_data list) set * (event_data list) set) *
+                 ((event_data list) set * (event_data list) set))) list *
+              ((nat * ((event_data list) set * (event_data list) set)) list *
+                ((event_data list) set * (event_data list) set) option))))
+  | EAndTrigger of
+      ejoin_plan * ('a, 'b, 'c, 'd, 'e, 'f) geformula * 'c * unit args_ext *
+        ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+        ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+        ((event_data list) set mbuf_t * (event_data list) set mbuf_t) *
+        nat mbuf_t *
+        (bool list *
+          (((nat *
+              (((event_data list) set * (event_data list) set) *
+                (event_data list) set)) list *
+             ((nat * ((event_data list) set * (event_data list) set)) list *
+               (event_data list) set option)) *
+            ((nat *
+               (((event_data list) set * (event_data list) set) *
+                 ((event_data list) set * (event_data list) set))) list *
+              ((nat * ((event_data list) set * (event_data list) set)) list *
+                ((event_data list) set * (event_data list) set) option))))
+  | EMatchP of
+      nat * i * mregex * mregex list * ((nat option) list) list *
+        ('a, 'b, 'c, 'd, 'e, 'f) geformula list *
+        (event_data list) set mbuf_t list * nat mbuf_t *
+        (nat * (mregex, (event_data list) set) mapping) list
+  | EMatchF of
+      nat * i * mregex * mregex list * ((nat option) list) list *
+        ('a, 'b, 'c, 'd, 'e, 'f) geformula list *
+        (event_data list) set mbuf_t list * nat mbuf_t * nat *
+        (nat * ((event_data list) set list * (event_data list) set)) list
+  | EPlain of 'f |
+  EKernel of
+    nat * nat list * nat list *
+      ((nat *
+         (nat *
+           ((nat * (event_data list) set) queue *
+             ((nat * (event_data list) set) queue *
+               ((event_data list) set *
+                 (event_data wf_table *
+                   (((event_data list), nat) mapping *
+                     (event_data wf_table *
+                       ((event_data list), nat) mapping)))))))),
+        muaux_dq,
+        (nat *
+          (nat *
+            (nat *
+              (nat *
+                ((nat * ((event_data list) set * (event_data list) set)) queue *
+                  ((nat * (event_data list) set) queue *
+                    (((event_data list), nat) mapping *
+                      ((event_data list) set *
+                        (((event_data list), nat) mapping *
+                          ((event_data list) set *
+                            (event_data list) set)))))))))))
+        mformula
+  | ELetRec of
+      string * nat * bool * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+        ('a, 'b, 'c, 'd, 'e, 'f) geformula * nat * (event_data list) set list;;
+
+type iwrap =
+  IWrap of
+    ((event_data itab mbuf_t * event_data itab mbuf_t),
+      (event_data itab mbuf_t list),
+      ((event_data list) set mbuf_t * ((event_data list) set option) mbuf_t),
+      iudsaux_x, iuduaux_x,
+      (((event_data list) set mbuf_t * (event_data list) set mbuf_t),
+        ((event_data list) set mbuf_t list),
+        ((event_data list) set mbuf_t * ((event_data list) set option) mbuf_t),
+        udsaux_x, uduaux_x, unit)
+        geformula)
+      geformula;;
+
+let rec unwrap (IWrap x) = x;;
+
+let rec size_geformulaa
+  = function EFail -> suc zero_nata
+    | ERel x2 -> suc zero_nata
+    | EPredS (x31, x32) -> suc zero_nata
+    | EPredM (x41, x42, x43, x44) -> suc zero_nata
+    | EAndRel (x51, x52) -> plus_nata (size_geformulaa x51) (suc zero_nata)
+    | ENeg x6 -> plus_nata (size_geformulaa x6) (suc zero_nata)
+    | EExists (x71, x72) -> plus_nata (size_geformulaa x71) (suc zero_nata)
+    | EAgg (x81, x82, x83, x84, x85, x86) ->
+        plus_nata (size_geformulaa x86) (suc zero_nata)
+    | EOr (x91, x92, x93) ->
+        plus_nata (plus_nata (size_geformulaa x91) (size_geformulaa x92))
+          (suc zero_nata)
+    | EAnd (x101, x102, x103, x104, x105) ->
+        plus_nata (plus_nata (size_geformulaa x102) (size_geformulaa x104))
+          (suc zero_nata)
+    | EPrev (x111, x112, x113, x114, x115) ->
+        plus_nata (size_geformulaa x112) (suc zero_nata)
+    | ENext (x121, x122, x123, x124) ->
+        plus_nata (size_geformulaa x122) (suc zero_nata)
+    | EAnds (x131, x132, x133, x134) ->
+        plus_nata (size_list size_geformulaa x133) (suc zero_nata)
+    | ESince (x141, x142, x143, x144, x145) ->
+        plus_nata (plus_nata (size_geformulaa x142) (size_geformulaa x143))
+          (suc zero_nata)
+    | EUntil (x151, x152, x153, x154, x155, x156, x157, x158) ->
+        plus_nata (plus_nata (size_geformulaa x153) (size_geformulaa x154))
+          (suc zero_nata)
+    | EAndAssign (x161, x162, x163) ->
+        plus_nata (size_geformulaa x163) (suc zero_nata)
+    | ETP (x171, x172) -> suc zero_nata
+    | ETS x18 -> suc zero_nata
+    | ELet (x191, x192, x193, x194) ->
+        plus_nata (plus_nata (size_geformulaa x193) (size_geformulaa x194))
+          (suc zero_nata)
+    | EFrz (x201, x202, x203, x204, x205, x206, x207, x208, x209, x2010, x2011,
+             x2012, x2013, x2014, x2015, x2016, x2017, x2018, x2019, x2020,
+             x2021, x2022)
+        -> plus_nata
+             (plus_nata
+               (plus_nata
+                 (plus_nata
+                   (plus_nata
+                     (plus_nata (size_geformulaa x203) (size_geformulaa x204))
+                     (size_geformulaa x209))
+                   (size_geformulaa x2018))
+                 (size_geformulaa x2021))
+               (size_geformulaa x2022))
+             (suc zero_nata)
+    | ELetPast (x211, x212, x213, x214, x215, x216) ->
+        plus_nata (plus_nata (size_geformulaa x213) (size_geformulaa x214))
+          (suc zero_nata)
+    | ETrigger (x221, x222, x223, x224, x225, x226, x227) ->
+        plus_nata (plus_nata (size_geformulaa x223) (size_geformulaa x224))
+          (suc zero_nata)
+    | ERelease (x231, x232, x233, x234, x235, x236, x237, x238) ->
+        plus_nata (plus_nata (size_geformulaa x233) (size_geformulaa x234))
+          (suc zero_nata)
+    | EAndTrigger (x241, x242, x243, x244, x245, x246, x247, x248, x249) ->
+        plus_nata
+          (plus_nata (plus_nata (size_geformulaa x242) (size_geformulaa x245))
+            (size_geformulaa x246))
+          (suc zero_nata)
+    | EMatchP (x251, x252, x253, x254, x255, x256, x257, x258, x259) ->
+        plus_nata (size_list size_geformulaa x256) (suc zero_nata)
+    | EMatchF (x261, x262, x263, x264, x265, x266, x267, x268, x269, x2610) ->
+        plus_nata (size_list size_geformulaa x266) (suc zero_nata)
+    | EPlain x27 -> suc zero_nata
+    | EKernel (x281, x282, x283, x284) -> suc zero_nata
+    | ELetRec (x291, x292, x293, x294, x295, x296, x297) ->
+        plus_nata (plus_nata (size_geformulaa x294) (size_geformulaa x295))
+          (suc zero_nata);;
+
+let rec foldr f x1 = match f, x1 with f, [] -> id
+                | f, x :: xs -> comp (f x) (foldr f xs);;
+
+let rec nat_sum_list xs = foldr plus_nata xs zero_nata;;
+
+let rec isize
+  = function EFail -> suc zero_nata
+    | ERel rel -> suc zero_nata
+    | EPredS (e1, a1) -> suc zero_nata
+    | EPredM (e2, a2, tms, cs) -> suc zero_nata
+    | EAndRel (phi, conf) -> plus_nata (isize phi) (suc zero_nata)
+    | ENeg phi -> plus_nata (isize phi) (suc zero_nata)
+    | EExists (phi, b) -> plus_nata (isize phi) (suc zero_nata)
+    | EAgg (g0, omega, f, k, n, phi) -> plus_nata (isize phi) (suc zero_nata)
+    | EOr (phi, psi, buf) ->
+        plus_nata (plus_nata (isize phi) (isize psi)) (suc zero_nata)
+    | EAnd (pl, phi, pos, psi, buf) ->
+        plus_nata (plus_nata (isize phi) (isize psi)) (suc zero_nata)
+    | EPrev (i1, phi, fst1, pbuf, nts1) -> plus_nata (isize phi) (suc zero_nata)
+    | ENext (i2, phi, fst2, nts2) -> plus_nata (isize phi) (suc zero_nata)
+    | EAnds (ps, ns, ld, dbuf) ->
+        plus_nata (nat_sum_list (mapa (fun x -> suc (isize x)) ld))
+          (suc zero_nata)
+    | ESince (dags1, phi, psi, sbuf, aux1) ->
+        plus_nata (plus_nata (isize phi) (isize psi)) (suc zero_nata)
+    | EUntil (dags2, msk2, phi, psi, ubuf, nts3, t3, aux3) ->
+        plus_nata (plus_nata (isize phi) (isize psi)) (suc zero_nata)
+    | EAndAssign (p4, trm, phi) -> plus_nata (isize phi) (suc zero_nata)
+    | ETP (mt5, i5) -> suc zero_nata
+    | ETS mt6 -> suc zero_nata
+    | ELet (p7, m7, phi, psi) ->
+        plus_nata (plus_nata (isize phi) (isize psi)) (suc zero_nata)
+    | EFrz (p13, m13, phi, psi, a13, b13, c13, d13, chi_1, e13, f13, g13, h13,
+             i13, j13, k13, l13, chi_2, n13, o13, chi_3, chi_4)
+        -> plus_nata
+             (plus_nata
+               (plus_nata
+                 (plus_nata
+                   (plus_nata (plus_nata (isize phi) (isize psi)) (isize chi_1))
+                   (isize chi_2))
+                 (isize chi_3))
+               (isize chi_4))
+             (suc zero_nata)
+    | ELetPast (p14, m14, phi, psi, i14, buf14) ->
+        plus_nata (plus_nata (isize phi) (isize psi)) (suc zero_nata)
+    | ETrigger (dags8, pls8, phi, psi, tbuf8, nts8, aux8) ->
+        plus_nata (plus_nata (isize phi) (isize psi)) (suc zero_nata)
+    | ERelease (dags9, msk9, phi, psi, rbuf, nts9, t9, aux9) ->
+        plus_nata (plus_nata (isize phi) (isize psi)) (suc zero_nata)
+    | EAndTrigger (pl10, alpha, abuf, dags10, phi, psi, tbuf10, nts10, aux10) ->
+        plus_nata (plus_nata (plus_nata (isize alpha) (isize phi)) (isize psi))
+          (suc zero_nata)
+    | EMatchP (m11, i11, mr11, mrs11, pls11, ld11, nbuf11, nts11, aux11) ->
+        plus_nata (nat_sum_list (mapa (fun x -> suc (isize x)) ld11))
+          (suc zero_nata)
+    | EMatchF (m12, i12, mr12, mrs12, pls12, ld12, nbuf12, nts12, t12, aux12) ->
+        plus_nata (nat_sum_list (mapa (fun x -> suc (isize x)) ld12))
+          (suc zero_nata)
+    | EPlain x -> size_geformulaa x
+    | EKernel (n15, ks15, cs15, chi_15) -> suc zero_nata
+    | ELetRec (p16, m16, l16, phi, psi, i16, b16) ->
+        plus_nata (plus_nata (isize phi) (isize psi)) (suc zero_nata);;
+
+let rec size_iwrapa w = isize (unwrap w);;
+
+let size_iwrap = ({size = size_iwrapa} : iwrap size);;
+
 type mtok = FALSE | TRUE | LPA | RPA | LSB | RSB | COM | SC | DOT | QM | LD |
   LESSEQ | EQa | LESS | GTR | GTREQ | STAR | LARROW | SUBSTRING | MATCHES | PLUS
   | MINUS | SLASH | MOD | F2I | I2F | DAY_OF_MONTH | MONTH | YEAR | FORMAT_DATE
@@ -8290,245 +8725,6 @@ let rec equal_mtoka x0 x1 = match x0, x1 with AVG, MED -> false
 
 let equal_mtok = ({equal = equal_mtoka} : mtok equal);;
 
-type ('a, 'b) sum = Inl of 'a | Inr of 'b;;
-
-type 'a queue = Abs_queue of ('a list * 'a list);;
-
-type 'a dq = Dq of 'a list * 'a list * nat * nat;;
-
-type muaux_dq =
-  MU_dq of
-    (nat *
-      (nat queue *
-        (((event_data list) set * (nat, nat) sum) queue *
-          (nat *
-            ((event_data list) set *
-              (((event_data list), nat) mapping *
-                (((event_data list), (nat, nat) sum) mapping dq *
-                  (nat dq * (event_data list) set list))))))));;
-
-type 'a mbuf_t = MBuf2_t of 'a queue;;
-
-type mrg = MLft | MRgt | MBth;;
-
-type ejoin_plan = EJEq | EJEmp | EJSub of bool list | EJSup of bool list |
-  EJGen of mrg list * bool list * bool list;;
-
-type 'a wf_set = Abs_wf_set of (nat list * ('a list) set);;
-
-type 'a wf_idx =
-  Abs_wf_idx of (nat list * (nat list * (('a list), ('a list) set) mapping));;
-
-type 'a wf_table = Wf_table_of_wf_set of 'a wf_set |
-  Wf_table_of_idx of 'a wf_idx | Wf_table_of_set of nat list * ('a list) set |
-  Wf_table_of_keys of nat list * (('a list), nat) mapping;;
-
-type ('a, 'b, 'c, 'd, 'e, 'f) geformula = EFail | ERel of (event_data list) set
-  | EPredS of string * nat | EPredM of string * nat * trm list * nat list |
-  EAndRel of
-    ('a, 'b, 'c, 'd, 'e, 'f) geformula * (trm * (bool * (mconstraint * trm)))
-  | ENeg of ('a, 'b, 'c, 'd, 'e, 'f) geformula |
-  EExists of ('a, 'b, 'c, 'd, 'e, 'f) geformula * bool |
-  EAgg of
-    bool * (agg_type * ty) * trm * nat * nat *
-      ('a, 'b, 'c, 'd, 'e, 'f) geformula
-  | EOr of
-      ('a, 'b, 'c, 'd, 'e, 'f) geformula * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
-        'a
-  | EAnd of
-      ejoin_plan * ('a, 'b, 'c, 'd, 'e, 'f) geformula * bool *
-        ('a, 'b, 'c, 'd, 'e, 'f) geformula * 'a
-  | EPrev of
-      i * ('a, 'b, 'c, 'd, 'e, 'f) geformula * bool *
-        (event_data list) set mbuf_t * nat mbuf_t
-  | ENext of i * ('a, 'b, 'c, 'd, 'e, 'f) geformula * bool * nat mbuf_t |
-  EAnds of
-    ejoin_plan list * ejoin_plan list *
-      ('a, 'b, 'c, 'd, 'e, 'f) geformula list * 'b
-  | ESince of
-      unit args_ext * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
-        ('a, 'b, 'c, 'd, 'e, 'f) geformula *
-        ((event_data list) set mbuf_t *
-          ((event_data list) set mbuf_t * (nat mbuf_t * bool))) *
-        'd
-  | EUntil of
-      unit args_ext * bool list * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
-        ('a, 'b, 'c, 'd, 'e, 'f) geformula *
-        ((event_data list) set mbuf_t * (event_data list) set mbuf_t) *
-        nat mbuf_t * nat * 'e
-  | EAndAssign of nat * trm * ('a, 'b, 'c, 'd, 'e, 'f) geformula |
-  ETP of mtrm * nat | ETS of mtrm |
-  ELet of
-    string * nat * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
-      ('a, 'b, 'c, 'd, 'e, 'f) geformula
-  | EFrz of
-      string * nat * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
-        ('a, 'b, 'c, 'd, 'e, 'f) geformula * nat * nat * nat *
-        (event_data list) set list * ('a, 'b, 'c, 'd, 'e, 'f) geformula * nat *
-        nat * nat list * (event_data list) set list * enat * bool * bool *
-        nat option * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
-        ((event_data list) set, (event_data list) set) frz_sep * nat list *
-        ('a, 'b, 'c, 'd, 'e, 'f) geformula * ('a, 'b, 'c, 'd, 'e, 'f) geformula
-  | ELetPast of
-      string * nat * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
-        ('a, 'b, 'c, 'd, 'e, 'f) geformula * nat * (event_data list) set option
-  | ETrigger of
-      unit args_ext * (nat option) list * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
-        ('a, 'b, 'c, 'd, 'e, 'f) geformula *
-        ((event_data list) set mbuf_t * (event_data list) set mbuf_t) *
-        nat mbuf_t *
-        (bool list *
-          (((nat *
-              (((event_data list) set * (event_data list) set) *
-                (event_data list) set)) list *
-             ((nat * ((event_data list) set * (event_data list) set)) list *
-               (event_data list) set option)) *
-            ((nat *
-               (((event_data list) set * (event_data list) set) *
-                 ((event_data list) set * (event_data list) set))) list *
-              ((nat * ((event_data list) set * (event_data list) set)) list *
-                ((event_data list) set * (event_data list) set) option))))
-  | ERelease of
-      unit args_ext * bool list * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
-        ('a, 'b, 'c, 'd, 'e, 'f) geformula *
-        ((event_data list) set mbuf_t * (event_data list) set mbuf_t) *
-        nat mbuf_t * nat *
-        (nat *
-          ((event_data list) set list *
-            ((nat *
-               (((event_data list) set * (event_data list) set) *
-                 ((event_data list) set * (event_data list) set))) list *
-              ((nat * ((event_data list) set * (event_data list) set)) list *
-                ((event_data list) set * (event_data list) set) option))))
-  | EAndTrigger of
-      ejoin_plan * ('a, 'b, 'c, 'd, 'e, 'f) geformula * 'c * unit args_ext *
-        ('a, 'b, 'c, 'd, 'e, 'f) geformula *
-        ('a, 'b, 'c, 'd, 'e, 'f) geformula *
-        ((event_data list) set mbuf_t * (event_data list) set mbuf_t) *
-        nat mbuf_t *
-        (bool list *
-          (((nat *
-              (((event_data list) set * (event_data list) set) *
-                (event_data list) set)) list *
-             ((nat * ((event_data list) set * (event_data list) set)) list *
-               (event_data list) set option)) *
-            ((nat *
-               (((event_data list) set * (event_data list) set) *
-                 ((event_data list) set * (event_data list) set))) list *
-              ((nat * ((event_data list) set * (event_data list) set)) list *
-                ((event_data list) set * (event_data list) set) option))))
-  | EMatchP of
-      nat * i * mregex * mregex list * ((nat option) list) list *
-        ('a, 'b, 'c, 'd, 'e, 'f) geformula list *
-        (event_data list) set mbuf_t list * nat mbuf_t *
-        (nat * (mregex, (event_data list) set) mapping) list
-  | EMatchF of
-      nat * i * mregex * mregex list * ((nat option) list) list *
-        ('a, 'b, 'c, 'd, 'e, 'f) geformula list *
-        (event_data list) set mbuf_t list * nat mbuf_t * nat *
-        (nat * ((event_data list) set list * (event_data list) set)) list
-  | EPlain of 'f |
-  EKernel of
-    nat * nat list * nat list *
-      ((nat *
-         (nat *
-           ((nat * (event_data list) set) queue *
-             ((nat * (event_data list) set) queue *
-               ((event_data list) set *
-                 (event_data wf_table *
-                   (((event_data list), nat) mapping *
-                     (event_data wf_table *
-                       ((event_data list), nat) mapping)))))))),
-        muaux_dq,
-        (nat *
-          (nat *
-            (nat *
-              (nat *
-                ((nat * ((event_data list) set * (event_data list) set)) queue *
-                  ((nat * (event_data list) set) queue *
-                    (((event_data list), nat) mapping *
-                      ((event_data list) set *
-                        (((event_data list), nat) mapping *
-                          ((event_data list) set *
-                            (event_data list) set)))))))))))
-        mformula
-  | ELetRec of
-      string * nat * bool * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
-        ('a, 'b, 'c, 'd, 'e, 'f) geformula * nat * (event_data list) set list;;
-
-let rec size_geformulaa
-  = function EFail -> suc zero_nata
-    | ERel x2 -> suc zero_nata
-    | EPredS (x31, x32) -> suc zero_nata
-    | EPredM (x41, x42, x43, x44) -> suc zero_nata
-    | EAndRel (x51, x52) -> plus_nata (size_geformulaa x51) (suc zero_nata)
-    | ENeg x6 -> plus_nata (size_geformulaa x6) (suc zero_nata)
-    | EExists (x71, x72) -> plus_nata (size_geformulaa x71) (suc zero_nata)
-    | EAgg (x81, x82, x83, x84, x85, x86) ->
-        plus_nata (size_geformulaa x86) (suc zero_nata)
-    | EOr (x91, x92, x93) ->
-        plus_nata (plus_nata (size_geformulaa x91) (size_geformulaa x92))
-          (suc zero_nata)
-    | EAnd (x101, x102, x103, x104, x105) ->
-        plus_nata (plus_nata (size_geformulaa x102) (size_geformulaa x104))
-          (suc zero_nata)
-    | EPrev (x111, x112, x113, x114, x115) ->
-        plus_nata (size_geformulaa x112) (suc zero_nata)
-    | ENext (x121, x122, x123, x124) ->
-        plus_nata (size_geformulaa x122) (suc zero_nata)
-    | EAnds (x131, x132, x133, x134) ->
-        plus_nata (size_list size_geformulaa x133) (suc zero_nata)
-    | ESince (x141, x142, x143, x144, x145) ->
-        plus_nata (plus_nata (size_geformulaa x142) (size_geformulaa x143))
-          (suc zero_nata)
-    | EUntil (x151, x152, x153, x154, x155, x156, x157, x158) ->
-        plus_nata (plus_nata (size_geformulaa x153) (size_geformulaa x154))
-          (suc zero_nata)
-    | EAndAssign (x161, x162, x163) ->
-        plus_nata (size_geformulaa x163) (suc zero_nata)
-    | ETP (x171, x172) -> suc zero_nata
-    | ETS x18 -> suc zero_nata
-    | ELet (x191, x192, x193, x194) ->
-        plus_nata (plus_nata (size_geformulaa x193) (size_geformulaa x194))
-          (suc zero_nata)
-    | EFrz (x201, x202, x203, x204, x205, x206, x207, x208, x209, x2010, x2011,
-             x2012, x2013, x2014, x2015, x2016, x2017, x2018, x2019, x2020,
-             x2021, x2022)
-        -> plus_nata
-             (plus_nata
-               (plus_nata
-                 (plus_nata
-                   (plus_nata
-                     (plus_nata (size_geformulaa x203) (size_geformulaa x204))
-                     (size_geformulaa x209))
-                   (size_geformulaa x2018))
-                 (size_geformulaa x2021))
-               (size_geformulaa x2022))
-             (suc zero_nata)
-    | ELetPast (x211, x212, x213, x214, x215, x216) ->
-        plus_nata (plus_nata (size_geformulaa x213) (size_geformulaa x214))
-          (suc zero_nata)
-    | ETrigger (x221, x222, x223, x224, x225, x226, x227) ->
-        plus_nata (plus_nata (size_geformulaa x223) (size_geformulaa x224))
-          (suc zero_nata)
-    | ERelease (x231, x232, x233, x234, x235, x236, x237, x238) ->
-        plus_nata (plus_nata (size_geformulaa x233) (size_geformulaa x234))
-          (suc zero_nata)
-    | EAndTrigger (x241, x242, x243, x244, x245, x246, x247, x248, x249) ->
-        plus_nata
-          (plus_nata (plus_nata (size_geformulaa x242) (size_geformulaa x245))
-            (size_geformulaa x246))
-          (suc zero_nata)
-    | EMatchP (x251, x252, x253, x254, x255, x256, x257, x258, x259) ->
-        plus_nata (size_list size_geformulaa x256) (suc zero_nata)
-    | EMatchF (x261, x262, x263, x264, x265, x266, x267, x268, x269, x2610) ->
-        plus_nata (size_list size_geformulaa x266) (suc zero_nata)
-    | EPlain x27 -> suc zero_nata
-    | EKernel (x281, x282, x283, x284) -> suc zero_nata
-    | ELetRec (x291, x292, x293, x294, x295, x296, x297) ->
-        plus_nata (plus_nata (size_geformulaa x294) (size_geformulaa x295))
-          (suc zero_nata);;
-
 let size_geformula =
   ({size = size_geformulaa} : ('a, 'b, 'c, 'd, 'e, 'f) geformula size);;
 
@@ -8701,10 +8897,6 @@ let ccompare_event_dataa : (event_data -> event_data -> ordera) option
 let ccompare_event_data =
   ({ccompare = ccompare_event_dataa} : event_data ccompare);;
 
-type 'a tree = Leaf | Node of 'a tree * 'a * 'a tree;;
-
-type 'a wf_wbt = Abs_wf_wbt of ('a * nat) tree;;
-
 let rec rep_wf_wbt _A (Abs_wf_wbt x) = x;;
 
 let rec equal_tree _A
@@ -8726,15 +8918,11 @@ let rec tree_inorder _A xa = inorder (rep_wf_wbt _A xa);;
 
 let rec empty_tree _A = Abs_wf_wbt Leaf;;
 
-type 'a treelist = Collapse of 'a wf_wbt;;
-
 let rec equal_treelist (_A1, _A2)
   (Collapse y1) (Collapse y2) =
     (if equal_wf_wbt (_A1, _A2) y2 (empty_tree _A2)
       then equal_wf_wbt (_A1, _A2) y1 (empty_tree _A2)
       else equal_lista _A1 (tree_inorder _A2 y1) (tree_inorder _A2 y2));;
-
-type list_aux = LInt of Z.t treelist | LString of string treelist;;
 
 let rec equal_list_auxa
   x0 x1 = match x0, x1 with LInt x1, LString x2 -> false
@@ -8867,112 +9055,6 @@ let ccompare_rec_modea : (rec_mode -> rec_mode -> ordera) option
 let ccompare_rec_mode = ({ccompare = ccompare_rec_modea} : rec_mode ccompare);;
 
 type int = Int_of_integer of Z.t;;
-
-type typea = IntT | StringT;;
-
-type 'a gagg = GCnt of (('a list), nat) mapping |
-  GSum of (('a list), (nat * Z.t)) mapping |
-  GRank of (('a list), list_aux) mapping * typea;;
-
-type uduaux_x =
-  UDUX_gen of
-    (nat *
-      (nat queue *
-        (((event_data list) set * (nat, nat) sum) queue *
-          (nat *
-            ((event_data list) set *
-              (((event_data list), nat) mapping *
-                (((event_data list), (nat, nat) sum) mapping dq *
-                  (nat dq * (event_data list) set list))))))))
-  | UDUX_win of
-      (nat queue *
-        ((nat * ((event_data list) set * bool)) queue *
-          ((nat * ((event_data list) set * bool)) queue *
-            (nat *
-              (bool *
-                ((((event_data list), nat) mapping * (event_data list) set) *
-                  (event_data list) set list))))))
-  | UDUX_wagg of
-      (bool * ((agg_type * ty) * (trm * (nat * nat)))) *
-        ((nat queue *
-           ((nat * ((event_data list) set * bool)) queue *
-             ((nat * ((event_data list) set * bool)) queue *
-               (nat *
-                 (bool *
-                   (((event_data list), nat) mapping *
-                     (event_data list) set list)))))) *
-          event_data gagg option);;
-
-type 'a itab =
-  Abs_itab of
-    (('a list) set *
-      ((bool list), (('a list), ('a list) set) mapping) mapping);;
-
-type iuduaux_x = IUDUX_u of uduaux_x |
-  IUDUX_win of
-    (nat queue *
-      ((nat * ((event_data list) set * bool)) queue *
-        ((nat * ((event_data list) set * bool)) queue *
-          (nat *
-            (bool *
-              ((((event_data list), nat) mapping * event_data itab) *
-                event_data itab list))))));;
-
-type ucrep = UFlat of ((event_data list), nat) mapping * event_data gagg option
-  | UNCnt of
-      ((event_data list), (nat * ((event_data list), nat) mapping)) mapping
-  | UNSum of
-      ((event_data list), ((nat * Z.t) * ((event_data list), nat) mapping))
-        mapping;;
-
-type ucache =
-  Abs_ucache of
-    (((trm * (bool * (mconstraint * trm))) option *
-       (bool * ((agg_type * ty) * (trm * (nat * nat))))) *
-      (ucrep * (event_data list) set));;
-
-type udsaux_x =
-  UDSX_gen of
-    (nat *
-      (nat *
-        (bool list *
-          ((nat * (event_data list) set) queue *
-            ((nat * (event_data list) set) queue *
-              ((event_data list) set *
-                (((event_data list), (event_data list) set) mapping *
-                  (((event_data list), nat) mapping *
-                    (((event_data list), (event_data list) set) mapping *
-                      ((event_data list), nat) mapping)))))))))
-  | UDSX_win of
-      (nat *
-        ((nat * (event_data list) set) queue *
-          ((nat * (event_data list) set) queue *
-            (((event_data list), nat) mapping * (event_data list) set))))
-  | UDSX_wagg of
-      (bool * ((agg_type * ty) * (trm * (nat * nat)))) *
-        (trm * (bool * (mconstraint * trm))) option *
-        ((nat *
-           ((nat * (event_data list) set) queue *
-             (nat * (event_data list) set) queue)) *
-          ucache);;
-
-type iudsaux_x = IUDSX_u of udsaux_x |
-  IUDSX_win of
-    (nat *
-      ((nat * (event_data list) set) queue *
-        ((nat * (event_data list) set) queue *
-          (((event_data list), nat) mapping * event_data itab))))
-  | IUDSX_gen of
-      (nat *
-        (nat *
-          (bool list *
-            ((nat * (event_data list) set) queue *
-              ((nat * (event_data list) set) queue *
-                (event_data itab *
-                  (((event_data list), (event_data list) set) mapping *
-                    (((event_data list), nat) mapping *
-                      (((event_data list), (event_data list) set) mapping *
-                        ((event_data list), nat) mapping)))))))));;
 
 type 'a emstate_ext =
   Emstate_ext of
@@ -9550,9 +9632,6 @@ let rec sub
 
 let rec foldl f a x2 = match f, a, x2 with f, a, [] -> a
                 | f, a, x :: xs -> foldl f (f a x) xs;;
-
-let rec foldr f x1 = match f, x1 with f, [] -> id
-                | f, x :: xs -> comp (f x) (foldr f xs);;
 
 let rec funpow
   n f = (if equal_nata n zero_nata then id
@@ -58785,7 +58864,7 @@ let rec preq
             else preq pm psi)
     | pm, ELetRec (p, m, lin, phi, psi, i, ybuf) ->
         (if equal_proda equal_string8 equal_nat (p, m) pm then []
-          else preq pm psi)
+          else preq pm phi @ preq pm psi)
     | pm, EFail -> []
     | pm, ERel v -> []
     | pm, EPredS (v, va) -> []
@@ -58892,7 +58971,7 @@ let rec eemb
     | ix, rq, EKernel (n15, ks15, cs15, chi_15) ->
         EPlain (EKernel (n15, ks15, cs15, chi_15))
     | ix, rq, ELetRec (p16, m16, l16, phi, psi, i16, b16) ->
-        ELetRec (p16, m16, l16, EPlain phi, eemb ix rq psi, i16, b16);;
+        ELetRec (p16, m16, l16, eemb ix [] phi, eemb ix rq psi, i16, b16);;
 
 let rec equal_pred_mode x0 x1 = match x0, x1 with Simple, Match -> false
                           | Match, Simple -> false
@@ -59695,8 +59774,6 @@ let rec eands_cols acc x1 = match acc, x1 with acc, [] -> acc
 let rec args_agg
   (Args_ext (args_ivl, args_n, args_L, args_R, args_pos, args_agg, more)) =
     args_agg;;
-
-let rec nat_sum_list xs = foldr plus_nata xs zero_nata;;
 
 let rec efail_nodes
   = function EFail -> one_nata
@@ -72215,6 +72292,10 @@ let rec iunion (_A1, _A2)
               (fun msk m -> eidx_union (_A1, _A2) m (iindex (_A1, _A2) msk b))
               (iidxs a));;
 
+let rec demb
+  db = map_values (ccompare_prod ccompare_string8 ccompare_nat)
+         (fun _ -> mapa itab) db;;
+
 let rec dabs
   db = map_values (ccompare_prod ccompare_string8 ccompare_nat)
          (fun _ -> mapa iset) db;;
@@ -72459,14 +72540,31 @@ let rec ieval
         map_prod (mapa itab) (eemb IxNone [])
           (eeval j ts (dabs db) (EKernel (n, ks, cs, chi)))
     | rq, j, ts, db, ELetRec (p, m, lin, phi, psi, i, ybuf) ->
-        (let (xs, (ia, (ybufa, phi_e))) =
-           letrec_meval1
-             ((ccompare_prod ccompare_string8 ccompare_nat),
-               (equal_prod equal_string8 equal_nat))
-             (card_UNIV_list, (ceq_list ceq_event_data),
-               (cproper_interval_list ccompare_event_data), set_impl_list)
-             size_geformula lin (eeval j) j (p, m) i ybuf ts (dabs db)
-             (eabs phi)
+        (let (ys0, phi_0) =
+           ieval [] j ts
+             (updateb
+               ((ccompare_prod ccompare_string8 ccompare_nat),
+                 (equal_prod equal_string8 equal_nat))
+               (p, m) [] db)
+             phi
+           in
+         let (xs, (ia, (ybufa, w))) =
+           (if not (equal_nata (isize phi_0) (isize phi))
+             then ([], (i, (ybuf, IWrap phi)))
+             else letrec_meval0
+                    ((ccompare_prod ccompare_string8 ccompare_nat),
+                      (equal_prod equal_string8 equal_nat))
+                    (card_UNIV_list, (ceq_list ceq_event_data),
+                      (cproper_interval_list ccompare_event_data),
+                      set_impl_list)
+                    size_iwrap lin
+                    (fun tsa dba w ->
+                      map_prod (mapa iset) (fun a -> IWrap a)
+                        (ieval [] j tsa (demb dba) (unwrap w)))
+                    j (p, m) i (ybuf @ mapa iset ys0) []
+                    (map_values (ccompare_prod ccompare_string8 ccompare_nat)
+                      (fun _ _ -> []) db)
+                    (IWrap phi_0))
            in
          let (ys, psia) =
            ieval rq j ts
@@ -72476,11 +72574,7 @@ let rec ieval
                (p, m) (mapa itab xs) db)
              psi
            in
-          (ys, ELetRec (p, m, lin, EPlain phi_e, psia, ia, ybufa)));;
-
-let rec demb
-  db = map_values (ccompare_prod ccompare_string8 ccompare_nat)
-         (fun _ -> mapa itab) db;;
+          (ys, ELetRec (p, m, lin, unwrap w, psia, ia, ybufa)));;
 
 let rec emstep
   tdb st =

@@ -24,6 +24,13 @@ lemma dabs_demb[simp]: "dabs (demb db) = db"
   by (rule mapping_eqI) (simp add: lookup_dabs demb_def Mapping.lookup_map_values option.map_comp
       comp_def option.map_ident)
 
+lemma map_values_dabs[simp]:
+  "Mapping.map_values (\<lambda>_ _. []) (dabs db) = Mapping.map_values (\<lambda>_ _. []) db"
+  by (rule mapping_eqI) (simp add: lookup_dabs Mapping.lookup_map_values option.map_comp comp_def)
+
+lemma size_iwrap_eabs: "size (eabs (unwrap w)) = size w"
+  by (simp add: size_iwrap_def isize_eabs)
+
 lemma map_zip_inv:
   "length Q = length L \<Longrightarrow> (\<And>q x. (q, x) \<in> set (zip Q L) \<Longrightarrow> g (f q x) = x) \<Longrightarrow>
     map g (map (\<lambda>(q, x). f q x) (zip Q L)) = L"
@@ -108,6 +115,160 @@ proof (induction g b arbitrary: zs b' rule: mebuf2_take.induct)
         then show ?thesis
           using 1 \<open>mbuf_t_cases xs = (xo, xs')\<close> Some
           by (cases yo) (auto simp: ib2_def mbuf_t_cases_map split: prod.splits)
+      qed
+    qed
+  qed
+qed
+
+subsection \<open>The fixpoint loop under a map of the body's state\<close>
+
+text \<open>Two runs of the loop whose steps agree up to a map of the remaining state agree up to that map;
+  this holds also where an iteration does not stop.\<close>
+
+lemma letrec_iter_map:
+  assumes st: "\<And>X. step2 X = map_option (apsnd h) (step1 X)"
+  shows "letrec_iter step2 X = map_option (apsnd h) (letrec_iter step1 X)"
+proof -
+  \<comment> \<open>the step function is an argument the recursion does not change, hence the premise on @{term s}\<close>
+  have fwd: "s = step1 \<longrightarrow> letrec_iter step2 X = Some (apsnd h r)"
+    if "letrec_iter s X = Some r" for s X r
+  proof (rule letrec_iter.raw_induct[where P="\<lambda>s X r. s = step1 \<longrightarrow> letrec_iter step2 X = Some (apsnd h r)", OF _ that])
+    fix it s X r
+    assume IH: "\<And>s X r. it s X = Some r \<Longrightarrow> s = step1 \<longrightarrow> letrec_iter step2 X = Some (apsnd h r)"
+      and b: "(case s X of None \<Rightarrow> None
+        | Some (Y, r) \<Rightarrow> (let N = Y - X in if N = {} then Some (X, r) else it s (X \<union> N))) = Some r"
+    show "s = step1 \<longrightarrow> letrec_iter step2 X = Some (apsnd h r)"
+    proof
+      assume s: "s = step1"
+      from b obtain Y r' where sx: "step1 X = Some (Y, r')"
+        unfolding s by (auto split: option.splits)
+      show "letrec_iter step2 X = Some (apsnd h r)"
+      proof (cases "Y - X = {}")
+        case True
+        with b sx s have "r = (X, r')" by simp
+        with True sx show ?thesis by (subst letrec_iter.simps) (simp add: st)
+      next
+        case False
+        with b sx s have "it step1 (X \<union> (Y - X)) = Some r" by simp
+        from IH[OF this] have "letrec_iter step2 (X \<union> (Y - X)) = Some (apsnd h r)" by simp
+        with False sx show ?thesis by (subst letrec_iter.simps) (simp add: st)
+      qed
+    qed
+  qed
+  have bwd: "s = step2 \<longrightarrow> (\<exists>r. letrec_iter step1 X = Some r \<and> r2 = apsnd h r)"
+    if "letrec_iter s X = Some r2" for s X r2
+  proof (rule letrec_iter.raw_induct[where P="\<lambda>s X r2. s = step2 \<longrightarrow> (\<exists>r. letrec_iter step1 X = Some r \<and> r2 = apsnd h r)", OF _ that])
+    fix it s X r2
+    assume IH: "\<And>s X r2. it s X = Some r2 \<Longrightarrow> s = step2 \<longrightarrow> (\<exists>r. letrec_iter step1 X = Some r \<and> r2 = apsnd h r)"
+      and b: "(case s X of None \<Rightarrow> None
+        | Some (Y, r) \<Rightarrow> (let N = Y - X in if N = {} then Some (X, r) else it s (X \<union> N))) = Some r2"
+    show "s = step2 \<longrightarrow> (\<exists>r. letrec_iter step1 X = Some r \<and> r2 = apsnd h r)"
+    proof
+      assume s: "s = step2"
+      from b obtain Y r' where sx2: "step2 X = Some (Y, r')"
+        unfolding s by (auto split: option.splits)
+      from sx2 obtain r1 where sx: "step1 X = Some (Y, r1)" and r': "r' = h r1"
+        by (auto simp: st)
+      show "\<exists>r. letrec_iter step1 X = Some r \<and> r2 = apsnd h r"
+      proof (cases "Y - X = {}")
+        case True
+        with b sx2 s have "r2 = (X, r')" by simp
+        with True sx r' show ?thesis by (subst letrec_iter.simps) simp
+      next
+        case False
+        with b sx2 s have "it step2 (X \<union> (Y - X)) = Some r2" by simp
+        from IH[OF this] obtain r where "letrec_iter step1 (X \<union> (Y - X)) = Some r" "r2 = apsnd h r"
+          by auto
+        with False sx show ?thesis by (subst letrec_iter.simps) simp
+      qed
+    qed
+  qed
+  show ?thesis
+  proof (cases "letrec_iter step1 X")
+    case None
+    have "letrec_iter step2 X = None"
+    proof (rule ccontr)
+      assume "letrec_iter step2 X \<noteq> None"
+      then obtain r2 where "letrec_iter step2 X = Some r2" by auto
+      from bwd[OF this] None show False by simp
+    qed
+    with None show ?thesis by simp
+  next
+    case (Some r)
+    from fwd[OF Some] show ?thesis by (simp add: Some)
+  qed
+qed
+
+lemma letrec_fix_map:
+  assumes st: "\<And>X. step2 X = map_option (apsnd h) (step1 X)"
+  shows "letrec_fix lin step2 = map_option (apsnd h) (letrec_fix lin step1)"
+proof (cases lin)
+  case True
+  have "(\<lambda>D. map_option fst (step2 D)) = (\<lambda>D. map_option fst (step1 D))"
+    by (simp add: st option.map_comp comp_def)
+  with True show ?thesis
+    by (simp add: letrec_fix_def st option.map_comp comp_def case_prod_beta split: option.split)
+next
+  case False
+  then show ?thesis by (simp add: letrec_fix_def letrec_iter_map[OF st])
+qed
+
+text \<open>The same for a whole step of the predicate's tables, where the body's state is mapped by a
+  size-preserving @{term g}.\<close>
+
+lemma letrec_meval0_map:
+  fixes g :: "'e1::size \<Rightarrow> 'e2::size"
+  assumes sz: "\<And>\<psi>. size (g \<psi>) = size \<psi>"
+    and nat: "\<And>d \<psi>. size \<psi> = size \<phi> \<Longrightarrow> eval' [] d (g \<psi>) = apsnd g (eval [] d \<psi>)"
+  shows "letrec_meval0 lin eval' j p i ys xs db (g \<phi>) =
+    apsnd (apsnd (apsnd g)) (letrec_meval0 lin eval j p i ys xs db \<phi>)"
+  using nat
+proof (induct lin eval j p i ys xs db \<phi> rule: letrec_meval0.induct)
+  case (1 lin eval j p i ys xs db \<phi>)
+  let ?step = "\<lambda>eval \<phi> X. let (zs, \<phi>') = eval [] (Mapping.update p [X] db) \<phi> in
+    if size \<phi>' \<noteq> size \<phi> then None else (case zs of [] \<Rightarrow> None | Y # zs' \<Rightarrow> Some (Y, zs', \<phi>'))"
+  have step: "?step eval' (g \<phi>) X = map_option (apsnd (apsnd g)) (?step eval \<phi> X)" for X
+    using 1(3)[OF refl, of "Mapping.update p [X] db"] sz
+    by (simp add: case_prod_beta split: list.splits)
+  show ?case
+  proof (cases "j \<le> i")
+    case True
+    then show ?thesis
+      by (subst (1 2) letrec_meval0.simps) simp
+  next
+    case ji: False
+    show ?thesis
+    proof (cases ys)
+      case ys: (Cons Y ys')
+      obtain zs \<phi>' where ev: "eval [] (Mapping.update p [Y] db) \<phi> = (zs, \<phi>')"
+        by fastforce
+      have ev2: "eval' [] (Mapping.update p [Y] db) (g \<phi>) = (zs, g \<phi>')"
+        using 1(3)[OF refl, of "Mapping.update p [Y] db"] ev by simp
+      have "letrec_meval0 lin eval' j p (Suc i) (ys' @ zs) (xs @ [Y]) db (g \<phi>') =
+        apsnd (apsnd (apsnd g)) (letrec_meval0 lin eval j p (Suc i) (ys' @ zs) (xs @ [Y]) db \<phi>')"
+        if "size \<phi>' = size \<phi>"
+        using 1(2)[OF ji ys refl ev[symmetric]] 1(3) that by simp
+      then show ?thesis
+        using ev ev2 ji ys sz by (subst (1 2) letrec_meval0.simps) (simp add: Let_def)
+    next
+      case ys: Nil
+      have fx: "letrec_fix lin (?step eval' (g \<phi>)) = map_option (apsnd (apsnd g)) (letrec_fix lin (?step eval \<phi>))"
+        by (rule letrec_fix_map) (rule step)
+      show ?thesis
+      proof (cases "letrec_fix lin (?step eval \<phi>)")
+        case None
+        then show ?thesis
+          using ji ys fx by (subst (1 2) letrec_meval0.simps) simp
+      next
+        case (Some r)
+        obtain T zs' \<phi>' where r: "r = (T, zs', \<phi>')"
+          by (cases r) auto
+        have "letrec_meval0 lin eval' j p (Suc i) zs' (xs @ [T]) db (g \<phi>') =
+          apsnd (apsnd (apsnd g)) (letrec_meval0 lin eval j p (Suc i) zs' (xs @ [T]) db \<phi>')"
+          if "size \<phi>' = size \<phi>"
+          using 1(1)[OF ji ys Some[unfolded r] refl refl] 1(3) that by simp
+        then show ?thesis
+          using ji ys fx Some r sz by (subst (1 2) letrec_meval0.simps) simp
       qed
     qed
   qed
@@ -245,15 +406,38 @@ next
     by (simp only: eabs.simps) (intro ieval_fallback, simp only: ieval.simps)
 next
   case (29 rq j ts db p m lin \<phi> \<psi> i ybuf)
-  obtain xs1 i1 ybuf1 \<phi>e where lr: "letrec_meval1 lin (eeval j) j (p, m) i ybuf ts (dabs db) (eabs \<phi>)
-      = (xs1, i1, ybuf1, \<phi>e)"
+  let ?pm = "(p, m)"
+  let ?evi = "\<lambda>ts db w. map_prod (map iset) IWrap (ieval [] j ts (demb db) (unwrap w))"
+  let ?db0 = "Mapping.map_values (\<lambda>_ _. []) db :: database"
+  obtain ys0 \<phi>0 where b: "ieval [] j ts (Mapping.update ?pm [] db) \<phi> = (ys0, \<phi>0)" by fastforce
+  have e0: "eeval j ts (Mapping.update ?pm [] (dabs db)) (eabs \<phi>) = (map iset ys0, eabs \<phi>0)"
+    using 29(1)[OF b] by simp
+  obtain xs1 i1 ybuf1 w1 where lr:
+    "(if isize \<phi>0 \<noteq> isize \<phi> then ([], i, ybuf, IWrap \<phi>)
+      else letrec_meval0 lin ?evi j ?pm i (ybuf @ map iset ys0) [] ?db0 (IWrap \<phi>0)) = (xs1, i1, ybuf1, w1)"
     by (metis prod_cases4)
-  obtain ys \<psi>1 where e: "ieval rq j ts (Mapping.update (p, m) (map itab xs1) db) \<psi> = (ys, \<psi>1)"
-    by fastforce
-  have "eeval j ts (dabs (Mapping.update (p, m) (map itab xs1) db)) (eabs \<psi>) = (map iset ys, eabs \<psi>1)"
-    by (rule 29(1)[OF lr[symmetric] refl refl refl e])
-  then show ?case
-    using 29(2) lr e by (auto simp: comp_def)
+  have body: "letrec_meval1 lin (eeval j) j ?pm i ybuf ts (dabs db) (eabs \<phi>) = (xs1, i1, ybuf1, eabs (unwrap w1))"
+  proof (cases "isize \<phi>0 = isize \<phi>")
+    case False
+    then show ?thesis using lr e0 by (auto simp: letrec_meval1_def isize_eabs)
+  next
+    case True
+    have nat: "eeval j [] d ((eabs \<circ> unwrap) w) = apsnd (eabs \<circ> unwrap) (?evi [] d w)"
+      if "size w = size (IWrap \<phi>0)" for d w
+      using 29(2)[OF b[symmetric] refl _ that, of "[]" d] True
+      by (cases "ieval [] j [] (demb d) (unwrap w)") simp
+    have "letrec_meval0 lin (eeval j) j ?pm i (ybuf @ map iset ys0) [] ?db0 ((eabs \<circ> unwrap) (IWrap \<phi>0)) =
+        apsnd (apsnd (apsnd (eabs \<circ> unwrap))) (letrec_meval0 lin ?evi j ?pm i (ybuf @ map iset ys0) [] ?db0 (IWrap \<phi>0))"
+      by (rule letrec_meval0_map[where eval = ?evi]) (simp_all only: size_iwrap_eabs comp_def nat[unfolded comp_def])
+    with lr True have "letrec_meval0 lin (eeval j) j ?pm i (ybuf @ map iset ys0) [] ?db0 (eabs \<phi>0) =
+        (xs1, i1, ybuf1, eabs (unwrap w1))"
+      by simp
+    then show ?thesis using e0 True by (simp add: letrec_meval1_def isize_eabs)
+  qed
+  obtain ys \<psi>1 where e: "ieval rq j ts (Mapping.update ?pm (map itab xs1) db) \<psi> = (ys, \<psi>1)" by fastforce
+  have "eeval j ts (dabs (Mapping.update ?pm (map itab xs1) db)) (eabs \<psi>) = (map iset ys, eabs \<psi>1)"
+    by (rule 29(3)[OF b[symmetric] refl lr[symmetric] refl refl refl e])
+  then show ?case using 29(4) b lr e body by (auto simp: comp_def)
 next
   case (24 rq j ts db m I mr mrs pls Ld dbuf nts daux)
   have R: "map (\<lambda>x. eeval j ts (dabs db) (eabs x)) Ld = map (\<lambda>x. map_prod (map iset) eabs (ieval [] j ts db x)) Ld"

@@ -48,9 +48,10 @@ definition ebn :: "uebufn \<Rightarrow> iebufn" where
 lemma ibn_ebn[simp]: "ibn (ebn b) = b"
   by (simp add: ibn_def ebn_def comp_def map_idI)
 
-text \<open>The freeze and @{text "LET PAST"} are run by @{const eeval}, kept plain (@{text EPlain}); of a
-  recursive definition, the body is run by @{const eeval} and the formula after @{text IN} is
-  indexed.\<close>
+text \<open>The freeze and @{text "LET PAST"} are run by @{const eeval}, kept plain (@{text EPlain}).  A
+  recursive definition's body is evaluated over indexed tables like the formula after @{text IN},
+  each round from the same state: its windows keep their indices across the rounds and the time
+  points.\<close>
 
 fun eabs :: "ieformula \<Rightarrow> eformula" where
   "eabs EFail = EFail"
@@ -82,6 +83,64 @@ fun eabs :: "ieformula \<Rightarrow> eformula" where
 | "eabs (EPlain x) = x"
 | "eabs (EKernel n15 ks15 cs15 \<chi>15) = EKernel n15 ks15 cs15 \<chi>15"
 | "eabs (ELetRec p16 m16 l16 \<phi> \<psi> i16 b16) = ELetRec p16 m16 l16 (eabs \<phi>) (eabs \<psi>) i16 b16"
+
+text \<open>The rounds of a recursive definition compare a body's size before and after an evaluation
+  (@{const letrec_meval0}).  For a body with indices the size is that of the formula without them
+  (@{text "size (eabs \<phi>)"}), so that the comparison is the one @{const eeval} makes; the rounds
+  run on a wrapper whose size is this one.\<close>
+
+fun isize :: "ieformula \<Rightarrow> nat" where
+  "isize EFail = Suc 0"
+| "isize (ERel rel) = Suc 0"
+| "isize (EPredS e1 a1) = Suc 0"
+| "isize (EPredM e2 a2 tms cs) = Suc 0"
+| "isize (EAndRel \<phi> conf) = isize \<phi> + Suc 0"
+| "isize (ENeg \<phi>) = isize \<phi> + Suc 0"
+| "isize (EExists \<phi> b) = isize \<phi> + Suc 0"
+| "isize (EAgg g0 \<omega> f k n \<phi>) = isize \<phi> + Suc 0"
+| "isize (EOr \<phi> \<psi> buf) = isize \<phi> + isize \<psi> + Suc 0"
+| "isize (EAnd pl \<phi> pos \<psi> buf) = isize \<phi> + isize \<psi> + Suc 0"
+| "isize (EPrev I1 \<phi> fst1 pbuf nts1) = isize \<phi> + Suc 0"
+| "isize (ENext I2 \<phi> fst2 nts2) = isize \<phi> + Suc 0"
+| "isize (EAnds ps ns Ld dbuf) = sum_list (map (\<lambda>x. Suc (isize x)) Ld) + Suc 0"
+| "isize (ESince dags1 \<phi> \<psi> sbuf aux1) = isize \<phi> + isize \<psi> + Suc 0"
+| "isize (EUntil dags2 msk2 \<phi> \<psi> ubuf nts3 t3 aux3) = isize \<phi> + isize \<psi> + Suc 0"
+| "isize (EAndAssign p4 trm \<phi>) = isize \<phi> + Suc 0"
+| "isize (ETP mt5 i5) = Suc 0"
+| "isize (ETS mt6) = Suc 0"
+| "isize (ELet p7 m7 \<phi> \<psi>) = isize \<phi> + isize \<psi> + Suc 0"
+| "isize (EFrz p13 m13 \<phi> \<psi> a13 b13 c13 d13 \<chi>1 e13 f13 g13 h13 i13 j13 k13 l13 \<chi>2 n13 o13 \<chi>3 \<chi>4) =
+     isize \<phi> + isize \<psi> + isize \<chi>1 + isize \<chi>2 + isize \<chi>3 + isize \<chi>4 + Suc 0"
+| "isize (ELetPast p14 m14 \<phi> \<psi> i14 buf14) = isize \<phi> + isize \<psi> + Suc 0"
+| "isize (ETrigger dags8 pls8 \<phi> \<psi> tbuf8 nts8 aux8) = isize \<phi> + isize \<psi> + Suc 0"
+| "isize (ERelease dags9 msk9 \<phi> \<psi> rbuf nts9 t9 aux9) = isize \<phi> + isize \<psi> + Suc 0"
+| "isize (EAndTrigger pl10 \<alpha> abuf dags10 \<phi> \<psi> tbuf10 nts10 aux10) = isize \<alpha> + isize \<phi> + isize \<psi> + Suc 0"
+| "isize (EMatchP m11 I11 mr11 mrs11 pls11 Ld11 nbuf11 nts11 aux11) = sum_list (map (\<lambda>x. Suc (isize x)) Ld11) + Suc 0"
+| "isize (EMatchF m12 I12 mr12 mrs12 pls12 Ld12 nbuf12 nts12 t12 aux12) = sum_list (map (\<lambda>x. Suc (isize x)) Ld12) + Suc 0"
+| "isize (EPlain x) = size x"
+| "isize (EKernel n15 ks15 cs15 \<chi>15) = Suc 0"
+| "isize (ELetRec p16 m16 l16 \<phi> \<psi> i16 b16) = isize \<phi> + isize \<psi> + Suc 0"
+
+lemma size_list_sum_list: "size_list f xs = sum_list (map (\<lambda>x. Suc (f x)) xs)"
+  by (induct xs) simp_all
+
+lemma isize_eabs: "isize \<phi> = size (eabs \<phi>)"
+  by (induct \<phi> rule: isize.induct) (simp_all add: size_list_sum_list cong: map_cong)
+
+lemma isize_mem: "x \<in> set Ld \<Longrightarrow> isize x < Suc (sum_list (map (\<lambda>x. Suc (isize x)) Ld))"
+  by (induct Ld) auto
+
+datatype (plugins del: size) iwrap = IWrap (unwrap: ieformula)
+
+instantiation iwrap :: size
+begin
+
+definition size_iwrap :: "iwrap \<Rightarrow> nat" where
+  "size_iwrap w = isize (unwrap w)"
+
+instance ..
+
+end
 
 subsection \<open>Index requests\<close>
 
@@ -154,7 +213,7 @@ function (sequential) preq :: "Formula.name \<times> nat \<Rightarrow> ('b2, 'bn
 | "preq pm (EAnds ps ns Ld b) =
      concat (map (\<lambda>(q, \<phi>). if is_pred pm \<phi> then q else preq pm \<phi>) (zip (eands_req ps (length Ld)) Ld))"
 | "preq pm (ELet p m \<phi> \<psi>) = preq pm \<phi> @ (if (p, m) = pm then [] else preq pm \<psi>)"
-| "preq pm (ELetRec p m lin \<phi> \<psi> i ybuf) = (if (p, m) = pm then [] else preq pm \<psi>)"
+| "preq pm (ELetRec p m lin \<phi> \<psi> i ybuf) = (if (p, m) = pm then [] else preq pm \<phi> @ preq pm \<psi>)"
 | "preq pm _ = []"
   by pat_completeness auto
 termination
@@ -202,13 +261,19 @@ function (sequential) eemb :: "ipolicy \<Rightarrow> bool list list \<Rightarrow
 | "eemb ix rq (EMatchF m12 I12 mr12 mrs12 pls12 Ld12 nbuf12 nts12 t12 aux12) = EMatchF m12 I12 mr12 mrs12 pls12 (map (eemb ix []) Ld12) nbuf12 nts12 t12 aux12"
 | "eemb ix rq (EPlain u) = EPlain (EPlain u)"
 | "eemb ix rq (EKernel n15 ks15 cs15 \<chi>15) = EPlain (EKernel n15 ks15 cs15 \<chi>15)"
-| "eemb ix rq (ELetRec p16 m16 l16 \<phi> \<psi> i16 b16) = ELetRec p16 m16 l16 (EPlain \<phi>) (eemb ix rq \<psi>) i16 b16"
+| "eemb ix rq (ELetRec p16 m16 l16 \<phi> \<psi> i16 b16) = ELetRec p16 m16 l16 (eemb ix [] \<phi>) (eemb ix rq \<psi>) i16 b16"
   by pat_completeness auto
 termination
   by (relation "measure (\<lambda>(_, _, \<phi>). size \<phi>)")
     (auto dest!: set_zip_rightD intro: size_list_estimation' simp: less_Suc_eq_le)
 
 subsection \<open>Evaluator\<close>
+
+text \<open>A recursive definition's body is evaluated by @{text ieval} itself: first with the database
+  as it is, so that its tables keep their indices, then in the rounds of @{const letrec_meval0}, on
+  the wrapper @{typ iwrap}.\<close>
+
+declare letrec_meval0_cong[fundef_cong]
 
 function (sequential) ieval :: "bool list list \<Rightarrow> nat \<Rightarrow> ts list \<Rightarrow> idatabase \<Rightarrow> ieformula \<Rightarrow> itable list \<times> ieformula" where
   "ieval rq j ts db EFail = ([], EFail)"
@@ -323,13 +388,18 @@ function (sequential) ieval :: "bool list list \<Rightarrow> nat \<Rightarrow> t
 | "ieval rq j ts db (EKernel n ks cs \<chi>) =
      map_prod (map itab) (eemb IxNone []) (eeval j ts (dabs db) (EKernel n ks cs \<chi>))"
 | "ieval rq j ts db (ELetRec p m lin \<phi> \<psi> i ybuf) =
-     (let (xs, i, ybuf, \<phi>e) = letrec_meval1 lin (eeval j) j (p, m) i ybuf ts (dabs db) (eabs \<phi>);
+     (let (ys0, \<phi>0) = ieval [] j ts (Mapping.update (p, m) [] db) \<phi>;
+          (xs, i, ybuf, w) =
+            (if isize \<phi>0 \<noteq> isize \<phi> then ([], i, ybuf, IWrap \<phi>)
+             else letrec_meval0 lin
+               (\<lambda>ts db w. map_prod (map iset) IWrap (ieval [] j ts (demb db) (unwrap w)))
+               j (p, m) i (ybuf @ map iset ys0) [] (Mapping.map_values (\<lambda>_ _. []) db) (IWrap \<phi>0));
           (ys, \<psi>) = ieval rq j ts (Mapping.update (p, m) (map itab xs) db) \<psi>
-      in (ys, ELetRec p m lin (EPlain \<phi>e) \<psi> i ybuf))"
+      in (ys, ELetRec p m lin (unwrap w) \<psi> i ybuf))"
   by pat_completeness (simp_all only: prod.inject geformula.inject geformula.distinct simp_thms)
 termination
-  by (relation "measure (\<lambda>(_, _, _, _, \<phi>). size \<phi>)")
-    (auto simp: less_Suc_eq_le intro: size_list_estimation' dest!: set_zip_rightD)
+  by (relation "measure (\<lambda>(_, _, _, _, \<phi>). isize \<phi>)")
+    (auto simp: size_iwrap_def intro: isize_mem dest!: set_zip_rightD)
 
 subsection \<open>Forgetting the indices\<close>
 
