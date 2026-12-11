@@ -356,8 +356,8 @@ text \<open>A monitor state is good after a prefix if it simulates a valid kerne
   time points were grouped into steps.\<close>
 
 definition egood :: "Formula.prefix \<Rightarrow> emstate \<Rightarrow> bool" where
-  "egood \<pi> ust \<longleftrightarrow> emgood (lsig_lookup S) (convert_tysym o check_subst o TAny) (eprep (\<psi>_mw mw))
-     (Formula.nfv (eprep (\<psi>_mw mw))) (ecols (Formula.fv_list (eprep (\<psi>_mw mw)))) \<pi> ust"
+  "egood \<pi> ust \<longleftrightarrow> emgood (lsig_lookup S) (convert_tysym o check_subst o TAny) (eprep rw (\<psi>_mw mw))
+     (Formula.nfv (eprep rw (\<psi>_mw mw))) (ecols (Formula.fv_list (eprep rw (\<psi>_mw mw)))) \<pi> ust"
 
 text \<open>The parser state of @{text z} is the streaming parser's after the bytes @{text s}, and its
   monitor state is good after the prefix @{text \<pi>} of the kept events.\<close>
