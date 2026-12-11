@@ -11,7 +11,7 @@ formalization in Isabelle/HOL (`thys/`):
 - the formula file is parsed by a verified parser for MonPoly's formula syntax;
 - the signature file is read by a verified reader;
 - the parsed formula is converted, type checked, and, if needed, rewritten into a monitorable
-  formula;
+  formula (with `-no_rw`, it is monitored as given);
 - the log is read by a verified parser and monitored by the verified monitor.
 
 The correctness theorem covers this whole pipeline: the verdicts output on a log are exactly
@@ -80,7 +80,7 @@ The main options are:
 -nofilterrel           do not skip the events of predicates the formula does not use
 -ignore_parse_errors   skip ill-formed entries of the log instead of stopping
 -stop_at_first_viol    stop at the first verdict
--no_rw                 do not rewrite a formula that is not monitorable as it stands
+-no_rw                 monitor the formula as given: no rewriting at all
 -mem                   print the peak resident set size (VmHWM, kB) on standard error
 -gc_minor_heap <n>     the OCaml GC's minor heap size in words
 -gc_space_overhead <n> the OCaml GC's space overhead in percent
@@ -146,6 +146,21 @@ or FRZ. If none of them is monitorable, it tries the three again with the conjun
 conjunction put in an order that binds every variable before it is used (`x = y + 1 AND R(y)`
 becomes `R(y) AND x = y + 1`), and reports that the formula is not monitorable if that does not
 help either.
+
+The monitor then starts on the formula prepared for evaluation (`eprep` in
+`Monitor_Exec/Exec_Preparation`): a transitive closure written by squaring is evaluated as the
+linear one (`sq_opt`), frozen predicates are hoisted (`frz_opt`), quantifiers and equalities with
+constants are moved inward (`push_ex`), and the right operands of releases are shared
+(`share_opt`). With `-no_rw`, VeriMon rewrites nothing: not the front end's elimination of
+syntactic sugar and folding of ground terms, not the rewrites into a monitorable formula, and
+not these; the monitor runs on the formula as given, after the multiway conversion of
+conjunctions unless `-no_mw` is given (`eminit_verimon_no_rw` and `prepare_verimon_no_rw` in
+`Monitor_Exec/Exec_Preparation`). What remains is the translation of the surface syntax into the
+core language (`IMPLIES`, `FORALL`, `ONCE`, ... in terms of the core operators) and the
+algorithm's own evaluation of `RELEASE`, which the multiway conversion and the monitor's
+initialization (`minit0`) express by a conjunction with its right operand and, for a nonzero
+lower bound, by the bounded encoding `release_safe_bounded`.
+
 `thys/MFODL_Parser/README.md` and `thys/VeriMon_CLI/README.md` list where VeriMon's reading of
 the inputs differs from MonPoly's.
 
@@ -277,7 +292,7 @@ monitoring algorithm, the proofs below and the syntax are new.
 | `Monitor_Exec/Indexed_Eval` | The executable evaluator over indexed tables (`ieval`) runs a `LetRec`'s body itself: the first call on the indexed database, the rounds through the algorithm's `letrec_meval0` on a wrapper (`iwrap`) whose size is that of the body without indices (`isize`). In the body, a join operand that does not read the predicate gets its join's index once, when its table enters the join's buffer (`ipin`, `emen`) |
 | `Monitor_Exec_Proof/Indexed_Eval_Simulation` | Forgetting the indices gives `eeval`'s run (`ieval_eeval`, without premises); for `LetRec`, two runs of the loop whose steps agree up to a map of the body's state agree up to that map, also where an iteration does not stop (`letrec_iter_map`, `letrec_meval0_map`) |
 | `Monitor_Exec_Proof/Exec_Eval_Simulation` | The case of `ELetRec` (rule `EsLetRec` of the simulation): the executable body gives the algorithm's tables on each of the loop's calls (`kgood_MLetRec` in `Good_Kernel_Calls`), so the step simulates the algorithm's |
-| `Monitor_Exec/Closure_Linearization` | `sq_opt`, applied first in `eprep`: a body `c OR (EXISTS z. p(x, z) AND p(z, y))` (either order of the disjuncts and of the atoms, binary or multiway conjunction), where `c` refers to `p` at earlier time points only, becomes `LET __base(x, y) = c IN __base(x, y) OR (EXISTS z. p(x, z) AND __base(z, y))`, which is linear; applied only if the result is monitorable |
+| `Monitor_Exec/Closure_Linearization` | `sq_opt`, applied first in `eprep` (not with `-no_rw`): a body `c OR (EXISTS z. p(x, z) AND p(z, y))` (either order of the disjuncts and of the atoms, binary or multiway conjunction), where `c` refers to `p` at earlier time points only, becomes `LET __base(x, y) = c IN __base(x, y) OR (EXISTS z. p(x, z) AND __base(z, y))`, which is linear; applied only if the result is monitorable |
 | `Monitor_Exec_Proof/Closure_Linearization_Correctness` | The least relation closed under `c` and composition with itself is the least one closed under `c` and composition with `c` (`lfp_square_linear`); hence the two definitions agree at every time point (`letrec_sat_sq_lin`), and `sq_opt` keeps the free variables, satisfaction, progress, typing and monitorability (`sat_sq_opt`, `progress_sq_opt`, `wty_sq_opt`, `mmonitorable_sq_opt`); its result is linear (`letrec_linear_sq_lin`) |
 
 The analysis classifies, for each parameter `x` of `p`, where the values of `x` in the body's
@@ -338,7 +353,8 @@ as the linear closure `LET __base(x, y) = c(x, y) IN __base(x, y) OR (EXISTS z. 
 __base(z, y))` (`sq_opt` in `Monitor_Exec/Closure_Linearization`, applied in `eprep`; its
 correctness, `sat_sq_opt` and `progress_sq_opt`, rests on `lfp_square_linear`). The rewrite
 looks for such a LETREC everywhere except under `FRZ`, `LETPAST`, `TRIGGER`, `RELEASE` and in
-regular expressions, and only for a body that is a single disjunction of `c` and the squaring.
+regular expressions, and only for a body that is a single disjunction of `c` and the squaring;
+with `-no_rw`, not at all.
 Bodies such as
 `p(x, z) AND p(y, z)` or three factors `p(x, z) AND p(z, w) AND p(w, y)` stay naive. The soundness of the
 check (`letrec_linear_union`) is that a linear body evaluated on a union of tables of `p` gives
@@ -354,8 +370,8 @@ that the evaluator does not cover is left to the algorithm. The transitive
 closure of a chain of edges at one time point takes 0.02 s for 100 edges (about 5 000
 pairs), 0.08 s for 200 and 0.36 s for 400; before the semi-naive iteration, 200 edges took 7
 seconds. The closure by squaring now takes the time of the linear one (0.02 s for 100 edges,
-0.37 s for 400); evaluated naively, it took 0.36 s for 100 edges, 3.3 s for 200 and more than
-20 s for 400. Where the base relation is large and the paths are long, each round of the linear
+0.37 s for 400); evaluated naively, as with `-no_rw`, it takes 0.37 s for 100 edges, 3.3 s for
+200 and more than 20 s for 400. Where the base relation is large and the paths are long, each round of the linear
 form probes the base relation's index: on a chain of 100 edges beside 100 000 disjoint edges it
 takes 0.97 s, against 1.8 s by squaring (2.7 s without the index). Reachability from one node,
 `LETREC r(y) = e(0, y) OR (EXISTS z. r(z) AND e(z, y)) IN r(y)`, takes 0.035 s on a chain of 4000
@@ -405,7 +421,7 @@ With `-index none` the geometric mean is 1.02.
 
 The preparation also moves an equality conjoined to a predicate, a window or a multiway
 conjunction into the predicates whose variable it constrains, where a constant instantiates the
-argument (`cstr_into` and `ands_push` in `Monitor_Exec/Exec_Preparation`). On the 310 formulas of
+argument (`cstr_into` and `ands_push` in `Monitor_Exec/Exec_Preparation`; not with `-no_rw`). On the 310 formulas of
 the suite before the `ceq` group was added, the geometric mean is 1.00 against the version before;
 `(ONCE[0,50] A(x,y)) AND x = 5` takes 0.15 of the time (1.39 s before, 0.21 s after) and
 `(ONCE[0,50] A(x,y)) AND x = y` 0.12, with the same verdicts.

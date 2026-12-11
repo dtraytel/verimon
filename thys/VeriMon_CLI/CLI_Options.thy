@@ -32,7 +32,7 @@ definition opt_table :: "(string \<times> okind \<times> string) list" where
     (''-debug'', OStr, tab @ ''Accepted and ignored by the verified monitor''),
     (''-verbose'', OFlag, tab @ ''Turn on verbose mode''),
     (''-check'', OFlag, tab @ ''Check if formula is monitorable (and exit)''),
-    (''-no_rw'', OFlag, tab @ ''No formula rewrite''),
+    (''-no_rw'', OFlag, tab @ ''Monitor the formula as given (no rewriting)''),
     (''-no_trigger'', OFlag, tab @ ''Accepted and ignored by the verified monitor''),
     (''-sigout'', OFlag, tab @ ''Show the output signature (and exit)''),
     (''-unix'', OFlag, tab @ ''Timestamps represent Unix time''),

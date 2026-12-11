@@ -54985,9 +54985,12 @@ let opt_table : (char list * (okind * char list)) list
                   '\032'; '\101'; '\120'; '\105'; '\116'; '\041']));
       (['\045'; '\110'; '\111'; '\095'; '\114'; '\119'],
         (OFlag,
-          tab @ ['\078'; '\111'; '\032'; '\102'; '\111'; '\114'; '\109'; '\117';
-                  '\108'; '\097'; '\032'; '\114'; '\101'; '\119'; '\114';
-                  '\105'; '\116'; '\101']));
+          tab @ ['\077'; '\111'; '\110'; '\105'; '\116'; '\111'; '\114'; '\032';
+                  '\116'; '\104'; '\101'; '\032'; '\102'; '\111'; '\114';
+                  '\109'; '\117'; '\108'; '\097'; '\032'; '\097'; '\115';
+                  '\032'; '\103'; '\105'; '\118'; '\101'; '\110'; '\032';
+                  '\040'; '\110'; '\111'; '\032'; '\114'; '\101'; '\119';
+                  '\114'; '\105'; '\116'; '\105'; '\110'; '\103'; '\041']));
       (['\045'; '\110'; '\111'; '\095'; '\116'; '\114'; '\105'; '\103'; '\103';
          '\101'; '\114'],
         (OFlag,
@@ -61500,9 +61503,10 @@ let rec frz_opt
   phi = (let phia = frz_rw [] phi in
           (if mmonitorable phia then phia else phi));;
 
-let rec eprep phi = share_opt (push_ex (frz_opt (sq_opt phi)));;
+let rec eprep
+  rw phi = (if rw then share_opt (push_ex (frz_opt (sq_opt phi))) else phi);;
 
-let rec eminit_push phi = eminit_safe (eprep phi);;
+let rec eminit_push rw phi = eminit_safe (eprep rw phi);;
 
 let rec neg_dual
   phi = (match phi with Pred (_, _) -> Neg phi | Let (_, _, _) -> Neg phi
@@ -63756,7 +63760,9 @@ let rec eminit_verimon
     map_sum id
       (fun psi ->
         eindex ix
-          (eminit_push (if mw then convert_multiway (share_opt psi) else psi)))
+          (eminit_push rw
+            (if mw then convert_multiway (if rw then share_opt psi else psi)
+              else psi)))
       (prepare_verimon rw siga phi);;
 
 let rec ix_list

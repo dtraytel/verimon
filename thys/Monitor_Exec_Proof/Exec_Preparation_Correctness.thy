@@ -852,22 +852,22 @@ lemma wty_push_ex: "S, E \<turnstile> \<phi> \<Longrightarrow> S, E \<turnstile>
 
 subsection \<open>Prepared formula\<close>
 
-lemma fvi_eprep[simp]: "Formula.fvi b (eprep \<phi>) = Formula.fvi b \<phi>"
+lemma fvi_eprep[simp]: "Formula.fvi b (eprep rw \<phi>) = Formula.fvi b \<phi>"
   by (simp add: eprep_def)
 
-lemma nfv_eprep[simp]: "Formula.nfv (eprep \<phi>) = Formula.nfv \<phi>"
+lemma nfv_eprep[simp]: "Formula.nfv (eprep rw \<phi>) = Formula.nfv \<phi>"
   by (simp add: eprep_def)
 
-lemma sat_eprep[simp]: "Formula.sat \<sigma> V v i (eprep \<phi>) = Formula.sat \<sigma> V v i \<phi>"
+lemma sat_eprep[simp]: "Formula.sat \<sigma> V v i (eprep rw \<phi>) = Formula.sat \<sigma> V v i \<phi>"
   by (simp add: eprep_def)
 
-lemma pprogress_eprep[simp]: "pprogress (eprep \<phi>) = pprogress \<phi>"
+lemma pprogress_eprep[simp]: "pprogress (eprep rw \<phi>) = pprogress \<phi>"
   by (simp add: pprogress_def fun_eq_iff eprep_def)
 
-lemma wty_eprep: "S, E \<turnstile> \<phi> \<Longrightarrow> S, E \<turnstile> eprep \<phi>"
+lemma wty_eprep: "S, E \<turnstile> \<phi> \<Longrightarrow> S, E \<turnstile> eprep rw \<phi>"
   by (simp add: eprep_def wty_share_opt wty_push_ex wty_frz_opt wty_sq_opt)
 
-lemma mmonitorable_eprep: "mmonitorable \<phi> \<Longrightarrow> mmonitorable (eprep \<phi>)"
+lemma mmonitorable_eprep: "mmonitorable \<phi> \<Longrightarrow> mmonitorable (eprep rw \<phi>)"
   by (simp add: eprep_def mmonitorable_share_opt mmonitorable_frz_opt mmonitorable_sq_opt)
 
 subsection \<open>Verdicts up to column order\<close>
@@ -962,21 +962,21 @@ subsection \<open>Monitor on the prepared formula\<close>
 text \<open>The rewrites change the order of the free variables but not their set, so the ascending
   columns, at which the executable verdicts are read, stay the same.\<close>
 
-lemma fv_list_eprep_ecols: "ecols (Formula.fv_list (eprep \<phi>)) = ecols (Formula.fv_list \<phi>)"
+lemma fv_list_eprep_ecols: "ecols (Formula.fv_list (eprep rw \<phi>)) = ecols (Formula.fv_list \<phi>)"
   by (rule ecols_cong) simp
 
 context verimon_spec
 begin
 
 theorem emonitor_mverdicts_push:
-  assumes zf: "efail_nodes (eabs (emstate_m (eof_state (Formula.nfv \<phi>) (Formula.fv_list (eprep \<phi>))
-      (ecols (Formula.fv_list (eprep \<phi>))) (minit_safe (eprep \<phi>))))) = 0"
+  assumes zf: "efail_nodes (eabs (emstate_m (eof_state (Formula.nfv \<phi>) (Formula.fv_list (eprep rw \<phi>))
+      (ecols (Formula.fv_list (eprep rw \<phi>))) (minit_safe (eprep rw \<phi>))))) = 0"
     and f: "pfinite \<pi>" and wty: "wty_prefix SIG \<pi>"
-  shows "flatten_verdicts (emonitor (eof_state (Formula.nfv \<phi>) (Formula.fv_list (eprep \<phi>))
-      (ecols (Formula.fv_list (eprep \<phi>))) (minit_safe (eprep \<phi>))) \<pi>) =
+  shows "flatten_verdicts (emonitor (eof_state (Formula.nfv \<phi>) (Formula.fv_list (eprep rw \<phi>))
+      (ecols (Formula.fv_list (eprep rw \<phi>))) (minit_safe (eprep rw \<phi>))) \<pi>) =
     (\<lambda>(i, t, v). (i, t, restrict (ecols (Formula.fv_list \<phi>)) (Formula.fv_list \<phi>) v)) ` Mt \<pi>"
 proof -
-  let ?\<chi> = "eprep \<phi>"
+  let ?\<chi> = "eprep rw \<phi>"
   interpret p: verimon_spec ?\<chi> SIG ENV
     by unfold_locales
       (simp_all add: wty_eprep[OF well_typed] mmonitorable_eprep[OF monitorable])
@@ -998,48 +998,74 @@ qed
 end
 
 lemma eminit_push_eq:
-  "eminit_push \<phi>
-   = eof_state (Formula.nfv \<phi>) (Formula.fv_list (eprep \<phi>))
-       (ecols (Formula.fv_list (eprep \<phi>))) (minit_safe (eprep \<phi>))"
+  "eminit_push rw \<phi>
+   = eof_state (Formula.nfv \<phi>) (Formula.fv_list (eprep rw \<phi>))
+       (ecols (Formula.fv_list (eprep rw \<phi>))) (minit_safe (eprep rw \<phi>))"
   by (simp add: eminit_push_def eminit_safe_def)
 
 subsection \<open>VeriMon's preparation\<close>
 
-text \<open>@{const prepare_verimon} type checks and possibly rewrites the input formula;
-  @{const eminit_push} builds the executable state from it, optionally after multi-way conversion.\<close>
+text \<open>@{const prepare_verimon} type checks and, with rewriting on, possibly rewrites the input
+  formula; @{const eminit_push} builds the executable state from it, optionally after multi-way
+  conversion, and with rewriting on after the rewrites of @{const eprep}.\<close>
 
 lemma verimon_spec_share_opt: "verimon_spec \<phi> S E \<Longrightarrow> verimon_spec (share_opt \<phi>) S E"
   by (auto simp: verimon_spec_def verimon_spec_axioms_def wty_mfodl_def wty_share_opt
     mmonitorable_share_opt)
 
+text \<open>Facts about the formula with the releases shared only if rewriting is on.\<close>
+
+lemma verimon_spec_share_if:
+  "verimon_spec \<phi> S E \<Longrightarrow> verimon_spec (if rw then share_opt \<phi> else \<phi>) S E"
+  by (simp add: verimon_spec_share_opt)
+
+lemma fvi_share_if: "Formula.fvi b (if rw then share_opt \<phi> else \<phi>) = Formula.fvi b \<phi>"
+  by simp
+
+lemma nfv_share_if: "Formula.nfv (if rw then share_opt \<phi> else \<phi>) = Formula.nfv \<phi>"
+  by simp
+
 context verimon_prepare
 begin
 
-definition "\<psi>_mw mw = (if mw then convert_multiway (share_opt \<psi>) else \<psi>)"
+definition "\<psi>_sh = (if rw then share_opt \<psi> else \<psi>)"
 
-lemma eminit_verimon_\<psi>_mw: "eminit_verimon ix mw rw sig \<phi> = Inr (eindex ix (eminit_push (\<psi>_mw mw)))"
-  by (simp add: eminit_verimon_def prepare_\<psi> \<psi>_mw_def)
+definition "\<psi>_mw mw = (if mw then convert_multiway \<psi>_sh else \<psi>)"
+
+lemma eminit_verimon_\<psi>_mw: "eminit_verimon ix mw rw sig \<phi> = Inr (eindex ix (eminit_push rw (\<psi>_mw mw)))"
+  by (simp add: eminit_verimon_def prepare_\<psi> \<psi>_mw_def \<psi>_sh_def)
+
+lemma verimon_spec_\<psi>_sh:
+  "verimon_spec \<psi>_sh (map_sig (convert_tysym o check_subst) sig) (convert_tysym o check_subst o TAny)"
+  unfolding \<psi>_sh_def by (rule verimon_spec_share_if[OF verimon_spec_\<psi>])
 
 lemma verimon_spec_\<psi>_mw:
   "verimon_spec (\<psi>_mw mw) (map_sig (convert_tysym o check_subst) sig) (convert_tysym o check_subst o TAny)"
   by (cases mw) (simp_all add: \<psi>_mw_def verimon_spec_\<psi> verimon_spec_convert_multiway
-    verimon_spec_share_opt)
+    verimon_spec_\<psi>_sh)
 
-lemma safe_share_opt_\<psi>: "safe_formula (share_opt \<psi>)"
-  using verimon_spec.monitorable[OF verimon_spec_share_opt[OF verimon_spec_\<psi>]]
+lemma safe_\<psi>_sh: "safe_formula \<psi>_sh"
+  using verimon_spec.monitorable[OF verimon_spec_\<psi>_sh]
   by (simp add: mmonitorable_def)
 
+lemma fvi_\<psi>_sh: "Formula.fvi b \<psi>_sh = Formula.fvi b \<psi>"
+  unfolding \<psi>_sh_def by (rule fvi_share_if)
+
+lemma nfv_\<psi>_sh: "Formula.nfv \<psi>_sh = Formula.nfv \<psi>"
+  unfolding \<psi>_sh_def by (rule nfv_share_if)
+
 lemma fvi_\<psi>_mw: "Formula.fvi b (\<psi>_mw mw) = Formula.fvi b \<phi>"
-  by (simp add: \<psi>_mw_def fv_convert_multiway fvi_\<psi>)
+  by (simp add: \<psi>_mw_def fv_convert_multiway fvi_\<psi>_sh fvi_\<psi>)
 
 lemma nfv_\<psi>_mw: "Formula.nfv (\<psi>_mw mw) = Formula.nfv \<phi>"
-  by (simp add: \<psi>_mw_def nfv_convert_multiway nfv_\<psi>)
+  by (simp add: \<psi>_mw_def nfv_convert_multiway nfv_\<psi>_sh nfv_\<psi>)
 
 lemma sat_\<psi>_mw: "Formula.sat \<sigma> V v i (\<psi>_mw mw) = Formula.sat \<sigma> V v i \<psi>"
-  by (simp add: \<psi>_mw_def sat_convert_multiway[OF safe_share_opt_\<psi>])
+  by (simp add: \<psi>_mw_def sat_convert_multiway[OF safe_\<psi>_sh]) (simp add: \<psi>_sh_def)
 
 lemma pprogress_\<psi>_mw: "pprogress (\<psi>_mw mw) \<pi> = pprogress \<psi> \<pi>"
-  by (simp add: \<psi>_mw_def pprogress_def progress_convert_multiway[OF safe_share_opt_\<psi>])
+  by (simp add: \<psi>_mw_def pprogress_def progress_convert_multiway[OF safe_\<psi>_sh])
+    (simp add: \<psi>_sh_def)
 
 context
   fixes mw :: bool
@@ -1060,18 +1086,18 @@ theorem eminit_verimon_emgood:
   assumes init: "eminit_verimon ix mw rw sig \<phi> = Inr ust"
     and zf: "efail_nodes (eabs (emstate_m ust)) = 0"
   shows "emgood (map_sig (convert_tysym o check_subst) sig) (convert_tysym o check_subst o TAny)
-    (eprep (\<psi>_mw mw)) (Formula.nfv (eprep (\<psi>_mw mw))) (ecols (Formula.fv_list (eprep (\<psi>_mw mw)))) pnil ust"
+    (eprep rw (\<psi>_mw mw)) (Formula.nfv (eprep rw (\<psi>_mw mw))) (ecols (Formula.fv_list (eprep rw (\<psi>_mw mw)))) pnil ust"
 proof -
   let ?\<psi> = "\<psi>_mw mw"
-  let ?\<chi> = "eprep ?\<psi>"
+  let ?\<chi> = "eprep rw ?\<psi>"
   interpret p: verimon_spec ?\<chi> "map_sig (convert_tysym o check_subst) sig" "convert_tysym o check_subst o TAny"
     by unfold_locales
       (simp_all add: wty_eprep[OF verimon_mw.well_typed] mmonitorable_eprep[OF verimon_mw.monitorable])
-  have ust: "ust = eindex ix (eminit_push ?\<psi>)"
+  have ust: "ust = eindex ix (eminit_push rw ?\<psi>)"
     using init by (simp add: eminit_verimon_\<psi>_mw)
   have n: "Formula.nfv ?\<psi> = Formula.nfv ?\<chi>"
     by simp
-  have R: "eminit_push ?\<psi> = eof_state (Formula.nfv ?\<chi>) (Formula.fv_list ?\<chi>)
+  have R: "eminit_push rw ?\<psi> = eof_state (Formula.nfv ?\<chi>) (Formula.fv_list ?\<chi>)
       (ecols (Formula.fv_list ?\<chi>)) (minit_safe ?\<chi>)"
     unfolding n[symmetric] by (rule eminit_push_eq)
   have zf': "efail_nodes (eabs (emstate_m (eof_state (Formula.nfv ?\<chi>) (Formula.fv_list ?\<chi>)
@@ -1098,11 +1124,11 @@ theorem eminit_verimon_mverdicts:
     (\<lambda>(i, t, v). (i, t, restrict (ecols (Formula.fv_list \<phi>)) (Formula.fv_list \<phi>) v)) ` monitor_\<phi>.Mt \<pi>"
 proof -
   let ?\<psi> = "\<psi>_mw mw"
-  let ?\<chi> = "eprep ?\<psi>"
+  let ?\<chi> = "eprep rw ?\<psi>"
   let ?cs = "ecols (Formula.fv_list \<phi>)"
-  have ust: "ust = eindex ix (eminit_push ?\<psi>)"
+  have ust: "ust = eindex ix (eminit_push rw ?\<psi>)"
     using init by (simp add: eminit_verimon_\<psi>_mw)
-  have R: "eminit_push ?\<psi> = eof_state (Formula.nfv ?\<psi>) (Formula.fv_list ?\<chi>)
+  have R: "eminit_push rw ?\<psi> = eof_state (Formula.nfv ?\<psi>) (Formula.fv_list ?\<chi>)
       (ecols (Formula.fv_list ?\<chi>)) (minit_safe ?\<chi>)"
     by (rule eminit_push_eq)
   have zf': "efail_nodes (eabs (emstate_m (eof_state (Formula.nfv ?\<psi>) (Formula.fv_list ?\<chi>)

@@ -117,7 +117,7 @@ The command line:
     -debug 	Accepted and ignored by the verified monitor
     -verbose 	Turn on verbose mode
     -check 	Check if formula is monitorable (and exit)
-    -no_rw 	No formula rewrite
+    -no_rw 	Monitor the formula as given (no rewriting)
     -no_trigger 	Accepted and ignored by the verified monitor
     -sigout 	Show the output signature (and exit)
     -unix 	Timestamps represent Unix time

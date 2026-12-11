@@ -151,20 +151,16 @@ lemma matches_ex_into[simp]:
 
 subsection \<open>Prepared formula and initial state\<close>
 
-text \<open>The monitor starts on @{term "eprep \<phi>"}, which evaluates a transitive closure written by
-  squaring as the linear one, hoists frozen predicates, moves quantifiers into windows and shares
-  the right operands of releases.\<close>
+text \<open>With rewriting on, the monitor starts on @{term "eprep True \<phi>"}, which evaluates a
+  transitive closure written by squaring as the linear one, hoists frozen predicates, moves
+  quantifiers and equalities with constants inward and shares the right operands of releases.
+  With rewriting off (option @{text "-no_rw"}), @{term "eprep False \<phi>"} is @{text \<phi>} itself.\<close>
 
-definition eprep :: "ty Formula.formula \<Rightarrow> ty Formula.formula" where
-  "eprep \<phi> = share_opt (push_ex (frz_opt (sq_opt \<phi>)))"
+definition eprep :: "bool \<Rightarrow> ty Formula.formula \<Rightarrow> ty Formula.formula" where
+  "eprep rw \<phi> = (if rw then share_opt (push_ex (frz_opt (sq_opt \<phi>))) else \<phi>)"
 
-context verimon_spec
-begin
-
-end
-
-definition eminit_push :: "ty Formula.formula \<Rightarrow> emstate" where
-  "eminit_push \<phi> = eminit_safe (eprep \<phi>)"
+definition eminit_push :: "bool \<Rightarrow> ty Formula.formula \<Rightarrow> emstate" where
+  "eminit_push rw \<phi> = eminit_safe (eprep rw \<phi>)"
 
 lemma fvi_list_map_formula[simp]:
   "Formula.fvi_list b (Formula.formula.map_formula g \<phi>) = Formula.fvi_list b \<phi>"
@@ -178,13 +174,33 @@ next
     by (induction r) auto
 qed (auto simp: fold_map comp_def cong: fold_cong)
 
-text \<open>@{const share_opt} precedes the multiway conversion, which copies a release's right
-  operand.\<close>
+text \<open>With rewriting on, @{const share_opt} also precedes the multiway conversion, which copies a
+  release's right operand.\<close>
 
 definition eminit_verimon where
   "eminit_verimon ix mw rw sig \<phi> =
-     map_sum id (\<lambda>\<psi>. eindex ix (eminit_push (if mw then convert_multiway (share_opt \<psi>) else \<psi>)))
+     map_sum id (\<lambda>\<psi>. eindex ix (eminit_push rw
+       (if mw then convert_multiway (if rw then share_opt \<psi> else \<psi>) else \<psi>)))
        (prepare_verimon rw sig \<phi>)"
+
+subsection \<open>Monitoring without rewriting\<close>
+
+text \<open>Without rewriting, @{const prepare_verimon} only type checks the formula, and the monitor
+  starts on the type-checked formula, after the multiway conversion if that is asked for.\<close>
+
+lemma prepare_verimon_no_rw:
+  "prepare_verimon False sig \<phi> = Inr \<psi> \<Longrightarrow> type_check sig \<phi> = Inr \<psi>"
+  by (auto simp: prepare_verimon_def split: sum.splits if_splits)
+
+lemma eminit_verimon_no_rw:
+  "eminit_verimon ix mw False sig \<phi> =
+     map_sum id (\<lambda>\<psi>. eindex ix (eminit_safe (if mw then convert_multiway \<psi> else \<psi>)))
+       (prepare_verimon False sig \<phi>)"
+  by (simp add: eminit_verimon_def eminit_push_def eprep_def cong: if_cong)
+
+lemma (in verimon_prepare) \<psi>_no_rw:
+  "\<not> rw \<Longrightarrow> \<psi> = Formula.formula.map_formula (convert_tysym \<circ> check_subst) \<phi>"
+  using prepare_\<psi> type_check_\<phi> prepare_verimon_no_rw by fastforce
 
 (*<*)
 end
