@@ -336,7 +336,10 @@ exception: the closure by squaring, `c(x, y) OR (EXISTS z. p(x, z) AND p(z, y))`
 the disjuncts and of the atoms) where `c` refers to `p` at earlier time points only, is evaluated
 as the linear closure `LET __base(x, y) = c(x, y) IN __base(x, y) OR (EXISTS z. p(x, z) AND
 __base(z, y))` (`sq_opt` in `Monitor_Exec/Closure_Linearization`, applied in `eprep`; its
-correctness, `sat_sq_opt` and `progress_sq_opt`, rests on `lfp_square_linear`). Bodies such as
+correctness, `sat_sq_opt` and `progress_sq_opt`, rests on `lfp_square_linear`). The rewrite
+looks for such a LETREC everywhere except under `FRZ`, `LETPAST`, `TRIGGER`, `RELEASE` and in
+regular expressions, and only for a body that is a single disjunction of `c` and the squaring.
+Bodies such as
 `p(x, z) AND p(y, z)` or three factors `p(x, z) AND p(z, w) AND p(w, y)` stay naive. The soundness of the
 check (`letrec_linear_union`) is that a linear body evaluated on a union of tables of `p` gives
 at most the union of its results on each.
@@ -396,7 +399,8 @@ A LETREC's body is now evaluated over indexed tables (above). On the `letrec` gr
 entries of single-source reachability added (`lr-reach1-*`), against the version before (CPU
 time, best of three, interleaved), the geometric mean is 0.64: the single-source entries take
 0.05 (plain edges) and 0.32 (a window, also LET-bound), `lr-tc2-iso` 0.35, the reachability over
-`ONCE e` on `grow` 0.88 to 0.90, and the others 0.89 to 1.03 (the naive `lr-cosucc-c100` 1.03).
+`ONCE e` on `grow` 0.88 to 0.90, and the others 0.89 to 1.09 (the naive `lr-cosucc-c100` 1.03;
+`lr-tc2-rand`, 0.04 s, 1.09, and 1.01 when measured again with nine runs).
 With `-index none` the geometric mean is 1.02.
 
 The preparation also moves an equality conjoined to a predicate, a window or a multiway
