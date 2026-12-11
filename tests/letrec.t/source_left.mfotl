@@ -1,0 +1,1 @@
+LETREC r(x) = e(x, 4) OR (EXISTS z. e(x, z) AND r(z)) IN r(x)

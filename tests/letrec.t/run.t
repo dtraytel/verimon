@@ -149,6 +149,37 @@ but the formula is rejected.
   $ verimon -sig e.sig -formula bounded.mfotl -log tc.log
   The formula is NOT monitorable. Use the -check or -verbose flags.
 
+Single-source reachability: each round adds few tuples, which the join probes against the
+edges.  The body is evaluated over indexed tables; in a join with an operand that does not refer
+to the predicate, that operand's table gets an index once per time point.  The edges as the first
+operand, and a window bound by a LET outside the definition.
+  $ verimon -sig e.sig -formula source.mfotl -log tc.log
+  @0 (time point 0): (2) (3) (4)
+  @2 (time point 2): (1)
+  @3 (time point 3): (1) (2)
+  $ verimon -sig e.sig -formula source_left.mfotl -log tc.log
+  @0 (time point 0): (1) (2) (3)
+  $ verimon -sig e.sig -formula source_let.mfotl -log reach.log
+  @0 (time point 0): (2)
+  @1 (time point 1): (2) (3)
+  @2 (time point 2): (2) (3)
+  @3 (time point 3): (1) (2) (3)
+
+The indices affect only the speed: without indices and with an index on every window, the outputs
+are the same.
+  $ for f in tc tc_square window let_in_body alias source source_left; do
+  >   verimon -sig e.sig -formula $f.mfotl -log tc.log > $f.out
+  >   for ix in none all; do
+  >     verimon -index $ix -sig e.sig -formula $f.mfotl -log tc.log | cmp -s - $f.out || echo "$f -index $ix differs"
+  >   done
+  > done
+  $ for f in reach once nested prev source_let; do
+  >   verimon -sig e.sig -formula $f.mfotl -log reach.log > $f.out
+  >   for ix in none all; do
+  >     verimon -index $ix -sig e.sig -formula $f.mfotl -log reach.log | cmp -s - $f.out || echo "$f -index $ix differs"
+  >   done
+  > done
+
 Recursion through a negation and recursion into the future are rejected.
   $ verimon -sig e.sig -formula neg.mfotl -log tc.log
   The formula is NOT monitorable. Use the -check or -verbose flags.

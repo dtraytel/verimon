@@ -36,6 +36,9 @@ lemma map_zip_inv:
     map g (map (\<lambda>(q, x). f q x) (zip Q L)) = L"
   by (induct Q L rule: list_induct2) auto
 
+lemma eabs_ipin[simp]: "eabs (ipin S \<phi>) = eabs \<phi>"
+  by (induct S \<phi> rule: ipin.induct) auto
+
 lemma eabs_eemb[simp]: "eabs (eemb ix rq \<phi>) = \<phi>"
 proof (induct ix rq \<phi> rule: eemb.induct)
   case (13 ix rq ps ns Ld dbuf)
@@ -90,6 +93,12 @@ proof (induction g z buf arbitrary: z' buf' rule: imebufn_take.induct)
       by (subst mebufn_take.simps) (simp only: if_not_P[OF ne2] h t IH)
   qed
 qed
+
+lemma map_iset_ipinl[simp]: "map (map iset) (ipinl bs qs xss) = map (map iset) xss"
+  by (induct bs qs xss rule: ipinl.induct) (simp_all add: comp_def)
+
+lemma map_iset_iensure: "map iset (if b then map (iensure q) xs else xs) = map iset xs"
+  by (simp add: comp_def)
 
 lemma ibn_add: "ibn (List.map2 (@@) dbuf xss) = mebufn_add (map (map iset) xss) (ibn dbuf)"
   unfolding ibn_def mebufn_add.simps
@@ -321,25 +330,30 @@ lemma ieval_fallback: "map_prod (map itab) (eemb IxNone []) E = (xs, \<phi>') \<
 theorem ieval_eeval:
   "ieval rq j ts db \<phi> = (xs, \<phi>') \<Longrightarrow> eeval j ts (dabs db) (eabs \<phi>) = (map iset xs, eabs \<phi>')"
 proof (induction rq j ts db \<phi> arbitrary: xs \<phi>' rule: ieval.induct)
-  case (9 rq j ts db \<phi> \<psi> buf)
+  case (9 rq j ts db \<phi> \<psi> q buf)
   obtain xs1 \<phi>1 where 1: "ieval [] j ts db \<phi> = (xs1, \<phi>1)" by fastforce
   obtain ys1 \<psi>1 where 2: "ieval [] j ts db \<psi> = (ys1, \<psi>1)" by fastforce
-  obtain zs buf' where 3: "mebuf2_take iunion (mebuf2_add xs1 ys1 buf) = (zs, buf')"
-    by (cases "mebuf2_take iunion (mebuf2_add xs1 ys1 buf)") auto
+  obtain zs buf' where 3: "mebuf2_take (if rq = [] then (\<lambda>A B. itab (iset A \<union> iset B)) else iunion) (mebuf2_add xs1 ys1 buf) = (zs, buf')"
+    by (cases "mebuf2_take (if rq = [] then (\<lambda>A B. itab (iset A \<union> iset B)) else iunion) (mebuf2_add xs1 ys1 buf)") auto
   have t: "mebuf2_take (\<union>) (ib2 (mebuf2_add xs1 ys1 buf)) = (map iset zs, ib2 buf')"
     by (rule mebuf2_take_ib2[OF 3]) simp
   show ?case
     using 9(3) 9(1)[OF 1] 9(2)[OF refl 1[symmetric] 2] t by (auto simp: 1 2 3)
 next
-  case (10 rq j ts db pl \<phi> pos \<psi> buf)
+  case (10 rq j ts db pl \<phi> pos \<psi> q buf)
   obtain xs1 \<phi>1 where 1: "ieval (jreq_l pl pos) j ts db \<phi> = (xs1, \<phi>1)" by fastforce
   obtain ys1 \<psi>1 where 2: "ieval (jreq_r pl pos) j ts db \<psi> = (ys1, \<psi>1)" by fastforce
-  obtain zs buf' where 3: "mebuf2_take (\<lambda>r1 r2. itab (ijoin pl r1 pos r2)) (mebuf2_add xs1 ys1 buf) = (zs, buf')"
-    by (cases "mebuf2_take (\<lambda>r1 r2. itab (ijoin pl r1 pos r2)) (mebuf2_add xs1 ys1 buf)") auto
-  have t: "mebuf2_take (\<lambda>r1 r2. gbin_join pl r1 pos r2) (ib2 (mebuf2_add xs1 ys1 buf)) = (map iset zs, ib2 buf')"
+  let ?xs = "if fst q then map (iensure (jreq_l pl pos)) xs1 else xs1"
+  let ?ys = "if snd q then map (iensure (jreq_r pl pos)) ys1 else ys1"
+  obtain zs buf' where 3: "mebuf2_take (\<lambda>r1 r2. itab (ijoin pl r1 pos r2)) (mebuf2_add ?xs ?ys buf) = (zs, buf')"
+    by (cases "mebuf2_take (\<lambda>r1 r2. itab (ijoin pl r1 pos r2)) (mebuf2_add ?xs ?ys buf)") auto
+  have t: "mebuf2_take (\<lambda>r1 r2. gbin_join pl r1 pos r2) (ib2 (mebuf2_add ?xs ?ys buf)) = (map iset zs, ib2 buf')"
     by (rule mebuf2_take_ib2[OF 3]) (simp add: ijoin_eq)
+  then have t': "mebuf2_take (\<lambda>r1 r2. gbin_join pl r1 pos r2) (mebuf2_add (map iset xs1) (map iset ys1) (ib2 buf))
+      = (map iset zs, ib2 buf')"
+    by (simp only: ib2_add map_iset_iensure)
   show ?case
-    using 10(3) 10(1)[OF 1] 10(2)[OF refl 1[symmetric] 2] t by (auto simp: 1 2 3)
+    using 10(3) 10(1)[OF 1] 10(2)[OF refl 1[symmetric] 2] t' by (auto simp: 1 2 3)
 next
   case (14 rq j ts db dags \<phi> \<psi> buf aux)
   obtain xs1 \<phi>1 where 1: "ieval [] j ts db \<phi> = (xs1, \<phi>1)" by fastforce
@@ -370,7 +384,7 @@ next
   show ?case
     using 15(3) 15(1)[OF 1] 15(2)[OF refl 1[symmetric] 2] t u by (auto simp: 1 2 3 4)
 next
-  case (13 rq j ts db ps ns Ld dbuf)
+  case (13 rq j ts db ps ns Ld pins dbuf)
   let ?Q = "eands_req ps (length Ld)"
   let ?R = "map (\<lambda>(q, \<phi>). ieval q j ts db \<phi>) (zip ?Q Ld)"
   let ?F = "\<lambda>as zs. zs @@ [gmulti_join ps ns as]"
@@ -378,16 +392,16 @@ next
   have R: "map (\<lambda>x. eeval j ts (dabs db) (eabs x)) Ld =
       map (\<lambda>(q, x). map_prod (map iset) eabs (ieval q j ts db x)) (zip ?Q Ld)"
     by (rule map_eeval_eabs_zip) (auto intro: 13(1))
-  obtain zs dbuf' where 3: "imebufn_take ?G mbuf_t_empty (List.map2 (@@) dbuf (map fst ?R)) = (zs, dbuf')"
+  obtain zs dbuf' where 3: "imebufn_take ?G mbuf_t_empty (List.map2 (@@) dbuf (ipinl pins ?Q (map fst ?R))) = (zs, dbuf')"
     by fastforce
   have t: "mebufn_take ?F mbuf_t_empty (mebufn_add (map (map iset \<circ> fst) ?R) (ibn dbuf)) = (zs, ibn dbuf')"
     using imebufn_take_ibn[OF 3, of ?F] by (simp add: igmulti_join_eq ibn_add comp_def)
-  have i: "ieval rq j ts db (EAnds ps ns Ld dbuf) = (map itab (Rep_mbuf_t zs), EAnds ps ns (map snd ?R) dbuf')"
+  have i: "ieval rq j ts db (EAnds ps ns Ld (pins, dbuf)) = (map itab (Rep_mbuf_t zs), EAnds ps ns (map snd ?R) (pins, dbuf'))"
     using 3 by (simp add: Let_def)
-  have e: "eeval j ts (dabs db) (eabs (EAnds ps ns Ld dbuf)) =
+  have e: "eeval j ts (dabs db) (eabs (EAnds ps ns Ld (pins, dbuf))) =
       (Rep_mbuf_t zs, EAnds ps ns (map (eabs \<circ> snd) ?R) (ibn dbuf'))"
     using t by (simp add: Let_def R comp_def case_prod_beta del: mebufn_take.simps mebufn_add.simps)
-  from 13(2) i have xs: "xs = map itab (Rep_mbuf_t zs)" and \<phi>': "\<phi>' = EAnds ps ns (map snd ?R) dbuf'"
+  from 13(2) i have xs: "xs = map itab (Rep_mbuf_t zs)" and \<phi>': "\<phi>' = EAnds ps ns (map snd ?R) (pins, dbuf')"
     by simp_all
   show ?case
     unfolding e xs \<phi>' by (simp add: comp_def)

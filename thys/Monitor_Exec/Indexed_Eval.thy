@@ -14,8 +14,14 @@ text \<open>@{const eeval} with indexed tables in the buffers of unions and join
 subsection \<open>Indexed formulas\<close>
 
 type_synonym itable = "event_data itab"
-type_synonym iebuf2 = "itable mbuf_t \<times> itable mbuf_t"
-type_synonym iebufn = "itable mbuf_t list"
+type_synonym ibuf2 = "itable mbuf_t \<times> itable mbuf_t"
+type_synonym ibufn = "itable mbuf_t list"
+
+text \<open>The buffers of unions and joins carry flags: a table that enters the buffer of a flagged operand
+  gets the index its join probes (pins, @{text ipin}).\<close>
+
+type_synonym iebuf2 = "(bool \<times> bool) \<times> ibuf2"
+type_synonym iebufn = "bool list \<times> ibufn"
 type_synonym ieformula =
   "(iebuf2, iebufn, event_data table mbuf_t \<times> event_data table option mbuf_t, iudsaux_x, iuduaux_x, eformula) geformula"
 
@@ -30,19 +36,19 @@ lemma mbuf_t_map_comp[simp]: "mbuf_t_map f (mbuf_t_map g b) = mbuf_t_map (f \<ci
 lemma mbuf_t_map_id[simp]: "mbuf_t_map (\<lambda>x. x) b = b" "mbuf_t_map id b = b"
   by (transfer, simp)+
 
-definition ib2 :: "iebuf2 \<Rightarrow> uebuf2" where
+definition ib2 :: "ibuf2 \<Rightarrow> uebuf2" where
   "ib2 = map_prod (mbuf_t_map iset) (mbuf_t_map iset)"
 
-definition eb2 :: "uebuf2 \<Rightarrow> iebuf2" where
+definition eb2 :: "uebuf2 \<Rightarrow> ibuf2" where
   "eb2 = map_prod (mbuf_t_map itab) (mbuf_t_map itab)"
 
 lemma ib2_eb2[simp]: "ib2 (eb2 b) = b"
   by (cases b) (simp add: ib2_def eb2_def comp_def)
 
-definition ibn :: "iebufn \<Rightarrow> uebufn" where
+definition ibn :: "ibufn \<Rightarrow> uebufn" where
   "ibn = map (mbuf_t_map iset)"
 
-definition ebn :: "uebufn \<Rightarrow> iebufn" where
+definition ebn :: "uebufn \<Rightarrow> ibufn" where
   "ebn = map (mbuf_t_map itab)"
 
 lemma ibn_ebn[simp]: "ibn (ebn b) = b"
@@ -62,11 +68,11 @@ fun eabs :: "ieformula \<Rightarrow> eformula" where
 | "eabs (ENeg \<phi>) = ENeg (eabs \<phi>)"
 | "eabs (EExists \<phi> b) = EExists (eabs \<phi>) b"
 | "eabs (EAgg g0 \<omega> f k n \<phi>) = EAgg g0 \<omega> f k n (eabs \<phi>)"
-| "eabs (EOr \<phi> \<psi> buf) = EOr (eabs \<phi>) (eabs \<psi>) (ib2 buf)"
-| "eabs (EAnd pl \<phi> pos \<psi> buf) = EAnd pl (eabs \<phi>) pos (eabs \<psi>) (ib2 buf)"
+| "eabs (EOr \<phi> \<psi> buf) = EOr (eabs \<phi>) (eabs \<psi>) (ib2 (snd buf))"
+| "eabs (EAnd pl \<phi> pos \<psi> buf) = EAnd pl (eabs \<phi>) pos (eabs \<psi>) (ib2 (snd buf))"
 | "eabs (EPrev I1 \<phi> fst1 pbuf nts1) = EPrev I1 (eabs \<phi>) fst1 pbuf nts1"
 | "eabs (ENext I2 \<phi> fst2 nts2) = ENext I2 (eabs \<phi>) fst2 nts2"
-| "eabs (EAnds ps ns Ld dbuf) = EAnds ps ns (map eabs Ld) (ibn dbuf)"
+| "eabs (EAnds ps ns Ld dbuf) = EAnds ps ns (map eabs Ld) (ibn (snd dbuf))"
 | "eabs (ESince dags1 \<phi> \<psi> sbuf aux1) = ESince dags1 (eabs \<phi>) (eabs \<psi>) sbuf (riu aux1)"
 | "eabs (EUntil dags2 msk2 \<phi> \<psi> ubuf nts3 t3 aux3) = EUntil dags2 msk2 (eabs \<phi>) (eabs \<psi>) ubuf nts3 t3 (riud aux3)"
 | "eabs (EAndAssign p4 trm \<phi>) = EAndAssign p4 trm (eabs \<phi>)"
@@ -172,7 +178,7 @@ definition igmulti_join :: "ejoin_plan list \<Rightarrow> ejoin_plan list \<Righ
   "igmulti_join ps ns us = (case us of [] \<Rightarrow> {}
      | t # r \<Rightarrow> gands_neg ns (iset (igands_pos ps t (take (length ps) r))) (map iset (drop (length ps) r)))"
 
-function imebufn_take :: "(itable list \<Rightarrow> 'b \<Rightarrow> 'b) \<Rightarrow> 'b \<Rightarrow> iebufn \<Rightarrow> 'b \<times> iebufn" where
+function imebufn_take :: "(itable list \<Rightarrow> 'b \<Rightarrow> 'b) \<Rightarrow> 'b \<Rightarrow> ibufn \<Rightarrow> 'b \<times> ibufn" where
   "imebufn_take f z buf = (if buf = [] \<or> (\<exists>x \<in> set buf. mbuf_t_is_empty x) then (z, buf)
     else imebufn_take f (f (map (the \<circ> fst \<circ> mbuf_t_cases) buf) z) (map (snd \<circ> mbuf_t_cases) buf))"
   by pat_completeness auto
@@ -220,6 +226,65 @@ termination
   by (relation "measure (\<lambda>(_, \<phi>). size \<phi>)")
     (auto dest!: set_zip_rightD intro: size_list_estimation' simp: less_Suc_eq_le)
 
+subsection \<open>Pins\<close>
+
+text \<open>In a recursive definition's body, a join operand whose tables come only with new time points
+  waits in the join's buffer and is joined in every round.  Such an operand is pinned: its table
+  gets the index its join probes once, when it enters the buffer.  @{text "emen S \<phi>"} tells
+  whether @{term \<phi>} may read one of the predicates in @{term S} (the recursive predicate and the
+  names a let binds to formulas that read it); where it does not, its tables come only with new
+  time points.  The answer affects only which operands are indexed.\<close>
+
+fun emen :: "(Formula.name \<times> nat) list \<Rightarrow> ('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula \<Rightarrow> bool" where
+  "emen S EFail = False"
+| "emen S (ERel rel) = False"
+| "emen S (ETP mt i) = False"
+| "emen S (ETS mt) = False"
+| "emen S (EPredS e ar) = ((e, ar) \<in> set S)"
+| "emen S (EPredM e ar tms cs) = ((e, ar) \<in> set S)"
+| "emen S (EAndRel \<phi> conf) = emen S \<phi>"
+| "emen S (ENeg \<phi>) = emen S \<phi>"
+| "emen S (EExists \<phi> b) = emen S \<phi>"
+| "emen S (EAgg g0 \<omega> f k n \<phi>) = emen S \<phi>"
+| "emen S (EAndAssign p t \<phi>) = emen S \<phi>"
+| "emen S (EPrev I \<phi> f buf nts) = emen S \<phi>"
+| "emen S (ENext I \<phi> f nts) = emen S \<phi>"
+| "emen S (EOr \<phi> \<psi> buf) = (emen S \<phi> \<or> emen S \<psi>)"
+| "emen S (EAnd pl \<phi> pos \<psi> buf) = (emen S \<phi> \<or> emen S \<psi>)"
+| "emen S (ESince a \<phi> \<psi> buf aux) = (emen S \<phi> \<or> emen S \<psi>)"
+| "emen S (EUntil a msk \<phi> \<psi> buf nts t aux) = (emen S \<phi> \<or> emen S \<psi>)"
+| "emen S (EAnds ps ns Ld b) = list_ex (emen S) Ld"
+| "emen S (ELet p m \<phi> \<psi>) =
+     (emen S \<phi> \<or> emen (if emen S \<phi> then (p, m) # S else removeAll (p, m) S) \<psi>)"
+| "emen S \<phi> = True"
+
+text \<open>Operand @{term k} of a multi-way join is joined with the join of the operands before it
+  (operand 0 with operand 1); it is pinned if it does not read the predicates but that partner
+  does.\<close>
+
+definition eands_pins :: "(Formula.name \<times> nat) list \<Rightarrow> nat \<Rightarrow> ieformula list \<Rightarrow> bool list" where
+  "eands_pins S npos Ld = (let M = map (emen S) Ld in
+     map (\<lambda>k. k \<le> npos \<and> \<not> M ! k \<and> (if k = 0 then 1 < length Ld \<and> M ! 1 else list_ex id (take k M)))
+       [0..<length Ld])"
+
+fun ipin :: "(Formula.name \<times> nat) list \<Rightarrow> ieformula \<Rightarrow> ieformula" where
+  "ipin S (EAnd pl \<phi> pos \<psi> (q, buf)) = EAnd pl (ipin S \<phi>) pos (ipin S \<psi>)
+     ((\<not> emen S \<phi> \<and> emen S \<psi>, emen S \<phi> \<and> \<not> emen S \<psi>), buf)"
+| "ipin S (EAnds ps ns Ld (q, dbuf)) = EAnds ps ns (map (ipin S) Ld) (eands_pins S (length ps) Ld, dbuf)"
+| "ipin S (EOr \<phi> \<psi> b) = EOr (ipin S \<phi>) (ipin S \<psi>) b"
+| "ipin S (EExists \<phi> b) = EExists (ipin S \<phi>) b"
+| "ipin S (EAndRel \<phi> c) = EAndRel (ipin S \<phi>) c"
+| "ipin S (EAndAssign p t \<phi>) = EAndAssign p t (ipin S \<phi>)"
+| "ipin S (ELet p m \<phi> \<psi>) =
+     ELet p m (ipin S \<phi>) (ipin (if emen S \<phi> then (p, m) # S else removeAll (p, m) S) \<psi>)"
+| "ipin S \<phi> = \<phi>"
+
+text \<open>A buffer's flag list applied to the tables entering it.\<close>
+
+fun ipinl :: "bool list \<Rightarrow> bool list list list \<Rightarrow> itable list list \<Rightarrow> itable list list" where
+  "ipinl (b # bs) (q # qs) (xs # xss) = (if b then map (iensure q) xs else xs) # ipinl bs qs xss"
+| "ipinl bs qs xss = xss"
+
 subsection \<open>Embedding by an index policy\<close>
 
 text \<open>Which windows keep indices is decided once, at embedding, by a policy; the default
@@ -241,11 +306,11 @@ function (sequential) eemb :: "ipolicy \<Rightarrow> bool list list \<Rightarrow
 | "eemb ix rq (ENeg \<phi>) = ENeg (eemb ix [] \<phi>)"
 | "eemb ix rq (EExists \<phi> b) = EExists (eemb ix [] \<phi>) b"
 | "eemb ix rq (EAgg g0 \<omega> f k n \<phi>) = EAgg g0 \<omega> f k n (eemb ix [] \<phi>)"
-| "eemb ix rq (EOr \<phi> \<psi> buf) = EOr (eemb ix [] \<phi>) (eemb ix [] \<psi>) (eb2 buf)"
-| "eemb ix rq (EAnd pl \<phi> pos \<psi> buf) = EAnd pl (eemb ix (jreq_l pl pos) \<phi>) pos (eemb ix (jreq_r pl pos) \<psi>) (eb2 buf)"
+| "eemb ix rq (EOr \<phi> \<psi> buf) = EOr (eemb ix [] \<phi>) (eemb ix [] \<psi>) ((False, False), eb2 buf)"
+| "eemb ix rq (EAnd pl \<phi> pos \<psi> buf) = EAnd pl (eemb ix (jreq_l pl pos) \<phi>) pos (eemb ix (jreq_r pl pos) \<psi>) ((False, False), eb2 buf)"
 | "eemb ix rq (EPrev I1 \<phi> fst1 pbuf nts1) = EPrev I1 (eemb ix [] \<phi>) fst1 pbuf nts1"
 | "eemb ix rq (ENext I2 \<phi> fst2 nts2) = ENext I2 (eemb ix [] \<phi>) fst2 nts2"
-| "eemb ix rq (EAnds ps ns Ld dbuf) = EAnds ps ns (map (\<lambda>(q, \<phi>). eemb ix q \<phi>) (zip (eands_req ps (length Ld)) Ld)) (ebn dbuf)"
+| "eemb ix rq (EAnds ps ns Ld dbuf) = EAnds ps ns (map (\<lambda>(q, \<phi>). eemb ix q \<phi>) (zip (eands_req ps (length Ld)) Ld)) (replicate (length dbuf) False, ebn dbuf)"
 | "eemb ix rq (ESince dags1 \<phi> \<psi> sbuf aux1) = ESince dags1 (eemb ix [] \<phi>) (eemb ix [] \<psi>) sbuf (iudsx_emb (ireq ix dags1 rq) aux1)"
 | "eemb ix rq (EUntil dags2 msk2 \<phi> \<psi> ubuf nts3 t3 aux3) = EUntil dags2 msk2 (eemb ix [] \<phi>) (eemb ix [] \<psi>) ubuf nts3 t3 (iudux_emb (ireq ix dags2 rq) aux3)"
 | "eemb ix rq (EAndAssign p4 trm \<phi>) = EAndAssign p4 trm (eemb ix [] \<phi>)"
@@ -261,7 +326,9 @@ function (sequential) eemb :: "ipolicy \<Rightarrow> bool list list \<Rightarrow
 | "eemb ix rq (EMatchF m12 I12 mr12 mrs12 pls12 Ld12 nbuf12 nts12 t12 aux12) = EMatchF m12 I12 mr12 mrs12 pls12 (map (eemb ix []) Ld12) nbuf12 nts12 t12 aux12"
 | "eemb ix rq (EPlain u) = EPlain (EPlain u)"
 | "eemb ix rq (EKernel n15 ks15 cs15 \<chi>15) = EPlain (EKernel n15 ks15 cs15 \<chi>15)"
-| "eemb ix rq (ELetRec p16 m16 l16 \<phi> \<psi> i16 b16) = ELetRec p16 m16 l16 (eemb ix [] \<phi>) (eemb ix rq \<psi>) i16 b16"
+| "eemb ix rq (ELetRec p16 m16 l16 \<phi> \<psi> i16 b16) =
+     ELetRec p16 m16 l16 (if ix = IxNone then eemb ix [] \<phi> else ipin [(p16, m16)] (eemb ix [] \<phi>))
+       (eemb ix rq \<psi>) i16 b16"
   by pat_completeness auto
 termination
   by (relation "measure (\<lambda>(_, _, \<phi>). size \<phi>)")
@@ -298,14 +365,17 @@ function (sequential) ieval :: "bool list list \<Rightarrow> nat \<Rightarrow> t
 | "ieval rq j ts db (EAgg g0 \<omega> f k pos \<phi>) =
      (let (xs, \<phi>') = ieval [] j ts db \<phi>
       in (map (\<lambda>r. itab (uagg g0 \<omega> f k pos (iset r))) xs, EAgg g0 \<omega> f k pos \<phi>'))"
-| "ieval rq j ts db (EOr \<phi> \<psi> buf) =
+| "ieval rq j ts db (EOr \<phi> \<psi> (q, buf)) =
      (let (xs, \<phi>') = ieval [] j ts db \<phi>; (ys, \<psi>') = ieval [] j ts db \<psi>;
-          (zs, buf') = mebuf2_take iunion (mebuf2_add xs ys buf)
-      in (zs, EOr \<phi>' \<psi>' buf'))"
-| "ieval rq j ts db (EAnd pl \<phi> pos \<psi> buf) =
+          (zs, buf') = mebuf2_take (if rq = [] then (\<lambda>A B. itab (iset A \<union> iset B)) else iunion)
+            (mebuf2_add xs ys buf)
+      in (zs, EOr \<phi>' \<psi>' (q, buf')))"
+| "ieval rq j ts db (EAnd pl \<phi> pos \<psi> (q, buf)) =
      (let (xs, \<phi>') = ieval (jreq_l pl pos) j ts db \<phi>; (ys, \<psi>') = ieval (jreq_r pl pos) j ts db \<psi>;
-          (zs, buf') = mebuf2_take (\<lambda>r1 r2. itab (ijoin pl r1 pos r2)) (mebuf2_add xs ys buf)
-      in (zs, EAnd pl \<phi>' pos \<psi>' buf'))"
+          (zs, buf') = mebuf2_take (\<lambda>r1 r2. itab (ijoin pl r1 pos r2))
+            (mebuf2_add (if fst q then map (iensure (jreq_l pl pos)) xs else xs)
+              (if snd q then map (iensure (jreq_r pl pos)) ys else ys) buf)
+      in (zs, EAnd pl \<phi>' pos \<psi>' (q, buf')))"
 | "ieval rq j ts db (EPrev I \<phi> first buf nts) =
      (let (xs, \<phi>') = ieval [] j ts db \<phi>; xs = map iset xs
       in if first \<and> ts = [] then ([], EPrev I \<phi>' True (buf @@ xs) (nts @@ ts))
@@ -316,11 +386,11 @@ function (sequential) ieval :: "bool list list \<Rightarrow> nat \<Rightarrow> t
           (xs, first') = (case (xs, first) of (_ # xs', True) \<Rightarrow> (xs', False) | a \<Rightarrow> a);
           (zs, _, nts') = meprev_next I (mbuf_t_empty @@ xs) (nts @@ ts)
       in (map itab zs, ENext I \<phi>' first' nts'))"
-| "ieval rq j ts db (EAnds ps ns Ld dbuf) =
+| "ieval rq j ts db (EAnds ps ns Ld (pins, dbuf)) =
      (let R = map (\<lambda>(q, \<phi>). ieval q j ts db \<phi>) (zip (eands_req ps (length Ld)) Ld);
           (zs, dbuf') = imebufn_take (\<lambda>as zs. zs @@ [igmulti_join ps ns as]) mbuf_t_empty
-            (List.map2 (@@) dbuf (map fst R))
-      in (map itab (Rep_mbuf_t zs), EAnds ps ns (map snd R) dbuf'))"
+            (List.map2 (@@) dbuf (ipinl pins (eands_req ps (length Ld)) (map fst R)))
+      in (map itab (Rep_mbuf_t zs), EAnds ps ns (map snd R) (pins, dbuf')))"
 | "ieval rq j ts db (ESince dags \<phi> \<psi> buf aux) =
      (let (xs, \<phi>') = ieval [] j ts db \<phi>; (ys, \<psi>') = ieval [] j ts db \<psi>;
           (zs, buf', aux') = iuedsx_eval_since dags [] (mebuf2S_add (map iset xs) (map iset ys) ts buf)
