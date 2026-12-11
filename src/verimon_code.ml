@@ -3238,7 +3238,28 @@ type ('a, 'b, 'c, 'd, 'e, 'f) geformula = EFail | ERel of (event_data list) set
         mformula
   | ELetRec of
       string * nat * bool * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
-        ('a, 'b, 'c, 'd, 'e, 'f) geformula * nat * (event_data list) set list;;
+        ('a, 'b, 'c, 'd, 'e, 'f) geformula * nat * (event_data list) set list
+  | EAndRelease of
+      ejoin_plan * ('a, 'b, 'c, 'd, 'e, 'f) geformula * 'c * unit args_ext *
+        ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+        ('a, 'b, 'c, 'd, 'e, 'f) geformula *
+        ((event_data list) set mbuf_t * (event_data list) set mbuf_t) *
+        nat mbuf_t * nat *
+        (bool list *
+          (nat *
+            (((event_data list) set option) list *
+              (((nat * ((event_data list) set * (event_data list) set)) list *
+                 ((nat * (event_data list) set) list *
+                   (event_data list) set option)) *
+                ((nat *
+                   (((event_data list) set *
+                      ((event_data list) set * (event_data list) set)) *
+                     ((event_data list) set * (event_data list) set))) list *
+                  ((nat *
+                     ((event_data list) set *
+                       ((event_data list) set * (event_data list) set))) list *
+                    ((event_data list) set *
+                      (event_data list) set) option))))));;
 
 type iwrap =
   IWrap of
@@ -3326,7 +3347,13 @@ let rec size_geformulaa
     | EKernel (x281, x282, x283, x284) -> suc zero_nata
     | ELetRec (x291, x292, x293, x294, x295, x296, x297) ->
         plus_nata (plus_nata (size_geformulaa x294) (size_geformulaa x295))
-          (suc zero_nata);;
+          (suc zero_nata)
+    | EAndRelease (x301, x302, x303, x304, x305, x306, x307, x308, x309, x3010)
+        -> plus_nata
+             (plus_nata
+               (plus_nata (size_geformulaa x302) (size_geformulaa x305))
+               (size_geformulaa x306))
+             (suc zero_nata);;
 
 let rec foldr f x1 = match f, x1 with f, [] -> id
                 | f, x :: xs -> comp (f x) (foldr f xs);;
@@ -3389,7 +3416,12 @@ let rec isize
     | EPlain x -> size_geformulaa x
     | EKernel (n15, ks15, cs15, chi_15) -> suc zero_nata
     | ELetRec (p16, m16, l16, phi, psi, i16, b16) ->
-        plus_nata (plus_nata (isize phi) (isize psi)) (suc zero_nata);;
+        plus_nata (plus_nata (isize phi) (isize psi)) (suc zero_nata)
+    | EAndRelease
+        (pl17, alpha, abuf, dags17, phi, psi, rbuf17, nts17, t17, aux17)
+        -> plus_nata
+             (plus_nata (plus_nata (isize alpha) (isize phi)) (isize psi))
+             (suc zero_nata);;
 
 let rec size_iwrapa w = isize (unwrap w);;
 
@@ -58878,7 +58910,8 @@ let rec is_pred
     | pm, EMatchF (v, va, vb, vc, vd, ve, vf, vg, vh, vi) -> false
     | pm, EPlain v -> false
     | pm, EKernel (v, va, vb, vc) -> false
-    | pm, ELetRec (v, va, vb, vc, vd, ve, vf) -> false;;
+    | pm, ELetRec (v, va, vb, vc, vd, ve, vf) -> false
+    | pm, EAndRelease (v, va, vb, vc, vd, ve, vf, vg, vh, vi) -> false;;
 
 let rec preq
   pm x1 = match pm, x1 with
@@ -58922,7 +58955,8 @@ let rec preq
     | pm, EMatchP (v, va, vb, vc, vd, ve, vf, vg, vh) -> []
     | pm, EMatchF (v, va, vb, vc, vd, ve, vf, vg, vh, vi) -> []
     | pm, EPlain v -> []
-    | pm, EKernel (v, va, vb, vc) -> [];;
+    | pm, EKernel (v, va, vb, vc) -> []
+    | pm, EAndRelease (v, va, vb, vc, vd, ve, vf, vg, vh, vi) -> [];;
 
 let rec args_ivl
   (Args_ext (args_ivl, args_n, args_L, args_R, args_pos, args_agg, more)) =
@@ -58970,7 +59004,8 @@ let rec emen
     | s, EMatchF (v, va, vb, vc, vd, ve, vf, vg, vh, vi) -> true
     | s, EPlain v -> true
     | s, EKernel (v, va, vb, vc) -> true
-    | s, ELetRec (v, va, vb, vc, vd, ve, vf) -> true;;
+    | s, ELetRec (v, va, vb, vc, vd, ve, vf) -> true
+    | s, EAndRelease (v, va, vb, vc, vd, ve, vf, vg, vh, vi) -> true;;
 
 let rec eands_pins
   s npos ld =
@@ -59033,7 +59068,9 @@ let rec ipin
     | s, EPlain v -> EPlain v
     | s, EKernel (v, va, vb, vc) -> EKernel (v, va, vb, vc)
     | s, ELetRec (v, va, vb, vc, vd, ve, vf) ->
-        ELetRec (v, va, vb, vc, vd, ve, vf);;
+        ELetRec (v, va, vb, vc, vd, ve, vf)
+    | s, EAndRelease (v, va, vb, vc, vd, ve, vf, vg, vh, vi) ->
+        EAndRelease (v, va, vb, vc, vd, ve, vf, vg, vh, vi);;
 
 let rec linearize x = (let (fs, ls) = rep_queue x in fs @ rev ls);;
 
@@ -59118,7 +59155,13 @@ let rec eemb
           (p16, m16, l16,
             (if equal_ipolicy ix IxNone then eemb ix [] phi
               else ipin [(p16, m16)] (eemb ix [] phi)),
-            eemb ix rq psi, i16, b16);;
+            eemb ix rq psi, i16, b16)
+    | ix, rq,
+        EAndRelease
+          (pl17, alpha, abuf, dags17, phi, psi, rbuf17, nts17, t17, aux17)
+        -> EAndRelease
+             (pl17, eemb ix [] alpha, abuf, dags17, eemb ix [] phi,
+               eemb ix [] psi, rbuf17, nts17, t17, aux17);;
 
 let rec equal_pred_mode x0 x1 = match x0, x1 with Simple, Match -> false
                           | Match, Simple -> false
@@ -59775,6 +59818,8 @@ let sw_empty : ('a * ('b * 'c)) list * (('a * 'b) list * 'c option)
 
 let rec de_tw_init args msk = (msk, (sw_empty, sw_empty));;
 
+let rec de_rw_init msk = (msk, (zero_nata, ([], (sw_empty, sw_empty))));;
+
 let rec aggargs_tys
   (Aggargs_ext
     (aggargs_cols, aggargs_n, aggargs_g0, aggargs_y, aggargs_omega, aggargs_tys,
@@ -59918,6 +59963,10 @@ let rec mtrm_ecols mt = (match mt with MVar v -> [v] | MConst _ -> []);;
 let rec eands_cols acc x1 = match acc, x1 with acc, [] -> acc
                      | acc, c :: cs -> eands_cols (merge_cols acc c) cs;;
 
+let rec args_pos
+  (Args_ext (args_ivl, args_n, args_L, args_R, args_pos, args_agg, more)) =
+    args_pos;;
+
 let rec args_agg
   (Args_ext (args_ivl, args_n, args_L, args_R, args_pos, args_agg, more)) =
     args_agg;;
@@ -59959,6 +60008,9 @@ let rec efail_nodes
         nat_sum_list (mapa efail_nodes l)
     | ELetRec (p, m, lin, phi, psi, i, ybuf) ->
         plus_nata (efail_nodes phi) (efail_nodes psi)
+    | EAndRelease (pl, alpha, dbuf1, dags, phi, psi, ebuf2, nts, t, daux) ->
+        plus_nata (plus_nata (efail_nodes alpha) (efail_nodes phi))
+          (efail_nodes psi)
     | ERel v -> zero_nata
     | EPredS (v, va) -> zero_nata
     | EPredM (v, va, vb, vc) -> zero_nata
@@ -60029,13 +60081,10 @@ let rec eset_q
     | c, EMatchF (v, va, vb, vc, vd, ve, vf, vg, vh, vi) -> None
     | c, EPlain v -> None
     | c, EKernel (v, va, vb, vc) -> None
-    | c, ELetRec (v, va, vb, vc, vd, ve, vf) -> None;;
+    | c, ELetRec (v, va, vb, vc, vd, ve, vf) -> None
+    | c, EAndRelease (v, va, vb, vc, vd, ve, vf, vg, vh, vi) -> None;;
 
 let rec ins_pos cs y = size_lista (filtera (fun c -> less_nat c y) cs);;
-
-let rec args_pos
-  (Args_ext (args_ivl, args_n, args_L, args_R, args_pos, args_agg, more)) =
-    args_pos;;
 
 let rec tok
   cR cL args =
@@ -60581,10 +60630,52 @@ nat_subset (fvi_trm zero_nata (aggargs_f ag))
                           MLetRec (p, m, kks, lin, phi, psi, i, ybuf)))
           else EFail)
     | n, ks, cs, MAndRelease (k, alpha, buf1, args, phi, psi, buf2, nts, t, aux)
-        -> EKernel
-             (n, ks, cs,
-               MAndRelease
-                 (k, alpha, buf1, args, phi, psi, buf2, nts, t, aux));;
+        -> (let kL = args_L args in
+            let kR = args_R args in
+            let cR = ecols kR in
+            let cL = ecols kL in
+             (if equal_lista equal_nat k ks &&
+                   (nat_subset (set (ceq_nat, ccompare_nat, set_impl_nat) kR)
+                      (set (ceq_nat, ccompare_nat, set_impl_nat) ks) &&
+                     (set_eq (cenum_nat, ceq_nat, ccompare_nat)
+                        (set (ceq_nat, ccompare_nat, set_impl_nat) kL)
+                        (set (ceq_nat, ccompare_nat, set_impl_nat) kR) &&
+                       (args_pos args &&
+                         (not (memL (args_ivl args) zero_nata &&
+                                memR (args_ivl args) zero_nata) &&
+                           (equal_proda
+                              (equal_list
+                                (equal_set
+                                  (cenum_list, (ceq_list ceq_event_data),
+                                    (ccompare_list ccompare_event_data),
+                                    (equal_list equal_event_data))))
+                              (equal_list
+                                (equal_prod (equal_list equal_nat)
+                                  (equal_set
+                                    (cenum_list, (ceq_list ceq_event_data),
+                                      (ccompare_list ccompare_event_data),
+                                      (equal_list equal_event_data)))))
+                              buf1 ([], []) &&
+                             (equal_proda
+                                (equal_list
+                                  (equal_set
+                                    (cenum_list, (ceq_list ceq_event_data),
+                                      (ccompare_list ccompare_event_data),
+                                      (equal_list equal_event_data))))
+                                (equal_list
+                                  (equal_set
+                                    (cenum_list, (ceq_list ceq_event_data),
+                                      (ccompare_list ccompare_event_data),
+                                      (equal_list equal_event_data))))
+                                buf2 ([], []) &&
+                               (null nts && null aux)))))))
+               then EAndRelease
+                      (mk_djoin cs cR, eof n ks cs alpha,
+                        (mbuf_t_empty, mbuf_t_empty), eargs cR cL args,
+                        eof n kL cL phi, eof n kR cR psi,
+                        (mbuf_t_empty, mbuf_t_empty), mbuf_t_empty, t,
+                        de_rw_init (emsk cR cL))
+               else EFail));;
 
 let rec eof_state
   n ks cs st =
@@ -63762,7 +63853,12 @@ let rec eabs
     | EPlain x -> x
     | EKernel (n15, ks15, cs15, chi_15) -> EKernel (n15, ks15, cs15, chi_15)
     | ELetRec (p16, m16, l16, phi, psi, i16, b16) ->
-        ELetRec (p16, m16, l16, eabs phi, eabs psi, i16, b16);;
+        ELetRec (p16, m16, l16, eabs phi, eabs psi, i16, b16)
+    | EAndRelease
+        (pl17, alpha, abuf, dags17, phi, psi, rbuf17, nts17, t17, aux17)
+        -> EAndRelease
+             (pl17, eabs alpha, abuf, dags17, eabs phi, eabs psi, rbuf17, nts17,
+               t17, aux17);;
 
 let rec eindex
   ix st = emstate_m_update (fun _ -> eemb ix [] (eabs (emstate_m st))) st;;
@@ -67615,6 +67711,105 @@ let rec de_tw_result
                p
              with None -> ed_bot | Some u -> u));;
 
+let rec sw_peek
+  f g s =
+    (match s
+      with ([], (bk, _)) ->
+        (match bk with [] -> (None, s)
+          | _ :: _ ->
+            (let fl = sw_flip f g bk [] in
+              (Some (fst (hda fl)), (fl, ([], None)))))
+      | ((t, _) :: _, (_, _)) -> (Some t, s));;
+
+let rec de_rw_front
+  ax = (let (msk, (c, (outs, (u, s)))) = ax in
+         (match
+           sw_peek
+             (sup_seta
+               ((ceq_list ceq_event_data), (ccompare_list ccompare_event_data)))
+             id u
+           with (None, ua) ->
+             (let (toa, sa) =
+                sw_peek (ecomp (ceq_event_data, ccompare_event_data)) snd s in
+               (toa, (msk, (c, (outs, (ua, sa))))))
+           | (Some t, ua) -> (Some t, (msk, (c, (outs, (ua, s)))))));;
+
+let rec de_rw_move
+  args t ax =
+    (let (msk, (c, (outs, (u, s)))) = ax in
+     let (ms, sa) =
+       sw_pop (ecomp (ceq_event_data, ccompare_event_data)) snd
+         (fun ua -> not (memL (args_ivl args) (minus_nata ua t))) s
+       in
+      (msk, (c, (outs,
+                  (fold (fun (ua, (l, _)) ->
+                          sw_push
+                            (sup_seta
+                              ((ceq_list ceq_event_data),
+                                (ccompare_list ccompare_event_data)))
+                            id ua l)
+                     ms u,
+                    sa)))));;
+
+let rec de_rw_pop
+  t ax =
+    (let (msk, (c, (outs, (u, s)))) = ax in
+     let (ys, ua) =
+       sw_popx
+         (sup_seta
+           ((ceq_list ceq_event_data), (ccompare_list ccompare_event_data)))
+         id (fun ua -> less_eq_nat ua t) u
+       in
+     let v =
+       map_option (eunion (ceq_event_data, ccompare_event_data))
+         (sw_query (ecomp (ceq_event_data, ccompare_event_data)) s)
+       in
+      (msk, (minus_nata c (size_lista ys),
+              (outs @
+                 mapa (fun y ->
+                        map_option
+                          (fun e ->
+                            ed_union e
+                              (sw_out
+                                (sup_seta
+                                  ((ceq_list ceq_event_data),
+                                    (ccompare_list ccompare_event_data)))
+                                y))
+                          v)
+                   ys,
+                (ua, s)))));;
+
+let rec de_rw_shift
+  args nt n ax =
+    (if equal_nata n zero_nata then ax
+      else (match de_rw_front ax with (None, ax1) -> ax1
+             | (Some t, ax1) ->
+               (if memR (args_ivl args) (minus_nata nt t) then ax1
+                 else (match de_rw_front (de_rw_pop t ax1)
+                        with (None, ax2) -> ax2
+                        | (Some ta, ax2) ->
+                          de_rw_shift args nt (minus_nata n one_nata)
+                            (de_rw_move args ta ax2)))));;
+
+let rec de_rw_update
+  args nt l r ax =
+    (let (toa, (msk, (c, (outs, (u, s))))) =
+       de_rw_front (de_rw_shift args nt (fst (snd ax)) ax) in
+      (if (match toa with None -> false
+            | Some t -> memL (args_ivl args) (minus_nata nt t))
+        then (msk, (suc c,
+                     (outs,
+                       (u, sw_push (ecomp (ceq_event_data, ccompare_event_data))
+                             snd nt (l, de_esum_of args msk l r) s))))
+        else (msk, (suc c,
+                     (outs,
+                       (sw_push
+                          (sup_seta
+                            ((ceq_list ceq_event_data),
+                              (ccompare_list ccompare_event_data)))
+                          id nt l u,
+                         s))))));;
+
 let rec mbuf_t_is_empty (MBuf2_t xs) = is_emptya xs;;
 
 let rec mebufnt_take
@@ -68153,6 +68348,11 @@ let rec mebuf2S_add
   xsa ysa tsa (xs, (ys, (ts, skew))) =
     (mbuf_t_append xs xsa,
       (mbuf_t_append ys ysa, (mbuf_t_append ts tsa, skew)));;
+
+let rec de_rw_eval
+  args nt ax =
+    (let (msk, (c, (outs, (u, s)))) = de_rw_shift args nt (fst (snd ax)) ax in
+      (outs, (msk, (c, ([], (u, s))))));;
 
 let rec mebufn_add
   xsa xs = mapa (fun (a, b) -> mbuf_t_append a b) (zip xs xsa);;
@@ -71681,7 +71881,27 @@ let rec eeval
                (p, m) xs db)
              psi
            in
-          (ys, ELetRec (p, m, lin, phia, psia, ia, ybufa)));;
+          (ys, ELetRec (p, m, lin, phia, psia, ia, ybufa)))
+    | j, ts, db,
+        EAndRelease (pl, alpha, dbuf1, dags, phi, psi, ebuf2, nts, t, daux)
+        -> (let (asa, alphaa) = eeval j ts db alpha in
+            let (xs, phia) = eeval j ts db phi in
+            let (ys, psia) = eeval j ts db psi in
+            let (dauxa, (dbuf2, (nt, ntsa))) =
+              mebuf2t_take (fun l r u -> de_rw_update dags u l r) daux
+                (mebuf2_add xs ys ebuf2) t (mbuf_t_append nts ts)
+              in
+            let (ws, dauxb) = de_rw_eval dags nt dauxa in
+            let (zs, dbuf1a) =
+              mebuf2_take
+                (fun r1 a ->
+                  (match a with None -> r1
+                    | Some aa -> de_gbin_join pl r1 true aa))
+                (mebuf2_add asa ws dbuf1)
+              in
+             (zs, EAndRelease
+                    (pl, alphaa, dbuf1a, dags, phia, psia, dbuf2, ntsa, nt,
+                      dauxb)));;
 
 let rec mapping_rbt_insertwk _A
   xc xd xe xf =
@@ -72790,7 +73010,29 @@ let rec ieval
                (p, m) (mapa itab xs) db)
              psi
            in
-          (ys, ELetRec (p, m, lin, unwrap w, psia, ia, ybufa)));;
+          (ys, ELetRec (p, m, lin, unwrap w, psia, ia, ybufa)))
+    | rq, j, ts, db,
+        EAndRelease (pl, alpha, dbuf1, dags, phi, psi, xbuf2, nts, t, daux)
+        -> (let (asa, alphaa) = ieval [] j ts db alpha in
+            let (xs, phia) = ieval [] j ts db phi in
+            let (ys, psia) = ieval [] j ts db psi in
+            let (dauxa, (dbuf2, (nt, ntsa))) =
+              mebuf2t_take (fun l r u -> de_rw_update dags u l r) daux
+                (mebuf2_add (mapa iset xs) (mapa iset ys) xbuf2) t
+                (mbuf_t_append nts ts)
+              in
+            let (ws, dauxb) = de_rw_eval dags nt dauxa in
+            let (zs, dbuf1a) =
+              mebuf2_take
+                (fun r1 a ->
+                  (match a with None -> r1
+                    | Some aa -> de_gbin_join pl r1 true aa))
+                (mebuf2_add (mapa iset asa) ws dbuf1)
+              in
+             (mapa itab zs,
+               EAndRelease
+                 (pl, alphaa, dbuf1a, dags, phia, psia, dbuf2, ntsa, nt,
+                   dauxb)));;
 
 let rec emstep
   tdb st =

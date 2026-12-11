@@ -654,11 +654,44 @@ next
   qed
 next
   case (And_Release \<phi> \<phi>' I \<psi>')
-  obtain args where m: "minit0 n (Formula.And \<phi> (Formula.Release \<phi>' I \<psi>')) =
-      MAndRelease (Formula.fv_list \<phi>) (minit0 n \<phi>) ([], []) args (minit0 n \<phi>') (minit0 n \<psi>') ([], []) [] 0 []"
+  let ?args = "init_args I n (Formula.fv_list \<phi>') (Formula.fv_list \<psi>') True None"
+  have m: "minit0 n (Formula.And \<phi> (Formula.Release \<phi>' I \<psi>')) =
+      MAndRelease (Formula.fv_list \<phi>) (minit0 n \<phi>) ([], []) ?args (minit0 n \<phi>') (minit0 n \<psi>') ([], []) [] 0 []"
     using And_Release.hyps(2,6) by (simp add: safe_assignment_def init_and_release_def)
-  show ?case
-    by (simp only: m eof.simps) (rule EsKernel[OF eframe_fv_list])
+  note subf = \<open>Formula.fv (Formula.Release \<phi>' I \<psi>') \<subseteq> Formula.fv \<phi>\<close>
+  have LR: "set (Formula.fv_list \<phi>') = set (Formula.fv_list \<psi>')" using And_Release.hyps(4) by simp
+  have subR: "set (Formula.fv_list \<psi>') \<subseteq> set (Formula.fv_list \<phi>)" using subf by auto
+  have subR': "Formula.fv \<psi>' \<subseteq> Formula.fv \<phi>" using subf by auto
+  note fvLR = And_Release.hyps(4)
+  have bA: "\<forall>x \<in> Formula.fv \<phi>. x < n" using And_Release.prems by simp
+  have bR: "\<forall>x \<in> Formula.fv \<psi>'. x < n" using bA subf by auto
+  have bL: "\<forall>x \<in> Formula.fv \<phi>'. x < n" using bR And_Release.hyps(4) by auto
+  have e: "Formula.fv_list (Formula.And \<phi> (Formula.Release \<phi>' I \<psi>')) = Formula.fv_list \<phi>"
+    using subf by (simp add: cols_union_subset)
+  have ag: "args_L ?args = Formula.fv_list \<phi>'" "args_R ?args = Formula.fv_list \<psi>'"
+    "args_ivl ?args = I" "args_pos ?args"
+    by (simp_all add: init_args_def)
+  have n0: "\<not> mem I 0" by (rule And_Release.hyps(6))
+  then have n0L: "\<not> memL I 0" by simp
+  have zz: "efail_nodes (eof n (Formula.fv_list \<phi>) (ecols (Formula.fv_list \<phi>))
+      (MAndRelease (Formula.fv_list \<phi>) (minit0 n \<phi>) ([], []) ?args
+        (minit0 n \<phi>') (minit0 n \<psi>') ([], []) [] 0 [])) = 0"
+    using And_Release.prems(2) unfolding m e .
+  have z1: "eofz n \<phi>" and z2: "eofz n \<phi>'" and z3: "eofz n \<psi>'"
+    using zz n0 by (simp_all add: Let_def ag LR subR subR' fvLR)
+  have s1: "eofc n tw \<phi>" by (rule And_Release.IH(2)[OF bA z1])
+  have s2: "eofc n tw \<phi>'" by (rule And_Release.IH(3)[OF bL z2])
+  have s3: "eofc n tw \<psi>'" by (rule And_Release.IH(4)[OF bR z3])
+  have cLR: "ecols (Formula.fv_list \<phi>') = ecols (Formula.fv_list \<psi>')" by (simp add: ecols_def fvLR)
+  have rl: "eandrel_rel (Formula.fv_list \<psi>') (ecols (Formula.fv_list \<psi>'))
+      (Formula.fv_list \<phi>') (ecols (Formula.fv_list \<phi>')) ?args tw 0 []
+      (rw_init (emsk (ecols (Formula.fv_list \<psi>')) (ecols (Formula.fv_list \<phi>')))) ([], []) ([], []) []"
+    using eandrel_rel_init[of "Formula.fv_list \<psi>'" "ecols (Formula.fv_list \<psi>')"
+        "Formula.fv_list \<phi>'" "ecols (Formula.fv_list \<phi>')" ?args tw] cLR by simp
+  show ?case unfolding m e
+    by (simp add: Let_def ag LR subR subR' fvLR n0L)
+      (rule EsAndRelease[OF eframe_fv_list s1 s2 s3 LR subR ag(1,2,4) _ refl refl],
+        use rl n0 in \<open>simp_all add: eandbuf_def ag\<close>)
 next
   case (Ands l pos neg)
   have part: "pos = filter safe_formula l" and negd: "neg = filter (\<lambda>a. \<not> safe_formula a) l"

@@ -160,7 +160,9 @@ core language (`IMPLIES`, `FORALL`, `ONCE`, ... in terms of the core operators) 
 algorithm's own evaluation of `RELEASE`: with 0 in the interval, the multiway conversion and
 the monitor's initialization (`minit0`) conjoin the left operand with the right one; with a
 nonzero lower bound, the release is the right operand of a conjunction, which `minit0`
-evaluates as one node (`MAndRelease`).
+evaluates as one node (`MAndRelease`). The executable monitor evaluates this node with two
+sliding windows over the pending time points, one over the left tables before the oldest
+point's interval and one over the summaries in it (`EAndRelease`, `Monitor_Exec/And_Release_Window`).
 
 `thys/MFODL_Parser/README.md` and `thys/VeriMon_CLI/README.md` list where VeriMon's reading of
 the inputs differs from MonPoly's.

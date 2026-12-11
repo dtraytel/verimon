@@ -346,6 +346,27 @@ proof -
         kgoodI[OF g wf\<psi> envs _ LR(3)])
 qed
 
+lemma kgood_MAndRelease:
+  assumes "kgood n ks j ts db (MAndRelease k\<alpha> \<alpha> buf1 args \<phi> \<psi> buf2 nts t aux)"
+  shows "kgood n k\<alpha> j ts db \<alpha>" "kgood n (args_L args) j ts db \<phi>" "kgood n (args_R args) j ts db \<psi>"
+proof -
+  obtain S E \<sigma> j0 P P' V R \<chi> where g: "j0 \<le> j" "ts = map (\<tau> \<sigma>) [j0..<j]"
+    and wf: "kwf_mformula \<sigma> j0 P V n R (MAndRelease k\<alpha> \<alpha> buf1 args \<phi> \<psi> buf2 nts t aux) \<chi>"
+    and envs: "wf_envs S \<sigma> j0 (j - j0) P P' V db" and wty: "S, E \<turnstile> \<chi>"
+    using assms by (rule kgoodE)
+  from wf obtain \<alpha>1 \<phi>1 I \<beta> where \<chi>: "\<chi> = Formula.And \<alpha>1 (Formula.Release \<phi>1 I \<beta>)"
+    and wf\<alpha>: "kwf_mformula \<sigma> j0 P V n R \<alpha> \<alpha>1"
+    and wf\<phi>: "kwf_mformula \<sigma> j0 P V n R \<phi> \<phi>1"
+    and wf\<psi>: "kwf_mformula \<sigma> j0 P V n R \<psi> \<beta>"
+    and LR: "k\<alpha> = Formula.fv_list \<alpha>1" "args_L args = Formula.fv_list \<phi>1" "args_R args = Formula.fv_list \<beta>"
+    by (cases rule: kmaux_wf_mformula_cases) auto
+  have wty\<alpha>: "S, E \<turnstile> \<alpha>1" and wtyR: "S, E \<turnstile> Formula.Release \<phi>1 I \<beta>"
+    using wty unfolding \<chi> by (auto dest: wty_formula_AndD)
+  show "kgood n k\<alpha> j ts db \<alpha>" "kgood n (args_L args) j ts db \<phi>" "kgood n (args_R args) j ts db \<psi>"
+    using wty\<alpha> wty_formula_ReleaseD[OF wtyR]
+    by (auto intro: kgoodI[OF g wf\<alpha> envs _ LR(1)] kgoodI[OF g wf\<phi> envs _ LR(2)]
+        kgoodI[OF g wf\<psi> envs _ LR(3)])
+qed
 
 lemma kgood_MOr:
   assumes "kgood n ks j ts db (MOr k1 \<phi> k2 \<psi> buf)"

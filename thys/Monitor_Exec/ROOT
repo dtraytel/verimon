@@ -24,6 +24,7 @@ session Monitor_Exec = Monitor_Impl +
     Window_Dispatch
     Release_Window
     Trigger_Window
+    And_Release_Window
     Exec_Eval
     Efficient_Index
     Indexed_Tables
