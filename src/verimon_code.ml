@@ -63618,27 +63618,14 @@ let rec convert_multiway
                                    | Since (_, _, _) -> false
                                    | Until (_, _, _) -> false
                                    | Trigger (_, _, _) -> true
-                                   | Release (_, _, _) -> false
+                                   | Release (_, _, _) -> true
                                    | MatchF (_, _) -> false
                                    | MatchP (_, _) -> false | TP _ -> false
                                    | TS _ -> false | LetRec (_, _, _) -> false)
                                then And (convert_multiway phi,
   convert_multiway psi)
-                               else (if (match psi with Pred (_, _) -> false
-  | Let (_, _, _) -> false | Frz (_, _, _) -> false | LetPast (_, _, _) -> false
-  | Eq (_, _) -> false | Less (_, _) -> false | LessEq (_, _) -> false
-  | Neg _ -> false | Or (_, _) -> false | And (_, _) -> false | Ands _ -> false
-  | Exists (_, _) -> false | Agg (_, _, _, _, _) -> false | Prev (_, _) -> false
-  | Next (_, _) -> false | Since (_, _, _) -> false | Until (_, _, _) -> false
-  | Trigger (_, _, _) -> false | Release (_, _, _) -> true
-  | MatchF (_, _) -> false | MatchP (_, _) -> false | TP _ -> false
-  | TS _ -> false | LetRec (_, _, _) -> false)
-                                      then (let Release (phia, i, psia) = psi in
-     (if memL i zero_nata && memR i zero_nata
-       then And (convert_multiway phi, convert_multiway psi)
-       else convert_multiway (and_release_safe_bounded phi phia i psia)))
-                                      else Ands
-     (convert_multiway psi :: get_and_list (convert_multiway phi)))))))
+                               else Ands (convert_multiway psi ::
+   get_and_list (convert_multiway phi))))))
     | Ands phi_s -> Ands (mapa convert_multiway phi_s)
     | Exists (t, phi) -> Exists (t, convert_multiway phi)
     | Agg (y, omega, b, f, phi) -> Agg (y, omega, b, f, convert_multiway phi)
@@ -63654,7 +63641,7 @@ let rec convert_multiway
         (if memL i zero_nata && memR i zero_nata
           then Release
                  (convert_multiway (And (psi, phi)), i, convert_multiway psi)
-          else convert_multiway (release_safe_bounded phi i psi))
+          else Release (convert_multiway phi, i, convert_multiway psi))
     | MatchP (i, r) -> MatchP (i, map_regex convert_multiway r)
     | MatchF (i, r) -> MatchF (i, map_regex convert_multiway r)
     | TP t -> TP t

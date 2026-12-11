@@ -16,6 +16,12 @@ lemma safe_progress_get_and: "safe_formula \<phi> \<Longrightarrow>
   Min ((\<lambda>\<phi>. progress \<sigma> P \<phi> j) ` set (get_and_list \<phi>)) = progress \<sigma> P \<phi> j"
   by (induction \<phi> rule: get_and_list.induct) auto
 
+lemma progress_release_safe_bounded_cong:
+  assumes "progress \<sigma> P \<phi> j = progress \<sigma> P' \<phi>' j" "progress \<sigma> P \<psi> j = progress \<sigma> P' \<psi>' j"
+  shows "progress \<sigma> P (release_safe_bounded \<phi> I \<psi>) j = progress \<sigma> P' (release_safe_bounded \<phi>' I \<psi>') j"
+  using assms
+  by (simp only: progress.simps release_safe_bounded_def always_safe_bounded_def Formula.eventually_def once_def Formula.TT_def)
+
 lemma progress_convert_multiway: "safe_formula \<phi> 
   \<Longrightarrow> progress \<sigma> P (convert_multiway \<phi>) j = progress \<sigma> P \<phi> j"
 proof (induction \<phi> arbitrary: P rule: safe_formula_induct)
@@ -100,7 +106,13 @@ next
   qed
 next
   case (And_Release \<phi> \<phi>' I \<psi>')
-  then show ?case using progress_and_release_rewrite_bounded by auto
+  then have "convert_multiway (\<phi> \<and>\<^sub>F (\<phi>' \<^bold>R I \<psi>')) =
+    convert_multiway \<phi> \<and>\<^sub>F ((convert_multiway \<phi>') \<^bold>R I (convert_multiway \<psi>'))"
+    by (auto simp: safe_assignment_iff is_constraint_iff)
+  with And_Release show ?case
+    using progress_release_safe_bounded_cong[of \<sigma> P "convert_multiway \<phi>'" j P \<phi>'
+        "convert_multiway \<psi>'" \<psi>' I]
+    by simp
 next
   case (Ands l)
   then show ?case
@@ -261,12 +273,6 @@ lemma progress_frz_ih:
       progress \<sigma> (P((q, n) \<mapsto> j)) (project (fix_r (And (frz_atom q n) \<beta>) Same)) j"
   shows "progress \<sigma> (P((q, n) \<mapsto> j)) (project (rewrite (And (frz_atom q n) \<beta>) Same)) j = progress \<sigma> P (project \<beta>) j"
   using IH P progress_frz_atom_and[OF P fresh] by simp
-
-lemma progress_release_safe_bounded_cong:
-  assumes "progress \<sigma> P \<phi> j = progress \<sigma> P' \<phi>' j" "progress \<sigma> P \<psi> j = progress \<sigma> P' \<psi>' j"
-  shows "progress \<sigma> P (release_safe_bounded \<phi> I \<psi>) j = progress \<sigma> P' (release_safe_bounded \<phi>' I \<psi>') j"
-  using assms
-  by (simp only: progress.simps release_safe_bounded_def always_safe_bounded_def Formula.eventually_def once_def Formula.TT_def)
 
 lemma progress_Until_cong:
   assumes "min (progress \<sigma> P \<phi> j) (progress \<sigma> P \<psi> j) = min (progress \<sigma> P' \<phi>' j) (progress \<sigma> P' \<psi>' j)"

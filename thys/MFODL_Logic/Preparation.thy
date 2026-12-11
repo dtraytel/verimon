@@ -1386,15 +1386,6 @@ lemma wty_Ands_Cons_get_and_list:
   "S, E \<turnstile> \<alpha> \<Longrightarrow> S, E \<turnstile> \<beta> \<Longrightarrow> S, E \<turnstile> Formula.Ands (\<alpha> # get_and_list \<beta>)"
   by (auto intro!: wty_formula.Ands dest: wty_get_and_list)
 
-lemma wty_release_safe_bounded: "S, E \<turnstile> \<phi> \<Longrightarrow> S, E \<turnstile> \<psi> \<Longrightarrow> S, E \<turnstile> release_safe_bounded \<phi> I \<psi>"
-  by (auto simp: release_safe_bounded_def always_safe_bounded_def Formula.eventually_def once_def
-      intro!: wty_formula.intros)
-
-lemma wty_and_release_safe_bounded:
-  "S, E \<turnstile> \<phi> \<Longrightarrow> S, E \<turnstile> \<phi>' \<Longrightarrow> S, E \<turnstile> \<psi>' \<Longrightarrow> S, E \<turnstile> and_release_safe_bounded \<phi> \<phi>' I \<psi>'"
-  by (auto simp: and_release_safe_bounded_def Formula.eventually_def
-      intro!: wty_formula.intros wty_release_safe_bounded)
-
 lemma wty_convert_multiway: "S, E \<turnstile> \<phi> \<Longrightarrow> S, E \<turnstile> convert_multiway \<phi>"
 proof (induction \<phi> arbitrary: S E rule: measure_induct_rule[of size'])
   case (less \<phi>)
@@ -1409,32 +1400,9 @@ proof (induction \<phi> arbitrary: S E rule: measure_induct_rule[of size'])
       by (rule IH[OF _ w\<alpha>]) (unfold And, rule size'_Or(1))
     have c\<beta>: "S, E \<turnstile> convert_multiway \<beta>"
       by (rule IH[OF _ w\<beta>]) (unfold And, rule size'_Or(2))
-    have cr: "S, E \<turnstile> convert_multiway (and_release_safe_bounded \<alpha> \<phi>' I \<psi>')"
-      if \<beta>: "\<beta> = Formula.Release \<phi>' I \<psi>'" for \<phi>' I \<psi>'
-    proof (rule IH)
-      show "size' (and_release_safe_bounded \<alpha> \<phi>' I \<psi>') < size' \<phi>"
-        using size'_and_release[of \<alpha> \<phi>' I \<psi>'] by (simp add: And \<beta>)
-      show "S, E \<turnstile> and_release_safe_bounded \<alpha> \<phi>' I \<psi>'"
-        using w\<alpha> w\<beta> by (auto simp: \<beta> intro!: wty_and_release_safe_bounded)
-    qed
     show ?thesis
-    proof (cases "\<exists>\<phi>' I \<psi>'. \<beta> = Formula.Release \<phi>' I \<psi>'")
-      case True
-      then obtain \<phi>' I \<psi>' where \<beta>: "\<beta> = Formula.Release \<phi>' I \<psi>'"
-        by blast
-      show ?thesis
-        using c\<alpha> c\<beta> cr[OF \<beta>] w\<beta> unfolding And \<beta>
-        by (auto simp del: convert_multiway.simps(19) safe_formula.simps(19)
-            intro!: wty_formula.And wty_formula.Release wty_Ands_get_and_list
-            wty_Ands_Cons_get_and_list)
-    next
-      case False
-      then have nr: "(case \<beta> of Formula.Release \<phi>' I \<psi>' \<Rightarrow> True | _ \<Rightarrow> False) = False"
-        by (cases \<beta>) auto
-      show ?thesis
-        using c\<alpha> c\<beta> w\<beta> unfolding And
-        by (auto simp: nr intro!: wty_formula.And wty_Ands_get_and_list wty_Ands_Cons_get_and_list)
-    qed
+      using c\<alpha> c\<beta> w\<beta> unfolding And
+      by (auto intro!: wty_formula.And wty_Ands_get_and_list wty_Ands_Cons_get_and_list)
   next
     case (Release \<alpha> I \<beta>)
     from less.prems have w\<alpha>: "S, E \<turnstile> \<alpha>" and w\<beta>: "S, E \<turnstile> \<beta>"
@@ -1443,9 +1411,8 @@ proof (induction \<phi> arbitrary: S E rule: measure_induct_rule[of size'])
       by (rule IH[OF _ wty_formula.And[OF w\<beta> w\<alpha>]]) (cases \<alpha>; simp add: Release)
     moreover have "S, E \<turnstile> convert_multiway \<beta>"
       by (rule IH[OF _ w\<beta>]) (simp add: Release)
-    moreover have "S, E \<turnstile> convert_multiway (release_safe_bounded \<alpha> I \<beta>)"
-      by (rule IH[OF _ wty_release_safe_bounded[OF w\<alpha> w\<beta>]])
-        (use size'_Release[of \<alpha> I \<beta>] in \<open>simp add: Release\<close>)
+    moreover have "S, E \<turnstile> convert_multiway \<alpha>"
+      by (rule IH[OF _ w\<alpha>]) (simp add: Release)
     ultimately show ?thesis
       by (auto simp: Release simp del: convert_multiway.simps(10) intro: wty_formula.Release)
   next

@@ -78,15 +78,8 @@ function (sequential) convert_multiway :: "'t Formula.formula \<Rightarrow> 't F
          \<And>\<^sub>F (get_and_list (convert_multiway \<phi>) @ get_and_list (convert_multiway \<psi>))
       else if is_constraint \<psi> then
          (convert_multiway \<phi>) \<and>\<^sub>F \<psi>
-      else if (case \<psi> of (\<phi>' \<^bold>T I \<psi>') \<Rightarrow> True | _ \<Rightarrow> False) then
+      else if (case \<psi> of (\<phi>' \<^bold>T I \<psi>') \<Rightarrow> True | (\<phi>' \<^bold>R I \<psi>') \<Rightarrow> True | _ \<Rightarrow> False) then
          (convert_multiway \<phi>) \<and>\<^sub>F (convert_multiway \<psi>)
-      else if (case \<psi> of (\<phi>' \<^bold>R I \<psi>') \<Rightarrow> True | _ \<Rightarrow> False) then (
-         case \<psi> of (\<phi>' \<^bold>R I \<psi>') \<Rightarrow>
-           if mem I 0 then
-             (convert_multiway \<phi>) \<and>\<^sub>F (convert_multiway \<psi>)
-           else
-             convert_multiway (and_release_safe_bounded \<phi> \<phi>' I \<psi>')
-      )
       else \<And>\<^sub>F (convert_multiway \<psi> # get_and_list (convert_multiway \<phi>)))"
   | "convert_multiway (\<And>\<^sub>F \<phi>s) = \<And>\<^sub>F (map convert_multiway \<phi>s)"
   | "convert_multiway (\<exists>\<^sub>F:t. \<phi>) = \<exists>\<^sub>F:t. (convert_multiway \<phi>)"
@@ -99,10 +92,8 @@ function (sequential) convert_multiway :: "'t Formula.formula \<Rightarrow> 't F
   | "convert_multiway (\<phi> \<^bold>R I \<psi>) = (
       if mem I 0 then
         (convert_multiway (\<psi> \<and>\<^sub>F \<phi>)) \<^bold>R I (convert_multiway \<psi>)
-      else (
-        convert_multiway (release_safe_bounded \<phi> I \<psi>)
-      )
-    )"
+      else
+        (convert_multiway \<phi>) \<^bold>R I (convert_multiway \<psi>))"
   | "convert_multiway (Formula.MatchP I r) = Formula.MatchP I (Regex.map_regex convert_multiway r)"
   | "convert_multiway (Formula.MatchF I r) = Formula.MatchF I (Regex.map_regex convert_multiway r)"
   | "convert_multiway (Formula.TP t) = Formula.TP t"
@@ -111,7 +102,7 @@ function (sequential) convert_multiway :: "'t Formula.formula \<Rightarrow> 't F
   by pat_completeness auto
 termination
 proof (relation "measure size'", simp_all only: in_measure size'_Or,
-    simp_all add: size'_release_aux, goal_cases Ands R MatchP MatchF)
+    simp_all, goal_cases Ands R MatchP MatchF)
   case (Ands \<phi>s \<phi>)
   then show ?case
     using sum_list_mem_leq[of \<phi> \<phi>s size']
@@ -195,36 +186,18 @@ next
       next
         case not_constraint: False
         note not_sc = not_assign not_safe not_constraint
-        consider (Trigger) \<phi>' I \<psi>' where "\<psi> = \<phi>' \<^bold>T I \<psi>'"
-          | (Release) \<phi>' I \<psi>' where "\<psi> = \<phi>' \<^bold>R I \<psi>'"
-          | (Other) "\<not> (case \<psi> of \<phi>' \<^bold>T I \<psi>' \<Rightarrow> True | _ \<Rightarrow> False)"
-            "\<not> (case \<psi> of \<phi>' \<^bold>R I \<psi>' \<Rightarrow> True | _ \<Rightarrow> False)"
-          by (cases \<psi>) auto
-        then show ?thesis
-        proof cases
-          case Trigger
+        show ?thesis
+        proof (cases "case \<psi> of \<phi>' \<^bold>T I \<psi>' \<Rightarrow> True | \<phi>' \<^bold>R I \<psi>' \<Rightarrow> True | _ \<Rightarrow> False")
+          case True
           then show ?thesis
             using not_sc 10(5,6)[of b] by simp
         next
-          case (Release \<phi>' I \<psi>')
-          show ?thesis
-          proof (cases "mem I 0")
-            case True
-            then show ?thesis
-              using Release not_sc 10(7,8)[of \<phi>' I \<psi>' b]
-              by (simp del: safe_formula.simps)
-          next
-            case False
-            then show ?thesis
-              using Release not_sc 10(9)[of \<phi>' I \<psi>' b] by simp
-          qed
-        next
-          case Other
+          case False
           then have "convert_multiway (\<phi> \<and>\<^sub>F \<psi>)
             = \<And>\<^sub>F (convert_multiway \<psi> # get_and_list (convert_multiway \<phi>))"
             using not_sc by simp
           then show ?thesis
-            using Other not_sc 10(10,11)[of b] by (simp add: fv_get_and sup_commute)
+            using False not_sc 10(7,8)[of b] by (simp add: fv_get_and sup_commute)
         qed
       qed
     qed
@@ -247,42 +220,40 @@ lemma pred_cmultiway_conjD: "contains_pred p (convert_multiway (\<phi> \<and>\<^
   \<Longrightarrow> \<not> contains_pred p (convert_multiway \<psi>)
   \<Longrightarrow> contains_pred p (convert_multiway \<phi>)"
 proof -
-  have main: "contains_pred p (convert_multiway \<phi>)"
-    if cp: "contains_pred p (convert_multiway (\<phi> \<and>\<^sub>F \<chi>))"
-      and ncp: "\<not> contains_pred p (convert_multiway \<chi>)"
-      and rel: "\<And>\<phi>' I \<psi>'. \<chi> = \<phi>' \<^bold>R I \<psi>' \<Longrightarrow> mem I 0"
-    for \<chi>
-  proof (cases "safe_assignment (fv \<phi>) \<chi>")
+  assume cp: "contains_pred p (convert_multiway (\<phi> \<and>\<^sub>F \<psi>))"
+    and ncp: "\<not> contains_pred p (convert_multiway \<psi>)"
+  show "contains_pred p (convert_multiway \<phi>)"
+  proof (cases "safe_assignment (fv \<phi>) \<psi>")
     case True
-    then have "\<not> contains_pred p \<chi>"
+    then have "\<not> contains_pred p \<psi>"
       by (auto simp: safe_assignment_iff)
     with True cp show ?thesis
       by simp
   next
     case not_assign: False
     show ?thesis
-    proof (cases "safe_formula \<chi>")
+    proof (cases "safe_formula \<psi>")
       case True
       with not_assign cp obtain x where "contains_pred p x"
-        "x \<in> set (get_and_list (convert_multiway \<phi>)) \<union> set (get_and_list (convert_multiway \<chi>))"
+        "x \<in> set (get_and_list (convert_multiway \<phi>)) \<union> set (get_and_list (convert_multiway \<psi>))"
         by auto
       with ncp show ?thesis
         using not_contains_pred_get_and by blast
     next
       case not_safe: False
       show ?thesis
-      proof (cases "is_constraint \<chi>")
+      proof (cases "is_constraint \<psi>")
         case True
-        then have "\<not> contains_pred p \<chi>"
+        then have "\<not> contains_pred p \<psi>"
           by (auto simp: is_constraint_iff)
         with True not_assign not_safe cp show ?thesis
           by simp
       next
         case False
-        with not_assign not_safe rel
-        have "convert_multiway (\<phi> \<and>\<^sub>F \<chi>) = convert_multiway \<phi> \<and>\<^sub>F convert_multiway \<chi>
-          \<or> convert_multiway (\<phi> \<and>\<^sub>F \<chi>) = \<And>\<^sub>F (convert_multiway \<chi> # get_and_list (convert_multiway \<phi>))"
-          by (cases \<chi>) (simp_all del: safe_formula.simps)
+        with not_assign not_safe
+        have "convert_multiway (\<phi> \<and>\<^sub>F \<psi>) = convert_multiway \<phi> \<and>\<^sub>F convert_multiway \<psi>
+          \<or> convert_multiway (\<phi> \<and>\<^sub>F \<psi>) = \<And>\<^sub>F (convert_multiway \<psi> # get_and_list (convert_multiway \<phi>))"
+          by (cases \<psi>) (simp_all del: safe_formula.simps)
         with cp ncp have "contains_pred p (convert_multiway \<phi>)
           \<or> (\<exists>x \<in> set (get_and_list (convert_multiway \<phi>)). contains_pred p x)"
           by (auto simp del: convert_multiway.simps)
@@ -291,62 +262,11 @@ proof -
       qed
     qed
   qed
-  assume cp: "contains_pred p (convert_multiway (\<phi> \<and>\<^sub>F \<psi>))"
-    and ncp: "\<not> contains_pred p (convert_multiway \<psi>)"
-  show "contains_pred p (convert_multiway \<phi>)"
-  proof (cases "\<exists>\<phi>' I \<psi>'. \<psi> = \<phi>' \<^bold>R I \<psi>' \<and> \<not> mem I 0")
-    case False
-    then show ?thesis
-      using main cp ncp by blast
-  next
-    case True
-    then obtain \<phi>' I \<psi>' where \<psi>: "\<psi> = \<phi>' \<^bold>R I \<psi>'" "\<not> mem I 0"
-      by blast
-    then have "convert_multiway (\<phi> \<and>\<^sub>F \<psi>) = convert_multiway (\<phi> \<and>\<^sub>F \<not>\<^sub>F Formula.eventually I Formula.TT)
-      \<or>\<^sub>F convert_multiway (\<phi> \<and>\<^sub>F release_safe_bounded \<phi>' I \<psi>')"
-      by (simp add: and_release_safe_bounded_def safe_assignment_iff)
-    with cp consider
-      (left) "contains_pred p (convert_multiway (\<phi> \<and>\<^sub>F \<not>\<^sub>F Formula.eventually I Formula.TT))"
-      | (right) "contains_pred p (convert_multiway (\<phi> \<and>\<^sub>F release_safe_bounded \<phi>' I \<psi>'))"
-      by (auto simp del: convert_multiway.simps)
-    then show ?thesis
-    proof cases
-      case left
-      have "\<not> contains_pred p (convert_multiway (\<not>\<^sub>F Formula.eventually I Formula.TT))"
-        by (simp add: Formula.eventually_def Formula.TT_def Formula.FF_def)
-      with left show ?thesis
-        by (rule main) simp
-    next
-      case right
-      have "\<not> contains_pred p (convert_multiway (release_safe_bounded \<phi>' I \<psi>'))"
-        using ncp \<psi> by simp
-      with right show ?thesis
-        by (rule main) (simp add: release_safe_bounded_def)
-    qed
-  qed
 qed
-
-lemma no_pred_cmultiway_always_safe_0I: "\<not> contains_pred p (convert_multiway \<psi>) 
-  \<Longrightarrow> \<not> contains_pred p (convert_multiway (always_safe_0 I \<psi>))"
-  by (auto simp: always_safe_0_def simp del: convert_multiway.simps(10,11) 
-      dest!: pred_cmultiway_conjD)
 
 lemma convert_multiway_remove_neg: "safe_formula (remove_neg \<phi>) 
   \<Longrightarrow> convert_multiway (remove_neg \<phi>) = remove_neg (convert_multiway \<phi>)"
-  by (cases \<phi>) (auto simp: and_release_safe_bounded_def release_safe_0_def 
-      elim: case_NegE split: formula.splits)
-
-lemma contains_pred_convert_multiway_always_safe_bounded [simp]: 
-  "contains_pred p (convert_multiway (always_safe_bounded I \<psi>')) = contains_pred p (convert_multiway \<psi>')"
-  unfolding always_safe_bounded_def
-  by (auto simp: is_constraint_iff)
-
-lemma no_pred_cmultiway_release_safe_boundedI: "\<not> contains_pred p (convert_multiway \<phi>) 
-    \<Longrightarrow> \<not> contains_pred p (convert_multiway \<psi>) 
-    \<Longrightarrow> \<not> contains_pred p (convert_multiway (release_safe_bounded \<phi> I \<psi>))"
-  unfolding always_safe_0_def
-  by (auto simp: release_safe_bounded_def simp del: convert_multiway.simps(10,11) 
-      dest!: pred_cmultiway_conjD)
+  by (cases \<phi>) (auto elim: case_NegE split: formula.splits)
 
 lemma contains_pred_convert_multiway: "\<not> contains_pred p \<phi> \<Longrightarrow> \<not> contains_pred p (convert_multiway \<phi>)"
 proof (induction p \<phi> rule: contains_pred.induct)
@@ -360,7 +280,6 @@ next
   then have "\<not> contains_pred p (convert_multiway \<phi>)" "\<not> contains_pred p (convert_multiway \<psi>)"
     by simp_all
   then show ?case
-    using no_pred_cmultiway_release_safe_boundedI[of p \<phi> \<psi> I]
     by (cases "mem I 0")
       (auto simp del: convert_multiway.simps(10) dest!: pred_cmultiway_conjD)
 next
@@ -371,47 +290,11 @@ next
   then show ?case by (auto simp add: regex.set_map)
 qed (auto simp: nfv_convert_multiway)
 
-lemma sf_letpast_cmultiway_subst1:
-  "safe_letpast p (convert_multiway (\<phi> \<and>\<^sub>F \<not>\<^sub>F Formula.eventually I Formula.TT))
-  = safe_letpast p (convert_multiway \<phi>) \<squnion> Unused"
-  by (simp add: safe_letpast_get_and sup_commute)
-
-lemma sf_letpast_cmultiway_subst2:
-  "safe_letpast p (convert_multiway \<phi>) = safe_letpast p \<phi> 
-  \<Longrightarrow> safe_letpast p (convert_multiway (\<phi> \<and>\<^sub>F release_safe_bounded \<phi>' I \<psi>')) 
-  = (safe_letpast p \<phi>) \<squnion> safe_letpast p (convert_multiway (release_safe_bounded \<phi>' I \<psi>'))"
-  by (auto simp: is_constraint_iff safe_assignment_iff
-      Sup_rec_safety_union image_Un safe_letpast_get_and sup_commute) 
-    (clarsimp simp: release_safe_bounded_def)
-
 lemma sf_letpast_cmultiway_conj: "safe_letpast p (convert_multiway \<phi>) = safe_letpast p \<phi>
  \<Longrightarrow> safe_letpast p (convert_multiway \<psi>) = safe_letpast p \<psi>
   \<Longrightarrow> safe_letpast p (convert_multiway (\<phi> \<and>\<^sub>F \<psi>)) = safe_letpast p (\<phi> \<and>\<^sub>F \<psi>)"
   by (cases \<psi>; auto simp add: image_Un Sup_rec_safety_union safe_letpast_get_and sup_commute
-        sf_letpast_cmultiway_subst1 simp del: convert_multiway.simps(19) safe_formula.simps(19))
-    (simp add: and_release_safe_bounded_def bot_rec_safety_def[symmetric]
-        sf_letpast_cmultiway_subst1 sf_letpast_cmultiway_subst2
-        del: convert_multiway.simps(10))
-
-lemma sf_letpast_cmultiway_subst5:
-  "safe_letpast p (convert_multiway (always_safe_bounded I \<psi>))
-  = AnyRec * (safe_letpast p (convert_multiway \<psi>))"
-  by (simp add: always_safe_bounded_def safe_assignment_iff is_constraint_iff)
-    (rule_tac y="safe_letpast p (convert_multiway \<psi>)" in rec_safety.exhaust; force)
-
-lemma sf_letpast_cmultiway_subst6:
-  "safe_letpast p (convert_multiway (and_release_safe_bounded (Formula.eventually J Formula.TT) \<phi>' I \<psi>')) =
-    Unused \<squnion> safe_letpast p (convert_multiway (release_safe_bounded \<phi>' I \<psi>'))"
-  by (clarsimp simp: and_release_safe_bounded_def sup_commute
-          Sup_rec_safety_union image_Un safe_letpast_get_and split: if_splits) 
-        (clarsimp simp: release_safe_bounded_def)
-
-lemma sf_letpast_cmultiway_subst7:
-  "safe_letpast p (convert_multiway ((Formula.eventually I Formula.TT) \<and>\<^sub>F \<gamma>)) 
-  = Unused \<squnion> (safe_letpast p (convert_multiway \<gamma>))"
-    by (auto simp: safe_assignment_iff is_constraint_iff case_release_iff case_trigger_iff
-        Sup_rec_safety_union image_Un safe_letpast_get_and sup_commute
-        sf_letpast_cmultiway_subst6)
+        simp del: convert_multiway.simps(19) safe_formula.simps(19))
 
 lemma safe_letpast_convert_multiway: "safe_letpast p (convert_multiway \<phi>) = safe_letpast p \<phi>"
 proof (induction \<phi> arbitrary: p)
@@ -437,12 +320,9 @@ next
   then have "memL I 0 \<Longrightarrow> safe_letpast p ((convert_multiway (\<psi> \<and>\<^sub>F \<phi>)) \<^bold>R I (convert_multiway \<psi>)) 
     = AnyRec * (safe_letpast p \<phi> \<squnion> safe_letpast p \<psi>)"
     using Release by (simp add: sup_commute sup_left_commute)
-  moreover have "\<not> memL I 0 \<Longrightarrow> safe_letpast p (convert_multiway (release_safe_bounded \<phi> I \<psi>)) 
+  moreover have "\<not> memL I 0 \<Longrightarrow> safe_letpast p ((convert_multiway \<phi>) \<^bold>R I (convert_multiway \<psi>)) 
     = AnyRec * (safe_letpast p \<phi> \<squnion> safe_letpast p \<psi>)"
-    using Release by (clarsimp simp: release_safe_bounded_def mult_sup_distrib mult.assoc[symmetric]
-         sf_letpast_cmultiway_subst5 sf_letpast_cmultiway_subst7 sf_letpast_cmultiway_conj 
-         bot_rec_safety_def[symmetric] simp del: convert_multiway.simps(10))
-      (simp add: sup.commute)
+    using Release by simp
   ultimately show ?case
     by simp
 next
@@ -465,8 +345,7 @@ lemma safe_letrec_get_and: "\<Squnion>(safe_letrec p ` set (get_and_list \<phi>)
   by (induction \<phi> rule: get_and_list.induct) simp_all
 
 lemma safe_letrec_cmultiway_conj:
-  assumes "\<And>\<phi>' I \<psi>'. \<psi> = \<phi>' \<^bold>R I \<psi>' \<Longrightarrow> mem I 0"
-  shows "safe_letrec p (convert_multiway (\<phi> \<and>\<^sub>F \<psi>)) \<le>
+  "safe_letrec p (convert_multiway (\<phi> \<and>\<^sub>F \<psi>)) \<le>
     safe_letrec p (convert_multiway \<phi>) \<squnion> safe_letrec p (convert_multiway \<psi>) \<squnion> safe_letrec p \<psi>"
 proof -
   let ?c\<phi> = "convert_multiway \<phi>" and ?c\<psi> = "convert_multiway \<psi>"
@@ -508,9 +387,7 @@ proof -
             by (simp only: simps)
         next
           case (Release \<phi>' I \<psi>')
-          with assms have "mem I 0"
-            by simp
-          with a s c 3 Release show ?thesis
+          with a s c 3 show ?thesis
             by (simp only: simps)
         qed (use a s c 4 in \<open>simp_all only: simps\<close>)
       qed
@@ -522,36 +399,10 @@ lemma safe_letrec_cmultiway_conj_unused:
   assumes "\<not> contains_pred p \<psi>"
   shows "safe_letrec p (convert_multiway (\<phi> \<and>\<^sub>F \<psi>)) \<le> safe_letrec p (convert_multiway \<phi>)"
 proof -
-  have main: "safe_letrec p (convert_multiway (\<phi> \<and>\<^sub>F \<chi>)) \<le> safe_letrec p (convert_multiway \<phi>)"
-    if ncp: "\<not> contains_pred p \<chi>" and rel: "\<And>\<phi>' I \<psi>'. \<chi> = \<phi>' \<^bold>R I \<psi>' \<Longrightarrow> mem I 0" for \<chi>
-  proof -
-    have u: "safe_letrec p (convert_multiway \<chi>) = RUnused" "safe_letrec p \<chi> = RUnused"
-      using ncp contains_pred_convert_multiway[of p \<chi>] by (simp_all add: safe_letrec_RUnused_iff)
-    from safe_letrec_cmultiway_conj[of \<chi> p \<phi>, OF rel] show ?thesis
-      by (simp add: u)
-  qed
-  show ?thesis
-  proof (cases "\<exists>\<phi>' I \<psi>'. \<psi> = \<phi>' \<^bold>R I \<psi>' \<and> \<not> mem I 0")
-    case False
-    then show ?thesis
-      using assms by (intro main) blast+
-  next
-    case True
-    then obtain \<phi>' I \<psi>' where \<psi>: "\<psi> = \<phi>' \<^bold>R I \<psi>'" "\<not> mem I 0"
-      by blast
-    then have eq: "convert_multiway (\<phi> \<and>\<^sub>F \<psi>) = convert_multiway (\<phi> \<and>\<^sub>F \<not>\<^sub>F Formula.eventually I Formula.TT)
-      \<or>\<^sub>F convert_multiway (\<phi> \<and>\<^sub>F release_safe_bounded \<phi>' I \<psi>')"
-      by (simp add: and_release_safe_bounded_def safe_assignment_iff)
-    have 1: "safe_letrec p (convert_multiway (\<phi> \<and>\<^sub>F \<not>\<^sub>F Formula.eventually I Formula.TT)) \<le> safe_letrec p (convert_multiway \<phi>)"
-      by (rule main) (simp_all add: Formula.eventually_def Formula.TT_def Formula.FF_def)
-    have "\<not> contains_pred p (release_safe_bounded \<phi>' I \<psi>')"
-      using assms \<psi> by (auto simp: release_safe_bounded_def always_safe_bounded_def
-          Formula.eventually_def once_def Formula.TT_def Formula.FF_def)
-    then have 2: "safe_letrec p (convert_multiway (\<phi> \<and>\<^sub>F release_safe_bounded \<phi>' I \<psi>')) \<le> safe_letrec p (convert_multiway \<phi>)"
-      by (rule main) (simp add: release_safe_bounded_def)
-    show ?thesis
-      unfolding eq using 1 2 by simp
-  qed
+  have u: "safe_letrec p (convert_multiway \<psi>) = RUnused" "safe_letrec p \<psi> = RUnused"
+    using assms contains_pred_convert_multiway[of p \<psi>] by (simp_all add: safe_letrec_RUnused_iff)
+  from safe_letrec_cmultiway_conj[of p \<phi> \<psi>] show ?thesis
+    by (simp add: u)
 qed
 
 lemma RAny_mult_sup_cases: "RAny * (x::rec_mode) \<squnion> RAny * y = RUnused \<or> RAny * x \<squnion> RAny * y = RAny"
@@ -595,27 +446,13 @@ next
       by (simp add: le_supI1)
   next
     case True
-    show ?thesis
-    proof (cases "\<exists>\<phi>' I \<psi>'. \<psi> = \<phi>' \<^bold>R I \<psi>'")
-      case True
-      then obtain \<phi>' I \<psi>' where \<psi>: "\<psi> = \<phi>' \<^bold>R I \<psi>'"
-        by blast
-      have "safe_letrec p \<psi> \<noteq> RUnused"
-        using \<open>contains_pred p \<psi>\<close> by (simp add: safe_letrec_RUnused_iff)
-      then have "safe_letrec p \<psi> = RAny"
-        using RAny_mult_sup_cases[of "safe_letrec p \<phi>'" "safe_letrec p \<psi>'"] by (simp add: \<psi>)
-      then show ?thesis
-        by (simp add: le_supI2 del: convert_multiway.simps)
-    next
-      case False
-      then have "safe_letrec p (convert_multiway (\<phi> \<and>\<^sub>F \<psi>)) \<le>
-        safe_letrec p (convert_multiway \<phi>) \<squnion> safe_letrec p (convert_multiway \<psi>) \<squnion> safe_letrec p \<psi>"
-        by (intro safe_letrec_cmultiway_conj) blast
-      also have "\<dots> \<le> safe_letrec p \<phi> \<squnion> safe_letrec p \<psi>"
-        using 11 by (simp add: le_supI1 le_supI2)
-      finally show ?thesis
-        by simp
-    qed
+    have "safe_letrec p (convert_multiway (\<phi> \<and>\<^sub>F \<psi>)) \<le>
+      safe_letrec p (convert_multiway \<phi>) \<squnion> safe_letrec p (convert_multiway \<psi>) \<squnion> safe_letrec p \<psi>"
+      by (rule safe_letrec_cmultiway_conj)
+    also have "\<dots> \<le> safe_letrec p \<phi> \<squnion> safe_letrec p \<psi>"
+      using 11 by (simp add: le_supI1 le_supI2)
+    finally show ?thesis
+      by simp
   qed
 next
   case (12 p l)
@@ -1277,24 +1114,10 @@ proof (induction "size' \<phi>" arbitrary: \<phi> x G rule: less_induct)
                   by (simp add: \<beta> cm\<beta> del: convert_multiway.simps)
               next
                 case False
-                have cm: "convert_multiway \<phi> = convert_multiway (and_release_safe_bounded \<alpha> \<phi>' I \<psi>')"
-                  using nassign nsafe ncon False by (simp add: And \<beta>)
-                have "gnum (bst G (convert_multiway (and_release_safe_bounded \<alpha> \<phi>' I \<psi>')) x)
-                    \<le> gnum (bst G (and_release_safe_bounded \<alpha> \<phi>' I \<psi>') x)"
-                  by (rule IH) (use size'_and_release[of \<alpha> \<phi>' I \<psi>'] in \<open>simp add: And \<beta>\<close>)
-                also have "gnum (bst G (and_release_safe_bounded \<alpha> \<phi>' I \<psi>') x) \<le> gnum (bst G \<alpha> x)"
-                proof -
-                  let ?E = "Formula.eventually I Formula.TT" and ?B = "release_safe_bounded \<phi>' I \<psi>'"
-                  have 1: "bst G (Formula.And \<alpha> (Formula.Neg ?E)) x = bst G \<alpha> x"
-                    by simp
-                  have 2: "gnum (bst G (Formula.And \<alpha> ?B) x) \<le> gnum (bst G \<alpha> x)"
-                    by (simp add: release_safe_bounded_def gmin_le1)
-                  show ?thesis
-                    unfolding and_release_safe_bounded_def bst.simps(2)
-                    by (rule order_trans[OF bleaf_le gmax_le]) (simp_all only: 1 2 order_refl)
-                qed
-                finally show ?thesis
-                  unfolding orig cm using False by (simp add: \<beta>)
+                have cm: "convert_multiway \<phi> = Formula.And (convert_multiway \<alpha>) (convert_multiway \<beta>)"
+                  using nassign nsafe ncon by (simp add: And \<beta>)
+                show ?thesis
+                  unfolding orig cm using False by (simp add: \<beta> gmin_mono IH\<alpha>)
               qed
             next
               case nrel: False
@@ -1696,6 +1519,15 @@ next
   }
   ultimately show ?case by blast
 next
+  case (And_Release \<phi> \<phi>' I \<psi>')
+  then have "convert_multiway (\<phi> \<and>\<^sub>F (\<phi>' \<^bold>R I \<psi>')) =
+    convert_multiway \<phi> \<and>\<^sub>F ((convert_multiway \<phi>') \<^bold>R I (convert_multiway \<psi>'))"
+    by (auto simp: safe_assignment_iff is_constraint_iff)
+  with And_Release show ?case
+    using safe_and_release_safe_bounded[of "convert_multiway \<phi>" "convert_multiway \<phi>'"
+        "convert_multiway \<psi>'" I]
+    by (simp add: fv_convert_multiway)
+next
   case (Release_0 \<phi> I \<psi>)
   then show ?case
     by (auto simp: fv_convert_multiway simp del: convert_multiway.simps(10))
@@ -1793,8 +1625,7 @@ next
 next
   case (And_Release \<phi> \<phi>' I \<psi>')
   then show ?case 
-    by (auto simp add: and_release_safe_bounded_def 
-        release_bounded_future_bounded safe_assignment_iff)
+    by (auto simp add: safe_assignment_iff)
 next
   case (And_Not \<phi> \<psi>)
   let ?a = "\<phi> \<and>\<^sub>F (\<not>\<^sub>F \<psi>)"
@@ -1926,8 +1757,7 @@ next
 next
   case (And_Release \<phi> \<phi>' I \<psi>')
   then show ?case 
-    using sat_and_release_rewrite[OF And_Release(5)] 
-    by auto
+    by (auto simp add: safe_assignment_iff)
 next
   case (And_Not \<phi> \<psi>)
   let ?a = "\<phi> \<and>\<^sub>F (\<not>\<^sub>F \<psi>)"
@@ -1976,11 +1806,10 @@ next
       (auto simp add: Formula.is_Neg_def)
   have "formula.is_Neg (convert_multiway (\<phi>1 \<and>\<^sub>F \<phi>2)) \<longleftrightarrow> False" 
     for \<phi>1 \<phi>2 :: "'t Formula.formula"
-    by (clarsimp, cases \<phi>2; clarsimp simp: and_release_safe_bounded_def split: if_splits)
+    by (simp split: if_splits)
   hence is_Neg_cm: "Formula.is_Neg (convert_multiway \<phi>) \<longleftrightarrow> Formula.is_Neg \<phi>" 
     for \<phi> :: "'t Formula.formula"
-    by (cases \<phi>; clarsimp simp: release_safe_0_def release_safe_bounded_def eventually_def 
-        simp del: convert_multiway.simps(10)) blast+
+    by (cases \<phi>) (simp_all del: convert_multiway.simps(10))
   from Ands show ?case
     by (fastforce simp: list.pred_set convert_multiway_remove_neg sat_remove_neg[OF is_Neg_cm])
 next

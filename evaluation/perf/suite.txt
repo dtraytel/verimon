@@ -256,6 +256,15 @@ atrig-lb      | base | A(x,y) AND (A(x,y) TRIGGER[5,20] B(x,y))                 
 atrig-inf     | base | A(x,y) AND (A(x,y) TRIGGER[1,*) B(x,y))                        | unbounded
 atrig-narrow  | base | A(x,y) AND (C(x) TRIGGER[1,10] (EXISTS y. B(x,y)))             | the trigger narrower than the conjunct
 
+## andrelease: the conjunction with a release whose interval misses zero
+arel-5        | base | A(x,y) AND (A(x,y) RELEASE[1,5] B(x,y))                        | the release twin of atrig-5
+arel-20       | base | A(x,y) AND (A(x,y) RELEASE[1,20] B(x,y))                       | a longer window
+arel-lb       | base | A(x,y) AND (A(x,y) RELEASE[5,20] B(x,y))                       | a positive lower bound
+arel-narrow   | base | A(x,y) AND (C(x) RELEASE[1,10] (EXISTS y. B(x,y)))             | the release narrower than the conjunct
+arel-b5       | base | B(x,y) AND (A(x,y) RELEASE[1,5] B(x,y))                        | releases that decide the verdict
+arel-neg      | base | A(x,y) AND ((NOT B(x,y)) RELEASE[1,5] A(x,y))                  | a negated left operand through the freeze rewrite
+arel-alpha    | base | (ONCE[0,20] A(x,y)) AND (A(x,y) RELEASE[1,5] B(x,y))           | a temporal conjunct
+
 ## frz: FRZ, a predicate frozen to its value at the current time point; on short logs, since the verified monitor's cost grows with the square of the log's length
 frz-now       | tp500  | FRZ q(x) = C(x) IN (A(x,y) AND q(x))                                 | no temporal operator under the freeze: the cost of FRZ itself
 frz-once5     | tp500  | FRZ q(x) = C(x) IN ONCE[0,5] (A(x,y) AND q(x))                       | a past window over the frozen predicate
