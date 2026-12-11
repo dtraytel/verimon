@@ -157,10 +157,164 @@ lemma future_bounded_dual_since: "Safety.future_bounded (dual_since \<phi>) \<Lo
     (auto simp: dual_since_nfv list.pred_map regex.pred_map elim: list.pred_mono_strong regex.pred_mono_strong
       split: if_splits)
 
+subsection \<open>Order of conjuncts\<close>
+
+text \<open>A conjunction is safe only if each conjunct follows those that bind its variables.  The
+conjuncts of every chain of conjunctions are put in such an order: first the safe conjuncts, then
+the assignments, each as soon as the variables of its term are bound, then the other constraints,
+the negations and the rest.  Conjuncts of the same kind keep their order.\<close>
+
+definition conj_rank :: "'t Formula.formula \<Rightarrow> nat" where
+  "conj_rank \<phi> = (if is_constraint \<phi> then 0 else case \<phi> of Formula.Neg _ \<Rightarrow> 1 | _ \<Rightarrow> 2)"
+
+function sched_assign :: "nat set \<Rightarrow> 't Formula.formula list \<Rightarrow> 't Formula.formula list" where
+  "sched_assign X \<phi>s = (case List.extract (safe_assignment X) \<phi>s of
+       None \<Rightarrow> sort_key conj_rank \<phi>s
+     | Some (\<phi>s1, \<phi>, \<phi>s2) \<Rightarrow> \<phi> # sched_assign (X \<union> Formula.fv \<phi>) (\<phi>s1 @ \<phi>s2))"
+  by pat_completeness auto
+
+termination
+  by (relation "measure (\<lambda>(X, \<phi>s). length \<phi>s)") (auto simp: extract_Some_iff)
+
+declare sched_assign.simps[simp del]
+
+definition sched_conjuncts :: "'t Formula.formula list \<Rightarrow> 't Formula.formula list" where
+  "sched_conjuncts \<phi>s = (case partition safe_formula \<phi>s of
+     (safe, rest) \<Rightarrow> safe @ sched_assign (\<Union>(Formula.fv ` set safe)) rest)"
+
+definition conj_list :: "'t Formula.formula list \<Rightarrow> 't Formula.formula" where
+  "conj_list \<phi>s = (case \<phi>s of [] \<Rightarrow> Formula.TT | \<phi> # \<phi>s \<Rightarrow> foldl Formula.And \<phi> \<phi>s)"
+
+lemma size_conjuncts: "\<chi> \<in> set (conjuncts \<phi>) \<Longrightarrow> size \<chi> \<le> size \<phi>"
+  by (induction \<phi> rule: conjuncts.induct) auto
+
+function (sequential) order_conjuncts :: "'t Formula.formula \<Rightarrow> 't Formula.formula" where
+  "order_conjuncts (Formula.And \<phi> \<psi>) =
+     conj_list (sched_conjuncts (map order_conjuncts (conjuncts (Formula.And \<phi> \<psi>))))"
+| "order_conjuncts (Formula.Let p \<phi> \<psi>) = Formula.Let p (order_conjuncts \<phi>) (order_conjuncts \<psi>)"
+| "order_conjuncts (Formula.Frz p \<phi> \<psi>) = Formula.Frz p (order_conjuncts \<phi>) (order_conjuncts \<psi>)"
+| "order_conjuncts (Formula.LetPast p \<phi> \<psi>) = Formula.LetPast p (order_conjuncts \<phi>) (order_conjuncts \<psi>)"
+| "order_conjuncts (Formula.LetRec p \<phi> \<psi>) = Formula.LetRec p (order_conjuncts \<phi>) (order_conjuncts \<psi>)"
+| "order_conjuncts (Formula.Neg \<phi>) = Formula.Neg (order_conjuncts \<phi>)"
+| "order_conjuncts (Formula.Or \<phi> \<psi>) = Formula.Or (order_conjuncts \<phi>) (order_conjuncts \<psi>)"
+| "order_conjuncts (Formula.Ands l) = Formula.Ands (map order_conjuncts l)"
+| "order_conjuncts (Formula.Exists t \<phi>) = Formula.Exists t (order_conjuncts \<phi>)"
+| "order_conjuncts (Formula.Agg y \<omega> tys f \<phi>) = Formula.Agg y \<omega> tys f (order_conjuncts \<phi>)"
+| "order_conjuncts (Formula.Prev I \<phi>) = Formula.Prev I (order_conjuncts \<phi>)"
+| "order_conjuncts (Formula.Next I \<phi>) = Formula.Next I (order_conjuncts \<phi>)"
+| "order_conjuncts (Formula.Since \<phi> I \<psi>) = Formula.Since (order_conjuncts \<phi>) I (order_conjuncts \<psi>)"
+| "order_conjuncts (Formula.Until \<phi> I \<psi>) = Formula.Until (order_conjuncts \<phi>) I (order_conjuncts \<psi>)"
+| "order_conjuncts (Formula.Trigger \<phi> I \<psi>) = Formula.Trigger (order_conjuncts \<phi>) I (order_conjuncts \<psi>)"
+| "order_conjuncts (Formula.Release \<phi> I \<psi>) = Formula.Release (order_conjuncts \<phi>) I (order_conjuncts \<psi>)"
+| "order_conjuncts (Formula.MatchP I r) = Formula.MatchP I (regex.map_regex order_conjuncts r)"
+| "order_conjuncts (Formula.MatchF I r) = Formula.MatchF I (regex.map_regex order_conjuncts r)"
+| "order_conjuncts \<phi> = \<phi>"
+  by pat_completeness auto
+
+termination
+  by (relation "measure size") (auto simp: termination_simp less_Suc_eq_le dest: size_conjuncts)
+
+lemma set_sched_assign[simp]: "set (sched_assign X \<phi>s) = set \<phi>s"
+proof (induction X \<phi>s rule: sched_assign.induct)
+  case (1 X \<phi>s)
+  show ?case
+  proof (cases "List.extract (safe_assignment X) \<phi>s")
+    case None
+    then show ?thesis
+      by (subst sched_assign.simps) simp
+  next
+    case (Some t)
+    then obtain \<phi>s1 \<phi> \<phi>s2 where t: "t = (\<phi>s1, \<phi>, \<phi>s2)"
+      by (cases t) auto
+    have "sched_assign X \<phi>s = \<phi> # sched_assign (X \<union> Formula.fv \<phi>) (\<phi>s1 @ \<phi>s2)"
+      by (subst sched_assign.simps) (simp only: Some t option.case prod.case)
+    moreover have "set (sched_assign (X \<union> Formula.fv \<phi>) (\<phi>s1 @ \<phi>s2)) = set (\<phi>s1 @ \<phi>s2)"
+      by (rule 1[OF Some[unfolded t] refl refl])
+    moreover have "\<phi>s = \<phi>s1 @ \<phi> # \<phi>s2"
+      using Some[unfolded t] by (simp add: extract_Some_iff)
+    ultimately show ?thesis
+      by auto
+  qed
+qed
+
+lemma set_sched_conjuncts[simp]: "set (sched_conjuncts \<phi>s) = set \<phi>s"
+  by (auto simp: sched_conjuncts_def)
+
+lemma foldl_And_fvi:
+  "Formula.fvi b (foldl Formula.And \<phi> \<phi>s) = Formula.fvi b \<phi> \<union> (\<Union>\<psi>\<in>set \<phi>s. Formula.fvi b \<psi>)"
+  by (induction \<phi>s arbitrary: \<phi>) auto
+
+lemma conj_list_fvi[simp]: "Formula.fvi b (conj_list \<phi>s) = (\<Union>\<phi>\<in>set \<phi>s. Formula.fvi b \<phi>)"
+  by (auto simp: conj_list_def foldl_And_fvi Formula.TT_def split: list.splits)
+
+lemma conjuncts_fvi: "(\<Union>\<chi>\<in>set (conjuncts \<phi>). Formula.fvi b \<chi>) = Formula.fvi b \<phi>"
+  by (induction \<phi> rule: conjuncts.induct) auto
+
+lemma foldl_And_sat: "Formula.sat \<sigma> V v i (foldl Formula.And \<phi> \<phi>s) \<longleftrightarrow>
+    Formula.sat \<sigma> V v i \<phi> \<and> (\<forall>\<psi>\<in>set \<phi>s. Formula.sat \<sigma> V v i \<psi>)"
+  by (induction \<phi>s arbitrary: \<phi>) auto
+
+lemma conj_list_sat[simp]:
+  "Formula.sat \<sigma> V v i (conj_list \<phi>s) \<longleftrightarrow> (\<forall>\<phi>\<in>set \<phi>s. Formula.sat \<sigma> V v i \<phi>)"
+  by (auto simp: conj_list_def foldl_And_sat split: list.splits)
+
+lemma conjuncts_sat: "(\<forall>\<chi>\<in>set (conjuncts \<phi>). Formula.sat \<sigma> V v i \<chi>) \<longleftrightarrow> Formula.sat \<sigma> V v i \<phi>"
+  by (induction \<phi> rule: conjuncts.induct) auto
+
+lemma order_conjuncts_fvi: "Formula.fvi b (order_conjuncts \<phi>) = Formula.fvi b \<phi>"
+proof (induction \<phi> arbitrary: b rule: order_conjuncts.induct)
+  case (1 \<phi> \<psi>)
+  then have "Formula.fvi b (order_conjuncts (Formula.And \<phi> \<psi>)) =
+      (\<Union>\<chi>\<in>set (conjuncts (Formula.And \<phi> \<psi>)). Formula.fvi b \<chi>)"
+    by (simp del: conjuncts.simps)
+  then show ?case
+    unfolding conjuncts_fvi .
+qed (auto simp: fv_regex_alt regex.set_map)
+
+lemma order_conjuncts_nfv: "Formula.nfv (order_conjuncts \<phi>) = Formula.nfv \<phi>"
+  unfolding Formula.nfv_def order_conjuncts_fvi ..
+
+lemma order_conjuncts_sat: "Formula.sat \<sigma> V v i (order_conjuncts \<phi>) = Formula.sat \<sigma> V v i \<phi>"
+proof (induction \<phi> arbitrary: V v i rule: order_conjuncts.induct)
+  case (1 \<phi> \<psi>)
+  then have "Formula.sat \<sigma> V v i (order_conjuncts (Formula.And \<phi> \<psi>)) \<longleftrightarrow>
+      (\<forall>\<chi>\<in>set (conjuncts (Formula.And \<phi> \<psi>)). Formula.sat \<sigma> V v i \<chi>)"
+    by (simp del: conjuncts.simps)
+  then show ?case
+    unfolding conjuncts_sat .
+next
+  case (2 p \<phi> \<psi>)
+  then show ?case unfolding order_conjuncts.simps Formula.sat.simps 2 order_conjuncts_nfv by auto
+next
+  case (3 p \<phi> \<psi>)
+  then show ?case unfolding order_conjuncts.simps Formula.sat.simps 3 order_conjuncts_nfv by auto
+next
+  case (4 p \<phi> \<psi>)
+  then show ?case unfolding order_conjuncts.simps Formula.sat.simps 4 order_conjuncts_nfv by auto
+next
+  case (5 p \<phi> \<psi>)
+  then show ?case unfolding order_conjuncts.simps Formula.sat.simps 5 order_conjuncts_nfv by auto
+qed (auto simp: match_map_regex_cong order_conjuncts_fvi split: nat.splits)
+
 subsection \<open>Preparation function\<close>
 
-text \<open>If a type-checked formula is not monitorable and @{text rw} holds, its normalization, duals
-and rewriting are tried in turn. The duals come first, as the rewriting would freeze needlessly.\<close>
+text \<open>If a type-checked formula is not monitorable and @{text rw} holds, its normalization is tried,
+then the duals and the rewriting of the normalization. The duals come first, as the rewriting would
+freeze needlessly. If none of the three is monitorable, they are tried again with the conjuncts of
+the normalization in order, so that a formula that is monitorable without it keeps its conjuncts as
+they are written.\<close>
+
+definition monitorable_variant :: "'t Formula.formula \<Rightarrow> 't Formula.formula option" where
+  "monitorable_variant \<phi> =
+     (if mmonitorable \<phi> then Some \<phi> else
+        let d\<phi> = dual_since \<phi> in
+          if mmonitorable d\<phi> then Some d\<phi> else
+            let r\<phi> = rrewrite \<phi> in
+              if mmonitorable r\<phi> then Some r\<phi> else None)"
+
+lemma monitorable_variantD: "monitorable_variant \<phi> = Some \<psi> \<Longrightarrow>
+    mmonitorable \<psi> \<and> (\<psi> = \<phi> \<or> \<psi> = dual_since \<phi> \<or> \<psi> = rrewrite \<phi>)"
+  by (auto simp: monitorable_variant_def Let_def split: if_splits)
 
 definition "prepare_verimon rw sig \<phi> =
   (case type_check sig \<phi> of Inl err \<Rightarrow> Inl err
@@ -168,11 +322,10 @@ definition "prepare_verimon rw sig \<phi> =
       (if mmonitorable \<phi> then Inr \<phi> else
         (if rw then
           let n\<phi> = normalize \<phi> in
-            if mmonitorable n\<phi> then Inr n\<phi> else
-              let d\<phi> = dual_since n\<phi> in
-                if mmonitorable d\<phi> then Inr d\<phi> else
-                  let r\<phi> = rrewrite n\<phi> in
-                    if mmonitorable r\<phi> then Inr r\<phi> else Inl STR ''not monitorable''
+            case monitorable_variant n\<phi> of Some \<psi> \<Rightarrow> Inr \<psi>
+            | None \<Rightarrow>
+              (case monitorable_variant (order_conjuncts n\<phi>) of Some \<psi> \<Rightarrow> Inr \<psi>
+               | None \<Rightarrow> Inl STR ''not monitorable'')
          else Inl STR ''not monitorable'')))"
 
 subsection \<open>Preservation of typing\<close>
@@ -367,6 +520,72 @@ lemma wty_normalize: "S, E \<turnstile> \<phi> \<Longrightarrow> S, E \<turnstil
   unfolding normalize_def using wty_push_negation wty_simplify_terms wty_elim_double_negation
     wty_assoc_and
   by auto
+
+
+subsubsection \<open>Order of conjuncts\<close>
+
+lemma wty_foldl_And:
+  "S, E \<turnstile> \<phi> \<Longrightarrow> (\<And>\<psi>. \<psi> \<in> set \<phi>s \<Longrightarrow> S, E \<turnstile> \<psi>) \<Longrightarrow> S, E \<turnstile> foldl Formula.And \<phi> \<phi>s"
+  by (induction \<phi>s arbitrary: \<phi>) (auto intro: wty_formula.And)
+
+lemma wty_conj_list: "(\<And>\<phi>. \<phi> \<in> set \<phi>s \<Longrightarrow> S, E \<turnstile> \<phi>) \<Longrightarrow> S, E \<turnstile> conj_list \<phi>s"
+  by (auto simp: conj_list_def intro: wty_foldl_And split: list.splits)
+
+lemma wty_conjuncts: "S, E \<turnstile> \<phi> \<Longrightarrow> \<chi> \<in> set (conjuncts \<phi>) \<Longrightarrow> S, E \<turnstile> \<chi>"
+  by (induction \<phi> rule: conjuncts.induct) auto
+
+lemma wty_order_conjuncts: "S, E \<turnstile> \<phi> \<Longrightarrow> S, E \<turnstile> order_conjuncts \<phi>"
+proof (induction \<phi> arbitrary: S E rule: order_conjuncts.induct)
+  case (1 \<phi> \<psi>)
+  from "1.prems" have "S, E \<turnstile> \<chi>" if "\<chi> \<in> set (conjuncts (Formula.And \<phi> \<psi>))" for \<chi>
+    using that by (rule wty_conjuncts)
+  then show ?case
+    by (auto simp del: conjuncts.simps intro!: wty_conj_list "1.IH")
+next
+  case (2 p \<phi> \<psi>)
+  from "2.prems" obtain E' where "S, E' \<turnstile> \<phi>"
+    "S((p, Formula.nfv \<phi>) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>)), E \<turnstile> \<psi>"
+    by auto
+  then show ?case
+    unfolding order_conjuncts.simps
+    by (intro wty_formula.Let[where E'=E'] "2.IH") (simp_all only: order_conjuncts_nfv)
+next
+  case (3 p \<phi> \<psi>)
+  from "3.prems" obtain E' where "S, E' \<turnstile> \<phi>"
+    "S((p, Formula.nfv \<phi>) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>)), E \<turnstile> \<psi>"
+    by auto
+  then show ?case
+    unfolding order_conjuncts.simps
+    by (intro wty_formula.Frz[where E'=E'] "3.IH") (simp_all only: order_conjuncts_nfv)
+next
+  case (4 p \<phi> \<psi>)
+  from "4.prems" obtain E' where "S((p, Formula.nfv \<phi>) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>)), E' \<turnstile> \<phi>"
+    "S((p, Formula.nfv \<phi>) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>)), E \<turnstile> \<psi>"
+    by auto
+  then show ?case
+    unfolding order_conjuncts.simps
+    by (intro wty_formula.LetPast[where E'=E'] "4.IH") (simp_all only: order_conjuncts_nfv)
+next
+  case (5 p \<phi> \<psi>)
+  from "5.prems" obtain E' where "S((p, Formula.nfv \<phi>) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>)), E' \<turnstile> \<phi>"
+    "S((p, Formula.nfv \<phi>) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>)), E \<turnstile> \<psi>"
+    by auto
+  then show ?case
+    unfolding order_conjuncts.simps
+    by (intro wty_formula.LetRec[where E'=E'] "5.IH") (simp_all only: order_conjuncts_nfv)
+next
+  case (17 I r)
+  from "17.prems" have "regex.pred_regex (\<lambda>\<phi>. S, E \<turnstile> order_conjuncts \<phi>) r"
+    by (auto elim!: regex.pred_mono_strong intro: "17.IH")
+  then show ?case
+    by (auto simp: regex.pred_map comp_def intro!: wty_formula.MatchP)
+next
+  case (18 I r)
+  from "18.prems" have "regex.pred_regex (\<lambda>\<phi>. S, E \<turnstile> order_conjuncts \<phi>) r"
+    by (auto elim!: regex.pred_mono_strong intro: "18.IH")
+  then show ?case
+    by (auto simp: regex.pred_map comp_def intro!: wty_formula.MatchF)
+qed (auto intro!: wty_formula.intros)
 
 
 subsubsection \<open>Rewriting\<close>
@@ -909,6 +1128,118 @@ next
     by (rule "21_10.IH"(2)) (use w\<phi>s in \<open>auto intro!: wty_formula.Ands\<close>)
   then show ?case
     using "21_10.IH"(1)[OF wr] by (auto intro!: wty_formula.intros)
+next
+  case ("20_2" v va vb I r)
+  then show ?case
+    by (simp only: rewrite.simps project.simps) (blast intro: wty_formula.intros)
+next
+  case ("20_3" v va vb I r)
+  then show ?case
+    by (simp only: rewrite.simps project.simps) (blast intro: wty_formula.intros)
+next
+  case ("20_4" v va vb I r)
+  then show ?case
+    by (simp only: rewrite.simps project.simps) (blast intro: wty_formula.intros)
+next
+  case ("20_25" v va vb I r)
+  then show ?case
+    by (simp only: rewrite.simps project.simps) (blast intro: wty_formula.intros)
+next
+  case ("21_2" v va vb I r)
+  then show ?case
+    by (simp only: rewrite.simps project.simps) (blast intro: wty_formula.intros)
+next
+  case ("21_3" v va vb I r)
+  then show ?case
+    by (simp only: rewrite.simps project.simps) (blast intro: wty_formula.intros)
+next
+  case ("21_4" v va vb I r)
+  then show ?case
+    by (simp only: rewrite.simps project.simps) (blast intro: wty_formula.intros)
+next
+  case ("21_25" v va vb I r)
+  then show ?case
+    by (simp only: rewrite.simps project.simps) (blast intro: wty_formula.intros)
+next
+  case ("22_2" l v va vb)
+  then show ?case
+    by (simp only: rewrite.simps project.simps) (blast intro: wty_formula.intros)
+next
+  case ("22_3" l v va vb)
+  then show ?case
+    by (simp only: rewrite.simps project.simps) (blast intro: wty_formula.intros)
+next
+  case ("22_4" l v va vb)
+  then show ?case
+    by (simp only: rewrite.simps project.simps) (blast intro: wty_formula.intros)
+next
+  case ("22_13" l v va vb)
+  then show ?case
+    by (simp only: rewrite.simps project.simps) (blast intro: wty_formula.intros)
+next
+  case (38 p \<phi> \<psi> t)
+  let ?\<phi>' = "if repairable (Formula.Let p (project \<phi>) Formula.TT) then rewrite \<phi> Same else \<phi>"
+  let ?\<psi>' = "if repairable (project \<psi>) then rewrite \<psi> Same else \<psi>"
+  from "38.prems" obtain E' where w\<phi>: "S, E' \<turnstile> project \<phi>"
+    and w\<psi>: "S((p, nfv \<phi>) \<mapsto> tabulate E' 0 (nfv \<phi>)), E \<turnstile> project \<psi>"
+    by (auto simp: nfv_project)
+  have n: "nfv ?\<phi>' = nfv \<phi>"
+    by simp
+  have "S, E' \<turnstile> project ?\<phi>'"
+    using w\<phi> "38.IH"(1)[OF _ w\<phi>] by (simp only: split: if_split) blast
+  moreover have "S((p, nfv \<phi>) \<mapsto> tabulate E' 0 (nfv \<phi>)), E \<turnstile> project ?\<psi>'"
+    using w\<psi> "38.IH"(2)[OF _ w\<psi>] by (simp only: split: if_split) blast
+  ultimately show ?case
+    unfolding rewrite.simps project.simps
+    by (intro wty_formula.Let[where E'=E']) (simp_all only: nfv_project n)
+next
+  case (39 p \<phi> \<psi> t)
+  let ?\<phi>' = "if repairable (Formula.Frz p (project \<phi>) Formula.TT) then rewrite \<phi> Same else \<phi>"
+  let ?\<psi>' = "if repairable (project \<psi>) then rewrite \<psi> Same else \<psi>"
+  from "39.prems" obtain E' where w\<phi>: "S, E' \<turnstile> project \<phi>"
+    and w\<psi>: "S((p, nfv \<phi>) \<mapsto> tabulate E' 0 (nfv \<phi>)), E \<turnstile> project \<psi>"
+    by (auto simp: nfv_project)
+  have n: "nfv ?\<phi>' = nfv \<phi>"
+    by simp
+  have "S, E' \<turnstile> project ?\<phi>'"
+    using w\<phi> "39.IH"(1)[OF _ w\<phi>] by (simp only: split: if_split) blast
+  moreover have "S((p, nfv \<phi>) \<mapsto> tabulate E' 0 (nfv \<phi>)), E \<turnstile> project ?\<psi>'"
+    using w\<psi> "39.IH"(2)[OF _ w\<psi>] by (simp only: split: if_split) blast
+  ultimately show ?case
+    unfolding rewrite.simps project.simps
+    by (intro wty_formula.Frz[where E'=E']) (simp_all only: nfv_project n)
+next
+  case (40 p \<phi> \<psi> t)
+  let ?\<phi>' = "if repairable (Formula.LetPast p (project \<phi>) Formula.TT) then rewrite \<phi> Same else \<phi>"
+  let ?\<psi>' = "if repairable (project \<psi>) then rewrite \<psi> Same else \<psi>"
+  from "40.prems" obtain E' where w\<phi>: "S((p, nfv \<phi>) \<mapsto> tabulate E' 0 (nfv \<phi>)), E' \<turnstile> project \<phi>"
+    and w\<psi>: "S((p, nfv \<phi>) \<mapsto> tabulate E' 0 (nfv \<phi>)), E \<turnstile> project \<psi>"
+    by (auto simp: nfv_project)
+  have n: "nfv ?\<phi>' = nfv \<phi>"
+    by simp
+  have "S((p, nfv \<phi>) \<mapsto> tabulate E' 0 (nfv \<phi>)), E' \<turnstile> project ?\<phi>'"
+    using w\<phi> "40.IH"(1)[OF _ w\<phi>] by (simp only: split: if_split) blast
+  moreover have "S((p, nfv \<phi>) \<mapsto> tabulate E' 0 (nfv \<phi>)), E \<turnstile> project ?\<psi>'"
+    using w\<psi> "40.IH"(2)[OF _ w\<psi>] by (simp only: split: if_split) blast
+  ultimately show ?case
+    unfolding rewrite.simps project.simps
+    by (intro wty_formula.LetPast[where E'=E']) (simp_all only: nfv_project n)
+next
+  case (41 p \<phi> \<psi> t)
+  let ?\<phi>' = "if repairable (Formula.LetRec p (project \<phi>) Formula.TT) then rewrite \<phi> Same else \<phi>"
+  let ?\<psi>' = "if repairable (project \<psi>) then rewrite \<psi> Same else \<psi>"
+  from "41.prems" obtain E' where w\<phi>: "S((p, nfv \<phi>) \<mapsto> tabulate E' 0 (nfv \<phi>)), E' \<turnstile> project \<phi>"
+    and w\<psi>: "S((p, nfv \<phi>) \<mapsto> tabulate E' 0 (nfv \<phi>)), E \<turnstile> project \<psi>"
+    by (auto simp: nfv_project)
+  have n: "nfv ?\<phi>' = nfv \<phi>"
+    by simp
+  have "S((p, nfv \<phi>) \<mapsto> tabulate E' 0 (nfv \<phi>)), E' \<turnstile> project ?\<phi>'"
+    using w\<phi> "41.IH"(1)[OF _ w\<phi>] by (simp only: split: if_split) blast
+  moreover have "S((p, nfv \<phi>) \<mapsto> tabulate E' 0 (nfv \<phi>)), E \<turnstile> project ?\<psi>'"
+    using w\<psi> "41.IH"(2)[OF _ w\<psi>] by (simp only: split: if_split) blast
+  ultimately show ?case
+    unfolding rewrite.simps project.simps
+    by (intro wty_formula.LetRec[where E'=E']) (simp_all only: nfv_project n)
 qed (auto simp: once_def eventually_def always_def historically_def intro!: wty_formula.intros)
 
 lemma wty_project_embed: "S, E \<turnstile> \<phi> \<Longrightarrow> S, E \<turnstile> project (embed \<phi>)"
@@ -964,6 +1295,53 @@ lemma future_bounded_normalize: "Safety.future_bounded (normalize \<phi>) \<Long
   unfolding normalize_def using future_bounded_simplify_terms future_bounded_push_negation future_bounded_elim_double_negation
     future_bounded_assoc_and by auto
 
+lemma foldl_And_safe_letpast:
+  "safe_letpast p (foldl Formula.And \<phi> \<phi>s) = safe_letpast p \<phi> \<squnion> \<Squnion>(safe_letpast p ` set \<phi>s)"
+  by (induction \<phi>s arbitrary: \<phi>) (simp_all add: sup_assoc)
+
+lemma safe_letpast_conj_list[simp]: "safe_letpast p (conj_list \<phi>s) = \<Squnion>(safe_letpast p ` set \<phi>s)"
+  by (simp add: conj_list_def foldl_And_safe_letpast Formula.TT_def split: list.splits)
+
+lemma conjuncts_safe_letpast: "\<Squnion>(safe_letpast p ` set (conjuncts \<phi>)) = safe_letpast p \<phi>"
+  by (induction \<phi> rule: conjuncts.induct) (simp_all add: image_Un Sup_rec_safety_union)
+
+lemma safe_letpast_order_conjuncts[simp]:
+  "safe_letpast (p, n) (order_conjuncts \<phi>) = safe_letpast (p, n) \<phi>"
+proof (induction \<phi> arbitrary: p n rule: order_conjuncts.induct)
+  case (1 \<phi> \<psi>)
+  have "safe_letpast (p, n) ` order_conjuncts ` set (conjuncts (Formula.And \<phi> \<psi>)) =
+      safe_letpast (p, n) ` set (conjuncts (Formula.And \<phi> \<psi>))"
+    unfolding image_image by (rule image_cong[OF refl]) (rule "1.IH")
+  then have "safe_letpast (p, n) (order_conjuncts (Formula.And \<phi> \<psi>)) =
+      \<Squnion>(safe_letpast (p, n) ` set (conjuncts (Formula.And \<phi> \<psi>)))"
+    by (simp del: conjuncts.simps)
+  then show ?case
+    unfolding conjuncts_safe_letpast .
+qed (auto simp: order_conjuncts_nfv image_image regex.set_map)
+
+lemma foldl_And_future_bounded: "Safety.future_bounded (foldl Formula.And \<phi> \<phi>s) \<longleftrightarrow>
+    Safety.future_bounded \<phi> \<and> (\<forall>\<psi>\<in>set \<phi>s. Safety.future_bounded \<psi>)"
+  by (induction \<phi>s arbitrary: \<phi>) auto
+
+lemma future_bounded_conj_list[simp]:
+  "Safety.future_bounded (conj_list \<phi>s) \<longleftrightarrow> (\<forall>\<phi>\<in>set \<phi>s. Safety.future_bounded \<phi>)"
+  by (auto simp: conj_list_def foldl_And_future_bounded split: list.splits)
+
+lemma conjuncts_future_bounded:
+  "(\<forall>\<chi>\<in>set (conjuncts \<phi>). Safety.future_bounded \<chi>) \<longleftrightarrow> Safety.future_bounded \<phi>"
+  by (induction \<phi> rule: conjuncts.induct) auto
+
+lemma future_bounded_order_conjuncts:
+  "Safety.future_bounded (order_conjuncts \<phi>) \<Longrightarrow> Safety.future_bounded \<phi>"
+proof (induction \<phi> rule: order_conjuncts.induct)
+  case (1 \<phi> \<psi>)
+  then have "\<forall>\<chi>\<in>set (conjuncts (Formula.And \<phi> \<psi>)). Safety.future_bounded \<chi>"
+    by (simp del: conjuncts.simps)
+  then show ?case
+    unfolding conjuncts_future_bounded .
+qed (auto simp: order_conjuncts_nfv list.pred_map regex.pred_map
+    elim: list.pred_mono_strong regex.pred_mono_strong)
+
 
 lemma future_bounded_shiftI_r[simp]: "Safety.future_bounded (project (shiftI_r i \<phi>)) = Safety.future_bounded (project \<phi>)"
   by (induction \<phi> arbitrary: i rule: Rewriting.formula.induct)
@@ -985,7 +1363,7 @@ next
   case (15 \<alpha> \<gamma> I \<beta> t)
   then show ?case
     by (cases t) (auto simp: Let_def split: if_splits)
-qed (auto simp: Let_def always_def historically_def list.pred_map regex.pred_map
+qed (auto simp: Let_def always_def historically_def list.pred_map regex.pred_map repairable_def
       elim: list.pred_mono_strong regex.pred_mono_strong split: if_splits)
 
 lemma future_bounded_project_embed: "Safety.future_bounded (project (embed \<phi>)) \<Longrightarrow> Safety.future_bounded \<phi>"
@@ -1189,35 +1567,46 @@ lemma prepare_\<psi>: "prepare_verimon rw sig \<phi> = Inr \<psi>"
   unfolding \<psi>_def using prepare_Inr
   by (cases "prepare_verimon rw sig \<phi>") auto
 
+lemma type_check_\<phi>:
+  "type_check sig \<phi> = Inr (Formula.formula.map_formula (convert_tysym \<circ> check_subst) \<phi>)"
+  using prepare_Inr check_check_subst
+  by (auto simp: prepare_verimon_def type_check_def bind_def split: if_splits)
+
+text \<open>The prepared formula is the type-checked formula @{text \<phi>'} or one of at most six variants.\<close>
+
+lemma \<psi>_variant:
+  fixes \<phi>'
+  defines "\<phi>' \<equiv> Formula.formula.map_formula (convert_tysym \<circ> check_subst) \<phi>"
+  shows "mmonitorable \<psi> \<and> (\<psi> = \<phi>' \<or>
+    (\<exists>\<chi>. (\<chi> = normalize \<phi>' \<or> \<chi> = order_conjuncts (normalize \<phi>')) \<and>
+      (\<psi> = \<chi> \<or> \<psi> = dual_since \<chi> \<or> \<psi> = rrewrite \<chi>)))"
+  using prepare_\<psi> unfolding \<phi>'_def
+  by (auto simp: prepare_verimon_def type_check_\<phi> Let_def dest!: monitorable_variantD
+      split: if_splits option.splits)
+
 lemma safe_\<psi>: "safe_formula \<psi>"
-  using prepare_\<psi> unfolding prepare_verimon_def
-  by (auto split: sum.splits if_splits simp: Let_def mmonitorable_def)
+  using \<psi>_variant by (simp add: mmonitorable_def)
 
 lemma future_bounded_\<psi>: "Safety.future_bounded \<psi>"
-  using prepare_\<psi> unfolding prepare_verimon_def
-  by (auto split: sum.splits if_splits simp: Let_def mmonitorable_def)
+  using \<psi>_variant by (simp add: mmonitorable_def)
 
 lemma wf_f_check_subst[simp]: "wf_f (TCst \<circ> (convert_tysym o check_subst))"
   using wf_f_comp[OF wf_f_TCst_convert_tysym check_sound_proven[OF check_check_subst wf, unfolded wty_result_fX_def, THEN conjunct1]]
   by (auto simp: comp_assoc)
 
+lemma wty_\<phi>: "map_sig (convert_tysym o check_subst) sig, convert_tysym o check_subst o TAny \<turnstile>
+    Formula.formula.map_formula (convert_tysym \<circ> check_subst) \<phi>"
+  using check_sound_proven[OF check_check_subst wf] wf_f_check_subst wf_f_TCst_convert_tysym
+  unfolding wty_result_fX_def by blast
+
 lemma verimon_spec_\<psi>:
   "verimon_spec \<psi> (map_sig (convert_tysym o check_subst) sig) (convert_tysym o check_subst o TAny)"
 proof -
-  let ?f = "convert_tysym o check_subst"
-  let ?\<phi> = "Formula.formula.map_formula ?f \<phi>"
-  have type_check: "type_check sig \<phi> = Inr ?\<phi>"
-    using prepare_Inr check_check_subst
-    by (auto simp: prepare_verimon_def type_check_def bind_def split: if_splits)
-  have wty: "map_sig ?f sig, ?f o TAny \<turnstile> ?\<phi>"
-    using check_sound_proven[OF check_check_subst wf] wf_f_check_subst wf_f_TCst_convert_tysym
-    unfolding wty_result_fX_def by blast
-  have \<psi>_cases: "\<psi> = ?\<phi> \<or> \<psi> = normalize ?\<phi> \<or> \<psi> = dual_since (normalize ?\<phi>) \<or> \<psi> = rrewrite (normalize ?\<phi>)"
-    using prepare_\<psi> by (auto simp: prepare_verimon_def type_check Let_def split: if_splits)
   have "mmonitorable \<psi>"
-    using prepare_\<psi> by (auto simp: prepare_verimon_def type_check Let_def split: if_splits)
-  moreover have "map_sig ?f sig, ?f o TAny \<turnstile> \<psi>"
-    using \<psi>_cases by (elim disjE) (simp_all add: wty wty_normalize wty_dual_since wty_rrewrite)
+    using \<psi>_variant by simp
+  moreover have "map_sig (convert_tysym o check_subst) sig, convert_tysym o check_subst o TAny \<turnstile> \<psi>"
+    using \<psi>_variant wty_\<phi>
+    by (auto intro!: wty_normalize wty_order_conjuncts wty_dual_since wty_rrewrite)
   ultimately show ?thesis
     by (intro verimon_spec.intro wty_mfodl.intro verimon_spec_axioms.intro)
 qed
@@ -1226,28 +1615,11 @@ lemma future_bounded_\<phi>:
   "future_bounded_mfodl (Formula.formula.map_formula (convert_tysym \<circ> check_subst) \<phi>)
     (map_sig (convert_tysym o check_subst) sig) (convert_tysym o check_subst o TAny)"
 proof -
-  let ?f = "convert_tysym o check_subst"
-  let ?\<phi> = "Formula.formula.map_formula ?f \<phi>"
-  have type_check: "type_check sig \<phi> = Inr ?\<phi>"
-    using prepare_Inr check_check_subst
-    by (auto simp: prepare_verimon_def type_check_def bind_def split: if_splits)
-  have "map_sig ?f sig, ?f o TAny \<turnstile> ?\<phi>"
-    using check_sound_proven[OF check_check_subst wf] wf_f_check_subst wf_f_TCst_convert_tysym
-    unfolding wty_result_fX_def by blast
-  moreover have "Safety.future_bounded ?\<phi>"
-  proof -
-    have \<psi>_cases: "\<psi> = ?\<phi> \<or> \<psi> = normalize ?\<phi> \<or> \<psi> = dual_since (normalize ?\<phi>) \<or> \<psi> = rrewrite (normalize ?\<phi>)"
-      using prepare_\<psi> by (auto simp: prepare_verimon_def type_check Let_def split: if_splits)
-    have "mmonitorable \<psi>"
-      using verimon_spec_\<psi> by (rule verimon_spec.monitorable)
-    then have "Safety.future_bounded \<psi>"
-      by (simp add: mmonitorable_def)
-    with \<psi>_cases show ?thesis
-      using future_bounded_normalize[OF future_bounded_rrewrite] future_bounded_normalize[OF future_bounded_dual_since]
-        future_bounded_normalize
-      by auto
-  qed
-  ultimately show ?thesis
+  have "Safety.future_bounded (Formula.formula.map_formula (convert_tysym \<circ> check_subst) \<phi>)"
+    using \<psi>_variant future_bounded_\<psi>
+    by (auto dest!: future_bounded_rrewrite future_bounded_dual_since
+        future_bounded_order_conjuncts future_bounded_normalize)
+  with wty_\<phi> show ?thesis
     by (intro future_bounded_mfodl.intro wty_mfodl.intro future_bounded_mfodl_axioms.intro)
 qed
 
@@ -1259,17 +1631,16 @@ interpretation monitor_\<phi>: future_bounded_mfodl "Formula.formula.map_formula
   using future_bounded_\<phi> by (auto simp: future_bounded_mfodl_def future_bounded_mfodl_axioms_def wty_mfodl_def)
 
 lemma fvi_\<psi>: "Formula.fvi b \<psi> = Formula.fvi b \<phi>"
-  using prepare_\<psi>[symmetric] unfolding prepare_verimon_def
-  by (auto split: sum.splits if_splits simp: Let_def normalize_fvi dual_since_fvi rrewrite_fvi type_check_def check_check_subst)
+  using \<psi>_variant
+  by (auto simp: normalize_fvi order_conjuncts_fvi dual_since_fvi rrewrite_fvi)
 
 lemma nfv_\<psi>: "Formula.nfv \<psi> = Formula.nfv \<phi>"
-  using prepare_\<psi>[symmetric] unfolding prepare_verimon_def
-  by (auto split: sum.splits if_splits simp: Let_def normalize_nfv dual_since_nfv rrewrite_nfv type_check_def check_check_subst)
+  unfolding Formula.nfv_def fvi_\<psi> ..
 
 lemma sat_\<psi>:
   "Formula.sat \<sigma> V v i \<psi> = Formula.sat \<sigma> V v i (Formula.formula.map_formula (convert_tysym \<circ> check_subst) \<phi>)"
-  using prepare_\<psi>[symmetric] safe_\<psi> unfolding prepare_verimon_def
-  by (auto split: sum.splits if_splits simp: Let_def final_sat dual_since_sat normalize_sat type_check_def check_check_subst)
+  using \<psi>_variant
+  by (auto simp: normalize_sat order_conjuncts_sat dual_since_sat final_sat)
 
 end
 

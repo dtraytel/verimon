@@ -20,8 +20,8 @@ interpretation monitor_\<phi>: future_bounded_mfodl "Formula.formula.map_formula
   using future_bounded_\<phi> by (auto simp: future_bounded_mfodl_def future_bounded_mfodl_axioms_def wty_mfodl_def)
 
 lemma pprogress_\<psi>: "pprogress \<psi> \<pi> = pprogress (Formula.formula.map_formula (convert_tysym \<circ> check_subst) \<phi>) \<pi>"
-  using prepare_\<psi>[symmetric] unfolding pprogress_def unfolding prepare_verimon_def
-  by (auto split: sum.splits if_splits simp: progress_normalize progress_dual_since progress_rrewrite Let_def type_check_def check_check_subst)
+  using \<psi>_variant unfolding pprogress_def
+  by (auto simp: progress_normalize progress_dual_since progress_rrewrite)
 
 text \<open>The rewriting preserves the free variables but not their order in @{const Formula.fv_list}:
   the verdicts on @{term \<psi>} are those of the input formula, with reordered columns.\<close>
@@ -79,10 +79,7 @@ interpretation verimon_\<psi>: verimon \<psi> "map_sig (convert_tysym o check_su
   by (intro verimon.intro verimon_spec_\<psi>) unfold_locales
 
 lemma verimon_wf_mstate_minit: "wf_mstate (map_sig (convert_tysym o check_subst) sig) (convert_tysym o check_subst o TAny) \<psi> pnil R (minit \<psi>)"
-  using prepare_\<psi>[symmetric] safe_\<psi> future_bounded_\<psi> unfolding prepare_verimon_def
-  using check_sound_proven[OF check_check_subst wf, unfolded wty_result_fX_def, THEN conjunct2, THEN spec, of "convert_tysym o check_subst"]
-  by (auto split: sum.splits if_splits simp: Let_def type_check_def check_check_subst
-    intro!: wf_mstate_minit wty_rrewrite wty_dual_since wty_normalize dest!: spec[of _ "convert_tysym"])
+  by (rule wf_mstate_minit[OF safe_\<psi> future_bounded_\<psi> verimon_\<psi>.well_typed])
 
 lemmas wf_mstate_minit = verimon_wf_mstate_minit
 lemmas wf_mstate_mstep = wf_mstate_mstep
