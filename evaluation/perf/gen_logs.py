@@ -41,13 +41,15 @@ SIG = "A(int,int)\nB(int,int)\nC(int)\nD(int,int,int)\n"
 
 # graph logs over e(int,int) for the LETREC group, each with its own signature <name>.sig:
 # a chain of n edges 0->1->..->n at one time point, a random graph of m distinct edges over n
-# nodes at one time point, and a graph that grows by k random edges over n nodes per time point
+# nodes at one time point, a chain of n edges with m disjoint edges beside it at one time point,
+# and a graph that grows by k random edges over n nodes per time point
 GRAPHS = {
     #  name          kind     n    m/k  tps
     "chain100":   ("chain",  100,   0,    1),
     "chain200":   ("chain",  200,   0,    1),
     "chain400":   ("chain",  400,   0,    1),
     "rand200":    ("random", 200, 300,    1),
+    "iso100k":    ("iso",    100, 100000, 1),
     "grow":       ("grow",   600,   3,  200),
 }
 GSIG = "e(int,int)\n"
@@ -72,6 +74,9 @@ def write_graph(path, kind, n, m, tps):
     with open(path, "w") as f:
         if kind == "chain":
             f.write("@0 " + " ".join("e(%d,%d)" % (i, i + 1) for i in range(n)) + "\n")
+        elif kind == "iso":
+            f.write("@0 " + " ".join("e(%d,%d)" % (i, i + 1) for i in range(n)) + " " +
+                    " ".join("e(%d,%d)" % (n + 1 + 2 * i, n + 2 + 2 * i) for i in range(m)) + "\n")
         elif kind == "random":
             edges = set()
             while len(edges) < m:

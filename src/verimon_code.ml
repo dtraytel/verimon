@@ -60367,6 +60367,126 @@ let rec eminit_safe
   phi = eof_state (nfv phi) (fvi_list zero_nata phi)
           (ecols (fvi_list zero_nata phi)) (minit_safe phi);;
 
+let rec is_pv
+  p a b phi =
+    (match phi
+      with Pred (q, ts) ->
+        Stdlib.(=) q p && equal_lista equal_trm ts [Var a; Var b]
+      | Let (_, _, _) -> false | Frz (_, _, _) -> false
+      | LetPast (_, _, _) -> false | Eq (_, _) -> false | Less (_, _) -> false
+      | LessEq (_, _) -> false | Neg _ -> false | Or (_, _) -> false
+      | And (_, _) -> false | Ands _ -> false | Exists (_, _) -> false
+      | Agg (_, _, _, _, _) -> false | Prev (_, _) -> false
+      | Next (_, _) -> false | Since (_, _, _) -> false
+      | Until (_, _, _) -> false | Trigger (_, _, _) -> false
+      | Release (_, _, _) -> false | MatchF (_, _) -> false
+      | MatchP (_, _) -> false | TP _ -> false | TS _ -> false
+      | LetRec (_, _, _) -> false);;
+
+let rec sq_pair
+  p alpha beta =
+    is_pv p one_nata zero_nata alpha &&
+      is_pv p zero_nata (Nat (Z.of_int 2)) beta ||
+      is_pv p zero_nata (Nat (Z.of_int 2)) alpha &&
+        is_pv p one_nata zero_nata beta;;
+
+let rec sq_step
+  p phi =
+    (match phi with Pred (_, _) -> None | Let (_, _, _) -> None
+      | Frz (_, _, _) -> None | LetPast (_, _, _) -> None | Eq (_, _) -> None
+      | Less (_, _) -> None | LessEq (_, _) -> None | Neg _ -> None
+      | Or (_, _) -> None | And (_, _) -> None | Ands _ -> None
+      | Exists (_, Pred (_, _)) -> None | Exists (_, Let (_, _, _)) -> None
+      | Exists (_, Frz (_, _, _)) -> None
+      | Exists (_, LetPast (_, _, _)) -> None | Exists (_, Eq (_, _)) -> None
+      | Exists (_, Less (_, _)) -> None | Exists (_, LessEq (_, _)) -> None
+      | Exists (_, Neg _) -> None | Exists (_, Or (_, _)) -> None
+      | Exists (t, And (alpha, beta)) ->
+        (if sq_pair p alpha beta then Some (t, false) else None)
+      | Exists (_, Ands []) -> None | Exists (_, Ands [_]) -> None
+      | Exists (t, Ands [alpha; beta]) ->
+        (if sq_pair p alpha beta then Some (t, true) else None)
+      | Exists (_, Ands (_ :: _ :: _ :: _)) -> None
+      | Exists (_, Exists (_, _)) -> None
+      | Exists (_, Agg (_, _, _, _, _)) -> None
+      | Exists (_, Prev (_, _)) -> None | Exists (_, Next (_, _)) -> None
+      | Exists (_, Since (_, _, _)) -> None
+      | Exists (_, Until (_, _, _)) -> None
+      | Exists (_, Trigger (_, _, _)) -> None
+      | Exists (_, Release (_, _, _)) -> None
+      | Exists (_, MatchF (_, _)) -> None | Exists (_, MatchP (_, _)) -> None
+      | Exists (_, TP _) -> None | Exists (_, TS _) -> None
+      | Exists (_, LetRec (_, _, _)) -> None | Agg (_, _, _, _, _) -> None
+      | Prev (_, _) -> None | Next (_, _) -> None | Since (_, _, _) -> None
+      | Until (_, _, _) -> None | Trigger (_, _, _) -> None
+      | Release (_, _, _) -> None | MatchF (_, _) -> None
+      | MatchP (_, _) -> None | TP _ -> None | TS _ -> None
+      | LetRec (_, _, _) -> None);;
+
+let sq_name : string = id "__base";;
+
+let rec sq_lin
+  p tm c =
+    (let a = Pred (p, [Var one_nata; Var zero_nata]) in
+     let b = Pred (sq_name, [Var zero_nata; Var (Nat (Z.of_int 2))]) in
+      Let (sq_name, c,
+            Or (Pred (sq_name, [Var zero_nata; Var one_nata]),
+                 Exists
+                   (fst tm, (if snd tm then Ands [a; b] else And (a, b))))));;
+
+let rec sq_ok
+  p c = not (Stdlib.(=) p sq_name) &&
+          (equal_nata (nfv c) (Nat (Z.of_int 2)) &&
+            less_eq_rec_safety (safe_letpast (p, Nat (Z.of_int 2)) c) PastRec);;
+
+let rec sq_body
+  p phi =
+    (match phi with Pred (_, _) -> phi | Let (_, _, _) -> phi
+      | Frz (_, _, _) -> phi | LetPast (_, _, _) -> phi | Eq (_, _) -> phi
+      | Less (_, _) -> phi | LessEq (_, _) -> phi | Neg _ -> phi
+      | Or (alpha, beta) ->
+        (match sq_step p beta
+          with None ->
+            (match sq_step p alpha with None -> phi
+              | Some tm -> (if sq_ok p beta then sq_lin p tm beta else phi))
+          | Some tm -> (if sq_ok p alpha then sq_lin p tm alpha else phi))
+      | And (_, _) -> phi | Ands _ -> phi | Exists (_, _) -> phi
+      | Agg (_, _, _, _, _) -> phi | Prev (_, _) -> phi | Next (_, _) -> phi
+      | Since (_, _, _) -> phi | Until (_, _, _) -> phi
+      | Trigger (_, _, _) -> phi | Release (_, _, _) -> phi
+      | MatchF (_, _) -> phi | MatchP (_, _) -> phi | TP _ -> phi | TS _ -> phi
+      | LetRec (_, _, _) -> phi);;
+
+let rec sq_rw
+  = function
+    LetRec (p, phi, psi) -> LetRec (p, sq_body p (sq_rw phi), sq_rw psi)
+    | Let (p, phi, psi) -> Let (p, sq_rw phi, sq_rw psi)
+    | Neg phi -> Neg (sq_rw phi)
+    | And (phi, psi) -> And (sq_rw phi, sq_rw psi)
+    | Or (phi, psi) -> Or (sq_rw phi, sq_rw psi)
+    | Ands l -> Ands (mapa sq_rw l)
+    | Exists (t, phi) -> Exists (t, sq_rw phi)
+    | Agg (y, omega, tys, f, phi) -> Agg (y, omega, tys, f, sq_rw phi)
+    | Prev (i, phi) -> Prev (i, sq_rw phi)
+    | Next (i, phi) -> Next (i, sq_rw phi)
+    | Since (phi, i, psi) -> Since (sq_rw phi, i, sq_rw psi)
+    | Until (phi, i, psi) -> Until (sq_rw phi, i, sq_rw psi)
+    | Pred (v, va) -> Pred (v, va)
+    | Frz (v, va, vb) -> Frz (v, va, vb)
+    | LetPast (v, va, vb) -> LetPast (v, va, vb)
+    | Eq (v, va) -> Eq (v, va)
+    | Less (v, va) -> Less (v, va)
+    | LessEq (v, va) -> LessEq (v, va)
+    | Trigger (v, va, vb) -> Trigger (v, va, vb)
+    | Release (v, va, vb) -> Release (v, va, vb)
+    | MatchF (v, va) -> MatchF (v, va)
+    | MatchP (v, va) -> MatchP (v, va)
+    | TP v -> TP v
+    | TS v -> TS v;;
+
+let rec sq_opt
+  phi = (let phia = sq_rw phi in (if mmonitorable phia then phia else phi));;
+
 let shr : string = id "__release";;
 
 let rec shr_pred
@@ -61179,7 +61299,7 @@ let rec frz_opt
   phi = (let phia = frz_rw [] phi in
           (if mmonitorable phia then phia else phi));;
 
-let rec eprep phi = share_opt (push_ex (frz_opt phi));;
+let rec eprep phi = share_opt (push_ex (frz_opt (sq_opt phi)));;
 
 let rec eminit_push phi = eminit_safe (eprep phi);;
 

@@ -1,6 +1,6 @@
 (*<*)
 theory Exec_Preparation
-  imports Exec_Compiler Freeze_Hoisting Release_Sharing "MFODL_Logic.Preparation"
+  imports Exec_Compiler Freeze_Hoisting Release_Sharing Closure_Linearization "MFODL_Logic.Preparation"
 begin
 (*>*)
 
@@ -151,11 +151,12 @@ lemma matches_ex_into[simp]:
 
 subsection \<open>Prepared formula and initial state\<close>
 
-text \<open>The monitor starts on @{term "eprep \<phi>"}, which hoists frozen predicates, moves
-  quantifiers into windows and shares the right operands of releases.\<close>
+text \<open>The monitor starts on @{term "eprep \<phi>"}, which evaluates a transitive closure written by
+  squaring as the linear one, hoists frozen predicates, moves quantifiers into windows and shares
+  the right operands of releases.\<close>
 
 definition eprep :: "ty Formula.formula \<Rightarrow> ty Formula.formula" where
-  "eprep \<phi> = share_opt (push_ex (frz_opt \<phi>))"
+  "eprep \<phi> = share_opt (push_ex (frz_opt (sq_opt \<phi>)))"
 
 context verimon_spec
 begin

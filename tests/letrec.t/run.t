@@ -8,20 +8,47 @@ from the edges), so the iteration ends.
   @2 (time point 2): (1,1)
   @3 (time point 3): (1,1) (1,2) (2,1) (2,2)
 
-The same closure with a body that is not linear in the predicate (it joins the predicate with
-itself), so each round evaluates it on all tuples found so far rather than on the new ones.
+The same closure by squaring: the body joins the predicate with itself, which is not linear.  The
+preparation evaluates such a closure as the linear one (a LET binds the base relation e(x,y)).
   $ verimon -sig e.sig -formula tc_square.mfotl -log tc.log
   @0 (time point 0): (1,2) (1,3) (1,4) (2,3) (2,4) (3,4)
   @1 (time point 1): (5,6)
   @2 (time point 2): (1,1)
   @3 (time point 3): (1,1) (1,2) (2,1) (2,2)
 
-Reachability over all edges seen so far; the recursion is not linear.
+Reachability over all edges seen so far, also by squaring.
   $ verimon -sig e.sig -formula reach.mfotl -log reach.log
   @0 (time point 0): (1,2)
   @1 (time point 1): (1,2) (1,3) (2,3)
   @2 (time point 2): (1,2) (1,3) (2,3)
   @3 (time point 3): (1,1) (1,2) (1,3) (2,1) (2,2) (2,3) (3,1) (3,2) (3,3)
+
+The squaring is also recognized with the disjuncts and the atoms in the other order, and with a
+base relation that refers to the predicate at the previous time point.
+  $ verimon -sig e.sig -formula tc_square_rev.mfotl -log tc.log
+  @0 (time point 0): (1,2) (1,3) (1,4) (2,3) (2,4) (3,4)
+  @1 (time point 1): (5,6)
+  @2 (time point 2): (1,1)
+  @3 (time point 3): (1,1) (1,2) (2,1) (2,2)
+  $ verimon -sig e.sig -formula square_prev.mfotl -log reach.log
+  @0 (time point 0): (1,2)
+  @1 (time point 1): (1,2) (1,3) (2,3)
+  @2 (time point 2): (1,2) (1,3) (2,3)
+  @3 (time point 3): (1,1) (1,2) (1,3) (2,1) (2,2) (2,3) (3,1) (3,2) (3,3)
+
+Bodies that the rewrite does not cover stay non-linear and are evaluated on all tuples found so
+far in each round: p(x,z) AND p(y,z), which is not a composition, and a composition of three
+factors (paths of odd length).
+  $ verimon -sig e.sig -formula cosucc.mfotl -log tc.log
+  @0 (time point 0): (1,1) (1,2) (1,3) (2,1) (2,2) (2,3) (3,1) (3,2) (3,3) (3,4)
+  @1 (time point 1): (5,5) (5,6)
+  @2 (time point 2): (1,1)
+  @3 (time point 3): (1,1) (1,2) (2,1) (2,2)
+  $ verimon -sig e.sig -formula tc_cube.mfotl -log tc.log
+  @0 (time point 0): (1,2) (1,4) (2,3) (3,4)
+  @1 (time point 1): (5,6)
+  @2 (time point 2): (1,1)
+  @3 (time point 3): (1,2) (2,1)
 
 The body refers to the predicate at the current and at the previous time point: paths extend
 only by an edge of the current time point.

@@ -370,12 +370,18 @@ lr-tc-c400     | chain400 | LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND
 lr-tc-rand     | rand200  | LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND e(z, y)) IN tc(x, y)  | a random graph, 300 edges over 200 nodes
 lr-tcl-c400    | chain400 | LETREC tc(x, y) = e(x, y) OR (EXISTS z. e(x, z) AND tc(z, y)) IN tc(x, y)  | the left-recursive mirror, also linear
 lr-tcl-rand    | rand200  | LETREC tc(x, y) = e(x, y) OR (EXISTS z. e(x, z) AND tc(z, y)) IN tc(x, y)  | on the random graph
-lr-tc2-c100    | chain100 | LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND tc(z, y)) IN tc(x, y) | non-linear: no delta iteration, each round joins the closure with itself
+lr-tc2-c100    | chain100 | LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND tc(z, y)) IN tc(x, y) | the closure by squaring, which the preparation evaluates as the linear closure
 lr-tc2-rand    | rand200  | LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND tc(z, y)) IN tc(x, y) | on the random graph
+lr-tc2-c400    | chain400 | LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND tc(z, y)) IN tc(x, y) | 400 edges
+lr-tc2r-c100   | chain100 | LETREC tc(x, y) = (EXISTS z. tc(z, y) AND tc(x, z)) OR e(x, y) IN tc(x, y) | both orders swapped
+lr-tc2-iso     | iso100k  | LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND tc(z, y)) IN tc(x, y) | a chain of 100 edges beside 100 000 disjoint ones: the linear closure's 100 rounds each scan the large base relation
+lr-cosucc-c100 | chain100 | LETREC p(x, y) = e(x, y) OR (EXISTS z. p(x, z) AND p(y, z)) IN p(x, y)  | control: not a composition, stays naive
+lr-tc3-c100    | chain100 | LETREC tc(x, y) = e(x, y) OR (EXISTS z, w. tc(x, z) AND tc(z, w) AND tc(w, y)) IN tc(x, y) | control: three factors, stays naive
 lr-const-c400  | chain400 | LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND e(z, y)) IN tc(1, y)  | a constant query: the whole closure is computed, then filtered
 lr-const-rand  | rand200  | LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND e(z, y)) IN tc(1, y)  | on the random graph
 lr-tc-grow     | grow     | LETREC tc(x, y) = e(x, y) OR (EXISTS z. tc(x, z) AND e(z, y)) IN tc(x, y)  | control: 3 edges per time point, the closure of each time point's own edges
 lr-reach-grow  | grow     | LETREC r(x, y) = (ONCE e(x, y)) OR (EXISTS z. r(x, z) AND (ONCE e(z, y))) IN r(x, y) | reachability over all edges so far (600 by the end, over 600 nodes), recomputed at every time point
+lr-reach2-grow | grow     | LETREC r(x, y) = (ONCE e(x, y)) OR (EXISTS z. r(x, z) AND r(z, y)) IN r(x, y) | the same by squaring
 
 ## cstr: a comparison conjoined to a SINCE, UNTIL or ONCE whose right operand binds its variables, which the preparation moves into that operand
 cstr-once50    | base  | (ONCE[0,50] A(x,y)) AND x < y            | the filter runs on each new A table, not on the window at every time point

@@ -141,7 +141,7 @@ equivalent formulas in turn (`prepare_verimon` in `MFODL_Logic/Preparation`): th
 formula (negations pushed inwards, conjunctions nested to the left), the normalized formula
 with the temporal operators that have a negated operand replaced by their duals, and the
 normalized formula with the conjuncts that bind variables propagated into temporal operators,
-disjunctions and quantifiers, also inside the definition and the body of a LET, LETPAST, LETREC
+disjunctions, negations and quantifiers, also inside the definition and the body of a LET, LETPAST, LETREC
 or FRZ. If none of them is monitorable, it tries the three again with the conjuncts of each
 conjunction put in an order that binds every variable before it is used (`x = y + 1 AND R(y)`
 becomes `R(y) AND x = y + 1`), and reports that the formula is not monitorable if that does not
@@ -327,7 +327,13 @@ and linear if it reaches `p` at the current time point through atoms `p(…)`, d
 conjunctions whose other parts are constant, `EXISTS`, `SINCE` and `LET` (definitions are
 followed); any other operator that refers to `p` at the current time point makes the body
 non-linear. `tc` above is linear; `tc(x, z) AND tc(z, y)` in place of `tc(x, z) AND e(z, y)` is
-not, and is evaluated naively, every round on all tuples found so far. The soundness of the
+not. A non-linear body is evaluated naively, every round on all tuples found so far, with one
+exception: the closure by squaring, `c(x, y) OR (EXISTS z. p(x, z) AND p(z, y))` (either order of
+the disjuncts and of the atoms) where `c` refers to `p` at earlier time points only, is evaluated
+as the linear closure `LET __base(x, y) = c(x, y) IN __base(x, y) OR (EXISTS z. p(x, z) AND
+__base(z, y))` (`sq_opt` in `Monitor_Exec/Closure_Linearization`, applied in `eprep`; its
+correctness, `sat_sq_opt` and `progress_sq_opt`, rests on `lfp_square_linear`). Bodies such as
+`p(x, z) AND p(y, z)` or three factors `p(x, z) AND p(z, w) AND p(w, y)` stay naive. The soundness of the
 check (`letrec_linear_union`) is that a linear body evaluated on a union of tables of `p` gives
 at most the union of its results on each.
 

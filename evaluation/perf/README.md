@@ -80,11 +80,14 @@ that the guard matches nothing and the join's cost is that of probing the window
 `probe-once-eq` binds all of the window's columns.
 The `letrec` group runs LETREC, which MonPoly does not have (it is not run there), on graph
 logs over `e(int,int)` with their own signatures (`NAME.sig` next to `NAME.log`; the other logs
-use `perf.sig`): chains of 100, 200 and 400 edges and a random graph of 300 edges over 200 nodes,
-each at one time point, and `grow`, 3 random edges over 600 nodes per time point for 200 time
-points. It has the linear transitive closure and its left-recursive mirror (delta iteration),
-the non-linear closure `tc(x,z) AND tc(z,y)`, a constant query `tc(1, y)` and, on `grow`,
-reachability over all edges so far (`ONCE e` in the body).
+use `perf.sig`): chains of 100, 200 and 400 edges, a random graph of 300 edges over 200 nodes and
+`iso100k`, a chain of 100 edges beside 100 000 disjoint edges, each at one time point, and `grow`,
+3 random edges over 600 nodes per time point for 200 time points. It has the linear transitive
+closure and its left-recursive mirror (delta iteration), the closure by squaring
+`tc(x,z) AND tc(z,y)` (which the preparation evaluates as the linear closure; on `iso100k` this
+loses, as each of the linear closure's 100 rounds scans the 100 000 base edges), two non-linear
+bodies that stay naive (`p(x,z) AND p(y,z)` and three factors), a constant query `tc(1, y)` and,
+on `grow`, reachability over all edges so far (`ONCE e` in the body), linear and by squaring.
 The `cstr` group conjoins a comparison to ONCE, SINCE and UNTIL whose right operand binds the
 comparison's variables; VeriMon's preparation moves the comparison into the right operand
 (`cstr-once50-in` writes it there by hand, as a control).

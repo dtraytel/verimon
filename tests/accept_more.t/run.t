@@ -3,8 +3,10 @@ Formulas that are not monitorable as written and that the preparation now makes 
 accepted: the definition of a LET inlined, a disjunction distributed by hand, or the conjuncts
 in an order that binds each variable before it is used.  The first formulas need the
 range-restriction rewriting inside a LET, LETPAST, LETREC or FRZ, the others the reordering of
-conjuncts.  The expected output of both members of a pair is the output that the monitor gave
-for the second member before these steps were added.
+conjuncts, and the last three the rewriting in an FRZ body, inside a LET body (where a conjunct
+is frozen under a name different from the LET-bound ones) and under a LET that shadows a predicate
+of the signature.  The expected output of both members of a pair is the output that the monitor
+gave for the second member before these steps were added.
 
   $ while IFS= read -r phi && IFS= read -r psi; do
   >   for f in "$phi" "$psi"; do
@@ -299,3 +301,47 @@ for the second member before these steps were added.
   @3 (time point 3): (4,3)
   @4 (time point 4): (3,2)
   @9 (time point 7): (10,9)
+  === FRZ Z(x,y) = P(x,y) IN ONCE[0,3] (Z(x,y) AND (R(x) OR NOT S(y)))
+  @0 (time point 0): (1,2) (2,3)
+  @1 (time point 1): (1,2) (3,4)
+  @1 (time point 2): (5,5)
+  @3 (time point 3): (1,2)
+  @4 (time point 4): (2,3) (3,4)
+  @7 (time point 6): (1,2)
+  @9 (time point 7): (5,6)
+  === FRZ Z(x,y) = P(x,y) IN ONCE[0,3] ((Z(x,y) AND R(x)) OR (Z(x,y) AND NOT S(y)))
+  @0 (time point 0): (1,2) (2,3)
+  @1 (time point 1): (1,2) (3,4)
+  @1 (time point 2): (5,5)
+  @3 (time point 3): (1,2)
+  @4 (time point 4): (2,3) (3,4)
+  @7 (time point 6): (1,2)
+  @9 (time point 7): (5,6)
+  === LET q(x,y) = Q(x,y) IN LET Z(x,y) = q(x,y) AND ONCE[1,3] NOT P(x,y) IN Z(x,y) AND q(x,y)
+  @1 (time point 1): (3,4)
+  @1 (time point 2): (5,5)
+  @3 (time point 3): (2,3)
+  @4 (time point 4): (9,9)
+  @9 (time point 7): (6,5)
+  === Q(x,y) AND ONCE[1,3] NOT P(x,y)
+  @1 (time point 1): (3,4)
+  @1 (time point 2): (5,5)
+  @3 (time point 3): (2,3)
+  @4 (time point 4): (9,9)
+  @9 (time point 7): (6,5)
+  === LET P(x,y) = Q(x,y) IN P(x,y) AND (R(x) OR NOT S(y))
+  @0 (time point 0): (2,3)
+  @1 (time point 1): (3,4)
+  @1 (time point 2): (5,5)
+  @3 (time point 3): (2,3)
+  @4 (time point 4): (9,9)
+  @7 (time point 5): (2,3)
+  @9 (time point 7): (6,5)
+  === (Q(x,y) AND R(x)) OR (Q(x,y) AND NOT S(y))
+  @0 (time point 0): (2,3)
+  @1 (time point 1): (3,4)
+  @1 (time point 2): (5,5)
+  @3 (time point 3): (2,3)
+  @4 (time point 4): (9,9)
+  @7 (time point 5): (2,3)
+  @9 (time point 7): (6,5)
