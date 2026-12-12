@@ -679,9 +679,9 @@ next
     using And_Release.prems(2) unfolding m e .
   have z1: "eofz n \<phi>" and z2: "eofz n \<phi>'" and z3: "eofz n \<psi>'"
     using zz n0 by (simp_all add: Let_def ag LR subR subR' fvLR)
-  have s1: "eofc n tw \<phi>" by (rule And_Release.IH(2)[OF bA z1])
-  have s2: "eofc n tw \<phi>'" by (rule And_Release.IH(3)[OF bL z2])
-  have s3: "eofc n tw \<psi>'" by (rule And_Release.IH(4)[OF bR z3])
+  have s1: "eofc n tw \<phi>" by (rule And_Release.IH(1)[OF bA z1])
+  have s2: "eofc n tw \<phi>'" by (rule And_Release.IH(2)[OF bL z2])
+  have s3: "eofc n tw \<psi>'" by (rule And_Release.IH(3)[OF bR z3])
   have cLR: "ecols (Formula.fv_list \<phi>') = ecols (Formula.fv_list \<psi>')" by (simp add: ecols_def fvLR)
   have rl: "eandrel_rel (Formula.fv_list \<psi>') (ecols (Formula.fv_list \<psi>'))
       (Formula.fv_list \<phi>') (ecols (Formula.fv_list \<phi>')) ?args tw 0 []

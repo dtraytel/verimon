@@ -914,6 +914,35 @@ lemma sat_release[simp]:
 lemma sat_release_eq[simp]: "sat \<sigma> V v i (Release \<phi> I \<psi>) = sat \<sigma> V v i (release \<phi> I \<psi>)"
   by auto
 
+text \<open>With 0 in its interval, a release may conjoin its right operand to its left one.\<close>
+
+lemma sat_release_conj_0:
+  assumes "mem I 0"
+  shows "sat \<sigma> V v i (Release (And \<psi> \<phi>) I \<psi>) \<longleftrightarrow> sat \<sigma> V v i (Release \<phi> I \<psi>)"
+proof (rule iffI)
+  assume R: "sat \<sigma> V v i (Release \<phi> I \<psi>)"
+  have "sat \<sigma> V v j \<psi> \<or> (\<exists>k\<in>{i..<j}. sat \<sigma> V v k \<psi> \<and> sat \<sigma> V v k \<phi>)"
+    if "i \<le> j" "mem I (\<tau> \<sigma> j - \<tau> \<sigma> i)" for j
+    using that
+  proof (induction j rule: less_induct)
+    case (less j)
+    show ?case
+    proof (cases "sat \<sigma> V v j \<psi>")
+      case False
+      then obtain k where k: "k \<in> {i..<j}" "sat \<sigma> V v k \<phi>"
+        using R less.prems by auto
+      have "mem I (\<tau> \<sigma> k - \<tau> \<sigma> i)"
+        using assms less.prems(2) k(1) memR_antimono[of I "\<tau> \<sigma> j - \<tau> \<sigma> i" "\<tau> \<sigma> k - \<tau> \<sigma> i"]
+          diff_le_mono[OF \<tau>_mono[of k j \<sigma>], of "\<tau> \<sigma> i"]
+        by auto
+      then show ?thesis
+        using less.IH[of k] k by fastforce
+    qed simp
+  qed
+  then show "sat \<sigma> V v i (Release (And \<psi> \<phi>) I \<psi>)"
+    by auto
+qed auto
+
 definition once :: "\<I> \<Rightarrow> 't formula \<Rightarrow> 't formula" where
   "once I \<phi> = Since TT I \<phi>"
 
@@ -984,55 +1013,7 @@ lemma sat_always[simp]: "sat \<sigma> V v i (always I \<phi>) = (\<forall>j\<ge>
   unfolding always_def
   by auto
 
-definition always_safe_0 :: "\<I> \<Rightarrow> 't formula \<Rightarrow> 't formula" where
-  "always_safe_0 I \<phi> = (Or (Until \<phi> (flip_int_double_upper I) (Prev all \<phi>)) (Until \<phi> I (And \<phi> (Next (flip_int I) TT))))"
-
-definition always_safe_bounded :: "\<I> \<Rightarrow> 't formula \<Rightarrow> 't formula" where
-  "always_safe_bounded I \<phi> = (And (eventually I \<phi>) (Neg (eventually I (And (Or (once (int_remove_lower_bound I) \<phi>) (eventually (int_remove_lower_bound I) \<phi>)) (Neg \<phi>)))))"
-
-lemma always_safe_0_safe_fv[simp]: "fv (always_safe_0 I \<phi>) = fv \<phi>"
-  by (auto simp add: always_safe_0_def)
-
-lemma always_safe_bounded_fv[simp]: "fv (always_safe_bounded I \<phi>) = fv \<phi>"
-  by (auto simp add: always_safe_bounded_def)
-
-definition release_safe_0 :: "'t formula \<Rightarrow> \<I> \<Rightarrow> 't formula \<Rightarrow> 't formula" where
-  "release_safe_0 \<phi> I \<psi> = Or (Until \<psi> I (And \<psi> \<phi>)) (always_safe_0 I \<psi>)"
-
-lemma fvi_release_safe_0[simp]:
-  "Formula.fvi b (release_safe_0 \<phi> I \<psi>) = Formula.fvi b \<phi> \<union> Formula.fvi b \<psi>"
-  by (auto simp add: release_safe_0_def always_safe_0_def)
-
-definition release_safe_bounded :: "'t formula \<Rightarrow> \<I> \<Rightarrow> 't formula \<Rightarrow> 't formula" where
-  "release_safe_bounded \<phi> I \<psi> = And (eventually I TT) (Or (Or (always_safe_bounded I \<psi>) (eventually (flip_int_less_lower I) \<phi>)) (eventually (flip_int_less_lower I) (Next all (Until \<psi> (int_remove_lower_bound I) (And \<psi> \<phi>)))))"
-
-lemma fvi_release_safe_bounded[simp]:
-  "Formula.fvi b (release_safe_bounded \<phi> I \<psi>) = Formula.fvi b \<phi> \<union> Formula.fvi b \<psi>"
-  by (auto simp add: release_safe_bounded_def always_safe_bounded_def)
-
-lemma map_formula_release_safe_bounded[simp]: "Formula.formula.map_formula f (release_safe_bounded \<phi> I \<psi>) =
-  release_safe_bounded (Formula.formula.map_formula f \<phi>) I (Formula.formula.map_formula f \<psi>)"
-  by (auto simp: release_safe_bounded_def eventually_def Formula.TT_def always_safe_bounded_def once_def)
-
-definition and_release_safe_bounded :: "'t formula \<Rightarrow> 't formula \<Rightarrow> \<I> \<Rightarrow> 't formula \<Rightarrow> 't formula" where
-  "and_release_safe_bounded \<phi> \<phi>' I \<psi>' = (Or (And \<phi> (Neg (eventually I TT))) (And \<phi> (release_safe_bounded \<phi>' I \<psi>')))"
-
-lemma fvi_and_release_safe_bounded[simp]: 
-  "Formula.fvi b (and_release_safe_bounded \<phi> \<phi>'' I \<psi>') = Formula.fvi b \<phi> \<union> (Formula.fvi b \<phi>'' \<union> Formula.fvi b \<psi>')"
-  by (auto simp: and_release_safe_bounded_def release_safe_bounded_def always_safe_bounded_def)
-
-
 subsection \<open>Predicate occurrence and satisfaction\<close>
-
-lemma contains_pred_always_safe_bounded [simp]:
-  "contains_pred p (always_safe_bounded I \<psi>') \<longleftrightarrow> contains_pred p \<psi>'"
-  unfolding always_safe_bounded_def
-  by simp
-
-lemma contains_pred_release_safe_bounded [simp]: "contains_pred p (release_safe_bounded \<phi>' I \<psi>') 
-  \<longleftrightarrow> contains_pred p \<phi>' \<or> contains_pred p \<psi>'"
-  unfolding release_safe_bounded_def
-  by auto
 
 lemma not_contains_pred_sat[simp]: 
   "\<not> contains_pred p \<phi> \<Longrightarrow> Formula.sat \<sigma> (V(p \<mapsto> x)) v i \<phi> = Formula.sat \<sigma> V v i \<phi>"

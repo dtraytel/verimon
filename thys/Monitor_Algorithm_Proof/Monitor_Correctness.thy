@@ -1839,11 +1839,11 @@ next
   have fbs: "Safety.future_bounded \<phi>" "Safety.future_bounded \<phi>'" "Safety.future_bounded \<psi>'"
     using And_Release.prems(3) by simp_all
   have wf_\<phi>: "wf_mformula \<sigma> 0 P V n R (minit0 n \<phi>) \<phi>"
-    by (rule And_Release.IH(2)[OF fv_n(1) And_Release.prems(2) fbs(1)])
+    by (rule And_Release.IH(1)[OF fv_n(1) And_Release.prems(2) fbs(1)])
   have wf_\<phi>': "wf_mformula \<sigma> 0 P V n R (minit0 n \<phi>') \<phi>'"
-    by (rule And_Release.IH(3)[OF fv_n(2) And_Release.prems(2) fbs(2)])
+    by (rule And_Release.IH(2)[OF fv_n(2) And_Release.prems(2) fbs(2)])
   have wf_\<psi>': "wf_mformula \<sigma> 0 P V n R (minit0 n \<psi>') \<psi>'"
-    by (rule And_Release.IH(4)[OF fv_n(3) And_Release.prems(2) fbs(3)])
+    by (rule And_Release.IH(3)[OF fv_n(3) And_Release.prems(2) fbs(3)])
   have m: "minit0 n (formula.And \<phi> (formula.Release \<phi>' I \<psi>')) =
     MAndRelease (Formula.fv_list \<phi>) (minit0 n \<phi>) ([], []) args (minit0 n \<phi>') (minit0 n \<psi>')
       ([], []) [] 0 []"
