@@ -2218,10 +2218,6 @@ next
   hence f_bdd1: "Safety.future_bounded \<phi>1" 
     and f_bdd2: "Safety.future_bounded \<phi>2"
     by clarsimp+
-  have size':
-    "size' \<phi>1 \<le> size' \<phi>1 + size' \<phi>2"
-    "size' \<phi>2 \<le> size' \<phi>1 + size' \<phi>2"
-    by auto
   obtain P1 j1 where P1: "dom P1 = S" "range_mapping i j1 P1"  "i \<le> progress \<sigma> P1 \<phi>1 j1"
     using Trigger(1)[OF f_bdd1, of S i] by auto
   moreover

@@ -223,10 +223,10 @@ lift_definition clopen_ivlL :: "nat \<Rightarrow> enat \<Rightarrow> \<I>" is
   using enat_iless Suc_ile_eq
   by (auto simp: upclosed_def downclosed_def not_le order_subst2)
 
-subsection \<open>Flipped intervals\<close>
-
-text \<open>For an interval @{text "[a, b]"} with @{text "a > 0"}, the definition below yields
-  @{text "[0, a-1]"}.\<close>
+text \<open>If 0 lies below the lower bound of @{term I}, @{text "flip_int_less_lower I"} contains
+  exactly the distances below that bound: @{text "[0, a-1]"} for @{text "[a, b]"} with
+  @{text "a > 0"}, and @{text "[0, a]"} for @{text "(a, b]"}.  Otherwise it is
+  @{text "[0, \<infinity>)"}.\<close>
 
 lift_definition flip_int_less_lower :: "\<I> \<Rightarrow> \<I>" is
   "\<lambda>I. if \<not>memL I 0 then ((\<lambda>i. True), (\<lambda>i. \<not>memL I i), True) else ((\<lambda>i. True), (\<lambda>i. True), False)"

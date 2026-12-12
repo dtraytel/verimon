@@ -362,8 +362,8 @@ lemma safe_dual_size [fundef_cong]:
   using assms
   by (auto simp add: safe_dual_def split: formula.splits)
 
-text \<open>A release weighs more than the conjunction of its operands, which its safety condition
-inspects.\<close>
+text \<open>The termination measure counts connectives.  A release counts as two: if its interval
+contains 0, its safety condition inspects the conjunction of its operands, which must be smaller.\<close>
 
 fun size' :: "'t Formula.formula \<Rightarrow> nat" 
   where "size' (r \<dagger> ts) = 0"
@@ -376,10 +376,7 @@ fun size' :: "'t Formula.formula \<Rightarrow> nat"
   | "size' (t1 \<le>\<^sub>F t2) = 0"
   | "size' (\<not>\<^sub>F \<phi>) = size' \<phi> + 1"
   | "size' (\<phi> \<or>\<^sub>F \<psi>) = size' \<phi> + size' \<psi> + 1"
-  | "size' (\<phi> \<and>\<^sub>F \<psi>) = (case \<psi> of
-      (\<phi>' \<^bold>R I \<psi>') \<Rightarrow> 2 * size' \<phi> + 2 * size' \<psi> + 1
-      | _ \<Rightarrow> size' \<phi> + size' \<psi> + 1
-    )"
+  | "size' (\<phi> \<and>\<^sub>F \<psi>) = size' \<phi> + size' \<psi> + 1"
   | "size' (\<And>\<^sub>F \<phi>s) = sum_list (map (size') \<phi>s) + 1"
   | "size' (\<exists>\<^sub>F:t. \<phi>) = size' \<phi> + 1"
   | "size' (Formula.Agg y \<omega> tys f \<phi>) = size' \<phi> + 1"
@@ -388,7 +385,7 @@ fun size' :: "'t Formula.formula \<Rightarrow> nat"
   | "size' (\<phi> \<^bold>S I \<psi>) = size' \<phi> + size' \<psi> + 1"
   | "size' (\<phi> \<^bold>U I \<psi>) = size' \<phi> + size' \<psi> + 1"
   | "size' (\<phi> \<^bold>T I \<psi>) = size' \<phi> + size' \<psi> + 1"
-  | "size' (\<phi> \<^bold>R I \<psi>) = 6 * size' \<phi> + 24 * size' \<psi> + 110"
+  | "size' (\<phi> \<^bold>R I \<psi>) = size' \<phi> + size' \<psi> + 2"
   | "size' (Formula.MatchF I r) = Suc (Regex.size_regex (size') r)"
   | "size' (Formula.MatchP I r) = Suc (Regex.size_regex (size') r)"
   | "size' (formula.TP t) = 0"
@@ -397,7 +394,7 @@ fun size' :: "'t Formula.formula \<Rightarrow> nat"
 lemma size'_Or:
   "size' \<phi> < size' (\<phi> \<and>\<^sub>F \<psi>)"
   "size' \<psi> < size' (\<phi> \<and>\<^sub>F \<psi>)"
-  by (auto split: formula.splits)
+  by simp_all
 
 lemma size'_remove_neg[termination_simp]: "size' (remove_neg \<phi>) \<le> size' \<phi>"
   by (induct \<phi>) auto
