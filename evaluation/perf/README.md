@@ -1,6 +1,6 @@
 # Performance suite
 
-317 hand-picked formulas in 34 groups, each there for a stated reason (`suite.txt`, one
+336 hand-picked formulas in 35 groups, each there for a stated reason (`suite.txt`, one
 annotated line per formula), run on synthetic logs under VeriMon (`verimon`) and, for
 comparison, under an installed [MonPoly](https://bitbucket.org/jshs/monpoly), with a 5-second
 timeout per run and the best of three repetitions.
@@ -68,8 +68,8 @@ the arithmetic of terms (`terms`, with `tp` and `ts`), disjunction and the quant
 derived connectives (`derived`), Prev and Next, the past and future windows, Since and Until with
 bounded and unbounded intervals (`past_inf`), the aggregations at one time point, over past and
 future windows and over Since and Until (`agg_once`, `agg_fut`, `agg_more`), Let, the temporal
-regexes, FRZ (`frz`, and `frz_rw` for the freezes the rewriter introduces), and, in `andtrigger`
-and `vm_only`, the operators MonPoly does not monitor (TRIGGER, RELEASE, LETPAST, an unguarded
+regexes, FRZ (`frz`, and `frz_rw` for the freezes the rewriter introduces), and, in `andtrigger`,
+`andrelease` and `vm_only`, the operators MonPoly does not monitor (TRIGGER, RELEASE, LETPAST, an unguarded
 HISTORICALLY or ALWAYS, EQUIV), for which the report records VeriMon's times alone. VeriMon's
 cost of FRZ grows with the square of the log's length, so the `frz` group runs on the short logs
 `tp250`, `tp500` and `tp1000` (base's shape), and MonPoly runs FRZ with `-nofilteremptytp`,
@@ -118,7 +118,7 @@ default systems `monpoly,verimon`). The suite took 75 s of wall time.
 | timeouts (5 s) | none |
 | verdict disagreements | none |
 
-MonPoly does not monitor 21 of the formulas (the `andtrigger` and `vm_only` groups, among them
+MonPoly does not monitor 21 of those 285 formulas (the `andtrigger` and `vm_only` groups, among them
 `der-equiv` and `lp-chain`), which VeriMon runs in 0.2 to 0.8 s. The largest ratios are
 `frz-neglag` (1.37), `frz-agg` (1.24), `frz-sincelag` (1.23) and `pol-sincefutb` (1.20); every
 other formula is at most 1.13x. The fastest formulas relative to MonPoly are `frz-nested` (0.04),

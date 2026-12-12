@@ -430,6 +430,7 @@ val exec_elem_consts =
    "guntil_step_dq", "guntil_elem_step_dq", "gadd_new_dq",
    "tcomp", "tw_init", "tw_push", "tw_update", "tw_result", "tw_empty", "ecomp", "esum_of", "eunion",
    "eraux_shift", "eraux_update", "eraux_eval",
+   "rw_init", "rw_front", "rw_move", "rw_pop", "rw_shift", "rw_update", "rw_eval",
    "gnth", "glookup", "gmrtabulate", "geps_lax", "greps_strict", "gleps_strict",
    "grdelta", "gldelta", "gupdate_matchP", "gupdate_matchF_base", "gupdate_matchF_step",
    "gupdate_matchF", "geval_matchF",

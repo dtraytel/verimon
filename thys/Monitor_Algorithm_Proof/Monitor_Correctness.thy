@@ -4,7 +4,7 @@ theory Monitor_Correctness
     Correct_Unary_Ops
     Correct_Regex
     Correct_Since
-    Correct_Release
+    Correct_And_Release
     "MFOTL_Monitor_Devel.Abstract_Monitor"
     "MFODL_Logic.Specification"
 begin
@@ -282,12 +282,20 @@ inductive (in maux) wf_mformula :: "Formula.trace \<Rightarrow> nat \<Rightarrow
     \<Longrightarrow> wf_trigger_aux \<sigma> V R args \<phi>' \<psi>' aux (progress \<sigma> P (Formula.Trigger \<phi>'' I \<psi>') j)
     \<Longrightarrow> wf_mformula \<sigma> j P V n R (MAndTrigger (Formula.fv_list \<alpha>') \<alpha> buf1 args \<phi> \<psi> buf2 nts aux) 
       (Formula.And \<alpha>' (Formula.Trigger \<phi>'' I \<psi>'))"
-  | And_Release: "\<not> mem I 0 \<Longrightarrow> bounded I \<Longrightarrow> Formula.fv \<phi>' = Formula.fv \<psi>' 
-    \<Longrightarrow> Formula.fv \<psi>' \<subseteq> Formula.fv \<alpha>' \<Longrightarrow> safe_formula \<alpha>'
-    \<Longrightarrow> safe_formula (release_safe_bounded \<phi>' I \<psi>')
-    \<Longrightarrow> wf_mbuf2' \<sigma> P V j n R (formula.And \<alpha>' (formula.Neg (Formula.eventually I Formula.TT))) (formula.And \<alpha>' (release_safe_bounded \<phi>' I \<psi>')) buf
-    \<Longrightarrow> wf_mformula \<sigma> j P V n R (MOr cs1 L\<^sub>M cs2 R\<^sub>M buf) (and_release_safe_bounded \<alpha>' \<phi>' I \<psi>')
-    \<Longrightarrow> wf_mformula \<sigma> j P V n R (MOr cs1 L\<^sub>M cs2 R\<^sub>M buf) (Formula.And \<alpha>' (Formula.Release \<phi>' I \<psi>'))"
+  | And_Release: "wf_mformula \<sigma> j P V n R \<alpha> \<alpha>' \<Longrightarrow> wf_mbufr2' \<sigma> P V j n R \<alpha>' \<phi>' I \<psi>' buf1
+    \<Longrightarrow> fv (Formula.Release \<phi>' I \<psi>') \<subseteq> fv \<alpha>'
+    \<Longrightarrow> wf_mformula \<sigma> j P V n R \<phi> \<phi>' \<Longrightarrow> wf_mformula \<sigma> j P V n R \<psi> \<psi>'
+    \<Longrightarrow> safe_formula \<phi>' \<Longrightarrow> safe_formula \<psi>' \<Longrightarrow> args_pos args
+    \<Longrightarrow> args_ivl args = I \<Longrightarrow> args_n args = n
+    \<Longrightarrow> args_L args = Formula.fv_list \<phi>' \<Longrightarrow> args_R args = Formula.fv_list \<psi>'
+    \<Longrightarrow> Formula.fv \<phi>' = Formula.fv \<psi>' \<Longrightarrow> \<not> mem I 0 \<Longrightarrow> bounded I
+    \<Longrightarrow> \<forall>x\<in>Formula.fv \<psi>'. x < n
+    \<Longrightarrow> wf_mbuf2' \<sigma> P V j n R \<phi>' \<psi>' buf2 \<Longrightarrow> wf_ts \<sigma> P j \<phi>' \<psi>' nts
+    \<Longrightarrow> t = (if j = 0 then 0 else \<tau> \<sigma> (min (j - 1) (min (progress \<sigma> P \<phi>' j) (progress \<sigma> P \<psi>' j))))
+    \<Longrightarrow> wf_and_release_aux \<sigma> V n R \<phi>' \<psi>' aux (progress \<sigma> P (Formula.Release \<phi>' I \<psi>') j)
+    \<Longrightarrow> progress \<sigma> P (Formula.Release \<phi>' I \<psi>') j + length aux = min (progress \<sigma> P \<phi>' j) (progress \<sigma> P \<psi>' j)
+    \<Longrightarrow> wf_mformula \<sigma> j P V n R (MAndRelease (Formula.fv_list \<alpha>') \<alpha> buf1 args \<phi> \<psi> buf2 nts t aux)
+      (Formula.And \<alpha>' (Formula.Release \<phi>' I \<psi>'))"
   | Ands: "list_all2 (\<lambda>\<phi> \<phi>'. wf_mformula \<sigma> j P V n R \<phi> \<phi>') l (l_pos @ map remove_neg l_neg)
     \<Longrightarrow> wf_mbufn (progress \<sigma> P (Formula.Ands l') j) 
       (map (\<lambda>\<psi>. progress \<sigma> P \<psi> j) (l_pos @ map remove_neg l_neg)) 
@@ -1457,9 +1465,6 @@ proof (induction rule: wf_mformula.induct)
   case (AndRel P V n R \<phi> \<phi>' \<psi>' conf)
   then show ?case by (auto simp: fv_formula_of_constraint subset_eq)
 next
-  case (And_Release I \<phi>' \<psi>' P V n R aux \<alpha>')
-  then show ?case using release_fvi(3) by auto
-next
   case (Ands P V n R l l_pos l_neg l' buf A_pos A_neg)
   from Ands.IH have "\<forall>\<phi>'\<in>set (l_pos @ map remove_neg l_neg). \<forall>x\<in>fv \<phi>'. x < n"
     unfolding list_all2_iff
@@ -1515,11 +1520,6 @@ next
     by (cases "args_pos args") auto
   from fv_packagg_less[OF valid this \<open>args_n args = n\<close> Since.IH(2)] show ?case .
 qed (auto simp: fvi_Suc split: if_splits)
-
-lemma (in maux) wf_mformula_release: "wf_mformula \<sigma> j P V n R \<phi> (release_safe_0 \<phi>' I \<psi>') 
-  \<Longrightarrow> (case \<phi> of (MOr cs1 \<alpha> cs2 \<beta> buf) \<Rightarrow> True | _ \<Rightarrow> False)"
-  by (cases rule: wf_mformula.cases) 
-    (auto simp add: release_safe_0_def packagg_def split: if_splits option.splits)
 
 subsection \<open>Correctness of initialisation\<close>
 
@@ -1831,65 +1831,30 @@ next
   qed
 next
   case (And_Release \<phi> \<phi>' I \<psi>')
-  note fvs = release_fvi(3)[of 0 \<phi> \<phi>' I \<psi>']
-  have safe_release_bdd: "safe_formula (release_safe_bounded \<phi>' I \<psi>')"
-    using And_Release(1-7) 
-    by (auto simp: safe_release_bdd_iff)
-  have "fv \<psi>' \<subseteq> fv \<phi>"
+  define args where "args = init_args I n (Formula.fv_list \<phi>') (Formula.fv_list \<psi>') True None"
+  have fv_sub: "fv \<phi>' \<subseteq> fv \<phi>" "fv \<psi>' \<subseteq> fv \<phi>"
     using And_Release(7) by auto
-  have fv_eq: "fv (formula.And \<phi> (formula.Release \<phi>' I \<psi>')) = fv \<phi>"
-    using And_Release(7)
-    by auto
-  then have release_subformulas:
-    "\<forall>x\<in>fv \<phi>'. x < n"
-    "\<forall>x\<in>fv \<psi>'. x < n"
-    using And_Release(7) And_Release.prems(1)
-    unfolding fvi.simps
-    by auto
+  have fv_n: "\<forall>x\<in>fv \<phi>. x < n" "\<forall>x\<in>fv \<phi>'. x < n" "\<forall>x\<in>fv \<psi>'. x < n"
+    using And_Release.prems(1) fv_sub by auto
   have fbs: "Safety.future_bounded \<phi>" "Safety.future_bounded \<phi>'" "Safety.future_bounded \<psi>'"
-    "Safety.future_bounded (and_release_safe_bounded \<phi> \<phi>' I \<psi>')"
-    using And_Release.prems(3) release_bounded_future_bounded[of \<phi>' I \<psi>'] And_Release(1-7)
-    by (auto simp add: and_release_safe_bounded_def)
-  have wf_formula:
-    "wf_mformula \<sigma> 0 P V n R (minit0 n (and_release_safe_bounded \<phi> \<phi>' I \<psi>')) 
-      (and_release_safe_bounded \<phi> \<phi>' I \<psi>')"
-    "wf_mformula \<sigma> 0 P V n R (minit0 n \<phi>) \<phi>"
-    "wf_mformula \<sigma> 0 P V n R (minit0 n \<phi>') \<phi>'"
-    "wf_mformula \<sigma> 0 P V n R (minit0 n \<psi>') \<psi>'"
-    using And_Release.IH(1)[OF And_Release.prems(1)[unfolded fvs]]
-          And_Release.IH(2)[OF And_Release.prems(1)[unfolded fv_eq]]
-          And_Release.IH(3)[OF release_subformulas(1)]
-          And_Release.IH(4)[OF release_subformulas(2)]
-      And_Release.prems(2) fbs
-    by auto
-  let ?L = "MAnd (Formula.fv_list \<phi>) (minit0 n \<phi>) True [] (MNeg (minit0 n (Formula.eventually I Formula.TT))) ([], [])"
-  let ?R = "MAnd (Formula.fv_list \<phi>) (minit0 n \<phi>) True (Formula.fv_list (release_safe_bounded \<phi>' I \<psi>'))
-    (minit0 n (release_safe_bounded \<phi>' I \<psi>')) ([], [])"
-  have minit0_eq: "minit0 n (and_release_safe_bounded \<phi> \<phi>' I \<psi>') =
-    MOr (Formula.fv_list (Formula.And \<phi> (Formula.Neg (Formula.eventually I Formula.TT)))) ?L
-      (Formula.fv_list (Formula.And \<phi> (release_safe_bounded \<phi>' I \<psi>'))) ?R ([], [])"
-    using safe_release_bdd And_Release(1-7)
-    by (auto simp: eventually_def release_safe_bounded_def always_safe_bounded_def
-        safe_assignment_iff and_release_safe_bounded_def Formula.TT_def)
-  have buf: "wf_mbuf2' \<sigma> P V 0 n R (formula.And \<phi> (formula.Neg (Formula.eventually I Formula.TT)))
-      (formula.And \<phi> (release_safe_bounded \<phi>' I \<psi>')) ([], [])"
-    using And_Release.prems(2) by (simp add: wf_mbuf2'_def wf_mbuf2_def)
-  note obs = buf wf_formula(1)[unfolded minit0_eq] minit0_eq
-  have "\<not> safe_assignment (fv \<phi>) (formula.Release \<phi>' I \<psi>')"
-    unfolding safe_assignment_def
-    by auto
-  moreover have "\<not> safe_formula (formula.Release \<phi>' I \<psi>')"
-    using And_Release(6)
-    by auto
-  moreover have "\<not> is_constraint (formula.Release \<phi>' I \<psi>')"
-    by auto
-  ultimately have "minit0 n (formula.And \<phi> (formula.Release \<phi>' I \<psi>'))
-    = minit0 n (and_release_safe_bounded \<phi> \<phi>' I \<psi>') "
-    by auto
-  then show ?case 
-    using wf_mformula.And_Release[OF And_Release(6,5,4) \<open>fv \<psi>' \<subseteq> fv \<phi>\<close> 
-        And_Release(1) safe_release_bdd obs(1,2)]
-    by (clarsimp simp: obs)
+    using And_Release.prems(3) by simp_all
+  have wf_\<phi>: "wf_mformula \<sigma> 0 P V n R (minit0 n \<phi>) \<phi>"
+    by (rule And_Release.IH(2)[OF fv_n(1) And_Release.prems(2) fbs(1)])
+  have wf_\<phi>': "wf_mformula \<sigma> 0 P V n R (minit0 n \<phi>') \<phi>'"
+    by (rule And_Release.IH(3)[OF fv_n(2) And_Release.prems(2) fbs(2)])
+  have wf_\<psi>': "wf_mformula \<sigma> 0 P V n R (minit0 n \<psi>') \<psi>'"
+    by (rule And_Release.IH(4)[OF fv_n(3) And_Release.prems(2) fbs(3)])
+  have m: "minit0 n (formula.And \<phi> (formula.Release \<phi>' I \<psi>')) =
+    MAndRelease (Formula.fv_list \<phi>) (minit0 n \<phi>) ([], []) args (minit0 n \<phi>') (minit0 n \<psi>')
+      ([], []) [] 0 []"
+    using And_Release(2,6) by (simp add: init_and_release_def args_def safe_assignment_def)
+  have prog0: "progress \<sigma> P \<chi> 0 = 0" for \<chi> :: "ty Formula.formula"
+    using progress_le_gen[of 0 P \<sigma> \<chi>] And_Release.prems(2) by (simp add: pred_mapping_alt)
+  show ?case
+    unfolding m
+    by (rule wf_mformula.And_Release[OF wf_\<phi> _ And_Release(7) wf_\<phi>' wf_\<psi>' And_Release(2,3)])
+      (use And_Release(4,5,6) fv_n(3) in \<open>simp_all add: args_def init_args_def prog0
+        wf_mbufr2'_def wf_mbuf2'_def wf_mbuf2_def wf_ts_def Inf_UNIV_nat\<close>)
 next
   case (Ands l pos neg)
   note posneg = "Ands.hyps"(1)
@@ -2342,19 +2307,7 @@ proof (induction i ys xs "(p, m)" ts db \<phi> arbitrary: p i' buf' ys' \<phi>f 
   qed
 qed
 
-subsection \<open>Release states and the freeze queue\<close>
-
-lemma (in maux) wf_mformula_and_release_safe_bddE:
-  "wf_mformula \<sigma> j P V n R \<phi>\<^sub>M (and_release_safe_bounded \<alpha>' \<phi>' I \<psi>') 
-  \<Longrightarrow> \<exists>cs1 \<phi>\<^sub>M' cs2 \<psi>\<^sub>M' buf1 buf2. \<phi>\<^sub>M = MOr cs1 \<phi>\<^sub>M' cs2 \<psi>\<^sub>M' (buf1, buf2)"
-  by (erule wf_mformula.cases; clarsimp simp: and_release_safe_bounded_def
-      packagg_def split: option.splits if_splits)
-
-lemma (in maux) wf_mformula_and_release_safe0E:
-  "wf_mformula \<sigma> j P V n R \<phi>\<^sub>M (release_safe_0 \<phi>' I \<psi>') 
-  \<Longrightarrow> \<exists>cs1 \<phi>\<^sub>M' cs2 \<psi>\<^sub>M' buf1 buf2. \<phi>\<^sub>M = MOr cs1 \<phi>\<^sub>M' cs2 \<psi>\<^sub>M' (buf1, buf2)"
-  by (erule wf_mformula.cases; clarsimp simp: release_safe_0_def
-      packagg_def split: option.splits if_splits)
+subsection \<open>The freeze queue\<close>
 
 unbundle MFODL_notation
 
@@ -2862,7 +2815,7 @@ lemma map_split_alt: "map_split f xs = (map (fst o f) xs, map (snd o f) xs)"
 
 lemma mformula_induct[case_names MRel MPred MLet MFrz MLetPast 
     MAnd MAndAssign MAndRel MAndTrigger MAnds MOr MNeg
-    MExists MAgg MPrev MNext MSince MUntil MTrigger MMatchP MMatchF MTP MTS MRelease MLetRec]:
+    MExists MAgg MPrev MNext MSince MUntil MTrigger MMatchP MMatchF MTP MTS MRelease MLetRec MAndRelease]:
   "(\<And>rel. P (MRel rel)) \<Longrightarrow>
    (\<And>e ts mode. P (MPred e ts mode)) \<Longrightarrow>
    (\<And>p m cs \<phi> \<psi>. P \<phi> \<Longrightarrow> P \<psi> \<Longrightarrow> P (MLet p m cs \<phi> \<psi>)) \<Longrightarrow>
@@ -2891,6 +2844,8 @@ lemma mformula_induct[case_names MRel MPred MLet MFrz MLetPast
    (\<And>args \<phi> \<psi> buf nts t aux. P \<phi> \<Longrightarrow> P \<psi> \<Longrightarrow> P (MRelease args \<phi> \<psi> buf nts t aux)) \<Longrightarrow>
    (\<And>p m cs lin \<phi> \<psi> i ybuf. (\<And>\<phi>'. size \<phi>' = size \<phi> \<Longrightarrow> P \<phi>') \<Longrightarrow> P \<psi> \<Longrightarrow>
      P (MLetRec p m cs lin \<phi> \<psi> i ybuf)) \<Longrightarrow>
+   (\<And>A_\<alpha> \<alpha> buf1 args \<phi> \<psi> buf2 nts t aux. P \<alpha> \<Longrightarrow> P \<phi> \<Longrightarrow> P \<psi> \<Longrightarrow>
+     P (MAndRelease A_\<alpha> \<alpha> buf1 args \<phi> \<psi> buf2 nts t aux)) \<Longrightarrow>
    P mf"
 proof (induct "size mf" arbitrary: mf rule: less_induct)
   case less
@@ -2974,6 +2929,9 @@ proof (induct "size mf" arbitrary: mf rule: less_induct)
   next
     case (MLetRec p m cs lin \<phi> \<psi> i ybuf)
     show ?thesis unfolding MLetRec by (rule less.prems(25)) (rule IH, simp add: MLetRec)+
+  next
+    case (MAndRelease A_\<alpha> \<alpha> buf1 args \<phi> \<psi> buf2 nts t aux)
+    show ?thesis unfolding MAndRelease by (rule less.prems(26)) (rule IH, simp add: MAndRelease)+
   qed
 qed
 
@@ -2993,8 +2951,7 @@ proof (induction \<phi> arbitrary: db P P' V n R \<phi>' j \<delta> S E rule: mf
   obtain t1 and t2 where cases: "?case1 t1 t2"
     using MRel(1)
     by (cases rule: wf_mformula.cases)
-      (auto simp: and_release_safe_bounded_def release_safe_0_def always_safe_0_def
-        elim: wf_mformula.cases)
+      (auto elim: wf_mformula.cases)
   moreover have "?case1 t1 t2 \<Longrightarrow> ?case"
     by (auto split: prod.splits intro!: qtable_eq_relI wf_mformula.Eq)
   ultimately show ?case
@@ -3005,12 +2962,10 @@ next
   have inits: "\<phi>' = p \<dagger> ts" "\<forall>x\<in>FV (p \<dagger> ts). x < n" 
     "\<forall>t\<in>set ts. trm.is_Var t \<or> trm.is_Const t"
     using MPred(1) 
-    by (cases rule: wf_mformula.cases, 
-        auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)+
+    by (cases rule: wf_mformula.cases, auto)+
   have wfmf: "wf_mformula \<sigma> (j + \<delta>) P' V n R (MPred p ts mode) (p \<dagger> ts)"
     "MPred p ts mode = MPred p ts (pred_mode_of n ts)"
-    using MPred(1) by (cases rule: wf_mformula.cases, auto intro!: wf_mformula.Pred
-        dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)+
+    using MPred(1) by (cases rule: wf_mformula.cases, auto intro!: wf_mformula.Pred)+
   have mode: "is_copy_pattern n ts \<or> is_simple_pattern ts 0" if "mode \<noteq> Match"
     using that wfmf(2) by (auto simp: pred_mode_of_def split: if_splits)
   show ?case
@@ -3120,7 +3075,7 @@ next
     fb1: "Safety.future_bounded \<phi>1'" and
     cs: "cs = Formula.fv_list \<phi>1'"
     by (cases rule: wf_mformula.cases) 
-      (auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)
+      auto
   from MLet.prems(3) Let obtain E' where
     wty1: "S, E' \<turnstile> \<phi>1'" and
     wty2: "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1')), E \<turnstile> \<phi>2'"
@@ -3173,7 +3128,7 @@ next
         list_all2 (\<lambda>k (yS, yE). frz_row \<sigma> V n R p \<phi>1 \<psi>1 (frz_ext \<sigma> V \<phi>1 NS wS (\<lambda>v k. v \<in> L))
           (frz_ext \<sigma> V \<phi>1 NE wE (\<lambda>_ _. False)) k yS yE) [min jfrz0 pX..<pX] buf)"
     by (cases rule: wf_mformula.cases)
-      ((auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E); blast)
+      (auto; blast)
   note sep_ok = sep_ok0[rule_format] and stock_inv = stock_inv0[rule_format] and sep_inv = sep_inv0[rule_format]
   have fin_val: "frz_fin m (frz_val \<sigma> V \<phi>1 L)" for L
     by (rule frz_fin_val[OF MFrz.prems(2) safe1 fb1 fv(2,1)])
@@ -4631,7 +4586,7 @@ next
       and fb1: "Safety.future_bounded \<phi>1'"
       and cs: "cs = Formula.fv_list \<phi>1'"
     by (cases rule: wf_mformula.cases)
-      (auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)
+      auto
   from MLetPast.prems(3) LetPast obtain E' 
     where wty1: "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1')), E' \<turnstile> \<phi>1'" 
       and wty2: "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1')), E \<turnstile> \<phi>2'"
@@ -4774,7 +4729,7 @@ next
     safe: "safe_formula \<phi>''" and
     cs: "cs = Formula.fv_list \<phi>''"
     by (cases rule: wf_mformula.cases)
-      (auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)
+      auto
   from MAndAssign.prems(3) obtain "S, E \<turnstile> \<phi>''" and "S, E \<turnstile> \<psi>''"
     by (cases rule: wty_formula.cases) (auto simp: \<phi>'_eq)
   with wf_\<phi> wf_envs obtain xs \<phi>\<^sub>n where
@@ -4864,7 +4819,7 @@ next
       and pos_nmem: "\<not> mem I 0 \<longrightarrow> args_pos args"
       and aux: "wf_trigger_aux \<sigma> V R args \<gamma> \<beta> aux (progress \<sigma> P (\<alpha> \<^bold>T I \<beta>) j)"
     by (cases rule: wf_mformula.cases)
-      (auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)    
+      auto
   have "S, E \<turnstile> \<phi>" "S, E \<turnstile> \<alpha>" "S, E \<turnstile> \<beta>" "S, E \<turnstile> \<gamma>"
     using wty_formula_AndD[OF MAndTrigger.prems(3)[unfolded z_eq]]
       wty_formula_TriggerD[of S E \<alpha> I \<beta>] pos wty_formula_NegD[of S E \<gamma>]
@@ -5205,6 +5160,128 @@ next
     using ztuple_eq  
     by (auto simp: z'_def fv_phi_eq z_eq)
 next
+  case (MAndRelease V_\<alpha> \<alpha> buf1 args \<phi> \<psi> buf2 nts t aux db P P' V n R z)
+  from MAndRelease.prems obtain \<alpha>' \<phi>' I \<psi>'
+    where z_eq: "z = Formula.And \<alpha>' (Formula.Release \<phi>' I \<psi>')"
+      and wf_\<alpha>: "wf_mformula \<sigma> j P V n R \<alpha> \<alpha>'"
+      and buf1: "wf_mbufr2' \<sigma> P V j n R \<alpha>' \<phi>' I \<psi>' buf1"
+      and fv_sub: "fv (Formula.Release \<phi>' I \<psi>') \<subseteq> fv \<alpha>'"
+      and wf_\<phi>: "wf_mformula \<sigma> j P V n R \<phi> \<phi>'"
+      and wf_\<psi>: "wf_mformula \<sigma> j P V n R \<psi> \<psi>'"
+      and safe: "safe_formula \<phi>'" "safe_formula \<psi>'"
+      and pos: "args_pos args"
+      and args_ivl: "args_ivl args = I"
+      and args_n: "args_n args = n"
+      and args_L: "args_L args = Formula.fv_list \<phi>'"
+      and args_R: "args_R args = Formula.fv_list \<psi>'"
+      and fv_eq: "Formula.fv \<phi>' = Formula.fv \<psi>'"
+      and nmem: "\<not> mem I 0"
+      and bdd: "bounded I"
+      and fv_n: "\<forall>x\<in>Formula.fv \<psi>'. x < n"
+      and buf2: "wf_mbuf2' \<sigma> P V j n R \<phi>' \<psi>' buf2"
+      and nts: "wf_ts \<sigma> P j \<phi>' \<psi>' nts"
+      and t: "t = (if j = 0 then 0 else \<tau> \<sigma> (min (j - 1) (min (progress \<sigma> P \<phi>' j) (progress \<sigma> P \<psi>' j))))"
+      and aux: "wf_and_release_aux \<sigma> V n R \<phi>' \<psi>' aux (progress \<sigma> P (Formula.Release \<phi>' I \<psi>') j)"
+      and length_aux: "progress \<sigma> P (Formula.Release \<phi>' I \<psi>') j + length aux =
+        min (progress \<sigma> P \<phi>' j) (progress \<sigma> P \<psi>' j)"
+      and V_\<alpha>: "V_\<alpha> = Formula.fv_list \<alpha>'"
+    by (cases rule: wf_mformula.cases) auto
+  have wty: "S, E \<turnstile> \<alpha>'" "S, E \<turnstile> \<phi>'" "S, E \<turnstile> \<psi>'"
+    using wty_formula_AndD[OF MAndRelease.prems(3)[unfolded z_eq]]
+    by (auto elim: wty_formula.cases)
+  from MAndRelease.prems(2) have nts_snoc: "list_all2 (\<lambda>i t. t = \<tau> \<sigma> i)
+    [min (progress \<sigma> P \<phi>' j) (progress \<sigma> P \<psi>' j)..< j + \<delta>] (nts @ map (\<tau> \<sigma>) [j ..< j + \<delta>])"
+    using nts unfolding wf_ts_def
+    by (subst upt_add_eq_append) (auto simp add: wf_envs_progress_le[THEN min.coboundedI1] list.rel_map
+      intro!: list_all2_appendI list.rel_refl)
+  obtain as \<alpha>n where eq_\<alpha>: "meval (j + \<delta>) n (map (\<tau> \<sigma>) [j ..< j + \<delta>]) db \<alpha> = (as, \<alpha>n)"
+    by (elim prod.exhaust)
+  obtain xs \<phi>n where eq_\<phi>: "meval (j + \<delta>) n (map (\<tau> \<sigma>) [j ..< j + \<delta>]) db \<phi> = (xs, \<phi>n)"
+    by (elim prod.exhaust)
+  obtain ys \<psi>n where eq_\<psi>: "meval (j + \<delta>) n (map (\<tau> \<sigma>) [j ..< j + \<delta>]) db \<psi> = (ys, \<psi>n)"
+    by (elim prod.exhaust)
+  obtain aux' buf2' nt nts' where eq1: "mbuf2t_take (\<lambda>l r u aux. aux @ [(u, reorder (args_R args) (args_L args) l, r)])
+      aux (mbuf2_add xs ys buf2) t (nts @ map (\<tau> \<sigma>) [j ..< j + \<delta>]) = (aux', buf2', nt, nts')"
+    by (elim prod_cases4)
+  obtain zs_rel aux'' where eq2: "eval_and_release args nt aux' = (zs_rel, aux'')"
+    by (elim prod.exhaust)
+  obtain zs buf1' where eq3: "mbuf2_take (\<lambda>r1 (V_rel, r2). bin_join V_\<alpha> r1 True V_rel r2)
+      (mbuf2_add as zs_rel buf1) = (zs, buf1')"
+    by (elim prod.exhaust)
+  note IH\<alpha> = MAndRelease.IH(1)[OF wf_\<alpha> MAndRelease.prems(2) wty(1), unfolded eq_\<alpha> prod.case]
+  note IH\<phi> = MAndRelease.IH(2)[OF wf_\<phi> MAndRelease.prems(2) wty(2), unfolded eq_\<phi> prod.case]
+  note IH\<psi> = MAndRelease.IH(3)[OF wf_\<psi> MAndRelease.prems(2) wty(3), unfolded eq_\<psi> prod.case]
+  from update_and_release[OF IH\<phi>[THEN conjunct2] IH\<psi>[THEN conjunct2] eq1 eq2 MAndRelease.prems(2)
+      fv_eq buf2 nts aux args_ivl args_L args_R t length_aux nts_snoc]
+  have wf_aux'': "wf_and_release_aux \<sigma> V n R \<phi>' \<psi>' aux'' (progress \<sigma> P' (Formula.Release \<phi>' I \<psi>') (j + \<delta>))"
+    and len: "progress \<sigma> P' (Formula.Release \<phi>' I \<psi>') (j + \<delta>) + length aux'' =
+      min (progress \<sigma> P' \<phi>' (j + \<delta>)) (progress \<sigma> P' \<psi>' (j + \<delta>))"
+    and zs_rel: "list_all2 (\<lambda>i (dfvs, r). wf_rdfvs dfvs \<sigma> I i (Formula.Release \<phi>' I \<psi>') \<and>
+        sat_table \<sigma> V n R dfvs i (Formula.Release \<phi>' I \<psi>') r)
+      [progress \<sigma> P (Formula.Release \<phi>' I \<psi>') j..<progress \<sigma> P' (Formula.Release \<phi>' I \<psi>') (j + \<delta>)] zs_rel"
+    and nt: "nt = (if j + \<delta> = 0 then 0 else \<tau> \<sigma> (min (j + \<delta> - 1)
+      (min (progress \<sigma> P' \<phi>' (j + \<delta>)) (progress \<sigma> P' \<psi>' (j + \<delta>)))))"
+    by blast+
+  note buf2'_nts' = mbuf2t_take_add'[OF eq1 wf_envs_P_simps[OF MAndRelease.prems(2)] buf2 nts_snoc
+      IH\<phi>[THEN conjunct2] IH\<psi>[THEN conjunct2] le_add1]
+  note buf_and = mbufr2_take_add'[OF eq3 buf1 wf_envs_P_simps(3,1,2)[OF MAndRelease.prems(2)]
+      IH\<alpha>[THEN conjunct2] zs_rel le_add1]
+  have wf_new: "wf_mformula \<sigma> (j + \<delta>) P' V n R (MAndRelease V_\<alpha> \<alpha>n buf1' args \<phi>n \<psi>n buf2' nts' nt aux'') z"
+    unfolding z_eq V_\<alpha>
+    by (rule wf_mformula.And_Release[OF IH\<alpha>[THEN conjunct1] buf_and(1) fv_sub IH\<phi>[THEN conjunct1]
+        IH\<psi>[THEN conjunct1] safe pos args_ivl args_n args_L args_R fv_eq nmem bdd fv_n buf2'_nts' nt
+        wf_aux'' len])
+  have fvl_R: "Formula.fv_list (Formula.Release \<phi>' I \<psi>') = Formula.fv_list \<psi>'"
+    using fv_eq by (simp add: cols_union_subset)
+  have fv_R: "Formula.fv (Formula.Release \<phi>' I \<psi>') = Formula.fv \<psi>'"
+    using fv_eq by simp
+  have out: "list_all2 (\<lambda>i. sat_table \<sigma> V n R (Formula.fv_list z) i z)
+      [progress \<sigma> P z j..<progress \<sigma> P' z (j + \<delta>)] zs"
+  proof -
+    have fvl: "Formula.fv_list z = Formula.fv_list \<alpha>'"
+      using fv_sub by (simp add: z_eq cols_union_subset)
+    have prog: "progress \<sigma> Q z k =
+        min (progress \<sigma> Q \<alpha>' k) (progress \<sigma> Q (Formula.Release \<phi>' I \<psi>') k)" for Q k
+      by (simp add: z_eq)
+    show ?thesis
+      unfolding fvl prog
+    proof (rule list_all2_mono[OF buf_and(2)], elim exE conjE)
+      fix i Z X V_Y Y
+      assume X: "sat_table \<sigma> V n R (Formula.fv_list \<alpha>') i \<alpha>' X"
+        and dfvs: "wf_rdfvs V_Y \<sigma> I i (Formula.Release \<phi>' I \<psi>')"
+        and Y: "sat_table \<sigma> V n R V_Y i (Formula.Release \<phi>' I \<psi>') Y"
+        and Z: "Z = (case (V_Y, Y) of (V_rel, r2) \<Rightarrow> bin_join V_\<alpha> X True V_rel r2)"
+      have V_Y: "V_Y = [] \<and> (\<forall>k\<ge>i. \<not> mem I (\<tau> \<sigma> k - \<tau> \<sigma> i)) \<or> V_Y = Formula.fv_list \<psi>'"
+        using dfvs unfolding wf_rdfvs_def fvl_R by (auto split: if_splits)
+      then have dist: "distinct V_Y" and sub: "set V_Y \<subseteq> set (Formula.fv_list \<alpha>')"
+        using fv_sub fv_R by auto
+      have sat_R: "Formula.sat \<sigma> V (val n V_Y (restrict V_Y (Formula.fv_list \<alpha>') x)) i (Formula.Release \<phi>' I \<psi>') \<longleftrightarrow>
+          Formula.sat \<sigma> V (val n (Formula.fv_list \<alpha>') x) i (Formula.Release \<phi>' I \<psi>')" for x
+        using V_Y
+      proof
+        assume "V_Y = [] \<and> (\<forall>k\<ge>i. \<not> mem I (\<tau> \<sigma> k - \<tau> \<sigma> i))"
+        then show ?thesis
+          by auto
+      next
+        assume V_Y: "V_Y = Formula.fv_list \<psi>'"
+        show ?thesis
+          unfolding V_Y by (rule sat_restrict) (use fv_R in auto)
+      qed
+      have sat_And: "Formula.sat \<sigma> V v i z \<longleftrightarrow>
+          Formula.sat \<sigma> V v i \<alpha>' \<and> Formula.sat \<sigma> V v i (Formula.Release \<phi>' I \<psi>')" for v
+        by (simp add: z_eq del: sat_release_eq)
+      show "sat_table \<sigma> V n R (Formula.fv_list \<alpha>') i z Z"
+        unfolding Z V_\<alpha> prod.case
+        by (rule qtable_bin_join_mem_restr[OF X Y distinct_fvi_list dist])
+          (auto simp: cols_union_subset[OF sub] sat_restrict sat_R sat_And simp del: sat.simps sat_release_eq)
+    qed
+  qed
+  have meval_eq: "meval (j + \<delta>) n (map (\<tau> \<sigma>) [j..<j + \<delta>]) db (MAndRelease V_\<alpha> \<alpha> buf1 args \<phi> \<psi> buf2 nts t aux) =
+      (zs, MAndRelease V_\<alpha> \<alpha>n buf1' args \<phi>n \<psi>n buf2' nts' nt aux'')"
+    by (simp add: eq_\<alpha> eq_\<phi> eq_\<psi> eq1 eq2 eq3 Let_def)
+  show ?case
+    unfolding meval_eq prod.case using wf_new out by (rule conjI)
+next
   case (MAndRel cs \<phi> conf)
   obtain t1 p c t2 where conf: "conf = (t1, p, c, t2)"
     by (cases conf)
@@ -5216,7 +5293,7 @@ next
     safe: "safe_formula \<phi>''" and
     cs: "cs = Formula.fv_list \<phi>''"
     by (cases rule: wf_mformula.cases)
-      (auto simp: conf dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)
+      (auto simp: conf)
   from MAndRel.prems(3) obtain "S, E \<turnstile> \<phi>''" and "S, E \<turnstile> \<psi>''"
     by (cases rule: wty_formula.cases) (auto simp: \<phi>'_eq)
   with wf_\<phi> MAndRel.prems(2) obtain xs \<phi>\<^sub>n where
@@ -5272,7 +5349,7 @@ next
       and cs: "cs = Formula.fv_list (Formula.Ands l')"
       and \<phi>'_eq: "\<phi>' = Formula.Ands l'"
     by (cases rule: wf_mformula.cases) 
-      (auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)
+      auto
   have progress_eq: "progress \<sigma> P'  (\<And>\<^sub>F l') (j + \<delta>) =
       Mini (progress \<sigma> P (\<And>\<^sub>F l') j) (map (\<lambda>\<psi>. progress \<sigma> P' \<psi> (j + \<delta>)) (pos @ map remove_neg neg))"
     using \<open>pos \<noteq> []\<close> posneg
@@ -5377,18 +5454,15 @@ next
   subsubsection \<open>Or, Neg, Exists and Agg\<close>
 
   case (MOr cs1 \<phi> cs2 \<psi> buf)
-  from MOr.prems obtain \<phi>'' \<psi>'' \<alpha>' J where
-    \<phi>'_eq: "\<phi>' = \<phi>'' \<or>\<^sub>F \<psi>'' \<or> \<phi>' = \<alpha>' \<and>\<^sub>F (\<phi>'' \<^bold>R J \<psi>'')"
-    by (cases rule: wf_mformula.cases)
-      auto
+  from MOr.prems obtain \<phi>'' \<psi>'' where phi'_eq: "\<phi>' = \<phi>'' \<or>\<^sub>F \<psi>''"
+    by (cases rule: wf_mformula.cases) auto
   have pred_mappings: "rel_mapping (\<le>) P P'"
     "pred_mapping (\<lambda>x. x \<le> j) P"
     "pred_mapping (\<lambda>x. x \<le> j + \<delta>) P'"
     using MOr.prems by auto
   have wty_phi: "S, E \<turnstile> \<phi>''" 
     and wty_psi: "S, E \<turnstile> \<psi>''"
-    and wty_alpha: "\<phi>' = \<alpha>' \<and>\<^sub>F (\<phi>'' \<^bold>R J \<psi>'') \<Longrightarrow> S, E \<turnstile> \<alpha>'"
-    using \<phi>'_eq MOr.prems(3) by (auto dest: wty_formulaD)
+    using phi'_eq MOr.prems(3) by (auto dest: wty_formulaD)
   obtain \<phi>s \<phi>\<^sub>M and \<psi>s \<psi>\<^sub>M and \<phi>\<psi>s buf'
     where meval_defs: "meval (j + \<delta>) n (map (\<tau> \<sigma>) [j..<j + \<delta>]) db \<phi> = (\<phi>s, \<phi>\<^sub>M)"
       "meval (j + \<delta>) n (map (\<tau> \<sigma>) [j..<j + \<delta>]) db \<psi> = (\<psi>s, \<psi>\<^sub>M)"
@@ -5434,56 +5508,15 @@ next
     ultimately show ?thesis
       using mbuf'_obs(1) by blast
   qed
-  {assume phi'_eq: "\<phi>' = \<phi>'' \<or>\<^sub>F \<psi>''"
-    have fv: "fv \<phi>'' = fv \<psi>''"
-      using MOr.prems(1) unfolding phi'_eq by (cases rule: wf_mformula.cases) auto
-    have fvl: "Formula.fv_list \<phi>' = Formula.fv_list \<phi>''"
-      unfolding phi'_eq using fv by (simp add: cols_union_subset)
-    have sat: "Formula.sat \<sigma> V v i \<phi>' \<longleftrightarrow> Formula.sat \<sigma> V v i (\<phi>'' \<or>\<^sub>F \<psi>'')" for v i
-      by (simp add: phi'_eq)
-    from or_step[OF MOr.prems(1)[unfolded phi'_eq] wty_phi wty_psi sat]
-    have ?case
-      unfolding meval_eq fvl prod.case by (simp add: phi'_eq)
-  } moreover {
-    let ?ff = "\<not>\<^sub>F Formula.eventually J Formula.TT" 
-      and ?Rbdd = "release_safe_bounded \<phi>'' J \<psi>''"
-      and ?AndRbdd = "and_release_safe_bounded \<alpha>' \<phi>'' J \<psi>''"
-    assume phi'_eq: "\<phi>' = \<alpha>' \<and>\<^sub>F (\<phi>'' \<^bold>R J \<psi>'')"
-    hence wtys: "S, E \<turnstile> \<alpha>' \<and>\<^sub>F ?ff" "S, E \<turnstile> \<alpha>' \<and>\<^sub>F ?Rbdd"
-      using wty_phi wty_psi wty_alpha[OF phi'_eq]
-      by (auto simp: Formula.eventually_def release_safe_bounded_def 
-          always_safe_bounded_def once_def intro!: wty_formula.intros)
-    from MOr.prems have "\<not> mem J 0" and "bounded J" 
-      and fvs: "FV \<phi>'' = FV \<psi>''" "FV \<psi>'' \<subseteq> FV \<alpha>'"
-      and safes: "safe_formula \<alpha>'" "safe_formula ?Rbdd"
-      by (cases rule: wf_mformula.cases; force simp: phi'_eq)+
-    from MOr.prems have wf_MOr: "wf_mformula \<sigma> j P V n R (MOr cs1 \<phi> cs2 \<psi> buf) ?AndRbdd"
-      by (cases rule: wf_mformula.cases; clarsimp simp: phi'_eq)
-    have sat: "Formula.sat \<sigma> V v i \<phi>' \<longleftrightarrow> Formula.sat \<sigma> V v i (Formula.Or (\<alpha>' \<and>\<^sub>F ?ff) (\<alpha>' \<and>\<^sub>F ?Rbdd))" for v i
-      unfolding phi'_eq sat_and_release_rewrite[OF \<open>bounded J\<close> \<open>\<not> mem J 0\<close>]
-      by (simp only: and_release_safe_bounded_def)
-    note step = or_step[OF wf_MOr[unfolded and_release_safe_bounded_def] wtys sat]
-    have fvl: "Formula.fv_list \<phi>' = Formula.fv_list (\<alpha>' \<and>\<^sub>F ?ff)"
-      using fvs unfolding phi'_eq
-      by (simp add: Formula.eventually_def Formula.TT_def cols_union_subset)
-    have "wf_mformula \<sigma> (j + \<delta>) P' V n R (MOr cs1 \<phi>\<^sub>M cs2 \<psi>\<^sub>M buf') (\<alpha>' \<and>\<^sub>F (\<phi>'' \<^bold>R J \<psi>''))"
-      using step
-      by (intro wf_mformula.And_Release[OF \<open>\<not> mem J 0\<close> \<open>bounded J\<close> fvs(1,2) safes])
-        (simp_all add: and_release_safe_bounded_def)
-    moreover have "list_all2 (\<lambda>i. sat_table \<sigma> V n R (Formula.fv_list \<phi>') i \<phi>')
-       [progress \<sigma> P \<phi>' j..<progress \<sigma> P' \<phi>' (j + \<delta>)] \<phi>\<psi>s"
-    proof -
-      have prog: "progress \<sigma> Q \<phi>' k = progress \<sigma> Q (Formula.Or (\<alpha>' \<and>\<^sub>F ?ff) (\<alpha>' \<and>\<^sub>F ?Rbdd)) k" for Q k
-        unfolding phi'_eq progress_and_release_rewrite_bounded[OF \<open>\<not> mem J 0\<close> \<open>bounded J\<close>, symmetric]
-        by (simp only: and_release_safe_bounded_def)
-      show ?thesis
-        unfolding prog fvl using step by blast
-    qed
-    ultimately have ?case
-      unfolding meval_eq phi'_eq prod.case by (rule conjI)
-  }
-  ultimately show ?case
-    using \<phi>'_eq by metis
+  have fv: "fv \<phi>'' = fv \<psi>''"
+    using MOr.prems(1) unfolding phi'_eq by (cases rule: wf_mformula.cases) auto
+  have fvl: "Formula.fv_list \<phi>' = Formula.fv_list \<phi>''"
+    unfolding phi'_eq using fv by (simp add: cols_union_subset)
+  have sat: "Formula.sat \<sigma> V v i \<phi>' \<longleftrightarrow> Formula.sat \<sigma> V v i (\<phi>'' \<or>\<^sub>F \<psi>'')" for v i
+    by (simp add: phi'_eq)
+  from or_step[OF MOr.prems(1)[unfolded phi'_eq] wty_phi wty_psi sat]
+  show ?case
+    unfolding meval_eq fvl prod.case by (simp add: phi'_eq)
 next
   case (MNeg \<phi>)
   have *: "qtable [] R' (\<lambda>v. P v) (X :: event_data table) \<Longrightarrow>
@@ -5492,7 +5525,7 @@ next
   from MNeg.prems obtain \<phi>'' where \<phi>'_eq: "\<phi>' = formula.Neg \<phi>''"
     and wf: "wf_mformula \<sigma> j P V n R \<phi> \<phi>''" and fv: "fv \<phi>'' = {}" and safe: "safe_formula \<phi>''"
     by (cases rule: wf_mformula.cases) 
-      (auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)
+      auto
   from fv have fvl: "Formula.fv_list \<phi>'' = []"
     using set_fvi_list[of 0 \<phi>''] by (simp del: set_fvi_list)
   from MNeg.prems(3) have "S, E \<turnstile> \<phi>''"
@@ -5509,7 +5542,7 @@ next
     and wf: "wf_mformula \<sigma> j P V (Suc n) (lift_envs R) \<phi> \<phi>''" and safe: "safe_formula \<phi>''"
     and cs: "cs = Formula.fv_list \<phi>''"
     by (cases rule: wf_mformula.cases)
-      (auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)
+      auto
   from MExists.prems(3) obtain t' where wty: "S, case_nat t' E \<turnstile> \<phi>''"
     by (cases rule: wty_formula.cases) (auto simp: \<phi>'_eq)
   obtain xs \<phi>n where eq_\<phi>: "meval (j + \<delta>) (Suc n) (map (\<tau> \<sigma>) [j ..< j + \<delta>]) db \<phi> = (xs, \<phi>n)"
@@ -5825,8 +5858,7 @@ next
     "args_R args = Formula.fv_list \<psi>''" "args_pos args = pos"
     "mem_restr R = mem_restr (lift_envs' (length (agg_tys args)) R')" "agg_n args = n'"
     by (cases rule: wf_mformula.cases)
-      (auto simp: Sincep_def 
-        dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E split: if_splits)
+      (auto simp: Sincep_def split: if_splits)
 
   obtain E' where wty_Since: "S, E' \<turnstile> Formula.Since \<phi>''' I \<psi>''"
   proof (cases "args_agg args")
@@ -5900,7 +5932,7 @@ next
     and length_aux: "progress \<sigma> P (Formula.Until \<phi>''' I \<psi>'') j + length_muaux args aux =
       min (progress \<sigma> P \<phi>'' j) (progress \<sigma> P \<psi>'' j)"
     by (cases rule: wf_mformula.cases) 
-      (auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)
+      auto
   obtain E' where wty_Until: "S, E' \<turnstile> Formula.Until \<phi>''' I \<psi>''"
   proof (cases "args_agg args")
     case None
@@ -6002,7 +6034,7 @@ next
       and fv_l_n: "\<forall>x\<in>fv \<beta>. x < n"
       and mem0: "mem I 0"
     by (cases rule: wf_mformula.cases)
-      (auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)
+      auto
 
   have "S, E \<turnstile> \<alpha>" "S, E \<turnstile> \<beta>" "S, E \<turnstile> \<gamma>"
     using wty_formula_TriggerD[OF MTrigger.prems(3)[unfolded phi'_eq]] 
@@ -6427,7 +6459,7 @@ next
     and cs: "cs = regex_cols r"
     and dss: "dss = map Formula.fv_list \<psi>s"
     by (cases rule: wf_mformula.cases)
-      (auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)
+      auto
   have wty: "\<forall>\<psi>\<in>set \<psi>s. S, E \<turnstile> \<psi>"
   proof
     fix \<psi>
@@ -6492,7 +6524,7 @@ next
     and cs: "cs = regex_cols r"
     and dss: "dss = map Formula.fv_list \<psi>s"
     by (cases rule: wf_mformula.cases)
-      (auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)
+      auto
   have wty: "\<forall>\<psi>\<in>set \<psi>s. S, E \<turnstile> \<psi>"
   proof
     fix \<psi>
@@ -6673,7 +6705,7 @@ next
   then obtain t where "\<forall>x\<in>fv_trm t. x < n" "Formula.is_Var t \<or> Formula.is_Const t"
     "mt = mtrm_of_trm t" "\<phi>' = Formula.TP t" "i = j"
     by (cases rule: wf_mformula.cases) 
-      (auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)
+      auto
   then show ?case
     by (auto simp add: list.rel_map intro!: wf_mformula.MTP list.rel_refl qtable_eval_mtrm)
 next
@@ -6681,7 +6713,7 @@ next
   then obtain t where "\<forall>x\<in>fv_trm t. x < n" "Formula.is_Var t \<or> Formula.is_Const t"
     "mt = mtrm_of_trm t" "\<phi>' = Formula.TS t"
     by (cases rule: wf_mformula.cases) 
-      (auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)
+      auto
   then show ?case
     by (auto simp add: list.rel_map intro!: wf_mformula.MTS list.rel_refl qtable_eval_mtrm)
 next
@@ -6705,7 +6737,7 @@ next
     and cs: "cs = Formula.fv_list \<phi>1'"
     and linp: "lin \<Longrightarrow> letrec_linear ?pn \<phi>1'"
     by (cases rule: wf_mformula.cases)
-      (auto dest: wf_mformula_and_release_safe_bddE wf_mformula_and_release_safe0E)
+      auto
   have lin': "lin \<longrightarrow> letrec_linear ?pn \<phi>1'"
     using linp by blast
   define L where "L = letrec_sat m (letrec_F \<sigma> V ?pn \<phi>1')"

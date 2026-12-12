@@ -1,6 +1,6 @@
 (*<*)
 theory Exec_Eval_Simulation
-  imports "Monitor_Exec.Exec_Eval" Window_Dispatch_Simulation Release_Window_Simulation Trigger_Window_Simulation Good_Kernel_Calls "Monitor_Impl_Proof.Monitor_Instance_Valid"
+  imports "Monitor_Exec.Exec_Eval" Window_Dispatch_Simulation Release_Window_Simulation Trigger_Window_Simulation And_Release_Window_Simulation Good_Kernel_Calls "Monitor_Impl_Proof.Monitor_Instance_Valid"
 begin
 (*>*)
 
@@ -376,6 +376,138 @@ proof -
     unfolding erelease_rel_def using w2 e2 f2 f1 unt ntdn sn1 un sub1 bound by fastforce
   then show ?thesis using dz dn dns dbf lb1 lb2 bfs by simp
 qed
+
+subsection \<open>Release structure in a conjunction\<close>
+
+lemma eandrelease_step_rel:
+  assumes fR: "eframe kR cR" and fL: "eframe kL cL" and LR: "set kL = set kR"
+    and aL: "args_L args = kL" and aR: "args_R args = kR" and pos: "args_pos args"
+    and n0: "\<not> mem (args_ivl args) 0"
+    and rel: "eandrel_rel kR cR kL cL args tw t aux daux buf dbuf nts"
+    and ta: "list_all (ftable kL) as" and tb: "list_all (ftable kR) bs"
+    and s: "sorted tss" and bnd: "\<forall>u \<in> set tss. tw \<le> u"
+    and we: "mbuf2t_take (\<lambda>l r u aux. aux @ [(u, reorder (args_R args) (args_L args) l, r)]) aux
+      (mbuf2_add as bs buf) t (nts @ tss) = (aux1, buf1, nt, nts1)"
+    and de: "mbuf2t_take (\<lambda>l r u ax. rw_update (eargs cR cL args) u l r ax) daux
+      (mbuf2_add (map (etabc kL cL) as) (map (etabc kR cR) bs) dbuf) t (nts @ tss)
+      = (daux1, dbuf1, dnt, dnts1)"
+    and wev: "eval_and_release args nt aux1 = (zs, aux2)"
+    and dev: "rw_eval (eargs cR cL args) dnt daux1 = (dzs, daux2)"
+  shows "list_all2 (etres kR cR) zs dzs \<and> dnt = nt \<and> dnts1 = nts1 \<and>
+     eandrel_rel kR cR kL cL args (enext tw tss) nt aux2 daux2 buf1 dbuf1 nts1"
+proof -
+  have c: "cL = cR" by (rule eframe_same_set[OF fL fR LR])
+  have n0': "\<not> memL (args_ivl args) 0" using n0 by simp
+  let ?a = "eargs cR cR args" and ?m = "emsk cR cR"
+  obtain cur where wa: "\<forall>x \<in> set aux. ftable kR (fst (snd x)) \<and> ftable kR (snd (snd x))"
+    and rr: "rrel ?a ?m cur daux (eauxlist3 kR cR kR cR aux)"
+    and o0: "fst (snd (snd daux)) = []" and ct: "cur \<le> t" and ttw: "t \<le> tw"
+    and lu: "list_all (ftable kL) (fst buf)" and lv: "list_all (ftable kR) (snd buf)"
+    and sn: "sorted nts" and cn: "\<forall>u \<in> set nts. cur \<le> u \<and> u \<le> tw"
+    and dbe: "dbuf = (map (etabc kL cL) (fst buf), map (etabc kR cR) (snd buf))"
+    using rel unfolding eandrel_rel_def by blast
+  define us where "us = fst buf @ as"
+  define vs where "vs = snd buf @ bs"
+  have ma: "mbuf2_add as bs buf = (us, vs)" by (cases buf) (simp add: us_def vs_def)
+  have mda: "mbuf2_add (map (etabc kL cL) as) (map (etabc kR cR) bs) dbuf
+      = (map (etabc kL cL) us, map (etabc kR cR) vs)"
+    unfolding dbe us_def vs_def by (cases buf) simp
+  have lus: "list_all (ftable kL) us" using lu ta by (simp add: us_def)
+  have lvs: "list_all (ftable kR) vs" using lv tb by (simp add: vs_def)
+  define Rel :: "ts \<Rightarrow> (ts \<times> event_data table \<times> event_data table) list \<Rightarrow> event_data rwaux \<Rightarrow> bool" where
+    "Rel = (\<lambda>u z z'. (\<forall>x \<in> set z. ftable kR (fst (snd x)) \<and> ftable kR (snd (snd x))) \<and>
+      rrel ?a ?m u z' (eauxlist3 kR cR kR cR z))"
+  have step: "Rel t' (z @ [(t', reorder (args_R args) (args_L args) a, b)])
+      (rw_update (eargs cR cL args) t' (etabc kL cL a) (etabc kR cR b) z')"
+    if a: "a \<in> set us" and b: "b \<in> set vs" and r: "Rel u z z'" and ut: "u \<le> t'"
+    for a b t' u z z'
+  proof -
+    have t1: "ftable kL a" and t2: "ftable kR b" using a b lus lvs by (auto simp: list_all_iff)
+    have w: "\<forall>x \<in> set z. ftable kR (fst (snd x)) \<and> ftable kR (snd (snd x))"
+      and e: "rrel ?a ?m u z' (eauxlist3 kR cR kR cR z)" using r by (simp_all add: Rel_def)
+    have er: "etabc kR cR (reorder kR kL a) = etabc kL cL a" and fr: "ftable kR (reorder kR kL a)"
+      using etabc_reorder_same[OF fR fL LR t1] by simp_all
+    have "rrel ?a ?m t' (rw_update ?a t' (etabc kL cL a) (etabc kR cR b) z')
+        (eauxlist3 kR cR kR cR z @ [(t', etabc kL cL a, etabc kR cR b)])"
+      by (rule rrel_update[OF e ut]) (use n0' in simp)
+    then show ?thesis using w fr t2 er by (simp add: Rel_def aL aR c eauxlist3_def)
+  qed
+  have sts: "sorted (nts @ tss)"
+    using sn s cn bnd by (fastforce simp: sorted_append intro: order_trans)
+  have cts: "\<forall>u \<in> set (nts @ tss). cur \<le> u" using cn bnd ct ttw by fastforce
+  have tdn: "t \<le> enext tw tss" using ttw enext_ge[OF bnd] by simp
+  have bound: "\<forall>v \<in> set (nts @ tss). v \<le> enext tw tss"
+    using cn enext_ge[OF bnd] enext_bound[OF s] by fastforce
+  obtain b1 b2 where bfs: "buf1 = (b1, b2)" by (cases buf1)
+  have we': "mbuf2t_take (\<lambda>l r u aux. aux @ [(u, reorder (args_R args) (args_L args) l, r)]) aux (us, vs) t (nts @ tss)
+      = (aux1, (b1, b2), nt, nts1)" using we unfolding ma bfs by simp
+  have de': "mbuf2t_take (\<lambda>l r u ax. rw_update (eargs cR cL args) u l r ax) daux
+      (map (etabc kL cL) us, map (etabc kR cR) vs) t (nts @ tss) = (daux1, dbuf1, dnt, dnts1)"
+    using de unfolding mda by simp
+  have vr: "Rel cur aux daux" using wa rr by (simp add: Rel_def)
+  have R: "(\<exists>u. Rel u aux1 daux1 \<and> u \<le> nt \<and> (\<forall>v \<in> set nts1. u \<le> v)) \<and> sorted nts1 \<and>
+      (nt = t \<or> nt \<in> set (nts @ tss)) \<and> set nts1 \<subseteq> set (nts @ tss) \<and>
+      dbuf1 = (map (etabc kL cL) b1, map (etabc kR cR) b2) \<and> dnt = nt \<and> dnts1 = nts1"
+    by (rule mbuf2t_take_rel_ts[OF step vr ct sts cts we' de'])
+  obtain u where vu: "Rel u aux1 daux1" and unt: "u \<le> nt" using R by blast
+  have dn: "dnt = nt" and dns: "dnts1 = nts1" and sn1: "sorted nts1"
+    and sub1: "set nts1 \<subseteq> set (nts @ tss)"
+    and dbf: "dbuf1 = (map (etabc kL cL) b1, map (etabc kR cR) b2)" using R by blast+
+  have ntdn: "nt \<le> enext tw tss" using R tdn bound by blast
+  have ntn: "\<forall>v \<in> set nts1. nt \<le> v"
+  proof (cases nts1)
+    case (Cons v0 vs0)
+    have "nt = v0" using mbuf2t_take_nt[OF we'] Cons by simp
+    then show ?thesis using sn1 Cons by auto
+  qed simp
+  have w1: "\<forall>x \<in> set aux1. ftable kR (fst (snd x)) \<and> ftable kR (snd (snd x))"
+    and e1: "rrel ?a ?m u daux1 (eauxlist3 kR cR kR cR aux1)" using vu by (simp_all add: Rel_def)
+  define k where "k = length (takeWhile (\<lambda>x. \<not> memR (args_ivl args) (nt - fst x)) aux1)"
+  have ev: "zs = map (\<lambda>i. release_verdict args (drop i aux1)) [0..<k]" "aux2 = drop k aux1"
+    using wev by (simp_all add: eval_and_release_def k_def case_prod_beta' Let_def)
+  have dev': "rw_eval ?a nt daux1 = (dzs, daux2)" using dev by (simp add: c dn)
+  have n0a: "\<not> memL (args_ivl ?a) 0" using n0' by simp
+  note re = rrel_eval[OF e1 unt n0a dev']
+  have kk: "length (takeWhile (\<lambda>x. \<not> memR (args_ivl args) (nt - fst x)) (eauxlist3 kR cR kR cR aux1)) = k"
+    unfolding k_def by (rule length_takeWhile_eauxlist3[where P = "\<lambda>u. \<not> memR (args_ivl args) (nt - u)"])
+  have lk: "length dzs = k" using re n0' kk by simp
+  have dz: "dzs = map (\<lambda>i. rres ?a ?m (drop i (eauxlist3 kR cR kR cR aux1))) [0..<k]"
+    using re n0' lk by simp
+  have r2: "rrel ?a ?m nt daux2 (eauxlist3 kR cR kR cR aux2)"
+  proof -
+    have "rrel ?a ?m nt daux2 (drop (length dzs) (eauxlist3 kR cR kR cR aux1))" using re n0' by blast
+    then show ?thesis by (simp only: lk ev(2) drop_eauxlist3)
+  qed
+  have o2: "fst (snd (snd daux2)) = []"
+    using dev' unfolding rw_eval_def by (auto split: prod.splits)
+  have sa1: "List.sorted (map fst aux1)"
+    using e1 by (simp add: rrel_def Let_def eauxlist3_def comp_def case_prod_beta')
+  have kl: "k \<le> length aux1" by (simp add: k_def length_takeWhile_le)
+  have l2: "list_all2 (etres kR cR) zs dzs"
+  proof (rule list_all2_all_nthI)
+    show "length zs = length dzs" using ev lk by simp
+    fix i assume "i < length zs"
+    then have i: "i < k" using ev by simp
+    have "etres kR cR (release_verdict args (drop i aux1)) (rres ?a ?m (eauxlist3 kR cR kR cR (drop i aux1)))"
+      by (rule etres_release_verdict[OF fR _ _ aR pos])
+        (use sa1 w1 in \<open>auto simp: drop_map[symmetric] sorted_wrt_drop dest: in_set_dropD\<close>)
+    then show "etres kR cR (zs ! i) (dzs ! i)" using i by (simp add: ev dz drop_eauxlist3)
+  qed
+  have w2: "\<forall>x \<in> set aux2. ftable kR (fst (snd x)) \<and> ftable kR (snd (snd x))"
+    using w1 by (auto simp: ev dest: in_set_dropD)
+  have sb: "set b1 \<subseteq> set us \<and> set b2 \<subseteq> set vs" by (rule mbuf2t_take_sub[OF we'])
+  have lb1: "list_all (ftable kL) b1" using sb lus by (auto simp: list_all_iff)
+  have lb2: "list_all (ftable kR) b2" using sb lvs by (auto simp: list_all_iff)
+  have "eandrel_rel kR cR kL cL args (enext tw tss) nt aux2 daux2 buf1 dbuf1 nts1"
+    unfolding eandrel_rel_def using w2 r2 o2 ntdn lb1 lb2 sn1 ntn sub1 bound dbf bfs
+    by (intro exI[of _ nt]) auto
+  then show ?thesis using l2 dn dns by simp
+qed
+
+
+lemma eandrel_rel_init: "eandrel_rel kR cR kL cL args tw 0 [] (rw_init (emsk cR cR)) ([], []) ([], []) []"
+  unfolding eandrel_rel_def using rrel_init[of "eargs cR cR args" "emsk cR cR"]
+  by (intro exI[of _ 0]) (simp add: eauxlist3_def rw_init_def)
 
 subsection \<open>Trigger structure\<close>
 
@@ -3399,6 +3531,104 @@ next
       by (rule esim.EsMatchF[OF wf sr okm fvA dm
             mrsd dsse lcs _ _ fas csub _ pe _ un rel3])
         (use lL lLd dl2 dl0 bf2 ub in auto)
+  qed
+next
+  case (EsAndRelease ks cs n tw \<alpha>d \<alpha> kL cL \<phi>d \<phi> kR cR \<psi>d \<psi> args dags pl buf1 dbf1 t aux daux buf2 dbf2 nts dnts)
+  note wf = EsAndRelease.hyps(1)
+    and sim0 = EsAndRelease.hyps(2) and IH0 = EsAndRelease.hyps(3)
+    and sim1 = EsAndRelease.hyps(4) and IH1 = EsAndRelease.hyps(5)
+    and sim2 = EsAndRelease.hyps(6) and IH2 = EsAndRelease.hyps(7)
+    and LR = EsAndRelease.hyps(8) and subR = EsAndRelease.hyps(9)
+    and aL = EsAndRelease.hyps(10) and aR = EsAndRelease.hyps(11)
+    and pos = EsAndRelease.hyps(12) and n0 = EsAndRelease.hyps(13)
+    and dag = EsAndRelease.hyps(14) and ple = EsAndRelease.hyps(15)
+    and bf1 = EsAndRelease.hyps(16) and rel = EsAndRelease.hyps(17) and ne = EsAndRelease.hyps(18)
+    and kg = EsAndRelease.prems(4) and sts = kgood_sorted[OF EsAndRelease.prems(4)]
+    and mts = EsAndRelease.prems(1) and m = EsAndRelease.prems(2)
+  have kg0: "kgood n ks j ts db \<alpha>" and kg1: "kgood n kL j ts db \<phi>" and kg2: "kgood n kR j ts db \<psi>"
+    using kgood_MAndRelease[OF kg] aL aR by simp_all
+  obtain as \<alpha>2 where e0: "meval j n ts db \<alpha> = (as, \<alpha>2)" by (cases "meval j n ts db \<alpha>")
+  obtain xs1 \<phi>2 where e1: "meval j n ts db \<phi> = (xs1, \<phi>2)" by (cases "meval j n ts db \<phi>")
+  obtain ys1 \<psi>2 where e2: "meval j n ts db \<psi> = (ys1, \<psi>2)" by (cases "meval j n ts db \<psi>")
+  obtain aux1 buf2' nt nts2 where e3: "mbuf2t_take (\<lambda>l r u aux. aux @ [(u, reorder (args_R args) (args_L args) l, r)])
+      aux (mbuf2_add xs1 ys1 buf2) t (nts @ ts) = (aux1, buf2', nt, nts2)"
+    by (cases "mbuf2t_take (\<lambda>l r u aux. aux @ [(u, reorder (args_R args) (args_L args) l, r)])
+      aux (mbuf2_add xs1 ys1 buf2) t (nts @ ts)")
+  obtain ws aux2 where e4: "eval_and_release args nt aux1 = (ws, aux2)"
+    by (cases "eval_and_release args nt aux1")
+  obtain zs buf1' where e5: "mbuf2_take (\<lambda>r1 (V, r2). bin_join ks r1 True V r2)
+      (mbuf2_add as ws buf1) = (zs, buf1')"
+    by (cases "mbuf2_take (\<lambda>r1 (V, r2). bin_join ks r1 True V r2) (mbuf2_add as ws buf1)") auto
+  have x: "xs = zs"
+    and f: "\<phi>' = mformula.MAndRelease ks \<alpha>2 buf1' args \<phi>2 \<psi>2 buf2' nts2 nt aux2"
+    using m e0 e1 e2 e3 e4 e5 by (simp_all del: bin_join.simps)
+  have sz0: "size \<alpha> \<le> NN" and sz1: "size \<phi> \<le> NN" and sz2: "size \<psi> \<le> NN"
+    by (rule order_trans[OF _ EsAndRelease.prems(3)], simp)+
+  obtain \<alpha>d2 where d0: "eeval j ts db \<alpha>d = (map (etabc ks cs) as, \<alpha>d2)"
+    and s0: "esim n ks cs (enext tw ts) \<alpha>d2 \<alpha>2" using IH0[OF mts e0 sz0 kg0] by blast
+  obtain \<phi>d2 where d1: "eeval j ts db \<phi>d = (map (etabc kL cL) xs1, \<phi>d2)"
+    and s1: "esim n kL cL (enext tw ts) \<phi>d2 \<phi>2" using IH1[OF mts e1 sz1 kg1] by blast
+  obtain \<psi>d2 where d2: "eeval j ts db \<psi>d = (map (etabc kR cR) ys1, \<psi>d2)"
+    and s2: "esim n kR cR (enext tw ts) \<psi>d2 \<psi>2" using IH2[OF mts e2 sz2 kg2] by blast
+  have fL: "eframe kL cL" by (rule esim_dframe[OF sim1])
+  have fR: "eframe kR cR" by (rule esim_dframe[OF sim2])
+  have t0: "list_all (ftable ks) as"
+    by (rule kgood_tables[OF kg0 e0])
+  have ta: "list_all (ftable kL) xs1"
+    by (rule kgood_tables[OF kg1 e1])
+  have tb: "list_all (ftable kR) ys1"
+    by (rule kgood_tables[OF kg2 e2])
+  obtain daux1 dbf2' dnt dnts2 where d3: "mbuf2t_take (\<lambda>l r u ax. rw_update dags u l r ax) daux
+      (mbuf2_add (map (etabc kL cL) xs1) (map (etabc kR cR) ys1) (rbuf2 dbf2)) t (nts @ ts)
+      = (daux1, dbf2', dnt, dnts2)"
+    by (cases "mbuf2t_take (\<lambda>l r u ax. rw_update dags u l r ax) daux
+      (mbuf2_add (map (etabc kL cL) xs1) (map (etabc kR cR) ys1) (rbuf2 dbf2)) t (nts @ ts)")
+  obtain dws daux2 where d4: "rw_eval dags dnt daux1 = (dws, daux2)"
+    by (cases "rw_eval dags dnt daux1")
+  have step: "list_all2 (etres kR cR) ws dws \<and> dnt = nt \<and> dnts2 = nts2 \<and>
+      eandrel_rel kR cR kL cL args (enext tw ts) nt aux2 daux2 buf2' dbf2' nts2"
+    by (rule eandrelease_step_rel[OF fR fL LR aL aR pos n0 rel ta tb sts mts e3
+          d3[unfolded dag] e4 d4[unfolded dag]])
+  obtain ua ub2 nt' un where eu: "mebuf2t_take (\<lambda>l r u ax. rw_update dags u l r ax) daux
+      (mebuf2_add (map (etabc kL cL) xs1) (map (etabc kR cR) ys1) dbf2) t (dnts @@ ts) = (ua, ub2, nt', un)"
+    by (cases "mebuf2t_take (\<lambda>l r u ax. rw_update dags u l r ax) daux
+      (mebuf2_add (map (etabc kL cL) xs1) (map (etabc kR cR) ys1) dbf2) t (dnts @@ ts)")
+  have "(ua, rbuf2 ub2, nt', Rep_mbuf_t un) = (daux1, dbf2', dnt, dnts2)"
+    using mbuf2t_take_rbuf2[of "\<lambda>l r u ax. rw_update dags u l r ax" daux
+        "mebuf2_add (map (etabc kL cL) xs1) (map (etabc kR cR) ys1) dbf2" t dnts ts]
+    unfolding eu ne mbuf2_add_rbuf2[symmetric] d3 by simp
+  then have ua: "ua = daux1" and ub2: "rbuf2 ub2 = dbf2'" and nt': "nt' = nt"
+    and un: "Rep_mbuf_t un = nts2"
+    using step by simp_all
+  have badd0: "eandbuf ks cs kR cR (mbuf2_add as ws buf1)
+      (mbuf2_add (map (etabc ks cs) as) dws (rbufo dbf1))"
+    by (rule eandbuf_add[OF bf1 t0]) (use step in simp)
+  have badd: "eandbuf ks cs kR cR (mbuf2_add as ws buf1)
+      (rbufo (mebuf2_add (map (etabc ks cs) as) dws dbf1))"
+    using badd0 by (simp only: mbuf2_add_rbufo)
+  obtain dbf1' where d5: "mbuf2_take (\<lambda>r1 r2. case r2 of None \<Rightarrow> r1
+        | Some z \<Rightarrow> gbin_join pl r1 True z) (rbufo (mebuf2_add (map (etabc ks cs) as) dws dbf1))
+      = (map (etabc ks cs) zs, dbf1')"
+    and bf1': "eandbuf ks cs kR cR buf1' dbf1'"
+    using eandbuf_take[OF wf fR subR badd e5] unfolding ple by blast
+  obtain zs' ub1 where eu1: "mebuf2_take (\<lambda>r1 r2. case r2 of None \<Rightarrow> r1
+        | Some z \<Rightarrow> gbin_join pl r1 True z) (mebuf2_add (map (etabc ks cs) as) dws dbf1) = (zs', ub1)"
+    by (metis surj_pair)
+  have r1: "zs' = map (etabc ks cs) zs \<and> rbufo ub1 = dbf1'"
+    using eu1 d5 mbuf2_take_rbufo[of
+        "\<lambda>r1 r2. case r2 of None \<Rightarrow> r1 | Some z \<Rightarrow> gbin_join pl r1 True z"
+        "mebuf2_add (map (etabc ks cs) as) dws dbf1"]
+    by (simp del: mbuf2_take.simps mebuf2_take.simps)
+  have d4': "rw_eval dags nt ua = (dws, daux2)" using d4 ua step by simp
+  show ?case
+  proof (intro exI conjI)
+    show "eeval j ts db (EAndRelease pl \<alpha>d dbf1 dags \<phi>d \<psi>d dbf2 dnts t daux)
+        = (map (etabc ks cs) xs, EAndRelease pl \<alpha>d2 ub1 dags \<phi>d2 \<psi>d2 ub2 un nt daux2)"
+      using d0 d1 d2 eu d4' eu1 r1 x nt' by simp
+    show "esim n ks cs (enext tw ts) (EAndRelease pl \<alpha>d2 ub1 dags \<phi>d2 \<psi>d2 ub2 un nt daux2) \<phi>'"
+      unfolding f
+      by (rule esim.EsAndRelease[OF wf s0 s1 s2 LR subR aL aR pos n0 dag ple])
+        (use bf1' r1 step ub2 un in simp_all)
   qed
 qed
 

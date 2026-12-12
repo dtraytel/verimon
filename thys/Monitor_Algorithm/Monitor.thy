@@ -489,6 +489,9 @@ datatype (dead 'msaux, dead 'muaux, dead 'mtaux) mformula =
   | MTS mtrm
   | MLetRec Formula.name nat "nat list" bool "('msaux, 'muaux, 'mtaux) mformula" "('msaux, 'muaux, 'mtaux) mformula"
       nat "event_data table list"
+  | MAndRelease "nat list" "('msaux, 'muaux, 'mtaux) mformula" "event_data mbuft2" args
+      "('msaux, 'muaux, 'mtaux) mformula" "('msaux, 'muaux, 'mtaux) mformula" "event_data mbuf2" "ts list" ts
+      "(ts \<times> event_data table \<times> event_data table) list"
 
 record ('msaux, 'muaux, 'mtaux) mstate =
   mstate_i :: nat
@@ -715,6 +718,34 @@ definition update_release :: "args \<Rightarrow> event_data table \<Rightarrow> 
       else (t, a1, a2)) aux @
     [(nt, join (args_R args) rel2 (\<not> args_pos args) (args_L args) rel1, rel2)]"
 
+text \<open>A release without 0 in its interval is evaluated as the right operand of a conjunction.
+Its pending time points keep their operands' tables, the left one reordered to the right one's
+columns.  A tuple satisfies the release at the oldest
+of them if a left table before the window contains it, or if it is alive in the window:
+\<open>rel_alive\<close> keeps the tuples that are in every right table of the window up to a left
+table that releases them.  An empty window gives every tuple (@{term "([], unit_table)"}), which
+the conjunction restricts.\<close>
+
+fun rel_alive :: "(ts \<times> event_data table \<times> event_data table) list \<Rightarrow> event_data table" where
+  "rel_alive [] = empty_table"
+| "rel_alive [(t, l, r)] = r"
+| "rel_alive ((t, l, r) # es) = (r \<inter> l) \<union> (r \<inter> rel_alive es)"
+
+definition release_verdict :: "args \<Rightarrow> (ts \<times> event_data table \<times> event_data table) list \<Rightarrow>
+    nat list \<times> event_data table" where
+  "release_verdict args aux = (case aux of [] \<Rightarrow> ([], unit_table) | (t, _) # _ \<Rightarrow>
+     let I = args_ivl args;
+         pre = takeWhile (\<lambda>(u, _). \<not> memL I (u - t)) aux;
+         win = takeWhile (\<lambda>(u, _). memR I (u - t)) (dropWhile (\<lambda>(u, _). \<not> memL I (u - t)) aux) in
+     if win = [] then ([], unit_table)
+     else (args_R args, foldr (\<lambda>(_, l, _) X. l \<union> X) pre empty_table \<union> rel_alive win))"
+
+definition eval_and_release :: "args \<Rightarrow> ts \<Rightarrow> (ts \<times> event_data table \<times> event_data table) list \<Rightarrow>
+    (nat list \<times> event_data table) list \<times> (ts \<times> event_data table \<times> event_data table) list" where
+  "eval_and_release args nt aux =
+     (let k = length (takeWhile (\<lambda>(t, _). \<not> memR (args_ivl args) (nt - t)) aux)
+      in (map (\<lambda>i. release_verdict args (drop i aux)) [0..<k], drop k aux))"
+
 sublocale mtaux \<subseteq> mtaux_ops init_mtaux update_mtaux result_mtaux .
 
 locale muaux_ops =
@@ -890,8 +921,28 @@ lemma (in mtaux_ops) init_trigger_cong[fundef_cong]:
   using assms
   by (auto simp: init_trigger_def split: formula.splits)
 
-text \<open>An unsafe left operand of a release is conjoined with the right one, which is equivalent with
-0 in the interval (@{thm [source] sat_release_conj_0}).\<close>
+text \<open>A conjunction with a release whose interval does not contain 0 is one node. A release
+without 0 in its interval is safe only in such a conjunction; elsewhere, and with an unsafe left
+operand, the initial state is the empty table, which only unsafe input reaches.\<close>
+
+definition init_and_release :: "(nat \<Rightarrow> 't Formula.formula \<Rightarrow> ('msaux, 'muaux, 'mtaux) mformula) \<Rightarrow>
+    nat \<Rightarrow> 't Formula.formula \<Rightarrow> 't Formula.formula \<Rightarrow> \<I> \<Rightarrow> 't Formula.formula \<Rightarrow>
+    ('msaux, 'muaux, 'mtaux) mformula" where
+  "init_and_release minit0 n \<alpha> \<phi> I \<psi> =
+    (if safe_formula \<phi> then
+      MAndRelease (Formula.fv_list \<alpha>) (minit0 n \<alpha>) ([], [])
+        (init_args I n (Formula.fv_list \<phi>) (Formula.fv_list \<psi>) True None)
+        (minit0 n \<phi>) (minit0 n \<psi>) ([], []) [] 0 []
+    else MRel empty_table)"
+
+lemma init_and_release_cong[fundef_cong]:
+  assumes "\<And>\<alpha>' m. size' \<alpha>' \<le> size' \<alpha> + size' \<phi> + size' \<psi> \<Longrightarrow> minit0 m \<alpha>' = minit0' m \<alpha>'"
+  shows "init_and_release minit0 n \<alpha> \<phi> I \<psi> = init_and_release minit0' n \<alpha> \<phi> I \<psi>"
+  using assms
+  by (simp add: init_and_release_def)
+
+text \<open>An unsafe left operand of a release with 0 in its interval is conjoined with the right one,
+which is equivalent (@{thm [source] sat_release_conj_0}).\<close>
 
 definition release_left :: "'t Formula.formula \<Rightarrow> 't Formula.formula \<Rightarrow> 't Formula.formula \<times> bool" where
   "release_left \<phi> \<psi> = (if safe_formula \<phi> then (\<phi>, True) else (case \<phi> of
@@ -956,7 +1007,7 @@ function (in maux_ops) (sequential) minit0 :: "nat \<Rightarrow> ty Formula.form
     else (case \<psi> of
         (Formula.Neg \<psi>) \<Rightarrow> MAnd (Formula.fv_list \<phi>) (minit0 n \<phi>) False (Formula.fv_list \<psi>) (minit0 n \<psi>) ([], [])
       | (Formula.Trigger \<phi>' I \<psi>') \<Rightarrow> init_and_trigger minit0 n None \<phi> \<phi>' I \<psi>'
-      | (Formula.Release \<phi>' I \<psi>') \<Rightarrow> minit0 n (and_release_safe_bounded \<phi> \<phi>' I \<psi>')
+      | (Formula.Release \<phi>' I \<psi>') \<Rightarrow> init_and_release minit0 n \<phi> \<phi>' I \<psi>'
       | _ \<Rightarrow> MRel empty_table))"
 | "minit0 n (Formula.Ands l) = (let (pos, neg) = partition safe_formula l in
     let mpos = map (minit0 n) pos in
@@ -984,8 +1035,7 @@ function (in maux_ops) (sequential) minit0 :: "nat \<Rightarrow> ty Formula.form
     then
       MRelease (init_args I n (Formula.fv_list (fst (release_left \<phi> \<psi>))) (Formula.fv_list \<psi>)
         (snd (release_left \<phi> \<psi>)) None) (minit0 n (fst (release_left \<phi> \<psi>))) (minit0 n \<psi>) ([], []) [] 0 []
-    else
-      minit0 n (release_safe_bounded \<phi> I \<psi>))"
+    else MRel empty_table)"
 | "minit0 n (Formula.MatchP I r) =
     (let (mr, \<phi>s) = to_mregex r
     in MMatchP I (Formula.fv_list (Formula.MatchP I r)) (map Formula.fv_list \<phi>s) mr
@@ -1019,38 +1069,28 @@ next
   then show ?case 
     by (cases \<psi>; clarsimp)
 next
-  case (5 \<phi> \<phi>' I \<psi>')
-  then show ?case
-    using size'_and_release[of \<phi> \<phi>' I \<psi>']
-    by simp
-next
-  case (6 \<phi>s \<phi>)
+  case (5 \<phi>s \<phi>)
   then show ?case
     unfolding less_Suc_eq_le
     using size_list_estimation'[of \<phi> \<phi>s]
     by (simp add: sum_list_mem_leq)
 next
-  case (7 n \<phi>s \<phi>)
+  case (6 n \<phi>s \<phi>)
   then show ?case
     unfolding less_Suc_eq_le
     using sum_list_mem_leq[of \<phi> \<phi>s size']
       size'_remove_neg le_trans by metis
 next
-  case (8 \<phi> I \<psi>)
+  case (7 \<phi> I \<psi>)
   then show ?case 
     using size'_release_left[of \<phi> \<psi> I]
     by simp
 next
-  case (9 \<phi> I \<psi>)
-  then show ?case 
-    using size'_release_aux(3)[of \<phi> I \<psi>]
-    by simp
-next
-  case (10 r r' \<phi>s r'' \<phi>s' \<phi>)
+  case (8 r r' \<phi>s r'' \<phi>s' \<phi>)
   then show ?case 
     by (clarsimp  dest!: to_mregex_ok[OF sym] atms_size')
 next
-  case (11 r r' \<phi>s r'' \<phi>s' \<phi>)
+  case (9 r r' \<phi>s r'' \<phi>s' \<phi>)
   then show ?case 
     by (clarsimp  dest!: to_mregex_ok[OF sym] atms_size')
 qed
@@ -2125,6 +2165,12 @@ function (sequential) meval :: "nat \<Rightarrow> ts list \<Rightarrow> database
            j (p, m) i ybuf ts db \<phi>;
          (zs, \<psi>) = meval n ts (Mapping.update (p, m) xs db) \<psi>
     in (zs, MLetRec p m cs lin \<phi> \<psi> i ybuf))"
+| "meval n ts db (MAndRelease V_\<alpha> \<alpha> buf1 args \<phi> \<psi> buf2 nts t aux) =
+    (let (as, \<alpha>) = meval n ts db \<alpha>; (xs, \<phi>) = meval n ts db \<phi>; (ys, \<psi>) = meval n ts db \<psi>;
+      (aux, buf2, nt, nts') = mbuf2t_take (\<lambda>l r u aux. aux @ [(u, reorder (args_R args) (args_L args) l, r)]) aux (mbuf2_add xs ys buf2) t (nts @ ts);
+      (zs_rel, aux) = eval_and_release args nt aux;
+      (zs, buf1) = mbuf2_take (\<lambda>r1 (V_rel, r2). bin_join V_\<alpha> r1 True V_rel r2) (mbuf2_add as zs_rel buf1)
+    in (zs, MAndRelease V_\<alpha> \<alpha> buf1 args \<phi> \<psi> buf2 nts' nt aux))"
   by pat_completeness (simp_all only: prod.inject mformula.inject mformula.distinct simp_thms)
 
 lemma

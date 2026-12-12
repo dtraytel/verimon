@@ -2,7 +2,8 @@ With -no_rw the monitor runs on the formula as given: no closure by squaring eva
 the linear closure, no hoisting of frozen predicates, no quantifiers or equalities with
 constants moved inward, no sharing of a release's right operand (eprep in
 Exec_Preparation.thy).  Each formula below is one that a rewrite changes; its verdicts with
--no_rw, also with -no_mw, are those of the default run.
+-no_rw, also with -no_mw, are those of the default run.  The release reports its last time
+point (@9): no time point lies in its window [10,11], so the release holds there.
 
   $ while IFS= read -r phi; do
   >   printf '%s\n' "$phi" > f.mfotl
@@ -58,5 +59,6 @@ Exec_Preparation.thy).  Each formula below is one that a rewrite changes; its ve
   @2 (time point 2): (1,5)
   @4 (time point 3): (2,2)
   @5 (time point 4): (1,1)
+  @9 (time point 5): (1,1)
   same with -no_rw
   same with -no_rw -no_mw

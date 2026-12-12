@@ -1,0 +1,103 @@
+A conjunct ALWAYS or PAST_ALWAYS whose interval does not contain 0, that is, a release or a
+trigger with the left operand FALSE, gets the right operand conjoined with FALSE as its left
+operand (is_FF in Rewriting.thy), which makes the conjunction monitorable.  Each formula comes
+with its rewritten form, which was already accepted; both give the same verdicts, with the
+default flags and with -nonewlastts, and these were checked point by point against the
+semantics of the formulas, evaluated by brute force over the log.  It is a rewrite, so -no_rw
+refuses the first formula.
+
+  $ while IFS= read -r phi && IFS= read -r psi; do
+  >   for f in "$phi" "$psi"; do
+  >     printf '%s\n' "$f" > f.mfotl
+  >     echo "=== $f"
+  >     verimon -sig cov.sig -formula f.mfotl -log cov.log 2>&1
+  >   done
+  > done < pairs.txt
+  === P(x,y) AND ALWAYS[1,3] Q(x,y)
+  @9 (time point 7): (5,6)
+  @21 (time point 9): (1,2) (2,3)
+  @30 (time point 10): (5,6)
+  @31 (time point 11): (5,6)
+  === P(x,y) AND ((Q(x,y) AND FALSE) RELEASE[1,3] Q(x,y))
+  @9 (time point 7): (5,6)
+  @21 (time point 9): (1,2) (2,3)
+  @30 (time point 10): (5,6)
+  @31 (time point 11): (5,6)
+  === P(x,y) AND ALWAYS[2,4] R(x)
+  @9 (time point 7): (5,6)
+  @20 (time point 8): (1,2)
+  @21 (time point 9): (1,2) (2,3)
+  @30 (time point 10): (5,6)
+  @31 (time point 11): (5,6)
+  === P(x,y) AND ((R(x) AND FALSE) RELEASE[2,4] R(x))
+  @9 (time point 7): (5,6)
+  @20 (time point 8): (1,2)
+  @21 (time point 9): (1,2) (2,3)
+  @30 (time point 10): (5,6)
+  @31 (time point 11): (5,6)
+  === R(x) AND ALWAYS(0,5] (EXISTS y. P(x,y))
+  @9 (time point 7): (9)
+  @20 (time point 8): (1)
+  @21 (time point 9): (1) (2)
+  @31 (time point 11): (5)
+  === R(x) AND (((EXISTS y. P(x,y)) AND FALSE) RELEASE(0,5] (EXISTS y. P(x,y)))
+  @9 (time point 7): (9)
+  @20 (time point 8): (1)
+  @21 (time point 9): (1) (2)
+  @31 (time point 11): (5)
+  === P(x,y) AND (FALSE RELEASE[1,3] Q(x,y))
+  @9 (time point 7): (5,6)
+  @21 (time point 9): (1,2) (2,3)
+  @30 (time point 10): (5,6)
+  @31 (time point 11): (5,6)
+  === P(x,y) AND ((Q(x,y) AND FALSE) RELEASE[1,3] Q(x,y))
+  @9 (time point 7): (5,6)
+  @21 (time point 9): (1,2) (2,3)
+  @30 (time point 10): (5,6)
+  @31 (time point 11): (5,6)
+  === (ALWAYS[1,3] Q(x,y)) AND P(x,y)
+  @9 (time point 7): (5,6)
+  @21 (time point 9): (1,2) (2,3)
+  @30 (time point 10): (5,6)
+  @31 (time point 11): (5,6)
+  === P(x,y) AND ((Q(x,y) AND FALSE) RELEASE[1,3] Q(x,y))
+  @9 (time point 7): (5,6)
+  @21 (time point 9): (1,2) (2,3)
+  @30 (time point 10): (5,6)
+  @31 (time point 11): (5,6)
+  === P(x,y) AND PAST_ALWAYS[1,3] Q(x,y)
+  @0 (time point 0): (1,2) (2,3)
+  @20 (time point 8): (1,2)
+  @21 (time point 9): (1,2)
+  @30 (time point 10): (5,6)
+  === P(x,y) AND ((Q(x,y) AND FALSE) TRIGGER[1,3] Q(x,y))
+  @0 (time point 0): (1,2) (2,3)
+  @20 (time point 8): (1,2)
+  @21 (time point 9): (1,2)
+  @30 (time point 10): (5,6)
+  === P(x,y) AND HISTORICALLY[1,*) R(x)
+  @0 (time point 0): (1,2) (2,3)
+  @1 (time point 1): (1,2)
+  === P(x,y) AND ((R(x) AND FALSE) TRIGGER[1,*) R(x))
+  @0 (time point 0): (1,2) (2,3)
+  @1 (time point 1): (1,2)
+  === P(x,y) AND (FALSE TRIGGER[2,4] Q(x,y))
+  @0 (time point 0): (1,2) (2,3)
+  @1 (time point 1): (1,2) (3,4)
+  @1 (time point 2): (5,5)
+  @20 (time point 8): (1,2)
+  @21 (time point 9): (1,2) (2,3)
+  @30 (time point 10): (5,6)
+  @31 (time point 11): (5,6)
+  === P(x,y) AND ((Q(x,y) AND FALSE) TRIGGER[2,4] Q(x,y))
+  @0 (time point 0): (1,2) (2,3)
+  @1 (time point 1): (1,2) (3,4)
+  @1 (time point 2): (5,5)
+  @20 (time point 8): (1,2)
+  @21 (time point 9): (1,2) (2,3)
+  @30 (time point 10): (5,6)
+  @31 (time point 11): (5,6)
+
+  $ head -1 pairs.txt > f.mfotl
+  $ verimon -no_rw -sig cov.sig -formula f.mfotl -log cov.log
+  The formula is NOT monitorable. Use the -check or -verbose flags.

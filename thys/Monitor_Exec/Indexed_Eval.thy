@@ -89,6 +89,7 @@ fun eabs :: "ieformula \<Rightarrow> eformula" where
 | "eabs (EPlain x) = x"
 | "eabs (EKernel n15 ks15 cs15 \<chi>15) = EKernel n15 ks15 cs15 \<chi>15"
 | "eabs (ELetRec p16 m16 l16 \<phi> \<psi> i16 b16) = ELetRec p16 m16 l16 (eabs \<phi>) (eabs \<psi>) i16 b16"
+| "eabs (EAndRelease pl17 \<alpha> abuf dags17 \<phi> \<psi> rbuf17 nts17 t17 aux17) = EAndRelease pl17 (eabs \<alpha>) abuf dags17 (eabs \<phi>) (eabs \<psi>) rbuf17 nts17 t17 aux17"
 
 text \<open>The rounds of a recursive definition compare a body's size before and after an evaluation
   (@{const letrec_meval0}).  For a body with indices the size is that of the formula without them
@@ -126,6 +127,7 @@ fun isize :: "ieformula \<Rightarrow> nat" where
 | "isize (EPlain x) = size x"
 | "isize (EKernel n15 ks15 cs15 \<chi>15) = Suc 0"
 | "isize (ELetRec p16 m16 l16 \<phi> \<psi> i16 b16) = isize \<phi> + isize \<psi> + Suc 0"
+| "isize (EAndRelease pl17 \<alpha> abuf dags17 \<phi> \<psi> rbuf17 nts17 t17 aux17) = isize \<alpha> + isize \<phi> + isize \<psi> + Suc 0"
 
 lemma size_list_sum_list: "size_list f xs = sum_list (map (\<lambda>x. Suc (f x)) xs)"
   by (induct xs) simp_all
@@ -329,6 +331,7 @@ function (sequential) eemb :: "ipolicy \<Rightarrow> bool list list \<Rightarrow
 | "eemb ix rq (ELetRec p16 m16 l16 \<phi> \<psi> i16 b16) =
      ELetRec p16 m16 l16 (if ix = IxNone then eemb ix [] \<phi> else ipin [(p16, m16)] (eemb ix [] \<phi>))
        (eemb ix rq \<psi>) i16 b16"
+| "eemb ix rq (EAndRelease pl17 \<alpha> abuf dags17 \<phi> \<psi> rbuf17 nts17 t17 aux17) = EAndRelease pl17 (eemb ix [] \<alpha>) abuf dags17 (eemb ix [] \<phi>) (eemb ix [] \<psi>) rbuf17 nts17 t17 aux17"
   by pat_completeness auto
 termination
   by (relation "measure (\<lambda>(_, _, \<phi>). size \<phi>)")
@@ -467,6 +470,15 @@ function (sequential) ieval :: "bool list list \<Rightarrow> nat \<Rightarrow> t
                j (p, m) i (ybuf @ map iset ys0) [] (Mapping.map_values (\<lambda>_ _. []) db) (IWrap \<phi>0));
           (ys, \<psi>) = ieval rq j ts (Mapping.update (p, m) (map itab xs) db) \<psi>
       in (ys, ELetRec p m lin (unwrap w) \<psi> i ybuf))"
+| "ieval rq j ts db (EAndRelease pl \<alpha> dbuf1 dags \<phi> \<psi> xbuf2 nts t daux) =
+     (let (as, \<alpha>') = ieval [] j ts db \<alpha>; (xs, \<phi>') = ieval [] j ts db \<phi>;
+          (ys, \<psi>') = ieval [] j ts db \<psi>;
+          (daux', dbuf2', nt, nts') = mebuf2t_take (\<lambda>l r u ax. rw_update dags u l r ax) daux
+            (mebuf2_add (map iset xs) (map iset ys) xbuf2) t (nts @@ ts);
+          (ws, daux'') = rw_eval dags nt daux';
+          (zs, dbuf1') = mebuf2_take (\<lambda>r1 r2. case r2 of None \<Rightarrow> r1
+            | Some z \<Rightarrow> gbin_join pl r1 True z) (mebuf2_add (map iset as) ws dbuf1)
+      in (map itab zs, EAndRelease pl \<alpha>' dbuf1' dags \<phi>' \<psi>' dbuf2' nts' nt daux''))"
   by pat_completeness (simp_all only: prod.inject geformula.inject geformula.distinct simp_thms)
 termination
   by (relation "measure (\<lambda>(_, _, _, _, \<phi>). isize \<phi>)")

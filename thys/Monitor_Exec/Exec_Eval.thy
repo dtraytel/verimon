@@ -1,6 +1,6 @@
 (*<*)
 theory Exec_Eval
-  imports Window_Dispatch Release_Window Trigger_Window
+  imports Window_Dispatch Release_Window Trigger_Window And_Release_Window
 begin
 (*>*)
 
@@ -60,6 +60,9 @@ datatype ('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula =
   | EKernel nat cols cols "(mmasaux, muaux_dq, event_data mmtaux) mformula"
   | ELetRec Formula.name nat bool "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula"
       "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" nat "event_data table list"
+  | EAndRelease ejoin_plan "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" 'ba
+      args "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" uebuf2 "ts mbuf_t" ts
+      "event_data rwaux"
 
 text \<open>The buffers are type parameters so that they do not count towards a formula's size, which
   evaluation preserves: @{text "LET PAST"} compares it across a step, and the termination of the
@@ -95,6 +98,8 @@ fun efail_nodes :: "eformula \<Rightarrow> nat" where
 | "efail_nodes (EMatchP m I mr mrs pls L dbuf nts daux) = sum_list (map efail_nodes L)"
 | "efail_nodes (EMatchF m I mr mrs pls L dbuf nts t daux) = sum_list (map efail_nodes L)"
 | "efail_nodes (ELetRec p m lin \<phi> \<psi> i ybuf) = efail_nodes \<phi> + efail_nodes \<psi>"
+| "efail_nodes (EAndRelease pl \<alpha> dbuf1 dags \<phi> \<psi> ebuf2 nts t daux) =
+     efail_nodes \<alpha> + efail_nodes \<phi> + efail_nodes \<psi>"
 | "efail_nodes \<phi> = 0"
 
 subsubsection \<open>Evaluation\<close>
@@ -237,6 +242,15 @@ function (sequential) eeval :: "nat \<Rightarrow> ts list \<Rightarrow> database
      (let (xs, i, ybuf, \<phi>) = letrec_meval1 lin (eeval j) j (p, m) i ybuf ts db \<phi>;
           (ys, \<psi>) = eeval j ts (Mapping.update (p, m) xs db) \<psi>
       in (ys, ELetRec p m lin \<phi> \<psi> i ybuf))"
+| "eeval j ts db (EAndRelease pl \<alpha> dbuf1 dags \<phi> \<psi> ebuf2 nts t daux) =
+     (let (as, \<alpha>') = eeval j ts db \<alpha>; (xs, \<phi>') = eeval j ts db \<phi>;
+          (ys, \<psi>') = eeval j ts db \<psi>;
+          (daux', dbuf2', nt, nts') = mebuf2t_take (\<lambda>l r u ax. rw_update dags u l r ax) daux
+            (mebuf2_add xs ys ebuf2) t (nts @@ ts);
+          (ws, daux'') = rw_eval dags nt daux';
+          (zs, dbuf1') = mebuf2_take (\<lambda>r1 r2. case r2 of None \<Rightarrow> r1
+            | Some z \<Rightarrow> gbin_join pl r1 True z) (mebuf2_add as ws dbuf1)
+      in (zs, EAndRelease pl \<alpha>' dbuf1' dags \<phi>' \<psi>' dbuf2' nts' nt daux''))"
   by pat_completeness (simp_all only: prod.inject geformula.inject geformula.distinct simp_thms)
 
 subsubsection \<open>Termination\<close>
@@ -463,6 +477,24 @@ definition eandbuf :: "cols \<Rightarrow> cols \<Rightarrow> cols \<Rightarrow> 
      list_all (ftable ks) (fst buf) \<and>
      fst dbuf = map (etabc ks cs) (fst buf) \<and>
      list_all2 (etres kR cR) (snd buf) (snd dbuf)"
+
+subsubsection \<open>Fused And-Release\<close>
+
+text \<open>
+  The kernel keeps the pending points' left tables over the right operand's columns, which are
+  the left operand's, so both tables of an entry have the right operand's columns.
+\<close>
+
+definition eandrel_rel :: "cols \<Rightarrow> cols \<Rightarrow> cols \<Rightarrow> cols \<Rightarrow> args \<Rightarrow> ts \<Rightarrow> ts \<Rightarrow>
+    (ts \<times> event_data table \<times> event_data table) list \<Rightarrow> event_data rwaux \<Rightarrow> event_data mbuf2 \<Rightarrow>
+    event_data mbuf2 \<Rightarrow> ts list \<Rightarrow> bool" where
+  "eandrel_rel kR cR kL cL args tw t aux daux buf dbuf nts \<longleftrightarrow>
+     (\<exists>cur. (\<forall>x \<in> set aux. ftable kR (fst (snd x)) \<and> ftable kR (snd (snd x))) \<and>
+        rrel (eargs cR cR args) (emsk cR cR) cur daux (eauxlist3 kR cR kR cR aux) \<and>
+        fst (snd (snd daux)) = [] \<and> cur \<le> t \<and> t \<le> tw \<and>
+        list_all (ftable kL) (fst buf) \<and> list_all (ftable kR) (snd buf) \<and>
+        sorted nts \<and> (\<forall>v \<in> set nts. cur \<le> v \<and> v \<le> tw) \<and>
+        dbuf = (map (etabc kL cL) (fst buf), map (etabc kR cR) (snd buf)))"
 
 subsubsection \<open>Simulation rules\<close>
 
@@ -702,6 +734,15 @@ inductive esim :: "nat \<Rightarrow> cols \<Rightarrow> cols \<Rightarrow> ts \<
 | EsLetRec: "eframe ks cs \<Longrightarrow>
     esim m kks [0..<m] tw \<phi>d \<phi> \<Longrightarrow> esim n ks cs tw \<psi>d \<psi> \<Longrightarrow>
     esim n ks cs tw (ELetRec p m lin \<phi>d \<psi>d i ybuf) (mformula.MLetRec p m kks lin \<phi> \<psi> i ybuf)"
+| EsAndRelease: "eframe ks cs \<Longrightarrow>
+    esim n ks cs tw \<alpha>d \<alpha> \<Longrightarrow> esim n kL cL tw \<phi>d \<phi> \<Longrightarrow> esim n kR cR tw \<psi>d \<psi> \<Longrightarrow>
+    set kL = set kR \<Longrightarrow> set kR \<subseteq> set ks \<Longrightarrow>
+    args_L args = kL \<Longrightarrow> args_R args = kR \<Longrightarrow> args_pos args \<Longrightarrow> \<not> mem (args_ivl args) 0 \<Longrightarrow>
+    dags = eargs cR cL args \<Longrightarrow> pl = mk_djoin cs cR \<Longrightarrow>
+    eandbuf ks cs kR cR buf1 (rbufo dbf1) \<Longrightarrow>
+    eandrel_rel kR cR kL cL args tw t aux daux buf2 (rbuf2 dbf2) nts \<Longrightarrow> Rep_mbuf_t dnts = nts \<Longrightarrow>
+    esim n ks cs tw (EAndRelease pl \<alpha>d dbf1 dags \<phi>d \<psi>d dbf2 dnts t daux)
+      (mformula.MAndRelease ks \<alpha> buf1 args \<phi> \<psi> buf2 nts t aux)"
 
 (*<*)
 end

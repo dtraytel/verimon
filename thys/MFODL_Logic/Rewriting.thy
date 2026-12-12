@@ -939,6 +939,16 @@ count as well.\<close>
 definition repairable :: "'a Formula.formula \<Rightarrow> bool" where
   "repairable \<phi> \<longleftrightarrow> Safety.future_bounded \<phi> \<and> \<not> safe_formula \<phi>"
 
+text \<open>A closed comparison of two constants that is false at every time point, such as the left
+operand that the front end gives @{text ALWAYS} and @{text HISTORICALLY}. In a conjunct whose
+interval does not contain 0, a release or trigger with such a left operand @{text \<beta>} and right
+operand @{text \<gamma>} gets the left operand @{text "\<gamma> \<and> \<beta>"}: it is false as well, and it has the
+free variables of @{text \<gamma>}, which the conjunct needs to be safe.\<close>
+
+definition is_FF :: "'a formula \<Rightarrow> bool" where
+  "is_FF \<phi> = (case \<phi> of Eq (Formula.Const c) (Formula.Const d) \<Rightarrow> c \<noteq> d
+    | Neg (Eq (Formula.Const c) (Formula.Const d)) \<Rightarrow> c = d | _ \<Rightarrow> False)"
+
 text \<open>The rules propagate range restrictions (Mueller's thesis, Sect. 5.3.4), freezing instead of
 copying a conjunct. Unlike @{method auto}, @{method safe} scales to the many sequential equations.\<close>
 
@@ -953,13 +963,15 @@ function (sequential) rewrite :: "'a formula \<Rightarrow> argpos \<Rightarrow> 
       (if prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>
        then let \<alpha>' = rewrite \<alpha> Same; q = frz_name [\<alpha>, \<beta>, \<gamma>]; q\<alpha> = frz_atom q (nfv \<alpha>) in
          Frz q \<alpha>' (And \<alpha>' (Release (rewrite (And q\<alpha> \<beta>) Same) I (rewrite (And q\<alpha> \<gamma>) Same)))
-       else let \<alpha>' = rewrite \<alpha> Same; \<beta>' = rewrite \<beta> Same;  \<gamma>' = rewrite \<gamma> Same in (And \<alpha>' (Release \<beta>' I \<gamma>')))"
+       else let \<alpha>' = rewrite \<alpha> Same; \<beta>' = rewrite \<beta> Same;  \<gamma>' = rewrite \<gamma> Same in
+         if \<not> mem I 0 \<and> is_FF \<beta> then And \<alpha>' (Release (And \<gamma>' \<beta>') I \<gamma>') else And \<alpha>' (Release \<beta>' I \<gamma>'))"
 
 | "rewrite (And \<alpha> (Trigger \<beta> I \<gamma>)) t =
       (if prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>
        then let \<alpha>' = rewrite \<alpha> Same; q = frz_name [\<alpha>, \<beta>, \<gamma>]; q\<alpha> = frz_atom q (nfv \<alpha>) in
          Frz q \<alpha>' (And \<alpha>' (Trigger (rewrite (And q\<alpha> \<beta>) Same) I (rewrite (And q\<alpha> \<gamma>) Same)))
-       else let \<alpha>' = rewrite \<alpha> Same; \<beta>' = rewrite \<beta> Same;  \<gamma>' = rewrite \<gamma> Same in (And \<alpha>' (Trigger \<beta>' I \<gamma>')))"
+       else let \<alpha>' = rewrite \<alpha> Same; \<beta>' = rewrite \<beta> Same;  \<gamma>' = rewrite \<gamma> Same in
+         if \<not> mem I 0 \<and> is_FF \<beta> then And \<alpha>' (Trigger (And \<gamma>' \<beta>') I \<gamma>') else And \<alpha>' (Trigger \<beta>' I \<gamma>'))"
 
 | "rewrite (And \<alpha> (Exists k \<beta>)) t =
        (if prop_cond \<alpha> \<beta>
@@ -1388,6 +1400,9 @@ lemma sat_frz_atom[simp]: "nfv \<alpha> = n \<Longrightarrow>
   unfolding sat_project[symmetric]
   by (auto simp: frz_atom_def fv_project comp_def dest!: fvi_less_nfv_r intro!: Formula.sat_fv_cong)
 
+lemma sat_is_FF: "is_FF \<phi> \<Longrightarrow> \<not> sat \<sigma> V v i \<phi>"
+  by (auto simp: is_FF_def split: formula.splits Formula.trm.splits)
+
 lemma sat_rewrite: "sat \<sigma> V v i (rewrite r t) = sat \<sigma> V v i (fix_r r t)"
 proof(induction r t arbitrary: V v i rule: rewrite.induct)
   case (1 \<alpha> \<beta> \<gamma> t)
@@ -1396,11 +1411,11 @@ proof(induction r t arbitrary: V v i rule: rewrite.induct)
 next
   case (2 \<alpha> \<beta> I \<gamma> t)
   then show ?case
-    by (simp add: Let_def frz_name_fresh ball_conj_distrib cong: conj_cong)
+    by (simp add: Let_def frz_name_fresh ball_conj_distrib sat_is_FF cong: conj_cong)
 next
   case (3 \<alpha> \<beta> I \<gamma> t)
   then show ?case
-    by (simp add: Let_def frz_name_fresh ball_conj_distrib cong: conj_cong)
+    by (simp add: Let_def frz_name_fresh ball_conj_distrib sat_is_FF cong: conj_cong)
 next
   case (4 \<alpha> t \<beta>)
   then show ?case
