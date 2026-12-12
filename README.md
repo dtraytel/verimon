@@ -142,7 +142,10 @@ formula (negations pushed inwards, conjunctions nested to the left), the normali
 with the temporal operators that have a negated operand replaced by their duals, and the
 normalized formula with the conjuncts that bind variables propagated into temporal operators,
 disjunctions, negations and quantifiers, also inside the definition and the body of a LET, LETPAST, LETREC
-or FRZ. If none of them is monitorable, it tries the three again with the conjuncts of each
+or FRZ; in the last, a conjunct `ALWAYS[a,b] psi` or `PAST_ALWAYS[a,b] psi` whose interval does
+not contain 0 (a release or trigger with the left operand `FALSE`) gets the left operand
+`psi AND FALSE`, so that `alpha AND ALWAYS[a,b] psi` is monitorable when `alpha` binds the
+variables of `psi` (`is_FF` in `MFODL_Logic/Rewriting`). If none of them is monitorable, it tries the three again with the conjuncts of each
 conjunction put in an order that binds every variable before it is used (`x = y + 1 AND R(y)`
 becomes `R(y) AND x = y + 1`), and reports that the formula is not monitorable if that does not
 help either.
@@ -157,9 +160,12 @@ not these; the monitor runs on the formula as given, after the multiway conversi
 conjunctions unless `-no_mw` is given (`eminit_verimon_no_rw` and `prepare_verimon_no_rw` in
 `Monitor_Exec/Exec_Preparation`). What remains is the translation of the surface syntax into the
 core language (`IMPLIES`, `FORALL`, `ONCE`, ... in terms of the core operators) and the
-algorithm's own evaluation of `RELEASE`, which the multiway conversion and the monitor's
-initialization (`minit0`) express by a conjunction with its right operand and, for a nonzero
-lower bound, by the bounded encoding `release_safe_bounded`.
+algorithm's own evaluation of `RELEASE`: with 0 in the interval, the multiway conversion and
+the monitor's initialization (`minit0`) conjoin the left operand with the right one; with a
+nonzero lower bound, the release is the right operand of a conjunction, which `minit0`
+evaluates as one node (`MAndRelease`). The executable monitor evaluates this node with two
+sliding windows over the pending time points, one over the left tables before the oldest
+point's interval and one over the summaries in it (`EAndRelease`, `Monitor_Exec/And_Release_Window`).
 
 `thys/MFODL_Parser/README.md` and `thys/VeriMon_CLI/README.md` list where VeriMon's reading of
 the inputs differs from MonPoly's.
@@ -178,6 +184,13 @@ whenever VeriMon starts monitoring:
   otherwise the verdicts output are exactly the time points below the monitor's progress, with
   the tuples of values of the free variables that satisfy the formula there on every trace that
   extends the prefix.
+
+The progress of a release (theory `Progress` in `thys/Monitor_Algorithm_Proof`) is that of an
+until for every interval: a time point is decided once a later time point lies past its window.
+For a release with a nonzero lower bound this is, by an informal argument (no lemma states
+it), never below the progress of the bounded encoding `release_safe_bounded` that the monitor
+evaluated before, so the theorem promises these verdicts earlier, and at the end of a log also
+those the encoding never reached; random testing against the previous version agrees.
 
 The log is read without the events that VeriMon skips, those of declared predicates that do
 not occur in the formula (with `-nofilterrel`, no event is skipped); the verdicts do not depend

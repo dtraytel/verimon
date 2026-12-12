@@ -100,7 +100,11 @@ next
   qed
 next
   case (And_Release \<phi> \<phi>' I \<psi>')
-  then show ?case using progress_and_release_rewrite_bounded by auto
+  then have "convert_multiway (\<phi> \<and>\<^sub>F (\<phi>' \<^bold>R I \<psi>')) =
+    convert_multiway \<phi> \<and>\<^sub>F ((convert_multiway \<phi>') \<^bold>R I (convert_multiway \<psi>'))"
+    by (auto simp: safe_assignment_iff is_constraint_iff)
+  with And_Release show ?case
+    by simp
 next
   case (Ands l)
   then show ?case
@@ -173,7 +177,7 @@ subsection \<open> Normalization \<close>
 declare progress_le_gen[simp]
 
 lemma progress_map_formula[simp]: "progress \<sigma> P (Formula.formula.map_formula f \<phi>) j = progress \<sigma> P \<phi> j"
-  by (induct \<phi> arbitrary: P j rule: formula_release_safe_bounded_induct)
+  by (induct \<phi> arbitrary: P j)
     (auto simp: letpast_progress_def letrec_progress_def frz_progress_def progress_regex_def regex.set_map image_image)
 lemma progress_neg_dual[simp]: "progress \<sigma> P (neg_dual \<phi>) j = progress \<sigma> P \<phi> j"
   by (cases \<phi>) (auto simp: neg_dual_def)
@@ -262,12 +266,6 @@ lemma progress_frz_ih:
   shows "progress \<sigma> (P((q, n) \<mapsto> j)) (project (rewrite (And (frz_atom q n) \<beta>) Same)) j = progress \<sigma> P (project \<beta>) j"
   using IH P progress_frz_atom_and[OF P fresh] by simp
 
-lemma progress_release_safe_bounded_cong:
-  assumes "progress \<sigma> P \<phi> j = progress \<sigma> P' \<phi>' j" "progress \<sigma> P \<psi> j = progress \<sigma> P' \<psi>' j"
-  shows "progress \<sigma> P (release_safe_bounded \<phi> I \<psi>) j = progress \<sigma> P' (release_safe_bounded \<phi>' I \<psi>') j"
-  using assms
-  by (simp only: progress.simps release_safe_bounded_def always_safe_bounded_def Formula.eventually_def once_def Formula.TT_def)
-
 lemma progress_Until_cong:
   assumes "min (progress \<sigma> P \<phi> j) (progress \<sigma> P \<psi> j) = min (progress \<sigma> P' \<phi>' j) (progress \<sigma> P' \<psi>' j)"
   shows "progress \<sigma> P (Formula.Until \<phi> I \<psi>) j = progress \<sigma> P' (Formula.Until \<phi>' I \<psi>') j"
@@ -326,13 +324,13 @@ proof (induction \<phi> t arbitrary: P rule: rewrite.induct)
     finally show ?thesis .
   next
     case False
-    then have eq: "rewrite (And \<alpha> (Release \<beta> I \<gamma>)) t =
-      And (rewrite \<alpha> Same) (Release (rewrite \<beta> Same) I (rewrite \<gamma> Same))"
-      by (simp add: Let_def)
+    then have eq: "rewrite (And \<alpha> (Release \<beta> I \<gamma>)) t = (if \<not> mem I 0 \<and> is_FF \<beta>
+      then And (rewrite \<alpha> Same) (Release (And (rewrite \<gamma> Same) (rewrite \<beta> Same)) I (rewrite \<gamma> Same))
+      else And (rewrite \<alpha> Same) (Release (rewrite \<beta> Same) I (rewrite \<gamma> Same)))"
+      by (auto simp: Let_def)
     show ?thesis
       unfolding eq using "2.IH"(4)[OF False P] "2.IH"(5)[OF False refl P] "2.IH"(6)[OF False refl refl P]
-        progress_release_safe_bounded_cong[OF "2.IH"(5)[OF False refl P] "2.IH"(6)[OF False refl refl P], of I]
-      by simp
+      by (simp add: min.commute min.left_commute)
   qed
 next
   case (3 \<alpha> \<beta> I \<gamma> t)
@@ -358,12 +356,13 @@ next
     finally show ?thesis .
   next
     case False
-    then have eq: "rewrite (And \<alpha> (Trigger \<beta> I \<gamma>)) t =
-      And (rewrite \<alpha> Same) (Trigger (rewrite \<beta> Same) I (rewrite \<gamma> Same))"
-      by (simp add: Let_def)
+    then have eq: "rewrite (And \<alpha> (Trigger \<beta> I \<gamma>)) t = (if \<not> mem I 0 \<and> is_FF \<beta>
+      then And (rewrite \<alpha> Same) (Trigger (And (rewrite \<gamma> Same) (rewrite \<beta> Same)) I (rewrite \<gamma> Same))
+      else And (rewrite \<alpha> Same) (Trigger (rewrite \<beta> Same) I (rewrite \<gamma> Same)))"
+      by (auto simp: Let_def)
     show ?thesis
       unfolding eq using "3.IH"(4)[OF False P] "3.IH"(5)[OF False refl P] "3.IH"(6)[OF False refl refl P]
-      by simp
+      by (simp add: min.commute min.left_commute)
   qed
 next
   case (4 \<alpha> k \<beta> t)
@@ -700,7 +699,6 @@ next
   case (28 \<phi> I \<psi> t)
   then show ?case
     using "28.IH"(1)[OF "28.prems"] "28.IH"(2)[OF "28.prems"]
-      progress_release_safe_bounded_cong[OF "28.IH"(1)[OF "28.prems"] "28.IH"(2)[OF "28.prems"], of I]
     by simp
 next
   case (38 p \<phi> \<psi> t)
@@ -771,7 +769,7 @@ proof (induction \<phi> arbitrary: P j rule: order_conjuncts.induct)
 next
   case (16 \<phi> I \<psi>)
   then show ?case
-    using progress_release_safe_bounded_cong[OF "16.IH"(1) "16.IH"(2), where I=I] by simp
+    by simp
 qed (auto simp: order_conjuncts_nfv letpast_progress_def letrec_progress_def frz_progress_def
     progress_regex_def regex.set_map image_image)
 

@@ -207,6 +207,14 @@ function (sequential) eof ::
               (if efail_nodes \<psi>d = 0 then \<psi>d else EKernel n ks cs \<psi>) i ybuf)
          else EKernel n ks cs (MLetRec p m kks lin \<phi> \<psi> i ybuf))
       else EFail)"
+| "eof n ks cs (MAndRelease k \<alpha> buf1 args \<phi> \<psi> buf2 nts t aux) =
+     (let kL = args_L args; kR = args_R args; cR = ecols kR; cL = ecols kL in
+      if k = ks \<and> set kR \<subseteq> set ks \<and> set kL = set kR \<and> args_pos args \<and>
+         \<not> mem (args_ivl args) 0 \<and> buf1 = ([], []) \<and> buf2 = ([], []) \<and> nts = [] \<and> aux = []
+      then EAndRelease (mk_djoin cs cR) (eof n ks cs \<alpha>) (mbuf_t_empty, mbuf_t_empty) (eargs cR cL args)
+             (eof n kL cL \<phi>) (eof n kR cR \<psi>) (mbuf_t_empty, mbuf_t_empty) mbuf_t_empty t
+             (rw_init (emsk cR cL))
+      else EFail)"
   by pat_completeness (simp_all only: prod.inject mformula.inject mformula.distinct simp_thms)
 
 termination eof

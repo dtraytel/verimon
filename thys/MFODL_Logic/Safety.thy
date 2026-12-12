@@ -745,6 +745,19 @@ lemma safe_formula_release_bounded:
   using assms safe_release_bdd_iff
   by blast
 
+lemma safe_and_release_safe_bounded:
+  assumes "safe_formula \<alpha>" "safe_formula \<phi>'" "safe_formula \<psi>'" "fv \<phi>' = fv \<psi>'" "fv \<psi>' \<subseteq> fv \<alpha>"
+  shows "safe_formula (and_release_safe_bounded \<alpha> \<phi>' I \<psi>')"
+  using assms safe_release_bdd_iff[of \<phi>' I \<psi>']
+  by (auto simp: and_release_safe_bounded_def eventually_def Formula.TT_def Formula.FF_def)
+
+lemma safe_and_release_iff:
+  assumes "\<not> mem I 0"
+  shows "safe_formula (\<alpha> \<and>\<^sub>F (\<phi>' \<^bold>R I \<psi>')) \<longleftrightarrow> safe_formula \<alpha> \<and> fv \<psi>' \<subseteq> fv \<alpha> \<and> bounded I \<and>
+    safe_dual True safe_formula \<phi>' I \<psi>'"
+  using assms safe_and_release_safe_bounded[of \<alpha> \<phi>' \<psi>' I]
+  by (auto simp: safe_dual_def safe_assignment_iff is_constraint_iff)
+
 
 subsubsection \<open>Safe atoms of regular expressions\<close>
 

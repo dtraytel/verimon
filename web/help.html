@@ -264,7 +264,12 @@
       conjunctions nested to the left, temporal operators with negated operands replaced by their
       duals, and conjuncts that bind variables propagated into temporal operators (using
       <code>FRZ</code>), disjunctions, negations and quantifiers, also inside the definitions and bodies of
-      <code>LET</code>, <code>LETPAST</code>, <code>LETREC</code> and <code>FRZ</code>. If none of
+      <code>LET</code>, <code>LETPAST</code>, <code>LETREC</code> and <code>FRZ</code>. A conjunct
+      <code>ALWAYS</code> <i class="m">I</i> <i class="m">&beta;</i> or <code>PAST_ALWAYS</code>
+      <i class="m">I</i> <i class="m">&beta;</i> with 0 &notin; <i class="m">I</i> (a <code>RELEASE</code>
+      or <code>TRIGGER</code> with the left operand <code>FALSE</code>) gets the left operand
+      <i class="m">&beta;</i> <code>AND</code> <code>FALSE</code>, so that <code>p</code>(<i class="m">x</i>)
+      <code>AND</code> <code>ALWAYS</code> [1,5] <code>q</code>(<i class="m">x</i>) is monitorable. If none of
       these is in <span class="mv" style="font-style:normal">ℳ</span>, they are tried again with the conjuncts of each conjunction in an
       order that binds every variable before it is used: <i class="m">x</i> = <i class="m">y</i> + 1 <code>AND</code>
       <code>r</code>(<i class="m">y</i>) becomes <code>r</code>(<i class="m">y</i>) <code>AND</code> <i class="m">x</i> = <i class="m">y</i> + 1. If
