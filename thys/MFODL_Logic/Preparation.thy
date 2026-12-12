@@ -142,10 +142,10 @@ next
     by (auto simp: regex.pred_map comp_def intro!: wty_formula.MatchF elim: regex.pred_mono_strong)
 qed (auto intro!: wty_formula.intros)
 
-lemma safe_letpast_neg_dual[simp]: "safe_letpast p (neg_dual \<phi>) = safe_letpast p \<phi>"
+lemma safe_letrec_neg_dual[simp]: "safe_letrec p (neg_dual \<phi>) = RNeg * safe_letrec p \<phi>"
   by (cases \<phi>) (auto simp: neg_dual_def)
 
-lemma safe_letpast_dual_since[simp]: "safe_letpast (p, n) (dual_since \<phi>) = safe_letpast (p, n) \<phi>"
+lemma safe_letrec_dual_since[simp]: "safe_letrec (p, n) (dual_since \<phi>) = safe_letrec (p, n) \<phi>"
   by (induction \<phi> arbitrary: p n rule: dual_since.induct)
     (auto simp: dual_since_nfv image_image regex.set_map)
 
@@ -759,6 +759,12 @@ lemma wty_frz_conj_rw:
   shows "S, E \<turnstile> project (Frz q (rewrite \<alpha> Same) (And (rewrite \<alpha> Same) X))"
   using wty_frz_and[of S E "rewrite \<alpha> Same" q X] assms by simp
 
+lemma wty_conj_left: "S, E \<turnstile> project \<gamma> \<Longrightarrow> S, E \<turnstile> project \<beta> \<Longrightarrow> S, E \<turnstile> project (conj_left \<gamma> \<beta>)"
+  by (induction \<gamma> \<beta> rule: conj_left.induct) (auto dest: wty_formulaD intro!: wty_formula.intros)
+
+lemma wty_trig0: "S, E \<turnstile> project \<beta> \<Longrightarrow> S, E \<turnstile> project \<gamma> \<Longrightarrow> S, E \<turnstile> project (trig0 \<beta> I \<gamma>)"
+  by (auto simp: trig0_def intro!: wty_formula.intros wty_conj_left)
+
 lemma wty_rewrite: "S, E \<turnstile> project \<phi> \<Longrightarrow> S, E \<turnstile> project (rewrite \<phi> t)"
 proof (induction \<phi> t arbitrary: S E rule: rewrite.induct)
   case (1 \<alpha> \<beta> \<gamma> t)
@@ -805,10 +811,10 @@ next
       by (rule "3.IH"(2)[OF True refl refl refl wty_frz_atom_and[OF w\<beta>]]) (simp add: frz_name_fresh)
     have w2: "?S, E \<turnstile> project (rewrite (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same)"
       by (rule "3.IH"(3)[OF True refl refl refl wty_frz_atom_and[OF w\<gamma>]]) (simp add: frz_name_fresh)
-    from w1 w2 have body: "?S, E \<turnstile> project (Trigger (rewrite (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same) I
+    from w1 w2 have body: "?S, E \<turnstile> project (trig0 (rewrite (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same) I
       (rewrite (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same))"
-      by (auto intro!: wty_formula.intros)
-    have eq: "rewrite (And \<alpha> (Trigger \<beta> I \<gamma>)) t = Frz ?q (rewrite \<alpha> Same) (And (rewrite \<alpha> Same) (Trigger (rewrite (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same) I
+      by (rule wty_trig0)
+    have eq: "rewrite (And \<alpha> (Trigger \<beta> I \<gamma>)) t = Frz ?q (rewrite \<alpha> Same) (And (rewrite \<alpha> Same) (trig0 (rewrite (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same) I
       (rewrite (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same)))"
       using True by (simp add: Let_def)
     show ?thesis
@@ -816,7 +822,7 @@ next
   next
     case False
     with 3 w\<alpha> w\<beta> w\<gamma> show ?thesis
-      by (auto simp: Let_def intro!: wty_formula.intros)
+      by (auto simp: Let_def intro!: wty_formula.intros wty_trig0)
   qed
 next
   case (4 \<alpha> k \<beta> t)
@@ -1240,6 +1246,12 @@ next
   ultimately show ?case
     unfolding rewrite.simps project.simps
     by (intro wty_formula.LetRec[where E'=E']) (simp_all only: nfv_project n)
+next
+  case (29 \<phi> I \<psi> t)
+  from "29.prems" have "S, E \<turnstile> project \<phi>" "S, E \<turnstile> project \<psi>"
+    by auto
+  then show ?case
+    using "29.IH" by (simp add: wty_trig0)
 qed (auto simp: once_def eventually_def always_def historically_def intro!: wty_formula.intros)
 
 lemma wty_project_embed: "S, E \<turnstile> \<phi> \<Longrightarrow> S, E \<turnstile> project (embed \<phi>)"
@@ -1251,7 +1263,7 @@ lemma wty_rrewrite: "S, E \<turnstile> \<phi> \<Longrightarrow> S, E \<turnstile
 
 subsection \<open>Future boundedness of the original formula\<close>
 
-lemma safe_letpast_simplify_terms[simp]: "safe_letpast (p, n) (simplify_terms \<phi>) = safe_letpast (p, n) \<phi>"
+lemma safe_letrec_simplify_terms[simp]: "safe_letrec (p, n) (simplify_terms \<phi>) = safe_letrec (p, n) \<phi>"
   by (induction \<phi> arbitrary: p n rule: simplify_terms.induct)
     (auto simp: simplify_terms_nfv image_image regex.set_map)
 
@@ -1259,7 +1271,7 @@ lemma future_bounded_simplify_terms: "Safety.future_bounded (simplify_terms \<ph
   by (induction \<phi> rule: simplify_terms.induct)
     (auto simp: simplify_terms_nfv list.pred_map regex.pred_map elim: list.pred_mono_strong regex.pred_mono_strong)
 
-lemma safe_letpast_push_negation[simp]: "safe_letpast (p, n) (push_negation \<phi>) = safe_letpast (p, n) \<phi>"
+lemma safe_letrec_push_negation[simp]: "safe_letrec (p, n) (push_negation \<phi>) = safe_letrec (p, n) \<phi>"
   by (induction \<phi> arbitrary: p n rule: push_negation.induct)
     (auto simp: push_negation_nfv image_image regex.set_map)
 
@@ -1267,7 +1279,7 @@ lemma future_bounded_push_negation: "Safety.future_bounded (push_negation \<phi>
   by (induction \<phi> rule: push_negation.induct)
     (auto simp: push_negation_nfv list.pred_map regex.pred_map elim: list.pred_mono_strong regex.pred_mono_strong)
 
-lemma safe_letpast_elim_double_negation[simp]: "safe_letpast (p, n) (elim_double_negation \<phi>) = safe_letpast (p, n) \<phi>"
+lemma safe_letrec_elim_double_negation[simp]: "safe_letrec (p, n) (elim_double_negation \<phi>) = safe_letrec (p, n) \<phi>"
   by (induction \<phi> arbitrary: p n rule: elim_double_negation.induct)
     (auto simp: elim_double_negation_nfv image_image regex.set_map)
 
@@ -1275,11 +1287,11 @@ lemma future_bounded_elim_double_negation: "Safety.future_bounded (elim_double_n
   by (induction \<phi> rule: elim_double_negation.induct)
     (auto simp: elim_double_negation_nfv list.pred_map regex.pred_map elim: list.pred_mono_strong regex.pred_mono_strong)
 
-lemma safe_letpast_and_app[simp]:
-  "safe_letpast p (and_app \<phi> \<psi>) = safe_letpast p \<phi> \<squnion> safe_letpast p \<psi>"
-  using and_app_cong[where P = "safe_letpast p" and f = "(\<squnion>)"] by (simp add: sup_assoc)
+lemma safe_letrec_and_app[simp]:
+  "safe_letrec p (and_app \<phi> \<psi>) = safe_letrec p \<phi> \<squnion> safe_letrec p \<psi>"
+  using and_app_cong[where P = "safe_letrec p" and f = "(\<squnion>)"] by (simp add: sup_assoc)
 
-lemma safe_letpast_assoc_and[simp]: "safe_letpast (p, n) (assoc_and \<phi>) = safe_letpast (p, n) \<phi>"
+lemma safe_letrec_assoc_and[simp]: "safe_letrec (p, n) (assoc_and \<phi>) = safe_letrec (p, n) \<phi>"
   by (induction \<phi> arbitrary: p n rule: assoc_and.induct)
     (auto simp: assoc_and_nfv image_image regex.set_map)
 
@@ -1295,28 +1307,28 @@ lemma future_bounded_normalize: "Safety.future_bounded (normalize \<phi>) \<Long
   unfolding normalize_def using future_bounded_simplify_terms future_bounded_push_negation future_bounded_elim_double_negation
     future_bounded_assoc_and by auto
 
-lemma foldl_And_safe_letpast:
-  "safe_letpast p (foldl Formula.And \<phi> \<phi>s) = safe_letpast p \<phi> \<squnion> \<Squnion>(safe_letpast p ` set \<phi>s)"
+lemma foldl_And_safe_letrec:
+  "safe_letrec p (foldl Formula.And \<phi> \<phi>s) = safe_letrec p \<phi> \<squnion> \<Squnion>(safe_letrec p ` set \<phi>s)"
   by (induction \<phi>s arbitrary: \<phi>) (simp_all add: sup_assoc)
 
-lemma safe_letpast_conj_list[simp]: "safe_letpast p (conj_list \<phi>s) = \<Squnion>(safe_letpast p ` set \<phi>s)"
-  by (simp add: conj_list_def foldl_And_safe_letpast Formula.TT_def split: list.splits)
+lemma safe_letrec_conj_list[simp]: "safe_letrec p (conj_list \<phi>s) = \<Squnion>(safe_letrec p ` set \<phi>s)"
+  by (simp add: conj_list_def foldl_And_safe_letrec Formula.TT_def split: list.splits)
 
-lemma conjuncts_safe_letpast: "\<Squnion>(safe_letpast p ` set (conjuncts \<phi>)) = safe_letpast p \<phi>"
-  by (induction \<phi> rule: conjuncts.induct) (simp_all add: image_Un Sup_rec_safety_union)
+lemma conjuncts_safe_letrec: "\<Squnion>(safe_letrec p ` set (conjuncts \<phi>)) = safe_letrec p \<phi>"
+  by (induction \<phi> rule: conjuncts.induct) (simp_all add: image_Un Sup_rec_mode_union)
 
-lemma safe_letpast_order_conjuncts[simp]:
-  "safe_letpast (p, n) (order_conjuncts \<phi>) = safe_letpast (p, n) \<phi>"
+lemma safe_letrec_order_conjuncts[simp]:
+  "safe_letrec (p, n) (order_conjuncts \<phi>) = safe_letrec (p, n) \<phi>"
 proof (induction \<phi> arbitrary: p n rule: order_conjuncts.induct)
   case (1 \<phi> \<psi>)
-  have "safe_letpast (p, n) ` order_conjuncts ` set (conjuncts (Formula.And \<phi> \<psi>)) =
-      safe_letpast (p, n) ` set (conjuncts (Formula.And \<phi> \<psi>))"
+  have "safe_letrec (p, n) ` order_conjuncts ` set (conjuncts (Formula.And \<phi> \<psi>)) =
+      safe_letrec (p, n) ` set (conjuncts (Formula.And \<phi> \<psi>))"
     unfolding image_image by (rule image_cong[OF refl]) (rule "1.IH")
-  then have "safe_letpast (p, n) (order_conjuncts (Formula.And \<phi> \<psi>)) =
-      \<Squnion>(safe_letpast (p, n) ` set (conjuncts (Formula.And \<phi> \<psi>)))"
+  then have "safe_letrec (p, n) (order_conjuncts (Formula.And \<phi> \<psi>)) =
+      \<Squnion>(safe_letrec (p, n) ` set (conjuncts (Formula.And \<phi> \<psi>)))"
     by (simp del: conjuncts.simps)
   then show ?case
-    unfolding conjuncts_safe_letpast .
+    unfolding conjuncts_safe_letrec .
 qed (auto simp: order_conjuncts_nfv image_image regex.set_map)
 
 lemma foldl_And_future_bounded: "Safety.future_bounded (foldl Formula.And \<phi> \<phi>s) \<longleftrightarrow>
@@ -1353,6 +1365,14 @@ lemma future_bounded_fix_r[simp]: "Safety.future_bounded (project (fix_r \<phi> 
 
 lemma future_bounded_frz_atom[simp]: "Safety.future_bounded (project (frz_atom q n))"
   by (simp add: frz_atom_def)
+
+lemma future_bounded_conj_left[simp]: "Safety.future_bounded (project (conj_left \<gamma> \<beta>)) =
+    (Safety.future_bounded (project \<gamma>) \<and> Safety.future_bounded (project \<beta>))"
+  by (induction \<gamma> \<beta> rule: conj_left.induct) auto
+
+lemma future_bounded_trig0[simp]: "Safety.future_bounded (project (trig0 \<beta> I \<gamma>)) =
+    (Safety.future_bounded (project \<beta>) \<and> Safety.future_bounded (project \<gamma>))"
+  by (auto simp: trig0_def)
 
 lemma future_bounded_rewrite: "Safety.future_bounded (project (rewrite \<phi> t)) \<Longrightarrow> Safety.future_bounded (project \<phi>)"
 proof (induction \<phi> t rule: rewrite.induct)

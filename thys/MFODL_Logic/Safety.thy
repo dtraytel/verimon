@@ -57,256 +57,70 @@ lemma no_safe_assign_trigger: "\<not> safe_assignment (fv \<phi>) (formula.Trigg
 
 subsection \<open>Recursion safety\<close>
 
-subsubsection \<open>Recursion safety values\<close>
+text \<open>The mode in which a formula refers to a predicate (@{const safe_letrec}) says at which time
+points it does: below @{const RPast} only at earlier ones, below @{const RNonFutu} at no later
+one.\<close>
 
-text \<open>How a formula refers to a predicate: not at all, only at past time points, at no future time
-point, or arbitrarily.\<close>
+lemma mult_le_RNonFutu_iff:
+  "(x::rec_mode) * y \<le> RNonFutu \<longleftrightarrow> x = RUnused \<or> y = RUnused \<or> x \<le> RNonFutu \<and> y \<le> RNonFutu"
+  by (cases x; cases y) (simp_all add: rec_mode_le_simps)
 
-datatype rec_safety = Unused | PastRec | NonFutuRec | AnyRec
+lemma mult_le_RNonFutu_cases:
+  assumes "(x::rec_mode) * y \<le> RNonFutu"
+  obtains (unused1) "x = RUnused" | (unused2) "y = RUnused"
+  | (RNonFutu) "x \<le> RNonFutu" and "y \<le> RNonFutu"
+  using assms by (auto simp add: mult_le_RNonFutu_iff)
 
-instantiation rec_safety :: "{finite, bounded_semilattice_sup_bot, monoid_mult, mult_zero}"
-begin
+lemma mult_le_RPast_iff: "(x::rec_mode) * y \<le> RPast \<longleftrightarrow>
+    x = RUnused \<or> y = RUnused \<or> x \<le> RNonFutu \<and> y \<le> RNonFutu \<and> (x \<le> RPast \<or> y \<le> RPast)"
+  by (cases x; cases y) (simp_all add: rec_mode_le_simps)
 
-fun less_eq_rec_safety where
-  "Unused \<le> _ = True"
-| "PastRec \<le> PastRec = True"
-| "PastRec \<le> NonFutuRec = True"
-| "PastRec \<le> AnyRec = True"
-| "NonFutuRec \<le> NonFutuRec = True"
-| "NonFutuRec \<le> AnyRec = True"
-| "AnyRec \<le> AnyRec = True"
-| "(_::rec_safety) \<le> _ = False"
+lemma rec_mode_mult_le_simps[simp]:
+  "RPast * x \<le> RPast \<longleftrightarrow> x \<le> RNonFutu" "RPast * x \<le> RNonFutu \<longleftrightarrow> x \<le> RNonFutu"
+  "RNeg * x \<le> RPast \<longleftrightarrow> x \<le> RPast" "RNeg * x \<le> RNonFutu \<longleftrightarrow> x \<le> RNonFutu"
+  "RNonFutu * x \<le> RPast \<longleftrightarrow> x \<le> RPast" "RNonFutu * x \<le> RNonFutu \<longleftrightarrow> x \<le> RNonFutu"
+  "RAny * x \<le> RPast \<longleftrightarrow> x = RUnused" "RAny * x \<le> RNonFutu \<longleftrightarrow> x = RUnused"
+  by (cases x; simp add: rec_mode_le_simps)+
 
-definition "(x::rec_safety) < y \<longleftrightarrow> x \<le> y \<and> x \<noteq> y"
+lemma RNeg_mult_simps[simp]:
+  "RNeg * (RNeg * x) = x" "RNeg * (x \<squnion> y) = RNeg * x \<squnion> RNeg * y"
+  "RNeg * (RAny * x) = RAny * x" "RAny * (RNeg * x) = RAny * x"
+  by (cases x; cases y; simp)+
 
-definition [code_unfold]: "\<bottom> = Unused"
+lemma rec_mode_le_consts[simp]: "RPast \<le> RNonFutu" "RPos \<le> RNonFutu" "RNeg \<le> RNonFutu"
+  "\<not> RPos \<le> RPast" "\<not> RNeg \<le> RPast" "\<not> RNonFutu \<le> RPast" "\<not> RAny \<le> RNonFutu" "\<not> RAny \<le> RPast"
+  by (simp_all add: rec_mode_le_simps)
 
-fun sup_rec_safety where
-  "AnyRec \<squnion> _ = AnyRec"
-| "_ \<squnion> AnyRec = AnyRec"
-| "NonFutuRec \<squnion> _ = NonFutuRec"
-| "_ \<squnion> NonFutuRec = NonFutuRec"
-| "PastRec \<squnion> _ = PastRec"
-| "_ \<squnion> PastRec = PastRec"
-| "Unused \<squnion> Unused = Unused"
+lemma RPast_le_RNonFutu: "x \<le> RPast \<Longrightarrow> (x::rec_mode) \<le> RNonFutu"
+  by (auto intro: order_trans)
 
-definition [code_unfold]: "0 = Unused"
-definition [code_unfold]: "1 = NonFutuRec"
+lemma RPos_le_RNonFutu: "x \<le> RPos \<Longrightarrow> (x::rec_mode) \<le> RNonFutu"
+  by (auto intro: order_trans)
 
-fun times_rec_safety where
-  "Unused * _ = Unused"
-| "_ * Unused = Unused"
-| "AnyRec * _ = AnyRec"
-| "_ * AnyRec = AnyRec"
-| "PastRec * _ = PastRec"
-| "_ * PastRec = PastRec"
-| "NonFutuRec * NonFutuRec = NonFutuRec"
+lemma Sup_rec_mode_le_iff: "\<Squnion>A \<le> (z::rec_mode) \<longleftrightarrow> (\<forall>x\<in>A. x \<le> z)"
+  by (auto intro: Sup_rec_mode_least order_trans[OF Sup_rec_mode_upper])
 
-instance proof
-  fix x y z :: rec_safety
-  have "x \<in> {Unused, PastRec, NonFutuRec, AnyRec}" for x
-    by (cases x) simp_all
-  then have UNIV_alt: "UNIV = \<dots>" by blast
-  show "finite (UNIV :: rec_safety set)"
-    unfolding UNIV_alt by blast
-  show "(x < y) = (x \<le> y \<and> \<not> y \<le> x)"
-    unfolding less_rec_safety_def
-    by (cases x; cases y) simp_all
-  show "x \<le> x"
-    by (cases x) simp_all
-  show "x \<le> y \<Longrightarrow> y \<le> z \<Longrightarrow> x \<le> z"
-    by (cases x; cases y; cases z) simp_all
-  show "x \<le> y \<Longrightarrow> y \<le> x \<Longrightarrow> x = y"
-    by (cases x; cases y) simp_all
-  show "x \<le> x \<squnion> y"
-    by (cases x; cases y) simp_all
-  show "y \<le> x \<squnion> y"
-    by (cases x; cases y) simp_all
-  show "y \<le> x \<Longrightarrow> z \<le> x \<Longrightarrow> y \<squnion> z \<le> x"
-    by (cases x; cases y; cases z) simp_all
-  show "\<bottom> \<le> x"
-    unfolding bot_rec_safety_def
-    by (cases x) simp_all
-  show "(x * y) * z = x * (y * z)"
-    by (cases x; cases y; cases z) simp_all
-  show "1 * x = x"
-    unfolding one_rec_safety_def
-    by (cases x) simp_all
-  show "x * 1 = x"
-    unfolding one_rec_safety_def
-    by (cases x) simp_all
-  show "0 * x = 0"
-    unfolding zero_rec_safety_def by simp
-  show "x * 0 = 0"
-    unfolding zero_rec_safety_def
-    by (cases x) simp_all
-qed
+lemma safe_letrec_RUnused: "safe_letrec p \<phi> = RUnused \<Longrightarrow> \<not> contains_pred p \<phi>"
+  by (simp add: safe_letrec_RUnused_iff)
 
-end
-
-instantiation rec_safety :: Sup
-begin
-
-definition "\<Squnion> A = Finite_Set.fold (\<squnion>) Unused A"
-
-instance ..
-
-end
-
-lemma mult_sup_distrib: "(x::rec_safety) * (a \<squnion> b) = x * a \<squnion> x * b"
-  by (cases x; cases a; cases b; clarsimp)
-
-lemma Sup_rec_safety_empty[simp]: "\<Squnion> {} = Unused"
-  by (simp add: Sup_rec_safety_def)
-
-lemma Sup_rec_safety_insert[simp]: "\<Squnion>(insert (x::rec_safety) A) = x \<squnion> \<Squnion>A"
-  by (simp add: Sup_rec_safety_def comp_fun_idem_on.fold_insert_idem[OF comp_fun_idem_sup[unfolded comp_fun_idem_def']])
-
-lemma Sup_rec_safety_union: "\<Squnion>((A::rec_safety set) \<union> B) = \<Squnion>A \<squnion> \<Squnion>B"
-  unfolding Sup_rec_safety_def
-  using finite[of A]
-  by (induction A rule: finite_induct) (simp_all flip: bot_rec_safety_def
-      add: comp_fun_idem_on.fold_insert_idem[OF comp_fun_idem_sup[unfolded comp_fun_idem_def']] sup_assoc)
-
-lemma sup_Unused[simp]: "x \<squnion> Unused = x" "Unused \<squnion> x = x"
-  by (simp_all flip: bot_rec_safety_def)
-
-lemma sup_eq_Unused_iff: "(x::rec_safety) \<squnion> y = Unused \<longleftrightarrow> x = Unused \<and> y = Unused"
-  by (cases x; cases y) simp_all
-
-lemma sup_eq_NonFutuRec_iff: "x \<squnion> y = NonFutuRec \<longleftrightarrow>
-    (x = NonFutuRec \<and> y \<le> NonFutuRec) \<or> (x \<le> NonFutuRec \<and> y = NonFutuRec)"
-  by (cases x; cases y) simp_all
-
-lemma Sup_rec_safety_le_iff: "\<Squnion> A \<le> (x::rec_safety) \<longleftrightarrow> (\<forall>y\<in>A. y \<le> x)"
-  unfolding Sup_rec_safety_def using finite[of A]
-  by (induction A rule: finite_induct)
-    (simp_all add: comp_fun_idem_on.fold_insert_idem[OF comp_fun_idem_sup[unfolded comp_fun_idem_def']])
-
-lemma Sup_eq_Unused_iff: "\<Squnion> A = Unused \<longleftrightarrow> A \<subseteq> {Unused}"
-proof -
-  have "\<Squnion> A = Unused \<longleftrightarrow> \<Squnion> A \<le> Unused"
-    by (simp flip: bot_rec_safety_def add: bot_unique)
-  also have "\<dots> \<longleftrightarrow> (\<forall>y\<in>A. y \<le> Unused)"
-    unfolding Sup_rec_safety_le_iff ..
-  finally show ?thesis
-    by (auto simp flip: bot_rec_safety_def simp add: bot_unique)
-qed
-
-lemma mult_Unused[simp]: "x * Unused = Unused"
-  by (simp flip: zero_rec_safety_def)
-
-lemma mult_le_NonFutuRec_iff:
-  "x * y \<le> NonFutuRec \<longleftrightarrow> x = Unused \<or> y = Unused \<or> x \<le> NonFutuRec \<and> y \<le> NonFutuRec"
-  by (cases x; cases y) simp_all
-
-lemma mult_le_NonFutuRec_cases:
-  assumes "x * y \<le> NonFutuRec"
-  obtains (unused1) "x = Unused" | (unused2) "y = Unused"
-  | (NonFutuRec) "x \<le> NonFutuRec" and "y \<le> NonFutuRec"
-  using assms by (auto simp add: mult_le_NonFutuRec_iff)
-
-lemma mult_eq_NonFutuRec_iff: "x * y = NonFutuRec \<longleftrightarrow> x = NonFutuRec \<and> y = NonFutuRec"
-  by (cases x; cases y) simp_all
-
-lemma NonFutuRec_times[simp]: "NonFutuRec * x = x"
-  by (cases x) auto
-
-definition frz_dep where
-  "frz_dep x y = (if x = Unused then Unused else y)"
-
-lemma frz_dep_eq_Unused_iff[simp]: "frz_dep x y = Unused \<longleftrightarrow> x = Unused \<or> y = Unused"
-  by (cases x; cases y) (simp_all add: frz_dep_def)
-
-lemma frz_dep_le_NonFutuRec_iff[simp]: "frz_dep x y \<le> NonFutuRec \<longleftrightarrow> x = Unused \<or> y \<le> NonFutuRec"
-  by (cases x; cases y) (simp_all add: frz_dep_def)
-
-subsubsection \<open>Recursion safety of formulas\<close>
-
-text \<open>The recursion safety of a formula is the mode in which it refers to a predicate
-(@{const safe_letrec}) without the polarity.\<close>
-
-fun forget_polarity :: "rec_mode \<Rightarrow> rec_safety" where
-  "forget_polarity RUnused = Unused"
-| "forget_polarity RPast = PastRec"
-| "forget_polarity RAny = AnyRec"
-| "forget_polarity _ = NonFutuRec"
-
-lemma forget_polarity_sup: "forget_polarity (a \<squnion> b) = forget_polarity a \<squnion> forget_polarity b"
-  by (cases a; cases b) simp_all
-
-lemma forget_polarity_mult: "forget_polarity (a * b) = forget_polarity a * forget_polarity b"
-  by (cases a; cases b) simp_all
-
-lemma forget_polarity_Sup: "forget_polarity (\<Squnion>A) = \<Squnion>(forget_polarity ` A)"
-  using finite[of A] by (induction A rule: finite_induct) (simp_all add: forget_polarity_sup)
-
-lemma forget_polarity_eq_Unused_iff[simp]: "forget_polarity a = Unused \<longleftrightarrow> a = RUnused"
-  by (cases a) simp_all
-
-context begin
-
-definition safe_letpast :: "Formula.name \<times> nat \<Rightarrow> 't Formula.formula \<Rightarrow> rec_safety" where
-  "safe_letpast p \<phi> = forget_polarity (safe_letrec p \<phi>)"
-
-lemma safe_letpast_simps[simp]:
-  "safe_letpast p (t1 =\<^sub>F t2) = Unused"
-  "safe_letpast p (t1 <\<^sub>F t2) = Unused"
-  "safe_letpast p (t1 \<le>\<^sub>F t2) = Unused"
-  "safe_letpast p (e \<dagger> ts) = (if p = (e, length ts) then NonFutuRec else Unused)"
-  "safe_letpast p (Formula.Let e \<phi> \<psi>) =
-        (safe_letpast (e, Formula.nfv \<phi>) \<psi> * safe_letpast p \<phi>) \<squnion>
-        (if p = (e, Formula.nfv \<phi>) then Unused else safe_letpast p \<psi>)"
-  "safe_letpast p (Formula.Frz e \<phi> \<psi>) =
-        (frz_dep (safe_letpast (e, Formula.nfv \<phi>) \<psi>) (safe_letpast p \<phi>)) \<squnion>
-        (if p = (e, Formula.nfv \<phi>) then Unused else safe_letpast p \<psi>)"
-  "safe_letpast p (Formula.LetPast e \<phi> \<psi>) =
-        (if p = (e, Formula.nfv \<phi>) then Unused else
-          (safe_letpast (e, Formula.nfv \<phi>) \<psi> * safe_letpast p \<phi>) \<squnion> safe_letpast p \<psi>)"
-  "safe_letpast p (\<not>\<^sub>F \<phi>) = safe_letpast p \<phi>"
-  "safe_letpast p (\<phi> \<or>\<^sub>F \<psi>) = (safe_letpast p \<phi> \<squnion> safe_letpast p \<psi>)"
-  "safe_letpast p (\<phi> \<and>\<^sub>F \<psi>) = (safe_letpast p \<phi> \<squnion> safe_letpast p \<psi>)"
-  "safe_letpast p (\<And>\<^sub>F l) = \<Squnion>(safe_letpast p ` set l)"
-  "safe_letpast p (\<exists>\<^sub>F:ty. \<phi>) = safe_letpast p \<phi>"
-  "safe_letpast p (Formula.Agg y \<omega> tys f \<phi>) = safe_letpast p \<phi>"
-  "safe_letpast p (\<^bold>Y I \<phi>) = PastRec * safe_letpast p \<phi>"
-  "safe_letpast p (\<^bold>X I \<phi>) = AnyRec * safe_letpast p \<phi>"
-  "safe_letpast p (\<phi> \<^bold>S I \<psi>) = safe_letpast p \<phi> \<squnion>
-        ((if memL I 0 then NonFutuRec else PastRec) * safe_letpast p \<psi>)"
-  "safe_letpast p (\<phi> \<^bold>U I \<psi>) = AnyRec * (safe_letpast p \<phi> \<squnion> safe_letpast p \<psi>)"
-  "safe_letpast p (\<phi> \<^bold>T I \<psi>) = safe_letpast p \<phi> \<squnion> safe_letpast p \<psi>"
-  "safe_letpast p (\<phi> \<^bold>R I \<psi>) = AnyRec * (safe_letpast p \<phi> \<squnion> safe_letpast p \<psi>)"
-  "safe_letpast p (Formula.MatchP I r) = \<Squnion>(safe_letpast p ` Regex.atms r)"
-  "safe_letpast p (Formula.MatchF I r) =  AnyRec * \<Squnion>(safe_letpast p ` Regex.atms r)"
-  "safe_letpast p (Formula.TP t) = Unused"
-  "safe_letpast p (Formula.TS t) = Unused"
-  "safe_letpast p (Formula.LetRec e \<phi> \<psi>) =
-        (if p = (e, Formula.nfv \<phi>) then Unused else
-          (safe_letpast (e, Formula.nfv \<phi>) \<psi> * safe_letpast p \<phi>) \<squnion> safe_letpast p \<psi>)"
-  by (simp_all add: safe_letpast_def forget_polarity_sup forget_polarity_mult forget_polarity_Sup
-      frz_dep_def mult_sup_distrib image_image)
-
-lemma safe_letpast_simps2[simp]: 
-  "safe_letpast p Formula.TT = Unused"
-  "safe_letpast p (eventually I \<phi>) = AnyRec * safe_letpast p \<phi>"
-  "safe_letpast p (once I \<phi>) = (if mem I 0 then NonFutuRec * safe_letpast p \<phi> else PastRec * safe_letpast p \<phi>)"
-  by (simp_all add: Formula.TT_def eventually_def once_def bot_rec_safety_def[symmetric])
-
-lemma safe_letpast_Unused: "safe_letpast p \<phi> = Unused \<Longrightarrow> \<not> contains_pred p \<phi>"
-  by (simp add: safe_letpast_def safe_letrec_RUnused_iff)
+lemma safe_letrec_simps2[simp]:
+  "safe_letrec p Formula.TT = RUnused"
+  "safe_letrec p (eventually I \<phi>) = RAny * safe_letrec p \<phi>"
+  "safe_letrec p (once I \<phi>) = (if mem I 0 then RPos else RPast) * safe_letrec p \<phi>"
+  by (simp_all add: Formula.TT_def eventually_def once_def)
 
 text \<open>The satisfaction of a formula depends on the interpretation of a predicate only at the time
-points that the recursion safety admits.\<close>
+points that its mode admits.\<close>
 
 lemma V_subst_letpast_gen:
-  assumes "safe_letpast p \<phi> \<le> NonFutuRec"
-    and "safe_letpast p \<phi> = NonFutuRec \<Longrightarrow> (\<And>v j. j \<le> i \<Longrightarrow> f v j = g v j)"
+  assumes "safe_letrec p \<phi> \<le> RNonFutu"
+    and "\<not> safe_letrec p \<phi> \<le> RPast \<Longrightarrow> (\<And>v j. j \<le> i \<Longrightarrow> f v j = g v j)"
     and "\<And>v j. j < i \<Longrightarrow> f v j = g v j"
   shows "Formula.sat \<sigma> (V(p \<mapsto> f)) v i \<phi> = Formula.sat \<sigma> (V(p \<mapsto> g)) v i \<phi>"
 proof -
-  let ?b = "if safe_letpast p \<phi> = NonFutuRec then RNonFutu else RPast"
+  let ?b = "if safe_letrec p \<phi> \<le> RPast then RPast else RNonFutu"
   have "safe_letrec p \<phi> \<le> ?b"
-    using assms(1) by (cases "safe_letrec p \<phi>") (simp_all add: safe_letpast_def rec_mode_le_simps(4,7))
+    using assms(1) by simp
   moreover have "rec_pre (\<lambda>u. length u = snd p) ?b i f g"
     using assms(2,3) by simp
   ultimately show ?thesis
@@ -314,13 +128,15 @@ proof -
 qed
 
 lemma V_subst_letpast:
-  "safe_letpast p \<phi> \<le> PastRec \<Longrightarrow>
+  "safe_letrec p \<phi> \<le> RPast \<Longrightarrow>
   (\<And>v j. j < i \<Longrightarrow> f v j = g v j) \<Longrightarrow>
   Formula.sat \<sigma> (V(p \<mapsto> f)) v i \<phi> = Formula.sat \<sigma> (V(p \<mapsto> g)) v i \<phi>"
-  by (intro V_subst_letpast_gen) (auto intro: order_trans)
+  by (intro V_subst_letpast_gen) (auto intro: RPast_le_RNonFutu)
 
 
 subsection \<open>Safe formulas\<close>
+
+context begin
 
 subsubsection \<open>Dual operators\<close>
 
@@ -619,7 +435,7 @@ function (sequential) safe_formula :: "'t Formula.formula \<Rightarrow> bool"
   | "safe_formula (e \<dagger> ts) = (\<forall>t\<in>set ts. Formula.is_Var t \<or> Formula.is_Const t)"
   | "safe_formula (Formula.Let p \<phi> \<psi>) = ({0..<Formula.nfv \<phi>} \<subseteq> fv \<phi> \<and> safe_formula \<phi> \<and> safe_formula \<psi>)"
   | "safe_formula (Formula.Frz p \<phi> \<psi>) = ({0..<Formula.nfv \<phi>} \<subseteq> fv \<phi> \<and> safe_formula \<phi> \<and> safe_formula \<psi>)"
-  | "safe_formula (Formula.LetPast p \<phi> \<psi>) = (safe_letpast (p, Formula.nfv \<phi>) \<phi> \<le> PastRec \<and> {0..<Formula.nfv \<phi>} \<subseteq> fv \<phi> \<and> safe_formula \<phi> \<and> safe_formula \<psi>)"
+  | "safe_formula (Formula.LetPast p \<phi> \<psi>) = (safe_letrec (p, Formula.nfv \<phi>) \<phi> \<le> RPast \<and> {0..<Formula.nfv \<phi>} \<subseteq> fv \<phi> \<and> safe_formula \<phi> \<and> safe_formula \<psi>)"
   | "safe_formula (\<not>\<^sub>F \<phi>) = (fv \<phi> = {} \<and> safe_formula \<phi>)"
   | "safe_formula (\<phi> \<or>\<^sub>F \<psi>) = (fv \<psi> = fv \<phi> \<and> safe_formula \<phi> \<and> safe_formula \<psi>)"
   | "safe_formula (\<phi> \<and>\<^sub>F \<psi>) = (safe_formula \<phi> \<and>
@@ -650,8 +466,7 @@ function (sequential) safe_formula :: "'t Formula.formula \<Rightarrow> bool"
        (g = Lax \<and> (case \<phi> of \<not>\<^sub>F \<phi>' \<Rightarrow> safe_formula \<phi>' | _ \<Rightarrow> False))) Futu Strict r"
   | "safe_formula (Formula.TP t) = (Formula.is_Var t \<or> Formula.is_Const t)"
   | "safe_formula (Formula.TS t) = (Formula.is_Var t \<or> Formula.is_Const t)"
-  | "safe_formula (Formula.LetRec p \<phi> \<psi>) = (safe_letrec (p, Formula.nfv \<phi>) \<phi> \<le> RPos \<and>
-      safe_letpast (p, Formula.nfv \<phi>) \<phi> \<le> NonFutuRec \<and> {0..<Formula.nfv \<phi>} \<subseteq> fv \<phi> \<and>
+  | "safe_formula (Formula.LetRec p \<phi> \<psi>) = (safe_letrec (p, Formula.nfv \<phi>) \<phi> \<le> RPos \<and> {0..<Formula.nfv \<phi>} \<subseteq> fv \<phi> \<and>
       letrec_bounded (p, Formula.nfv \<phi>) \<phi> \<and> safe_formula \<phi> \<and> safe_formula \<psi>)"
   by pat_completeness auto
 
@@ -816,7 +631,7 @@ lemma safe_formula_induct[consumes 1, case_names Eq_Const Eq_Var1 Eq_Var2 Pred L
       \<Longrightarrow> P \<phi> \<Longrightarrow> P \<psi> \<Longrightarrow> P (Formula.Let p \<phi> \<psi>)"
     and Frz: "\<And>p \<phi> \<psi>. {0..<Formula.nfv \<phi>} \<subseteq> fv \<phi> \<Longrightarrow> safe_formula \<phi> \<Longrightarrow> safe_formula \<psi> 
       \<Longrightarrow> P \<phi> \<Longrightarrow> P \<psi> \<Longrightarrow> P (Formula.Frz p \<phi> \<psi>)"
-    and LetPast: "\<And>p \<phi> \<psi>. safe_letpast (p, Formula.nfv \<phi>) \<phi> \<le> PastRec 
+    and LetPast: "\<And>p \<phi> \<psi>. safe_letrec (p, Formula.nfv \<phi>) \<phi> \<le> RPast 
       \<Longrightarrow> {0..<Formula.nfv \<phi>} \<subseteq> fv \<phi> \<Longrightarrow> safe_formula \<phi> \<Longrightarrow> safe_formula \<psi> 
       \<Longrightarrow> P \<phi> \<Longrightarrow> P \<psi> \<Longrightarrow> P (Formula.LetPast p \<phi> \<psi>)"
     and And_assign: "\<And>\<phi> \<psi>. safe_formula \<phi> \<Longrightarrow> safe_assignment (fv \<phi>) \<psi> 
@@ -875,8 +690,7 @@ lemma safe_formula_induct[consumes 1, case_names Eq_Const Eq_Var1 Eq_Var2 Pred L
     and MatchF: "\<And>I r. Regex.safe_regex fv rgx_safe_pred Futu Strict r \<Longrightarrow> \<forall>\<phi> \<in> safe_atms r. P \<phi> \<Longrightarrow> P (Formula.MatchF I r)"
     and TP: "\<And>t. Formula.is_Var t \<or> Formula.is_Const t \<Longrightarrow> P (Formula.TP t)"
     and TS: "\<And>t. Formula.is_Var t \<or> Formula.is_Const t \<Longrightarrow> P (Formula.TS t)"
-    and LetRec: "\<And>p \<phi> \<psi>. safe_letrec (p, Formula.nfv \<phi>) \<phi> \<le> RPos
-      \<Longrightarrow> safe_letpast (p, Formula.nfv \<phi>) \<phi> \<le> NonFutuRec \<Longrightarrow> {0..<Formula.nfv \<phi>} \<subseteq> fv \<phi>
+    and LetRec: "\<And>p \<phi> \<psi>. safe_letrec (p, Formula.nfv \<phi>) \<phi> \<le> RPos \<Longrightarrow> {0..<Formula.nfv \<phi>} \<subseteq> fv \<phi>
       \<Longrightarrow> letrec_bounded (p, Formula.nfv \<phi>) \<phi> \<Longrightarrow> safe_formula \<phi> \<Longrightarrow> safe_formula \<psi>
       \<Longrightarrow> P \<phi> \<Longrightarrow> P \<psi>
       \<Longrightarrow> (\<And>\<chi>. size' \<chi> < size' (Formula.LetRec p \<phi> \<psi>) \<Longrightarrow> safe_formula \<chi> \<Longrightarrow> P \<chi>)
@@ -1141,9 +955,9 @@ qualified fun future_bounded :: "'t Formula.formula \<Rightarrow> bool" where
   "future_bounded (Formula.Pred _ _) = True"
 | "future_bounded (Formula.Let p \<phi> \<psi>) = (future_bounded \<phi> \<and> future_bounded \<psi>)"
 | "future_bounded (Formula.Frz p \<phi> \<psi>) = (future_bounded \<phi> \<and> future_bounded \<psi>)"
-| "future_bounded (Formula.LetPast p \<phi> \<psi>) = (safe_letpast (p, Formula.nfv \<phi>) \<phi> \<le> PastRec \<and> future_bounded \<phi> \<and> future_bounded \<psi>)"
+| "future_bounded (Formula.LetPast p \<phi> \<psi>) = (safe_letrec (p, Formula.nfv \<phi>) \<phi> \<le> RPast \<and> future_bounded \<phi> \<and> future_bounded \<psi>)"
 | "future_bounded (Formula.LetRec p \<phi> \<psi>) =
-    (safe_letpast (p, Formula.nfv \<phi>) \<phi> \<le> NonFutuRec \<and> future_bounded \<phi> \<and> future_bounded \<psi>)"
+    (safe_letrec (p, Formula.nfv \<phi>) \<phi> \<le> RNonFutu \<and> future_bounded \<phi> \<and> future_bounded \<psi>)"
 | "future_bounded (Formula.Eq _ _) = True"
 | "future_bounded (Formula.Less _ _) = True"
 | "future_bounded (Formula.LessEq _ _) = True"

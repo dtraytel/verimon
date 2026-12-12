@@ -1926,7 +1926,7 @@ next
   let ?F = "\<lambda>X u k. Formula.sat \<sigma> (V(?pn \<mapsto> X)) u k \<phi>"
   let ?V = "V(?pn \<mapsto> letrec_sat (Formula.nfv \<phi>) ?F)"
   have FIN: "fin_below \<sigma> (size' (Formula.LetRec p \<phi> \<psi>))"
-    unfolding fin_below_def using LetRec.prems(3) by (blast intro: LetRec.hyps(9))
+    unfolding fin_below_def using LetRec.prems(3) by (blast intro: LetRec.hyps(8))
   have fb: "Safety.future_bounded \<phi>" "Safety.future_bounded \<psi>"
     using LetRec.prems(1) by simp_all
   have dom_V: "\<forall>pn\<in>dom ?V. \<forall>j. finite {v. length v = snd pn \<and> the (?V pn) v j}"
@@ -1937,7 +1937,7 @@ next
     proof (cases "pn = ?pn")
       case True
       have "finite {v. letrec_sat (Formula.nfv \<phi>) ?F v j}"
-        by (rule letrec_bounded_finite[OF FIN _ LetRec.hyps(5) fb(1) LetRec.prems(4) LetRec.hyps(4)]) simp
+        by (rule letrec_bounded_finite[OF FIN _ LetRec.hyps(4) fb(1) LetRec.prems(4) LetRec.hyps(3)]) simp
       with True show ?thesis
         by (auto elim!: finite_subset[rotated])
     next
@@ -1947,7 +1947,7 @@ next
     qed
   qed
   have "finite {v. pwf_tuple n (fv \<psi>) v \<and> Formula.sat \<sigma> ?V (map the v) i \<psi>}"
-    by (rule LetRec.hyps(8)[OF fb(2) _ _ dom_V]) (use LetRec.prems in \<open>simp_all add: Formula.nfv_def\<close>)
+    by (rule LetRec.hyps(7)[OF fb(2) _ _ dom_V]) (use LetRec.prems in \<open>simp_all add: Formula.nfv_def\<close>)
   then show ?case
     by (simp add: Let_def)
 next

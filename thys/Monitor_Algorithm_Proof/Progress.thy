@@ -869,19 +869,19 @@ lemma letrec_progress0: "letrec_progress \<sigma> P p \<phi> 0 = 0"
 
 subsection \<open> Progress under safe recursion \<close>
 
-lemma safe_letpast_progress_upd':
+lemma safe_letrec_progress_upd':
   fixes \<phi> :: "'t Formula.formula"
-  shows "safe_letpast p \<phi> \<le> NonFutuRec \<Longrightarrow> pred_mapping (\<lambda>x. x \<le> j) P 
-  \<Longrightarrow> x \<le> j \<Longrightarrow> y = (if safe_letpast p \<phi> = NonFutuRec then x else min (Suc x) j) 
+  shows "safe_letrec p \<phi> \<le> RNonFutu \<Longrightarrow> pred_mapping (\<lambda>x. x \<le> j) P 
+  \<Longrightarrow> x \<le> j \<Longrightarrow> y = (if safe_letrec p \<phi> \<le> RPast then min (Suc x) j else x) 
   \<Longrightarrow> min y (progress \<sigma> P \<phi> j) \<le> progress \<sigma> (P(p \<mapsto> x)) \<phi> j"
 proof (induction \<phi> arbitrary: P p x y)
   case (Let e \<phi> \<psi>)
   let ?en = "(e, Formula.nfv \<phi>)"
   let ?p\<phi> = "\<lambda>P. progress \<sigma> P \<phi> j"
   let ?p\<psi> = "\<lambda>P. progress \<sigma> P \<psi> j"
-  define y\<psi> where "y\<psi> = (if safe_letpast p \<psi> = NonFutuRec \<and> p \<noteq> ?en then x else min (Suc x) j)"
-  define y\<phi> where "y\<phi> = (if safe_letpast p \<phi> = NonFutuRec then x else min (Suc x) j)"
-  define y\<phi>\<psi> where "y\<phi>\<psi> = (if safe_letpast ?en \<psi> = NonFutuRec then y\<phi> else min (Suc y\<phi>) j)"
+  define y\<psi> where "y\<psi> = (if safe_letrec p \<psi> \<le> RPast \<or> p = ?en then min (Suc x) j else x)"
+  define y\<phi> where "y\<phi> = (if safe_letrec p \<phi> \<le> RPast then min (Suc x) j else x)"
+  define y\<phi>\<psi> where "y\<phi>\<psi> = (if safe_letrec ?en \<psi> \<le> RPast then min (Suc y\<phi>) j else y\<phi>)"
 
   have P\<phi>_le: "pred_mapping (\<lambda>x. x \<le> j) (P(?en \<mapsto> ?p\<phi> P))"
     using Let.prems(2) by (simp add: progress_le_gen)
@@ -900,28 +900,28 @@ proof (induction \<phi> arbitrary: P p x y)
       by (simp add: fun_upd_twist[of p])
     also have "\<dots> \<ge> min y\<psi> (?p\<psi> (P(?en \<mapsto> ?p\<phi> (P(p \<mapsto> x)))))"
     proof (rule Let.IH(2)[of p _ x y\<psi>, OF _ P\<phi>x_le Let.prems(3)])
-      show "safe_letpast p \<psi> \<le> NonFutuRec"
+      show "safe_letrec p \<psi> \<le> RNonFutu"
         using Let.prems(1) False by simp
-      show "y\<psi> = (if safe_letpast p \<psi> = NonFutuRec then x else min (Suc x) j)"
+      show "y\<psi> = (if safe_letrec p \<psi> \<le> RPast then min (Suc x) j else x)"
         using False by (simp add: y\<psi>_def)
     qed
     finally show ?thesis .
   qed
-  moreover have "safe_letpast ?en \<psi> * safe_letpast p \<phi> \<le> NonFutuRec"
+  moreover have "safe_letrec ?en \<psi> * safe_letrec p \<phi> \<le> RNonFutu"
     using Let.prems(1) by simp
   then have "?p\<psi> (P(?en \<mapsto> ?p\<phi> (P(p \<mapsto> x)))) \<ge> min y (?p\<psi> (P(?en \<mapsto> ?p\<phi> P)))"
-  proof (cases rule: mult_le_NonFutuRec_cases)
+  proof (cases rule: mult_le_RNonFutu_cases)
     case unused1
-    then show ?thesis by (simp add: safe_letpast_Unused)
+    then show ?thesis by (simp add: safe_letrec_RUnused)
   next
     case unused2
-    then show ?thesis by (simp add: safe_letpast_Unused)
+    then show ?thesis by (simp add: safe_letrec_RUnused)
   next
-    case NonFutuRec
+    case RNonFutu
     have "?p\<psi> (P(?en \<mapsto> ?p\<phi> (P(p \<mapsto> x)))) \<ge> ?p\<psi> (P(?en \<mapsto> min y\<phi> (?p\<phi> P)))"
     proof (rule progress_mono_gen[OF order_refl Pmin_le P\<phi>x_le rel_mapping_le_map_upd])
       show "min y\<phi> (?p\<phi> P) \<le> ?p\<phi> (P(p \<mapsto> x))"
-        using NonFutuRec(2) Let.prems(2,3) y\<phi>_def by (rule Let.IH(1))
+        using RNonFutu(2) Let.prems(2,3) y\<phi>_def by (rule Let.IH(1))
     qed
     moreover have "?p\<psi> (P(?en \<mapsto> min y\<phi> (?p\<phi> P))) \<ge> min y\<phi>\<psi> (?p\<psi> (P(?en \<mapsto> ?p\<phi> P)))"
     proof (cases "y\<phi> \<le> ?p\<phi> P")
@@ -930,7 +930,7 @@ proof (induction \<phi> arbitrary: P p x y)
       also have "\<dots> = ?p\<psi> (P(?en \<mapsto> ?p\<phi> P, ?en \<mapsto> y\<phi>))" by simp
       also have "y\<phi> \<le> j" using Let.prems(3) by (simp add: y\<phi>_def)
       then have "?p\<psi> (P(?en \<mapsto> ?p\<phi> P, ?en \<mapsto> y\<phi>)) \<ge> min y\<phi>\<psi> (?p\<psi> (P(?en \<mapsto> ?p\<phi> P)))"
-        using NonFutuRec(1) P\<phi>_le Let.prems(3) y\<phi>\<psi>_def by (intro Let.IH(2))
+        using RNonFutu(1) P\<phi>_le Let.prems(3) y\<phi>\<psi>_def by (intro Let.IH(2))
       finally show ?thesis .
     next
       case False
@@ -938,18 +938,18 @@ proof (induction \<phi> arbitrary: P p x y)
     qed
     moreover have "y \<le> y\<phi>\<psi>"
       using Let.prems(1,3,4)
-      by (auto simp add: y\<phi>\<psi>_def y\<phi>_def mult_eq_NonFutuRec_iff sup.absorb1)
+      by (auto simp add: y\<phi>\<psi>_def y\<phi>_def mult_le_RPast_iff sup.absorb1)
     ultimately show ?thesis by simp
   qed
   moreover have "y \<le> y\<psi>"
     using Let.prems(1,3,4)
-    by (auto simp add: y\<psi>_def mult_eq_NonFutuRec_iff sup.absorb2)
+    by (auto simp add: y\<psi>_def mult_le_RPast_iff sup.absorb2)
   ultimately show ?case by (simp del: fun_upd_apply)
 next
   case (Frz e \<phi> \<psi>)
   let ?en = "(e, Formula.nfv \<phi>)"
-  let ?y\<phi> = "if safe_letpast p \<phi> = NonFutuRec then x else min (Suc x) j"
-  let ?y\<psi> = "if safe_letpast p \<psi> = NonFutuRec then x else min (Suc x) j"
+  let ?y\<phi> = "if safe_letrec p \<phi> \<le> RPast then min (Suc x) j else x"
+  let ?y\<psi> = "if safe_letrec p \<psi> \<le> RPast then min (Suc x) j else x"
   let ?p\<phi> = "progress \<sigma> P \<phi> j"
   let ?px\<phi> = "progress \<sigma> (P(p \<mapsto> x)) \<phi> j"
   let ?a = "\<lambda>i. if i < ?p\<phi> then j else 0"
@@ -966,10 +966,10 @@ next
   proof (cases "?en = p")
     case True
     show ?thesis
-    proof (cases "safe_letpast ?en \<psi> = Unused")
+    proof (cases "safe_letrec ?en \<psi> = RUnused")
       case psi_unused: True
       have not_contains: "\<not> contains_pred ?en \<psi>"
-        using safe_letpast_Unused[OF psi_unused] .
+        using safe_letrec_RUnused[OF psi_unused] .
       have p\<psi>_le: "progress \<sigma> P \<psi> j \<le> j"
         by (rule progress_le_gen[OF Frz.prems(2)])
       have px\<psi>_le: "progress \<sigma> (P(p \<mapsto> x)) \<psi> j \<le> j"
@@ -986,11 +986,11 @@ next
         using r'_eq r_eq by linarith
     next
       case psi_used: False
-      have safe_\<phi>: "safe_letpast p \<phi> \<le> NonFutuRec"
+      have safe_\<phi>: "safe_letrec p \<phi> \<le> RNonFutu"
         using Frz.prems(1) True psi_used by simp
       have y_eq: "y = ?y\<phi>"
         using Frz.prems(1,4) True psi_used
-        by (simp add: frz_dep_def)
+        by simp
       have ge_\<phi>: "min ?y\<phi> ?p\<phi> \<le> ?px\<phi>"
         using Frz.IH(1)[OF safe_\<phi> Frz.prems(2,3)]
         by blast
@@ -1052,15 +1052,15 @@ next
   next
     case False
     show ?thesis
-    proof (cases "safe_letpast ?en \<psi> = Unused")
+    proof (cases "safe_letrec ?en \<psi> = RUnused")
       case psi_unused: True
       have not_contains: "\<not> contains_pred ?en \<psi>"
-        using safe_letpast_Unused[OF psi_unused] .
-      have safe_\<psi>: "safe_letpast p \<psi> \<le> NonFutuRec"
+        using safe_letrec_RUnused[OF psi_unused] .
+      have safe_\<psi>: "safe_letrec p \<psi> \<le> RNonFutu"
         using Frz.prems(1) False psi_unused by simp
       have y_eq: "y = ?y\<psi>"
         using Frz.prems(1,4) False psi_unused
-        by (simp add: frz_dep_def)
+        by simp
       have p\<psi>_le: "progress \<sigma> P \<psi> j \<le> j"
         by (rule progress_le_gen[OF Frz.prems(2)])
       have px\<psi>_le: "progress \<sigma> (P(p \<mapsto> x)) \<psi> j \<le> j"
@@ -1078,16 +1078,16 @@ next
         r_eq r'_eq by linarith
     next
       case psi_used: False
-      have safe_\<phi>: "safe_letpast p \<phi> \<le> NonFutuRec"
+      have safe_\<phi>: "safe_letrec p \<phi> \<le> RNonFutu"
         using Frz.prems(1) False psi_used by simp
-      have safe_\<psi>: "safe_letpast p \<psi> \<le> NonFutuRec"
+      have safe_\<psi>: "safe_letrec p \<psi> \<le> RNonFutu"
         using Frz.prems(1) False by simp
       have y_le_\<phi>: "y \<le> ?y\<phi>"
         using Frz.prems(1,4) False psi_used
-        by (simp add: Frz.prems(3) frz_dep_def sup_eq_NonFutuRec_iff)
+        by (simp add: Frz.prems(3))
       have y_le_\<psi>: "y \<le> ?y\<psi>"
         using Frz.prems(1,4) False psi_used
-        by (simp add: Frz.prems(3) frz_dep_def sup_eq_NonFutuRec_iff)
+        by (simp add: Frz.prems(3))
       have ge_\<phi>: "min ?y\<phi> ?p\<phi> \<le> ?px\<phi>"
         using Frz.IH(1)[OF safe_\<phi> Frz.prems(2,3)]
         by blast
@@ -1146,13 +1146,13 @@ next
           "min ?y\<psi> (progress \<sigma> (P(?en \<mapsto> ?a ?r')) \<psi> j)
             \<le> progress \<sigma> (P(?en \<mapsto> ?a ?r', p \<mapsto> x)) \<psi> j"
         proof (rule Frz.IH(2)[of p "P(?en \<mapsto> ?a ?r')" x ?y\<psi>])
-          show "safe_letpast p \<psi> \<le> NonFutuRec"
+          show "safe_letrec p \<psi> \<le> RNonFutu"
             by (rule safe_\<psi>)
           show "pred_mapping (\<lambda>x. x \<le> j) (P(?en \<mapsto> ?a ?r'))"
             using Frz.prems(2) by auto
           show "x \<le> j"
             by (rule Frz.prems(3))
-          show "?y\<psi> = (if safe_letpast p \<psi> = NonFutuRec then x else min (Suc x) j)"
+          show "?y\<psi> = (if safe_letrec p \<psi> \<le> RPast then min (Suc x) j else x)"
             by simp
         qed
         have base_le: "progress \<sigma> (P(?en \<mapsto> ?a ?r')) \<psi> j \<le> ?r'"
@@ -1181,9 +1181,9 @@ next
   let ?p\<phi> = "\<lambda>P. letpast_progress \<sigma> P ?en \<phi> j"
   let ?p\<phi>1 = "\<lambda>P. progress \<sigma> P \<phi> j"
   let ?p\<psi> = "\<lambda>P. progress \<sigma> P \<psi> j"
-  define y\<psi> where "y\<psi> = (if safe_letpast p \<psi> = NonFutuRec then x else min (Suc x) j)"
-  define y\<phi> where "y\<phi> = (if safe_letpast p \<phi> = NonFutuRec then x else min (Suc x) j)"
-  define y\<phi>\<psi> where "y\<phi>\<psi> = (if safe_letpast ?en \<psi> = NonFutuRec then y\<phi> else min (Suc y\<phi>) j)"
+  define y\<psi> where "y\<psi> = (if safe_letrec p \<psi> \<le> RPast then min (Suc x) j else x)"
+  define y\<phi> where "y\<phi> = (if safe_letrec p \<phi> \<le> RPast then min (Suc x) j else x)"
+  define y\<phi>\<psi> where "y\<phi>\<psi> = (if safe_letrec ?en \<psi> \<le> RPast then min (Suc y\<phi>) j else y\<phi>)"
 
   have P\<phi>_le: "pred_mapping (\<lambda>x. x \<le> j) (P(?en \<mapsto> ?p\<phi> P))"
     using LetPast.prems(2) by (simp add: letpast_progress_le)
@@ -1200,20 +1200,20 @@ next
     case False
     have "?p\<psi> (P(?en \<mapsto> ?p\<phi> (P(p \<mapsto> x)), p \<mapsto> x)) \<ge> min y\<psi> (?p\<psi> (P(?en \<mapsto> ?p\<phi> (P(p \<mapsto> x)))))"
     proof (rule LetPast.IH(2)[OF _ P\<phi>x_le LetPast.prems(3) y\<psi>_def])
-      show "safe_letpast p \<psi> \<le> NonFutuRec"
+      show "safe_letrec p \<psi> \<le> RNonFutu"
         using LetPast.prems(1) False by simp
     qed
-    moreover have "safe_letpast ?en \<psi> * safe_letpast p \<phi> \<le> NonFutuRec"
+    moreover have "safe_letrec ?en \<psi> * safe_letrec p \<phi> \<le> RNonFutu"
       using LetPast.prems(1) False by simp
     then have "?p\<psi> (P(?en \<mapsto> ?p\<phi> (P(p \<mapsto> x)))) \<ge> min y\<phi>\<psi> (?p\<psi> (P(?en \<mapsto> ?p\<phi> P)))"
-    proof (cases rule: mult_le_NonFutuRec_cases)
+    proof (cases rule: mult_le_RNonFutu_cases)
       case unused1
-      then show ?thesis by (simp add: safe_letpast_Unused)
+      then show ?thesis by (simp add: safe_letrec_RUnused)
     next
       case unused2
-      then show ?thesis by (simp add: safe_letpast_Unused)
+      then show ?thesis by (simp add: safe_letrec_RUnused)
     next
-      case NonFutuRec
+      case RNonFutu
       have "?p\<psi> (P(?en \<mapsto> ?p\<phi> (P(p \<mapsto> x)))) \<ge> ?p\<psi> (P(?en \<mapsto> min y\<phi> (?p\<phi> P)))"
       proof (rule progress_mono_gen[OF order_refl Pmin_le P\<phi>x_le rel_mapping_le_map_upd])
         have "min y\<phi> (?p\<phi> P) \<le> \<Sqinter> {i. i \<le> j \<and> i = ?p\<phi>1 (P(p \<mapsto> x, ?en \<mapsto> i))}"
@@ -1227,7 +1227,7 @@ next
           then have fp_twist: "fp = ?p\<phi>1 (P(?en \<mapsto> fp, p \<mapsto> x))"
             using False by (simp add: fun_upd_twist[of p])
           moreover have IH_fp: "\<dots> \<ge> min y\<phi> (?p\<phi>1 (P(?en \<mapsto> fp)))"
-            using NonFutuRec(2) LetPast.prems(2,3) fp
+            using RNonFutu(2) LetPast.prems(2,3) fp
             by (intro LetPast.IH(1)) (simp_all add: y\<phi>_def del: fun_upd_apply)
           moreover have "?p\<phi>1 (P(?en \<mapsto> fp)) \<ge> ?p\<phi> P" if *: "?p\<phi>1 (P(?en \<mapsto> fp)) \<le> y\<phi>"
           proof -
@@ -1272,7 +1272,7 @@ next
         also have "\<dots> = ?p\<psi> (P(?en \<mapsto> ?p\<phi> P, ?en \<mapsto> y\<phi>))" by simp
         also have "y\<phi> \<le> j" using LetPast.prems(3) by (simp add: y\<phi>_def)
         then have "?p\<psi> (P(?en \<mapsto> ?p\<phi> P, ?en \<mapsto> y\<phi>)) \<ge> min y\<phi>\<psi> (?p\<psi> (P(?en \<mapsto> ?p\<phi> P)))"
-          using NonFutuRec(1) P\<phi>_le LetPast.prems(3) y\<phi>\<psi>_def by (intro LetPast.IH(2))
+          using RNonFutu(1) P\<phi>_le LetPast.prems(3) y\<phi>\<psi>_def by (intro LetPast.IH(2))
         finally show ?thesis .
       next
         case False
@@ -1285,56 +1285,52 @@ next
       by (simp add: y\<psi>_def sup.absorb2)
     moreover have "y \<le> y\<phi>\<psi>"
       using LetPast.prems(1,3,4) False
-      by (auto simp add: y\<phi>\<psi>_def y\<phi>_def sup.absorb1 sup.absorb2)
+      by (auto simp add: y\<phi>\<psi>_def y\<phi>_def sup.absorb1 sup.absorb2 mult_le_RPast_iff)
     ultimately show ?thesis
       using False by (simp add: Let_def fun_upd_twist[of p] del: fun_upd_apply)
   qed
 next
   case (Or \<phi> \<psi>)
-  let ?y\<phi> = "if safe_letpast p \<phi> = NonFutuRec then x else min (Suc x) j"
-  let ?y\<psi> = "if safe_letpast p \<psi> = NonFutuRec then x else min (Suc x) j"
+  let ?y\<phi> = "if safe_letrec p \<phi> \<le> RPast then min (Suc x) j else x"
+  let ?y\<psi> = "if safe_letrec p \<psi> \<le> RPast then min (Suc x) j else x"
   have "min ?y\<phi> (progress \<sigma> P \<phi> j) \<le> progress \<sigma> (P(p \<mapsto> x)) \<phi> j"
     using Or.IH(1)[of p P x] Or.prems by (simp del: fun_upd_apply)
   moreover have "min ?y\<psi> (progress \<sigma> P \<psi> j) \<le> progress \<sigma> (P(p \<mapsto> x)) \<psi> j"
     using Or.IH(2)[of p P x] Or.prems by (simp del: fun_upd_apply)
   moreover have "y \<le> ?y\<phi>" and "y \<le> ?y\<psi>"
-    using Or.prems(1,3,4) by (simp_all add: sup_eq_NonFutuRec_iff)
+    using Or.prems(1,3,4) by simp_all
   ultimately show ?case
     unfolding progress.simps by linarith
 next
   case (And \<phi> \<psi>)
-  let ?y\<phi> = "if safe_letpast p \<phi> = NonFutuRec then x else min (Suc x) j"
-  let ?y\<psi> = "if safe_letpast p \<psi> = NonFutuRec then x else min (Suc x) j"
+  let ?y\<phi> = "if safe_letrec p \<phi> \<le> RPast then min (Suc x) j else x"
+  let ?y\<psi> = "if safe_letrec p \<psi> \<le> RPast then min (Suc x) j else x"
   have "min ?y\<phi> (progress \<sigma> P \<phi> j) \<le> progress \<sigma> (P(p \<mapsto> x)) \<phi> j"
     using And.IH(1)[of p P x] And.prems by (simp del: fun_upd_apply)
   moreover have "min ?y\<psi> (progress \<sigma> P \<psi> j) \<le> progress \<sigma> (P(p \<mapsto> x)) \<psi> j"
     using And.IH(2)[of p P x] And.prems by (simp del: fun_upd_apply)
   moreover have "y \<le> ?y\<phi>" and "y \<le> ?y\<psi>"
-    using And.prems(1,3,4) by (simp_all add: sup_eq_NonFutuRec_iff)
+    using And.prems(1,3,4) by simp_all
   ultimately show ?case
     unfolding progress.simps by linarith
 next
   case (Ands l)
   {
     fix \<phi> :: "'t Formula.formula"
-    let ?y\<phi> = "if safe_letpast p \<phi> = NonFutuRec then x else min (Suc x) j"
+    let ?y\<phi> = "if safe_letrec p \<phi> \<le> RPast then min (Suc x) j else x"
     assume "\<phi> \<in> set l"
     then have "min ?y\<phi> (progress \<sigma> P \<phi> j) \<le> progress \<sigma> (P(p \<mapsto> x)) \<phi> j"
       using Ands.IH[of \<phi> p P x] Ands.prems
-      by (simp add: Sup_rec_safety_le_iff del: fun_upd_apply)
+      by (simp add: Sup_rec_mode_le_iff del: fun_upd_apply)
     moreover have "y \<le> ?y\<phi>"
-    proof (cases "safe_letpast p (Formula.Ands l) = NonFutuRec")
+    proof (cases "\<not> safe_letrec p (Formula.Ands l) \<le> RPast")
       case True
       then show ?thesis
         using Ands.prems(3,4) by simp
     next
       case False
-      have "safe_letpast p \<phi> \<le> safe_letpast p (Formula.Ands l)"
-        using \<open>\<phi> \<in> set l\<close>
-          Sup_rec_safety_le_iff[of "safe_letpast p ` set l" "safe_letpast p (Formula.Ands l)"]
-        by simp
-      with False Ands.prems(1) have "safe_letpast p \<phi> \<noteq> NonFutuRec"
-        by (metis order.antisym)
+      with \<open>\<phi> \<in> set l\<close> have "safe_letrec p \<phi> \<le> RPast"
+        by (simp add: Sup_rec_mode_le_iff)
       with False Ands.prems(4) show ?thesis
         by simp
     qed
@@ -1346,57 +1342,57 @@ next
   then show ?case by (simp del: fun_upd_apply)
 next
   case (Prev I \<phi>)
-  let ?y\<phi> = "if safe_letpast p \<phi> = NonFutuRec then x else min (Suc x) j"
+  let ?y\<phi> = "if safe_letrec p \<phi> \<le> RPast then min (Suc x) j else x"
   have progress_Prev:
     "progress \<sigma> P' (Formula.Prev I \<phi>) j = min (Suc (progress \<sigma> P' \<phi> j)) j" for P'
     by simp
-  have "safe_letpast p \<phi> \<le> NonFutuRec"
-    using Prev.prems(1) by (cases "safe_letpast p \<phi>") simp_all
+  have "safe_letrec p \<phi> \<le> RNonFutu"
+    using Prev.prems(1) by (cases "safe_letrec p \<phi>") simp_all
   then have "min ?y\<phi> (progress \<sigma> P \<phi> j) \<le> progress \<sigma> (P(p \<mapsto> x)) \<phi> j"
     using Prev.IH[of p P x] Prev.prems(2,3) by (simp del: fun_upd_apply)
   moreover have "x \<le> ?y\<phi>"
     using Prev.prems(3) by simp
   moreover have "y = min (Suc x) j"
-    using Prev.prems(4) by (simp add: mult_eq_NonFutuRec_iff)
+    using Prev.prems(1,4) by simp
   ultimately show ?case
     unfolding progress_Prev by linarith
 next
   case (Next I \<phi>)
   then show ?case
-    by (simp add: mult_le_NonFutuRec_iff safe_letpast_Unused del: fun_upd_apply)
+    by (simp add: mult_le_RNonFutu_iff safe_letrec_RUnused del: fun_upd_apply)
 next
   case (Since \<phi> I \<psi>)
   show ?case 
-  proof (cases "safe_letpast p (Formula.Since \<phi> I \<psi>) = NonFutuRec")
+  proof (cases "\<not> safe_letrec p (Formula.Since \<phi> I \<psi>) \<le> RPast")
     case True
     then have "y = x"
-      using Since.prems by simp
+      using Since.prems(4) by (simp del: safe_letrec.simps)
     moreover have "min x (progress \<sigma> P \<phi> j) \<le> progress \<sigma> (P(p \<mapsto> x)) \<phi> j"
       using Since.prems
       by (auto intro!: order.trans[rotated, OF Since.IH(1)])
     moreover have "min x (progress \<sigma> P \<psi> j) \<le> progress \<sigma> (P(p \<mapsto> x)) \<psi> j"
       using Since.prems
-      by (auto simp add: mult_le_NonFutuRec_iff split: if_splits
+      by (auto simp add: mult_le_RNonFutu_iff split: if_splits
           intro!: order.trans[rotated, OF Since.IH(2)])
     ultimately show ?thesis
       by (force simp del: fun_upd_apply)
   next
     case False
     then have y: "y = min (Suc x) j"
-      using Since.prems by simp
-    have "safe_letpast p \<phi> \<noteq> NonFutuRec"
-      using False Since.prems by (auto simp add: sup_eq_NonFutuRec_iff)
+      using Since.prems(4) by (simp del: safe_letrec.simps)
+    have "safe_letrec p \<phi> \<le> RPast"
+      using False Since.prems by auto
     then have \<phi>_le: "min (min (Suc x) j) (progress \<sigma> P \<phi> j) \<le> progress \<sigma> (P(p \<mapsto> x)) \<phi> j"
       using Since.prems
       by (auto intro!: order.trans[rotated, OF Since.IH(1)])
-    have "memL I 0 \<Longrightarrow> safe_letpast p \<psi> \<noteq> NonFutuRec"
+    have "memL I 0 \<Longrightarrow> safe_letrec p \<psi> \<le> RPast"
       using False Since.prems(1)
-      by (auto simp add: sup_eq_NonFutuRec_iff)
+      by auto
     then have \<psi>_le: "if memL I 0
         then min (min (Suc x) j) (progress \<sigma> P \<psi> j) \<le> progress \<sigma> (P(p \<mapsto> x)) \<psi> j
         else min x (progress \<sigma> P \<psi> j) \<le> progress \<sigma> (P(p \<mapsto> x)) \<psi> j"
       using Since.prems
-      by (auto simp add: mult_le_NonFutuRec_iff split: if_splits
+      by (auto simp add: mult_le_RNonFutu_iff split: if_splits
           intro!: order.trans[rotated, OF Since.IH(2)])
     let ?p\<phi> = "progress \<sigma> P \<phi> j" and ?p\<phi>' = "progress \<sigma> (P(p \<mapsto> x)) \<phi> j"
     let ?p\<psi> = "progress \<sigma> P \<psi> j" and ?p\<psi>' = "progress \<sigma> (P(p \<mapsto> x)) \<psi> j"
@@ -1435,36 +1431,36 @@ next
 next
   case (Until \<phi> I \<psi>)
   then show ?case
-    by (simp add: mult_le_NonFutuRec_iff sup_eq_Unused_iff 
-        safe_letpast_Unused del: fun_upd_apply)
+    by (simp add: mult_le_RNonFutu_iff sup_eq_RUnused_iff 
+        safe_letrec_RUnused del: fun_upd_apply)
 next
   case (Trigger \<phi> I \<psi>)
   then show ?case
-  proof (cases "safe_letpast p (Formula.Trigger \<phi> I \<psi>) = NonFutuRec")
+  proof (cases "\<not> safe_letrec p (Formula.Trigger \<phi> I \<psi>) \<le> RPast")
     case True
     then have "y = x"
-      using Trigger.prems by simp
+      using Trigger.prems(4) by (simp del: safe_letrec.simps)
     moreover have "min x (progress \<sigma> P \<phi> j) \<le> progress \<sigma> (P(p \<mapsto> x)) \<phi> j"
       thm Trigger.IH(1,2)[of p P x x]
       using Trigger.prems
       by (auto intro!: order.trans[rotated, OF Trigger.IH(1)])
     moreover have "min x (progress \<sigma> P \<psi> j) \<le> progress \<sigma> (P(p \<mapsto> x)) \<psi> j"
       using Trigger.prems
-      by (auto simp add: mult_le_NonFutuRec_iff split: if_splits
+      by (auto simp add: mult_le_RNonFutu_iff split: if_splits
           intro!: order.trans[rotated, OF Trigger.IH(2)])
     ultimately show ?thesis
       by (force simp del: fun_upd_apply)
   next
     case False
     then have "y = min (Suc x) j"
-      using Trigger.prems by simp
-    moreover have "safe_letpast p \<phi> \<noteq> NonFutuRec"
-      using False Trigger.prems by (auto simp add: sup_eq_NonFutuRec_iff)
+      using Trigger.prems(4) by (simp del: safe_letrec.simps)
+    moreover have "safe_letrec p \<phi> \<le> RPast"
+      using False Trigger.prems by auto
     then have "min (min (Suc x) j) (progress \<sigma> P \<phi> j) \<le> progress \<sigma> (P(p \<mapsto> x)) \<phi> j"
       using Trigger.prems
       by (auto intro!: order.trans[rotated, OF Trigger.IH(1)])
-    moreover have "safe_letpast p \<psi> \<noteq> NonFutuRec"
-      using False Trigger.prems by (auto simp add: sup_eq_NonFutuRec_iff)
+    moreover have "safe_letrec p \<psi> \<le> RPast"
+      using False Trigger.prems by auto
     then have "min (min (Suc x) j) (progress \<sigma> P \<psi> j) \<le> progress \<sigma> (P(p \<mapsto> x)) \<psi> j"
       using Trigger.prems
       by (auto intro!: order.trans[rotated, OF Trigger.IH(2)] split: if_splits)
@@ -1474,36 +1470,32 @@ next
 next
   case (Release \<phi> I \<psi>)
   then show ?case
-    by (simp add: mult_le_NonFutuRec_iff sup_eq_Unused_iff 
-        safe_letpast_Unused del: fun_upd_apply)
+    by (simp add: mult_le_RNonFutu_iff sup_eq_RUnused_iff 
+        safe_letrec_RUnused del: fun_upd_apply)
 next
   case (MatchF I r)
   then show ?case
-    by (auto simp add: mult_le_NonFutuRec_iff Sup_eq_Unused_iff 
-        safe_letpast_Unused progress_regex_def
+    by (auto simp add: mult_le_RNonFutu_iff Sup_eq_RUnused_iff 
+        safe_letrec_RUnused progress_regex_def
         simp del: fun_upd_apply dest!: subset_singletonD image_eqD)
 next
   case (MatchP I r)
   {
     fix \<phi> :: "'t Formula.formula"
-    let ?y\<phi> = "if safe_letpast p \<phi> = NonFutuRec then x else min (Suc x) j"
+    let ?y\<phi> = "if safe_letrec p \<phi> \<le> RPast then min (Suc x) j else x"
     assume "\<phi> \<in> regex.atms r"
     then have "min ?y\<phi> (progress \<sigma> P \<phi> j) \<le> progress \<sigma> (P(p \<mapsto> x)) \<phi> j"
       using MatchP.IH[of \<phi> p P x] MatchP.prems
-      by (simp add: Sup_rec_safety_le_iff del: fun_upd_apply)
+      by (simp add: Sup_rec_mode_le_iff del: fun_upd_apply)
     moreover have "y \<le> ?y\<phi>"
-    proof (cases "safe_letpast p (Formula.MatchP I r) = NonFutuRec")
+    proof (cases "\<not> safe_letrec p (Formula.MatchP I r) \<le> RPast")
       case True
       then show ?thesis
         using MatchP.prems(3,4) by simp
     next
       case False
-      have "safe_letpast p \<phi> \<le> safe_letpast p (Formula.MatchP I r)"
-        using \<open>\<phi> \<in> regex.atms r\<close>
-          Sup_rec_safety_le_iff[of "safe_letpast p ` regex.atms r" "safe_letpast p (Formula.MatchP I r)"]
-        by simp
-      with False MatchP.prems(1) have "safe_letpast p \<phi> \<noteq> NonFutuRec"
-        by (metis order.antisym)
+      with \<open>\<phi> \<in> regex.atms r\<close> have "safe_letrec p \<phi> \<le> RPast"
+        by (simp add: Sup_rec_mode_le_iff)
       with False MatchP.prems(4) show ?thesis
         by simp
     qed
@@ -1519,9 +1511,9 @@ next
   let ?p\<phi> = "\<lambda>P. letrec_progress \<sigma> P ?en \<phi> j"
   let ?p\<phi>1 = "\<lambda>P. progress \<sigma> P \<phi> j"
   let ?p\<psi> = "\<lambda>P. progress \<sigma> P \<psi> j"
-  define y\<psi> where "y\<psi> = (if safe_letpast p \<psi> = NonFutuRec then x else min (Suc x) j)"
-  define y\<phi> where "y\<phi> = (if safe_letpast p \<phi> = NonFutuRec then x else min (Suc x) j)"
-  define y\<phi>\<psi> where "y\<phi>\<psi> = (if safe_letpast ?en \<psi> = NonFutuRec then y\<phi> else min (Suc y\<phi>) j)"
+  define y\<psi> where "y\<psi> = (if safe_letrec p \<psi> \<le> RPast then min (Suc x) j else x)"
+  define y\<phi> where "y\<phi> = (if safe_letrec p \<phi> \<le> RPast then min (Suc x) j else x)"
+  define y\<phi>\<psi> where "y\<phi>\<psi> = (if safe_letrec ?en \<psi> \<le> RPast then min (Suc y\<phi>) j else y\<phi>)"
 
   have P\<phi>_le: "pred_mapping (\<lambda>x. x \<le> j) (P(?en \<mapsto> ?p\<phi> P))"
     using LetRec.prems(2) by (simp add: letrec_progress_le)
@@ -1538,25 +1530,25 @@ next
     case False
     have "?p\<psi> (P(?en \<mapsto> ?p\<phi> (P(p \<mapsto> x)), p \<mapsto> x)) \<ge> min y\<psi> (?p\<psi> (P(?en \<mapsto> ?p\<phi> (P(p \<mapsto> x)))))"
     proof (rule LetRec.IH(2)[OF _ P\<phi>x_le LetRec.prems(3) y\<psi>_def])
-      show "safe_letpast p \<psi> \<le> NonFutuRec"
+      show "safe_letrec p \<psi> \<le> RNonFutu"
         using LetRec.prems(1) False by simp
     qed
-    moreover have "safe_letpast ?en \<psi> * safe_letpast p \<phi> \<le> NonFutuRec"
+    moreover have "safe_letrec ?en \<psi> * safe_letrec p \<phi> \<le> RNonFutu"
       using LetRec.prems(1) False by simp
     then have "?p\<psi> (P(?en \<mapsto> ?p\<phi> (P(p \<mapsto> x)))) \<ge> min y\<phi>\<psi> (?p\<psi> (P(?en \<mapsto> ?p\<phi> P)))"
-    proof (cases rule: mult_le_NonFutuRec_cases)
+    proof (cases rule: mult_le_RNonFutu_cases)
       case unused1
-      then show ?thesis by (simp add: safe_letpast_Unused)
+      then show ?thesis by (simp add: safe_letrec_RUnused)
     next
       case unused2
       then have "\<not> contains_pred p \<phi>"
-        by (simp add: safe_letpast_Unused)
+        by (simp add: safe_letrec_RUnused)
       then have "?p\<phi> (P(p \<mapsto> x)) = ?p\<phi> P"
         using False by (simp add: letrec_progress_def fun_upd_twist[of p ?en] del: fun_upd_apply)
       then show ?thesis
         by simp
     next
-      case NonFutuRec
+      case RNonFutu
       have "?p\<psi> (P(?en \<mapsto> ?p\<phi> (P(p \<mapsto> x)))) \<ge> ?p\<psi> (P(?en \<mapsto> min y\<phi> (?p\<phi> P)))"
       proof (rule progress_mono_gen[OF order_refl Pmin_le P\<phi>x_le rel_mapping_le_map_upd])
         let ?L' = "?p\<phi> (P(p \<mapsto> x))"
@@ -1574,7 +1566,7 @@ next
           then have le: "?p\<phi>1 (P(?en \<mapsto> Suc ?L', p \<mapsto> x)) \<le> ?L'"
             using False by (simp add: fun_upd_twist[of p])
           have "min y\<phi> (?p\<phi>1 (P(?en \<mapsto> Suc ?L'))) \<le> ?p\<phi>1 (P(?en \<mapsto> Suc ?L', p \<mapsto> x))"
-            using NonFutuRec(2) LetRec.prems(2,3) j
+            using RNonFutu(2) LetRec.prems(2,3) j
             by (intro LetRec.IH(1)) (simp_all add: y\<phi>_def del: fun_upd_apply)
           with le lt(1) gt show False
             by linarith
@@ -1587,7 +1579,7 @@ next
         also have "\<dots> = ?p\<psi> (P(?en \<mapsto> ?p\<phi> P, ?en \<mapsto> y\<phi>))" by simp
         also have "y\<phi> \<le> j" using LetRec.prems(3) by (simp add: y\<phi>_def)
         then have "?p\<psi> (P(?en \<mapsto> ?p\<phi> P, ?en \<mapsto> y\<phi>)) \<ge> min y\<phi>\<psi> (?p\<psi> (P(?en \<mapsto> ?p\<phi> P)))"
-          using NonFutuRec(1) P\<phi>_le LetRec.prems(3) y\<phi>\<psi>_def by (intro LetRec.IH(2))
+          using RNonFutu(1) P\<phi>_le LetRec.prems(3) y\<phi>\<psi>_def by (intro LetRec.IH(2))
         finally show ?thesis .
       next
         case False
@@ -1600,31 +1592,29 @@ next
       by (simp add: y\<psi>_def sup.absorb2)
     moreover have "y \<le> y\<phi>\<psi>"
       using LetRec.prems(1,3,4) False
-      by (auto simp add: y\<phi>\<psi>_def y\<phi>_def sup.absorb1 sup.absorb2)
+      by (auto simp add: y\<phi>\<psi>_def y\<phi>_def sup.absorb1 sup.absorb2 mult_le_RPast_iff)
     ultimately show ?thesis
       using False by (simp add: Let_def fun_upd_twist[of p] del: fun_upd_apply)
   qed
 qed simp_all
 
 
-lemma safe_letpast_progress_upd:
-  "safe_letpast p \<phi> \<le> PastRec \<Longrightarrow> pred_mapping (\<lambda>x. x \<le> j) P \<Longrightarrow> x \<le> j \<Longrightarrow>
+lemma safe_letrec_progress_upd:
+  "safe_letrec p \<phi> \<le> RPast \<Longrightarrow> pred_mapping (\<lambda>x. x \<le> j) P \<Longrightarrow> x \<le> j \<Longrightarrow>
   progress \<sigma> (P(p \<mapsto> x)) \<phi> j \<ge> min (Suc x) (progress \<sigma> P \<phi> j)"
 proof -
-  assume past: "safe_letpast p \<phi> \<le> PastRec"
+  assume past: "safe_letrec p \<phi> \<le> RPast"
     and Pj: "pred_mapping (\<lambda>x. x \<le> j) P" and "x \<le> j"
-  have "safe_letpast p \<phi> \<le> NonFutuRec" "safe_letpast p \<phi> \<noteq> NonFutuRec"
-    using past by (cases "safe_letpast p \<phi>"; simp)+
-  then have "min (min (Suc x) j) (progress \<sigma> P \<phi> j) \<le> progress \<sigma> (P(p \<mapsto> x)) \<phi> j"
-    by (intro safe_letpast_progress_upd'[OF _ Pj \<open>x \<le> j\<close>]) simp_all
+  have "min (min (Suc x) j) (progress \<sigma> P \<phi> j) \<le> progress \<sigma> (P(p \<mapsto> x)) \<phi> j"
+    using past by (intro safe_letrec_progress_upd'[OF RPast_le_RNonFutu[OF past] Pj \<open>x \<le> j\<close>]) simp
   moreover have "progress \<sigma> P \<phi> j \<le> j"
     by (rule progress_le_gen[OF Pj])
   ultimately show ?thesis
     by linarith
 qed
 
-lemma letpast_progress_PastRec:
-  assumes past: "safe_letpast p \<phi> \<le> PastRec"
+lemma letpast_progress_RPast:
+  assumes past: "safe_letrec p \<phi> \<le> RPast"
     and Pj: "pred_mapping (\<lambda>x. x \<le> j) P"
   shows "letpast_progress \<sigma> P p \<phi> j \<ge> min (progress \<sigma> P \<phi> j) j"
   unfolding letpast_progress_def
@@ -1636,7 +1626,7 @@ proof (rule cInf_greatest)
   then have i: "i \<le> j" and fp: "i = progress \<sigma> (P(p \<mapsto> i)) \<phi> j"
     by simp_all
   have "min (Suc i) (progress \<sigma> P \<phi> j) \<le> i"
-    using safe_letpast_progress_upd[OF past Pj i] fp[symmetric] by (rule ord_le_eq_trans)
+    using safe_letrec_progress_upd[OF past Pj i] fp[symmetric] by (rule ord_le_eq_trans)
   then show "min (progress \<sigma> P \<phi> j) j \<le> i"
     by (simp add: min_le_iff_disj)
 qed
@@ -1645,7 +1635,7 @@ lemma letpast_progress_upd_idem: "letpast_progress \<sigma> (P(p \<mapsto> x)) p
   by (simp add: letpast_progress_def)
 
 lemma progress_Suc_letpast_progress_eq:
-  assumes past: "safe_letpast p \<phi> \<le> PastRec"
+  assumes past: "safe_letrec p \<phi> \<le> RPast"
     and Pj: "pred_mapping (\<lambda>x. x \<le> j) P"
     and Suc_i: "Suc i = letpast_progress \<sigma> P p \<phi> j"
   shows "progress \<sigma> (P(p \<mapsto> i)) \<phi> j = letpast_progress \<sigma> P p \<phi> j"
@@ -1664,7 +1654,7 @@ proof -
   then have "progress \<sigma> (P(p \<mapsto> i)) \<phi> j = min (progress \<sigma> (P(p \<mapsto> i)) \<phi> j) j"
     by simp
   also have "\<dots> \<le> letpast_progress \<sigma> (P(p \<mapsto> i)) p \<phi> j"
-    by (rule letpast_progress_PastRec[OF past Pij])
+    by (rule letpast_progress_RPast[OF past Pij])
   also have "\<dots> = ?lp"
     by (rule letpast_progress_upd_idem)
   finally have le: "progress \<sigma> (P(p \<mapsto> i)) \<phi> j \<le> ?lp" .
@@ -1673,7 +1663,7 @@ proof -
   then have "?lp = min (Suc i) (progress \<sigma> (P(p \<mapsto> ?lp)) \<phi> j)"
     using Suc_i by simp
   also have "\<dots> \<le> progress \<sigma> (P(p \<mapsto> ?lp, p \<mapsto> i)) \<phi> j"
-    using Pj lp_le i by (intro safe_letpast_progress_upd[OF past]) simp_all
+    using Pj lp_le i by (intro safe_letrec_progress_upd[OF past]) simp_all
   also have "\<dots> = progress \<sigma> (P(p \<mapsto> i)) \<phi> j"
     by simp
   finally show ?thesis
@@ -1681,7 +1671,7 @@ proof -
 qed
 
 lemma letpast_progress_ge:
-  assumes safe: "safe_letpast p \<phi> \<le> PastRec"
+  assumes safe: "safe_letrec p \<phi> \<le> RPast"
     and ge_\<phi>: "\<exists>P j. dom P = S \<and> range_mapping x j P \<and> x \<le> progress \<sigma> P \<phi> j"
   shows "\<exists>P j. dom P = S \<and> range_mapping x j P \<and> x \<le> letpast_progress \<sigma> P p \<phi> j"
 proof -
@@ -1693,7 +1683,7 @@ proof -
   from x have "x \<le> min (progress \<sigma> P \<phi> j) j"
     by (simp add: min_absorb1 progress_le_gen[OF Pj])
   also have "\<dots> \<le> letpast_progress \<sigma> P p \<phi> j"
-    by (rule letpast_progress_PastRec[OF safe Pj])
+    by (rule letpast_progress_RPast[OF safe Pj])
   finally show ?thesis
     using P by blast
 qed
@@ -1702,13 +1692,13 @@ lemma letpast_progress_ignore_upd:
   "letpast_progress \<sigma> (P(p := x)) p \<phi> j = letpast_progress \<sigma> P p \<phi> j"
   by (simp add: letpast_progress_def)
 
-lemma safe_letpast_progress_upd_min:
-  assumes "safe_letpast p \<phi> \<le> NonFutuRec" "pred_mapping (\<lambda>x. x \<le> j) P" "x \<le> j"
+lemma safe_letrec_progress_upd_min:
+  assumes "safe_letrec p \<phi> \<le> RNonFutu" "pred_mapping (\<lambda>x. x \<le> j) P" "x \<le> j"
   shows "min x (progress \<sigma> P \<phi> j) \<le> progress \<sigma> (P(p \<mapsto> x)) \<phi> j"
 proof -
-  let ?y = "if safe_letpast p \<phi> = NonFutuRec then x else min (Suc x) j"
+  let ?y = "if safe_letrec p \<phi> \<le> RPast then min (Suc x) j else x"
   have "min ?y (progress \<sigma> P \<phi> j) \<le> progress \<sigma> (P(p \<mapsto> x)) \<phi> j"
-    by (rule safe_letpast_progress_upd'[OF assms refl])
+    by (rule safe_letrec_progress_upd'[OF assms refl])
   moreover have "x \<le> ?y"
     using assms(3) by simp
   ultimately show ?thesis
@@ -1716,7 +1706,7 @@ proof -
 qed
 
 lemma letrec_progress_ge_min:
-  assumes "safe_letpast p \<phi> \<le> NonFutuRec"
+  assumes "safe_letrec p \<phi> \<le> RNonFutu"
     and Pj: "pred_mapping (\<lambda>x. x \<le> j) P"
   shows "progress \<sigma> P \<phi> j \<le> letrec_progress \<sigma> P p \<phi> j"
 proof (rule ccontr)
@@ -1729,7 +1719,7 @@ proof (rule ccontr)
   with lt have Lj: "Suc ?L \<le> j"
     by simp
   have "min (Suc ?L) (progress \<sigma> P \<phi> j) \<le> progress \<sigma> (P(p \<mapsto> Suc ?L)) \<phi> j"
-    by (rule safe_letpast_progress_upd_min[OF assms(1) Pj Lj])
+    by (rule safe_letrec_progress_upd_min[OF assms(1) Pj Lj])
   then have "?L < progress \<sigma> (P(p \<mapsto> Suc ?L)) \<phi> j"
     using lt by simp
   with letrec_progress_cond[of j \<sigma> P p \<phi>] Lj show False
@@ -1737,7 +1727,7 @@ proof (rule ccontr)
 qed
 
 lemma letrec_progress_ge:
-  assumes safe: "safe_letpast p \<phi> \<le> NonFutuRec"
+  assumes safe: "safe_letrec p \<phi> \<le> RNonFutu"
     and ge_\<phi>: "\<exists>P j. dom P = S \<and> range_mapping x j P \<and> x \<le> progress \<sigma> P \<phi> j"
   shows "\<exists>P j. dom P = S \<and> range_mapping x j P \<and> x \<le> letrec_progress \<sigma> P p \<phi> j"
 proof -
@@ -1906,7 +1896,7 @@ next
   from LetPast.prems obtain P2 j2 
     where P2: "dom P2 = insert ?pn S" "range_mapping i j2 P2" "i \<le> progress \<sigma> P2 \<psi> j2"
     by (atomize_elim, intro LetPast(2)) auto
-  from LetPast.prems have safe: "safe_letpast ?pn \<phi> \<le> PastRec" and fb_\<phi>: "Safety.future_bounded \<phi>"
+  from LetPast.prems have safe: "safe_letrec ?pn \<phi> \<le> RPast" and fb_\<phi>: "Safety.future_bounded \<phi>"
     by simp_all
   obtain P1 j1 
     where P1: "dom P1 = insert ?pn S" "range_mapping (the (P2 ?pn)) j1 P1"
@@ -1977,7 +1967,7 @@ next
   from LetRec.prems obtain P2 j2 
     where P2: "dom P2 = insert ?pn S" "range_mapping i j2 P2" "i \<le> progress \<sigma> P2 \<psi> j2"
     by (atomize_elim, intro LetRec(2)) auto
-  from LetRec.prems have safe: "safe_letpast ?pn \<phi> \<le> NonFutuRec"
+  from LetRec.prems have safe: "safe_letrec ?pn \<phi> \<le> RNonFutu"
     and fb: "Safety.future_bounded \<phi>"
     by simp_all
   obtain P1 j1 

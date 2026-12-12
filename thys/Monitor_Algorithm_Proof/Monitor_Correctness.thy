@@ -220,7 +220,7 @@ inductive (in maux) wf_mformula :: "Formula.trace \<Rightarrow> nat \<Rightarrow
     \<Longrightarrow> wf_frz_win \<sigma> j P V n R p m \<phi>' \<psi>' jfrz w pR tq rb d
     \<Longrightarrow> {0..<m} \<subseteq> Formula.fv \<phi>' \<Longrightarrow> m = Formula.nfv \<phi>' \<Longrightarrow> safe_formula \<phi>' \<Longrightarrow> safe_formula \<psi>'
     \<Longrightarrow> Safety.future_bounded \<phi>'
-    \<Longrightarrow> (po \<longrightarrow> safe_letpast (p, m) \<psi>' \<le> NonFutuRec)
+    \<Longrightarrow> (po \<longrightarrow> safe_letrec (p, m) \<psi>' \<le> RNonFutu)
     \<Longrightarrow> (\<forall>g. lv = Some g \<longrightarrow> \<not> po \<and> (\<exists>wL NL. (\<forall>k<wL. enat (\<tau> \<sigma> k) + past_reach \<psi>' < enat (\<tau> \<sigma> jfrz)) \<and>
       jfrz = progress \<sigma> (P((p, m) \<mapsto> j)) \<psi>' j + g \<and>
       wf_mformula \<sigma> j (P((p, m) \<mapsto> j)) (V((p, m) \<mapsto> frz_cv \<sigma> V \<phi>' NL wL jfrz)) n R \<rho>L \<psi>'))
@@ -248,7 +248,7 @@ inductive (in maux) wf_mformula :: "Formula.trace \<Rightarrow> nat \<Rightarrow
     | Some Z \<Rightarrow> Suc i = letpast_progress \<sigma> P (p, m) \<phi>' j \<and>
         qtable [0..<m] (mem_restr UNIV [0..<m]) 
           (\<lambda>v. letpast_sat (\<lambda>X u k. Formula.sat \<sigma> (V((p, m) \<mapsto> X)) u k \<phi>') (val m [0..<m] v) i) Z)
-    \<Longrightarrow> safe_letpast (p, m) \<phi>' \<le> PastRec 
+    \<Longrightarrow> safe_letrec (p, m) \<phi>' \<le> RPast 
     \<Longrightarrow> {0..<m} \<subseteq> Formula.fv \<phi>' \<Longrightarrow> m = Formula.nfv \<phi>'
     \<Longrightarrow> safe_formula \<phi>' \<Longrightarrow> safe_formula \<psi>' \<Longrightarrow> Safety.future_bounded \<phi>'
     \<Longrightarrow> cs = Formula.fv_list \<phi>'
@@ -400,7 +400,7 @@ inductive (in maux) wf_mformula :: "Formula.trace \<Rightarrow> nat \<Rightarrow
     \<Longrightarrow> list_all2 (\<lambda>k Y. \<forall>X. letrec_below L X \<longrightarrow>
         dtab m (\<lambda>v. Formula.sat \<sigma> (V((p, m) \<mapsto> letrec_ext L i X)) v k \<phi>') Y)
       [i..<progress \<sigma> (P((p, m) \<mapsto> i)) \<phi>' j] ybuf
-    \<Longrightarrow> safe_letrec (p, m) \<phi>' \<le> RPos \<Longrightarrow> safe_letpast (p, m) \<phi>' \<le> NonFutuRec
+    \<Longrightarrow> safe_letrec (p, m) \<phi>' \<le> RPos \<Longrightarrow> safe_letrec (p, m) \<phi>' \<le> RNonFutu
     \<Longrightarrow> letrec_bounded (p, m) \<phi>' \<Longrightarrow> Safety.future_bounded \<phi>'
     \<Longrightarrow> {0..<m} \<subseteq> Formula.fv \<phi>' \<Longrightarrow> m = Formula.nfv \<phi>'
     \<Longrightarrow> safe_formula \<phi>' \<Longrightarrow> safe_formula \<psi>'
@@ -524,7 +524,7 @@ proof -
         qtable [0..<m] (mem_restr UNIV [0..<m]) (\<lambda>v. letpast_sat (\<lambda>X u k. Formula.sat \<sigma> (V((p, m) \<mapsto> X)) u k \<phi>') (val m [0..<m] v) i) Z" 
 
 
-    and 3: "safe_letpast (p, m) \<phi>' \<le> PastRec"
+    and 3: "safe_letrec (p, m) \<phi>' \<le> RPast"
     by (auto elim: wf_mformula.cases)
   moreover have progress: "progress \<sigma> (P((p, m)\<mapsto>i)) \<phi>' (j-length ts) = letpast_progress \<sigma> P (p, m) \<phi>' (j-length ts)"
   proof (cases buf)
@@ -597,7 +597,7 @@ proof -
 qed
 
 lemma (in maux) invar_recursion_post:
-  assumes "safe_letpast (p, m) \<phi>' \<le> PastRec"
+  assumes "safe_letrec (p, m) \<phi>' \<le> RPast"
   assumes "pred_mapping (\<lambda> x. x\<le>(j-length ts)) P"
   assumes "pred_mapping (\<lambda> x. x\<le>j) P'"
   assumes "rel_mapping (\<le>) P P'"
@@ -862,7 +862,7 @@ lemma (in maux) letrec_meval0_correct_rel:
   fixes \<phi>' :: "ty Formula.formula"
     and eval' :: "'t list \<Rightarrow> database \<Rightarrow> 'e::size \<Rightarrow> event_data table list \<times> 'e"
   assumes pos: "safe_letrec (p, m) \<phi>' \<le> RPos"
-    and nf: "safe_letpast (p, m) \<phi>' \<le> NonFutuRec" and Pj: "pred_mapping (\<lambda>x. x \<le> j) P"
+    and nf: "safe_letrec (p, m) \<phi>' \<le> RNonFutu" and Pj: "pred_mapping (\<lambda>x. x \<le> j) P"
     and L: "L = letrec_sat m (letrec_F \<sigma> V (p, m) \<phi>')"
     and Lfin: "\<And>k. finite {v. L v k}" and lin: "lin \<longrightarrow> letrec_linear (p, m) \<phi>'"
   shows "(\<And>i \<phi>m T zs \<phi>m'. lr_wf \<sigma> j (P((p, m) \<mapsto> i)) V (p, m) m L \<phi>' (letrec_ext L i) \<phi>m \<Longrightarrow> size \<phi>m = sz \<Longrightarrow>
@@ -902,7 +902,7 @@ proof (induction ll\<equiv>lin eval jj\<equiv>j pn\<equiv>"(p, m)" i ys xs db \<
   have a_mono: "?a i \<le> ?a (Suc i)" if "Suc i \<le> j" for i
     using that Pj by (intro progress_mono_gen) (auto intro!: rel_mapping_map_upd rel_mapping_order_refl)
   have a_nf: "min i (?a (Suc i)) \<le> ?a i" if "Suc i \<le> j" for i
-    using safe_letpast_progress_upd_min[OF nf, of j "P(?pn \<mapsto> Suc i)" i \<sigma>] that Pj by simp
+    using safe_letrec_progress_upd_min[OF nf, of j "P(?pn \<mapsto> Suc i)" i \<sigma>] that Pj by simp
   have fin: "i = letrec_progress \<sigma> P ?pn \<phi>' j" if "j \<le> i \<or> ?a (Suc i) \<le> i"
     by (rule letrec_progress_eqI[symmetric]) (use lt that in auto)
   have L_len: "L v k \<Longrightarrow> length v = m" for v k
@@ -1165,7 +1165,7 @@ qed
 lemma (in maux) letrec_meval0_correct:
   fixes \<phi>' :: "ty Formula.formula"
   assumes pos: "safe_letrec (p, m) \<phi>' \<le> RPos"
-    and nf: "safe_letpast (p, m) \<phi>' \<le> NonFutuRec" and Pj: "pred_mapping (\<lambda>x. x \<le> j) P"
+    and nf: "safe_letrec (p, m) \<phi>' \<le> RNonFutu" and Pj: "pred_mapping (\<lambda>x. x \<le> j) P"
     and L: "L = letrec_sat m (letrec_F \<sigma> V (p, m) \<phi>')"
     and Lfin: "\<And>k. finite {v. L v k}" and lin: "lin \<longrightarrow> letrec_linear (p, m) \<phi>'"
   shows "(\<And>i \<phi>m T zs \<phi>m'. lr_wf \<sigma> j (P((p, m) \<mapsto> i)) V (p, m) m L \<phi>' (letrec_ext L i) \<phi>m \<Longrightarrow> size \<phi>m = sz \<Longrightarrow>
@@ -1208,7 +1208,7 @@ lemma (in maux) letrec_meval1_correct_rel:
     and ybuf: "list_all2 (\<lambda>k Y. \<forall>X. letrec_below L X \<longrightarrow>
         dtab m (\<lambda>v. Formula.sat \<sigma> (V((p, m) \<mapsto> letrec_ext L i X)) v k \<phi>1') Y)
       [i..<progress \<sigma> (P((p, m) \<mapsto> i)) \<phi>1' j] ybuf"
-    and pos: "safe_letrec (p, m) \<phi>1' \<le> RPos" and nf: "safe_letpast (p, m) \<phi>1' \<le> NonFutuRec"
+    and pos: "safe_letrec (p, m) \<phi>1' \<le> RPos" and nf: "safe_letrec (p, m) \<phi>1' \<le> RNonFutu"
     and bd: "letrec_bounded (p, m) \<phi>1'" and fb: "Safety.future_bounded \<phi>1'"
     and fv: "{0..<m} \<subseteq> fv \<phi>1'" "m = Formula.nfv \<phi>1'" and safe: "safe_formula \<phi>1'"
     and cs: "cs = Formula.fv_list \<phi>1'" and lin: "lin \<longrightarrow> letrec_linear (p, m) \<phi>1'"
@@ -1677,7 +1677,7 @@ next
     using wf_\<psi>0 by blast
   have minit0_eq: "minit0 n (Formula.Frz p \<phi> \<psi>) =
       MFrz p (Formula.nfv \<phi>) (Formula.fv_list \<phi>) (minit0 (Formula.nfv \<phi>) \<phi>) (minit0 n \<psi>) 0 0 0 []
-        (minit0 n \<psi>) 0 0 [] [] (past_reach \<psi>) (safe_letpast (p, Formula.nfv \<phi>) \<psi> \<le> NonFutuRec)
+        (minit0 n \<psi>) 0 0 [] [] (past_reach \<psi>) (safe_letrec (p, Formula.nfv \<phi>) \<psi> \<le> RNonFutu)
         (neg_pred (p, Formula.nfv \<phi>) \<psi>) None (minit0 n \<psi>)
         (frz_sep_init (p, Formula.nfv \<phi>) \<psi>) (Formula.fv_list \<psi>) (minit0 n \<psi>) (minit0 n \<psi>)"
     by simp
@@ -1714,7 +1714,7 @@ next
   show ?case
     unfolding minit0.simps
     by (rule wf_mformula.LetRec[OF _ wf\<psi> refl])
-      (use LetRec.hyps LetRec.prems(3) p0 in \<open>simp_all add: letrec_progress0 wf\<phi>\<close>)
+      (use LetRec.hyps LetRec.prems(3) p0 in \<open>simp_all add: letrec_progress0 wf\<phi> RPos_le_RNonFutu\<close>)
 next
   case (And_assign \<phi> \<psi>)
   then have 1: "\<forall>x\<in>fv \<psi>. x < n" by simp
@@ -2176,7 +2176,7 @@ lemma (in maux) wf_mstate_minit:
 subsection \<open>Correctness of the LetPast loop\<close>
 
 lemma (in maux) letpast_meval_invar_post:
-  assumes "safe_letpast (p, m) \<phi>' \<le> PastRec"
+  assumes "safe_letrec (p, m) \<phi>' \<le> RPast"
   assumes "pred_mapping (\<lambda> x. x\<le>(j-length ts)) P"
   assumes "pred_mapping (\<lambda> x. x\<le>j) P'"
   assumes "rel_mapping (\<le>) P P'"
@@ -3110,7 +3110,7 @@ next
     win: "wf_frz_win \<sigma> j P V n R p m \<phi>1 \<psi>1 jfrz0 w pR tq rb d" and
     fv: "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> fv \<phi>1" and
     safe1: "safe_formula \<phi>1" and safe2: "safe_formula \<psi>1" and fb1: "Safety.future_bounded \<phi>1" and
-    po: "po \<longrightarrow> safe_letpast (p, m) \<psi>1 \<le> NonFutuRec" and
+    po: "po \<longrightarrow> safe_letrec (p, m) \<psi>1 \<le> RNonFutu" and
     live: "\<And>g. lv = Some g \<Longrightarrow> \<not> po \<and> (\<exists>wL NL. (\<forall>k<wL. enat (\<tau> \<sigma> k) + past_reach \<psi>1 < enat (\<tau> \<sigma> jfrz0)) \<and>
       jfrz0 = progress \<sigma> (P(?pn \<mapsto> j)) \<psi>1 j + g \<and>
       wf_mformula \<sigma> j (P(?pn \<mapsto> j)) (V(?pn \<mapsto> frz_cv \<sigma> V \<phi>1 NL wL jfrz0)) n R \<rho>L \<psi>1)" and
@@ -3601,9 +3601,9 @@ next
     have iff: "i < jpsic \<longleftrightarrow> i < jpsij'"
     proof (cases po)
       case True
-      have "min (if safe_letpast ?pn \<psi>1 = NonFutuRec then w' + c else min (Suc (w' + c)) (j + \<delta>)) jpsij'
+      have "min (if safe_letrec ?pn \<psi>1 \<le> RPast then min (Suc (w' + c)) (j + \<delta>) else w' + c) jpsij'
           \<le> jpsic"
-        using safe_letpast_progress_upd'[where \<sigma>=\<sigma>, OF po[rule_format, OF True] pmJ c_le refl]
+        using safe_letrec_progress_upd'[where \<sigma>=\<sigma>, OF po[rule_format, OF True] pmJ c_le refl]
         unfolding jpsic_def jpsij'_def by simp
       then have "min (w' + c) jpsij' \<le> jpsic"
         using c_le by (auto split: if_splits)
@@ -4580,7 +4580,7 @@ next
       and fv: "m = Formula.nfv \<phi>1'" "{0..<m} \<subseteq> fv \<phi>1'"
       and 2:  "wf_mformula \<sigma> j (P(?pn \<mapsto> letpast_progress \<sigma> P ?pn \<phi>1' j))
       (V(?pn \<mapsto> letpast_sat (\<lambda>X v i. Formula.sat \<sigma> (V(?pn \<mapsto> X)) v i \<phi>1'))) n R \<phi>2 \<phi>2'"
-      and safe: "safe_letpast ?pn \<phi>1' \<le> PastRec"
+      and safe: "safe_letrec ?pn \<phi>1' \<le> RPast"
       and safe1: "safe_formula \<phi>1'"
       and safe2: "safe_formula \<phi>2'"
       and fb1: "Safety.future_bounded \<phi>1'"
@@ -6730,7 +6730,7 @@ next
         dtab m (\<lambda>v. Formula.sat \<sigma> (V(?pn \<mapsto> letrec_ext (letrec_sat m (letrec_F \<sigma> V ?pn \<phi>1')) i X)) v k \<phi>1') Y)
       [i..<progress \<sigma> (P(?pn \<mapsto> i)) \<phi>1' j] ybuf"
     and pos: "safe_letrec ?pn \<phi>1' \<le> RPos"
-    and nf: "safe_letpast ?pn \<phi>1' \<le> NonFutuRec"
+    and nf: "safe_letrec ?pn \<phi>1' \<le> RNonFutu"
     and bd: "letrec_bounded ?pn \<phi>1'" and fb: "Safety.future_bounded \<phi>1'"
     and fv: "{0..<m} \<subseteq> fv \<phi>1'" "m = Formula.nfv \<phi>1'"
     and safe: "safe_formula \<phi>1'" "safe_formula \<psi>'"

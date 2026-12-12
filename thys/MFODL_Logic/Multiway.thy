@@ -38,9 +38,6 @@ lemma safe_get_and: "safe_formula \<phi> \<Longrightarrow> list_all safe_neg (ge
 lemma sat_get_and: "Formula.sat \<sigma> V v i \<phi> \<longleftrightarrow> list_all (Formula.sat \<sigma> V v i) (get_and_list \<phi>)"
   by (induction \<phi> rule: get_and_list.induct) (simp_all add: list_all_iff)
 
-lemma safe_letpast_get_and: "\<Squnion>(safe_letpast p ` set (get_and_list \<phi>)) = safe_letpast p \<phi>"
-  by (induction \<phi> rule: get_and_list.induct) (simp_all flip: bot_rec_safety_def)
-
 lemma not_contains_pred_get_and: "\<And>x.\<not> contains_pred p \<phi> \<Longrightarrow> x \<in> set (get_and_list \<phi>) 
   \<Longrightarrow> \<not> contains_pred p x"
   by (induction \<phi> rule: get_and_list.induct) (auto split: if_splits)
@@ -289,55 +286,6 @@ next
   case(21 p I r)
   then show ?case by (auto simp add: regex.set_map)
 qed (auto simp: nfv_convert_multiway)
-
-lemma sf_letpast_cmultiway_conj: "safe_letpast p (convert_multiway \<phi>) = safe_letpast p \<phi>
- \<Longrightarrow> safe_letpast p (convert_multiway \<psi>) = safe_letpast p \<psi>
-  \<Longrightarrow> safe_letpast p (convert_multiway (\<phi> \<and>\<^sub>F \<psi>)) = safe_letpast p (\<phi> \<and>\<^sub>F \<psi>)"
-  by (cases \<psi>; auto simp add: image_Un Sup_rec_safety_union safe_letpast_get_and sup_commute
-        simp del: convert_multiway.simps(19) safe_formula.simps(19))
-
-lemma safe_letpast_convert_multiway: "safe_letpast p (convert_multiway \<phi>) = safe_letpast p \<phi>"
-proof (induction \<phi> arbitrary: p)
-  case (Let e \<phi> \<psi>)
-  then show ?case
-    by (auto simp add: contains_pred_convert_multiway nfv_convert_multiway)
-next
-  case (Frz e \<phi> \<psi>)
-  then show ?case 
-    by (auto simp add: contains_pred_convert_multiway nfv_convert_multiway)
-next
-  case (LetPast e \<phi> \<psi>)
-  then show ?case 
-    by (auto simp add: contains_pred_convert_multiway nfv_convert_multiway)
-next
-  case (And \<phi> \<psi>)
-  then show ?case
-    by (intro sf_letpast_cmultiway_conj)
-next
-  case (Release \<phi> I \<psi>)
-  have "safe_letpast p (convert_multiway (\<psi> \<and>\<^sub>F \<phi>)) = safe_letpast p \<psi> \<squnion> safe_letpast p \<phi>"
-    using sf_letpast_cmultiway_conj[of p \<psi> \<phi>] Release by simp
-  then have "memL I 0 \<Longrightarrow> safe_letpast p ((convert_multiway (\<psi> \<and>\<^sub>F \<phi>)) \<^bold>R I (convert_multiway \<psi>)) 
-    = AnyRec * (safe_letpast p \<phi> \<squnion> safe_letpast p \<psi>)"
-    using Release by (simp add: sup_commute sup_left_commute)
-  moreover have "\<not> memL I 0 \<Longrightarrow> safe_letpast p ((convert_multiway \<phi>) \<^bold>R I (convert_multiway \<psi>)) 
-    = AnyRec * (safe_letpast p \<phi> \<squnion> safe_letpast p \<psi>)"
-    using Release by simp
-  ultimately show ?case
-    by simp
-next
-  case (MatchF I r)
-  then show ?case
-    by (simp add: regex.set_map image_image cong: image_cong)
-next
-  case (MatchP I r)
-  then show ?case
-    by (simp add: regex.set_map image_image cong: image_cong)
-next
-  case (LetRec e \<phi> \<psi>)
-  then show ?case
-    by (auto simp add: contains_pred_convert_multiway nfv_convert_multiway)
-qed (auto simp add: image_image)
 
 text \<open>The conversion does not worsen the mode in which a formula refers to a predicate.\<close>
 
@@ -1182,16 +1130,18 @@ subsubsection \<open>Safe formulas\<close>
 lemma safe_convert_multiway: "safe_formula \<phi> \<Longrightarrow> safe_formula (convert_multiway \<phi>)"
 proof (induction \<phi> rule: safe_formula_induct)
   case (LetPast p \<phi> \<psi>)
+  have "safe_letrec (p, Formula.nfv \<phi>) (convert_multiway \<phi>) \<le> RPast"
+    by (rule order_trans[OF safe_letrec_convert_multiway LetPast(1)])
   then show ?case
-    by (auto simp: safe_letpast_convert_multiway nfv_convert_multiway fv_convert_multiway)
+    using LetPast by (auto simp: nfv_convert_multiway fv_convert_multiway)
 next
   case (LetRec p \<phi> \<psi>)
   have "safe_letrec (p, Formula.nfv \<phi>) (convert_multiway \<phi>) \<le> RPos"
     by (rule order_trans[OF safe_letrec_convert_multiway LetRec(1)])
   moreover have "letrec_bounded (p, Formula.nfv \<phi>) (convert_multiway \<phi>)"
-    using LetRec(4) by (rule letrec_bounded_convert_multiway)
+    using LetRec(3) by (rule letrec_bounded_convert_multiway)
   ultimately show ?case
-    using LetRec by (auto simp: safe_letpast_convert_multiway nfv_convert_multiway fv_convert_multiway)
+    using LetRec by (auto simp: nfv_convert_multiway fv_convert_multiway)
 next
   case (And_safe \<phi> \<psi>)
   let ?a = "\<phi> \<and>\<^sub>F \<psi>"
@@ -1557,10 +1507,17 @@ lemma future_bounded_convert_multiway:
   "safe_formula \<phi> \<Longrightarrow> Safety.future_bounded (convert_multiway \<phi>) = Safety.future_bounded \<phi>"
 proof (induction \<phi> rule: safe_formula_induct)
   case (LetPast p \<phi> \<psi>)
-  then show ?case by (auto simp: safe_letpast_convert_multiway nfv_convert_multiway)
+  have "safe_letrec (p, Formula.nfv \<phi>) (convert_multiway \<phi>) \<le> RPast"
+    by (rule order_trans[OF safe_letrec_convert_multiway LetPast(1)])
+  with LetPast show ?case by (auto simp: nfv_convert_multiway)
 next
   case (LetRec p \<phi> \<psi>)
-  then show ?case by (auto simp: safe_letpast_convert_multiway nfv_convert_multiway)
+  have "safe_letrec (p, Formula.nfv \<phi>) (convert_multiway \<phi>) \<le> RNonFutu"
+    by (rule RPos_le_RNonFutu[OF order_trans[OF safe_letrec_convert_multiway LetRec(1)]])
+  moreover have "safe_letrec (p, Formula.nfv \<phi>) \<phi> \<le> RNonFutu"
+    by (rule RPos_le_RNonFutu[OF LetRec(1)])
+  ultimately show ?case
+    using LetRec by (auto simp: nfv_convert_multiway)
 next
   case (And_safe \<phi> \<psi>)
   let ?a = "\<phi> \<and>\<^sub>F \<psi>"

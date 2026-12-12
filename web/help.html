@@ -269,7 +269,15 @@
       <i class="m">I</i> <i class="m">&beta;</i> with 0 &notin; <i class="m">I</i> (a <code>RELEASE</code>
       or <code>TRIGGER</code> with the left operand <code>FALSE</code>) gets the left operand
       <i class="m">&beta;</i> <code>AND</code> <code>FALSE</code>, so that <code>p</code>(<i class="m">x</i>)
-      <code>AND</code> <code>ALWAYS</code> [1,5] <code>q</code>(<i class="m">x</i>) is monitorable. If none of
+      <code>AND</code> <code>ALWAYS</code> [1,5] <code>q</code>(<i class="m">x</i>) is monitorable. A
+      trigger <i class="m">&alpha;</i> <code>TRIGGER</code> <i class="m">I</i> <i class="m">&beta;</i>
+      with 0 &isin; <i class="m">I</i> whose left operand <i class="m">&alpha;</i> is neither in
+      <span class="mv" style="font-style:normal">ℳ</span> nor <code>NOT</code> <i class="m">&gamma;</i> with
+      <i class="m">&gamma;</i> &isin; <span class="mv" style="font-style:normal">ℳ</span> gets the left operand
+      <i class="m">&beta;</i> <code>AND</code> <i class="m">&alpha;</i> (the conjuncts of <i class="m">&alpha;</i>
+      nested to the left), so that (<i class="m">x</i> &gt; 5) <code>TRIGGER</code> [0,3]
+      <code>p</code>(<i class="m">x</i>) is monitorable; in a conjunction, a trigger with 0 in its interval comes before a
+      conjunct that is not in <span class="mv" style="font-style:normal">ℳ</span>. If none of
       these is in <span class="mv" style="font-style:normal">ℳ</span>, they are tried again with the conjuncts of each conjunction in an
       order that binds every variable before it is used: <i class="m">x</i> = <i class="m">y</i> + 1 <code>AND</code>
       <code>r</code>(<i class="m">y</i>) becomes <code>r</code>(<i class="m">y</i>) <code>AND</code> <i class="m">x</i> = <i class="m">y</i> + 1. If

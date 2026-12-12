@@ -918,7 +918,8 @@ lemma frz_name_fresh: "\<phi> \<in> set \<phi>s \<Longrightarrow> (frz_name \<ph
   by (auto simp: frz_name_def dest!: preds_pred_names)
 
 text \<open>The snapshot is applied to the variables @{term "[0..<n]"}, so the frozen formula's free
-variables must have no gaps.\<close>
+variables must have no gaps. A comparison that is not safe is not frozen: the rewriting leaves it
+as it is, so its snapshot would not be safe either.\<close>
 
 definition frz_atom :: "Formula.name \<Rightarrow> nat \<Rightarrow> 'a formula" where
   "frz_atom q n = Pred q (map Formula.Var [0..<n])"
@@ -927,7 +928,9 @@ lemma my_size_frz_atom[simp]: "my_size (frz_atom q n) = 1"
   by (simp add: frz_atom_def)
 
 definition frz_ok :: "'a formula \<Rightarrow> bool" where
-  "frz_ok \<alpha> = ({0..<nfv \<alpha>} \<subseteq> fvi 0 \<alpha>)"
+  "frz_ok \<alpha> = ({0..<nfv \<alpha>} \<subseteq> fvi 0 \<alpha> \<and>
+    (case \<alpha> of Eq _ _ \<Rightarrow> safe_formula (project \<alpha>) | Less _ _ \<Rightarrow> False | LessEq _ _ \<Rightarrow> False
+    | _ \<Rightarrow> True))"
 
 subsubsection \<open>Rewrite rules\<close>
 
@@ -949,6 +952,25 @@ definition is_FF :: "'a formula \<Rightarrow> bool" where
   "is_FF \<phi> = (case \<phi> of Eq (Formula.Const c) (Formula.Const d) \<Rightarrow> c \<noteq> d
     | Neg (Eq (Formula.Const c) (Formula.Const d)) \<Rightarrow> c = d | _ \<Rightarrow> False)"
 
+text \<open>With 0 in its interval, a trigger is safe only if its left operand is safe or the negation of a
+safe formula. A trigger whose left operand @{text \<beta>} is neither gets the left operand
+@{text "\<gamma> \<and> \<beta>"}, where @{text \<gamma>} is its right operand (lemma @{text sat_trigger_conj_0}), as a
+release with 0 in its interval has it; the conjuncts of @{text \<beta>} are nested to the left, so that
+a conjunction of constraints follows @{text \<gamma>} one by one. A trigger that is safe stays as it is. In a
+conjunction whose other conjunct is not safe, a trigger with 0 in its interval comes first, so that the other
+conjunct may be a constraint on its free variables.\<close>
+
+definition safe_left :: "'a formula \<Rightarrow> bool" where
+  "safe_left \<beta> = (safe_formula (project \<beta>) \<or>
+    (case project \<beta> of Formula.Neg \<beta>' \<Rightarrow> safe_formula \<beta>' | _ \<Rightarrow> False))"
+
+fun conj_left :: "'a formula \<Rightarrow> 'a formula \<Rightarrow> 'a formula" where
+  "conj_left \<gamma> (And \<beta>1 \<beta>2) = And (conj_left \<gamma> \<beta>1) \<beta>2"
+| "conj_left \<gamma> \<beta> = And \<gamma> \<beta>"
+
+definition trig0 :: "'a formula \<Rightarrow> \<I> \<Rightarrow> 'a formula \<Rightarrow> 'a formula" where
+  "trig0 \<beta> I \<gamma> = (if mem I 0 \<and> \<not> safe_left \<beta> then Trigger (conj_left \<gamma> \<beta>) I \<gamma> else Trigger \<beta> I \<gamma>)"
+
 text \<open>The rules propagate range restrictions (Mueller's thesis, Sect. 5.3.4), freezing instead of
 copying a conjunct. Unlike @{method auto}, @{method safe} scales to the many sequential equations.\<close>
 
@@ -969,9 +991,11 @@ function (sequential) rewrite :: "'a formula \<Rightarrow> argpos \<Rightarrow> 
 | "rewrite (And \<alpha> (Trigger \<beta> I \<gamma>)) t =
       (if prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>
        then let \<alpha>' = rewrite \<alpha> Same; q = frz_name [\<alpha>, \<beta>, \<gamma>]; q\<alpha> = frz_atom q (nfv \<alpha>) in
-         Frz q \<alpha>' (And \<alpha>' (Trigger (rewrite (And q\<alpha> \<beta>) Same) I (rewrite (And q\<alpha> \<gamma>) Same)))
+         Frz q \<alpha>' (And \<alpha>' (trig0 (rewrite (And q\<alpha> \<beta>) Same) I (rewrite (And q\<alpha> \<gamma>) Same)))
        else let \<alpha>' = rewrite \<alpha> Same; \<beta>' = rewrite \<beta> Same;  \<gamma>' = rewrite \<gamma> Same in
-         if \<not> mem I 0 \<and> is_FF \<beta> then And \<alpha>' (Trigger (And \<gamma>' \<beta>') I \<gamma>') else And \<alpha>' (Trigger \<beta>' I \<gamma>'))"
+         if \<not> mem I 0 \<and> is_FF \<beta> then And \<alpha>' (Trigger (And \<gamma>' \<beta>') I \<gamma>')
+         else if mem I 0 \<and> \<not> safe_formula (project \<alpha>') then And (trig0 \<beta>' I \<gamma>') \<alpha>'
+         else And \<alpha>' (trig0 \<beta>' I \<gamma>'))"
 
 | "rewrite (And \<alpha> (Exists k \<beta>)) t =
        (if prop_cond \<alpha> \<beta>
@@ -1077,7 +1101,7 @@ function (sequential) rewrite :: "'a formula \<Rightarrow> argpos \<Rightarrow> 
 | "rewrite (Next I \<phi>) t = Next I (rewrite \<phi> Same)"
 
 | "rewrite (Release \<phi> I \<psi>) t = Release (rewrite \<phi> Same) I (rewrite \<psi> Same)"
-| "rewrite (Trigger \<phi> I \<psi>) t =  Trigger (rewrite \<phi> Same) I (rewrite \<psi> Same)"
+| "rewrite (Trigger \<phi> I \<psi>) t = trig0 (rewrite \<phi> Same) I (rewrite \<psi> Same)"
 
 | "rewrite (Neg \<alpha>) t = Neg (rewrite \<alpha> Same)"
 | "rewrite (Eventually I \<alpha>) t = Eventually I (rewrite \<alpha> Same)"
@@ -1127,6 +1151,14 @@ lemma fvi_frz_atom: "frz_ok \<alpha> \<Longrightarrow> Formula.fvi b (project (f
 
 lemma preds_frz_atom[simp]: "preds (project (frz_atom q n)) = {(q, n)}"
   by (simp add: frz_atom_def)
+
+lemma fvi_conj_left[simp]: "Formula.fvi b (project (conj_left \<gamma> \<beta>)) =
+    Formula.fvi b (project \<gamma>) \<union> Formula.fvi b (project \<beta>)"
+  by (induction \<gamma> \<beta> rule: conj_left.induct) auto
+
+lemma fvi_trig0[simp]:
+  "Formula.fvi b (project (trig0 \<beta> I \<gamma>)) = Formula.fvi b (project \<beta>) \<union> Formula.fvi b (project \<gamma>)"
+  by (auto simp: trig0_def)
 
 lemma rewrite_fv': "Formula.fvi b (project (rewrite \<alpha> t)) = Formula.fvi b (project \<alpha>)"
 proof(induction \<alpha> t arbitrary:b rule:rewrite.induct)
@@ -1373,6 +1405,12 @@ lemma preds_shiftI[simp]: "preds (shiftI k \<phi>) = preds \<phi>"
 lemma preds_TT[simp]: "preds Formula.TT = {}"
   by (simp add: Formula.TT_def)
 
+lemma preds_conj_left[simp]: "preds (project (conj_left \<gamma> \<beta>)) = preds (project \<gamma>) \<union> preds (project \<beta>)"
+  by (induction \<gamma> \<beta> rule: conj_left.induct) auto
+
+lemma preds_trig0[simp]: "preds (project (trig0 \<beta> I \<gamma>)) = preds (project \<beta>) \<union> preds (project \<gamma>)"
+  by (auto simp: trig0_def)
+
 lemma preds_rewrite[simp]: "preds (project (rewrite \<phi> t)) = preds (project \<phi>)"
 proof (induction \<phi> t rule: rewrite.induct)
   case (14 \<alpha> \<gamma> I \<beta> t)
@@ -1403,6 +1441,25 @@ lemma sat_frz_atom[simp]: "nfv \<alpha> = n \<Longrightarrow>
 lemma sat_is_FF: "is_FF \<phi> \<Longrightarrow> \<not> sat \<sigma> V v i \<phi>"
   by (auto simp: is_FF_def split: formula.splits Formula.trm.splits)
 
+lemma sat_conj_left[simp]: "sat \<sigma> V v i (conj_left \<gamma> \<beta>) = (sat \<sigma> V v i \<gamma> \<and> sat \<sigma> V v i \<beta>)"
+  by (induction \<gamma> \<beta> rule: conj_left.induct) auto
+
+lemma sat_trig0[simp]: "sat \<sigma> V v i (trig0 \<beta> I \<gamma>) = sat \<sigma> V v i (Trigger \<beta> I \<gamma>)"
+proof (cases "mem I 0 \<and> \<not> safe_left \<beta>")
+  case True
+  have "sat \<sigma> V v i (Trigger (conj_left \<gamma> \<beta>) I \<gamma>) = sat \<sigma> V v i (Trigger (And \<gamma> \<beta>) I \<gamma>)"
+    by simp
+  also have "\<dots> = sat \<sigma> V v i (Trigger \<beta> I \<gamma>)"
+    using sat_trigger_conj_0[of I \<sigma> V v i "project \<gamma>" "project \<beta>"] True
+    unfolding sat_project[symmetric] by simp
+  finally show ?thesis
+    using True by (simp only: trig0_def simp_thms if_True)
+next
+  case False
+  show ?thesis
+    by (simp only: trig0_def if_not_P[OF False])
+qed
+
 lemma sat_rewrite: "sat \<sigma> V v i (rewrite r t) = sat \<sigma> V v i (fix_r r t)"
 proof(induction r t arbitrary: V v i rule: rewrite.induct)
   case (1 \<alpha> \<beta> \<gamma> t)
@@ -1415,7 +1472,7 @@ next
 next
   case (3 \<alpha> \<beta> I \<gamma> t)
   then show ?case
-    by (simp add: Let_def frz_name_fresh ball_conj_distrib sat_is_FF cong: conj_cong)
+    by (simp add: Let_def frz_name_fresh ball_conj_distrib sat_is_FF cong: conj_cong) auto
 next
   case (4 \<alpha> t \<beta>)
   then show ?case

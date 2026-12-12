@@ -145,7 +145,12 @@ disjunctions, negations and quantifiers, also inside the definition and the body
 or FRZ; in the last, a conjunct `ALWAYS[a,b] psi` or `PAST_ALWAYS[a,b] psi` whose interval does
 not contain 0 (a release or trigger with the left operand `FALSE`) gets the left operand
 `psi AND FALSE`, so that `alpha AND ALWAYS[a,b] psi` is monitorable when `alpha` binds the
-variables of `psi` (`is_FF` in `MFODL_Logic/Rewriting`). If none of them is monitorable, it tries the three again with the conjuncts of each
+variables of `psi` (`is_FF` in `MFODL_Logic/Rewriting`), and a trigger `phi TRIGGER I psi`
+whose interval contains 0 and whose left operand is neither monitorable nor the negation of a
+monitorable formula gets the left operand `psi AND phi` (the conjuncts of `phi` nested to the
+left), as a release with 0 in its interval has it, so that `(x > 5) TRIGGER[0,3] P(x)` is
+monitorable; in a conjunction, a trigger with 0 in its interval comes before a conjunct that is not monitorable,
+as in `x < 8 AND ((x > 5) TRIGGER[0,3] P(x))` (`trig0` in `MFODL_Logic/Rewriting`). If none of them is monitorable, it tries the three again with the conjuncts of each
 conjunction put in an order that binds every variable before it is used (`x = y + 1 AND R(y)`
 becomes `R(y) AND x = y + 1`), and reports that the formula is not monitorable if that does not
 help either.
@@ -294,7 +299,7 @@ monitoring algorithm, the proofs below and the syntax are new.
 |---|---|
 | `MFODL_Logic/Formula` | `letrec_sat`: the least fixpoint at a time point, given the predicate at the earlier ones; defined for every body |
 | `MFODL_Logic/Recursive_Predicates` | The modes in which a formula refers to a predicate (`safe_letrec`: unused, past, positive, negative, non-future, any) and their meaning (`safe_letrec_rel`); for a body that is positive at the current time point, `letrec_sat` is the lexicographic least fixpoint (`letrec_sat_llfp`), satisfies its definition (`letrec_sat_unfold`) and is the least such predicate (`letrec_sat_least`); `sat_LetRec_LetPast` |
-| `MFODL_Logic/Safety` | The time points at which a formula refers to a predicate (`safe_letpast`), derived from the modes by forgetting the polarity. The boundedness analysis (`bst`, `letrec_bounded`, below). A `LetRec` is safe if the body refers to `p` positively at the current time point and not in the future, has the parameters of `p` as its free variables, passes the analysis, and body and rest are safe |
+| `MFODL_Logic/Safety` | The time points at which a formula refers to a predicate, read off its mode (`safe_letrec p φ ≤ RPast`: only earlier ones; `≤ RNonFutu`: no later one). The boundedness analysis (`bst`, `letrec_bounded`, below). A `LetRec` is safe if the body refers to `p` positively at the current time point and not in the future, has the parameters of `p` as its free variables, passes the analysis, and body and rest are safe |
 | `MFODL_Logic/Safe_Finite` | Soundness of the analysis (`bst_sound`): on a trace with finite databases and finite relations for the other predicates, the fixpoint is finite at every time point (`letrec_bounded_finite`), so safe formulas keep finite sets of satisfying valuations (`safe_formula_finite`) |
 | `MFODL_Logic/Letrec_Linear` | The linearity check (`letrec_linear`, below) and its soundness: the body of a linear definition distributes over unions of the predicate's table at the current time point (`letrec_linear_union`) |
 | `MFODL_Logic/Multiway`, `Typing` | The multiway conversion, the typing rule, type inference (sound and complete) and type soundness |
@@ -341,11 +346,11 @@ to `p` at earlier time points is accepted.
 A nested `LETREC` may refer to the predicates defined around it, also recursively: the predicate
 it defines refers to them at a time point as its body does at that and the earlier time points
 (the clause of `safe_letrec` for `LetRec` is the one for `LetPast`), so recursion through it is
-positive and does not reach the future if the body's reference is. The check of the time points
-alone, `safe_letpast`, is the mode without its polarity (`forget_polarity (safe_letrec p φ)` in
-`Safety`), so that the semantics depends on the predicate only at the time points it allows
-(`V_subst_letpast_gen`) is an instance of `safe_letrec_rel`. The progress follows the same
-clauses (`safe_letpast_progress_upd'` in `Progress`): updating the outer predicate's progress
+positive and does not reach the future if the body's reference is. The time points alone are a
+bound on the mode (`safe_letrec p φ ≤ RPast` for `LETPAST`, `≤ RNonFutu` for no future reference),
+so that the semantics depends on the predicate only at the time points it allows
+(`V_subst_letpast_gen` in `Safety`) is an instance of `safe_letrec_rel`. The progress follows the
+same clauses (`safe_letrec_progress_upd'` in `Progress`): updating the outer predicate's progress
 lowers the nested predicate's progress (`letrec_progress`) at most to it.
 
 The finiteness needs finite databases, so the correctness of the monitoring algorithm is now
