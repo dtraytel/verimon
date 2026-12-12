@@ -149,7 +149,7 @@ variables of `psi` (`is_FF` in `MFODL_Logic/Rewriting`), and a trigger `phi TRIG
 whose interval contains 0 and whose left operand is neither monitorable nor the negation of a
 monitorable formula gets the left operand `psi AND phi` (the conjuncts of `phi` nested to the
 left), as a release with 0 in its interval has it, so that `(x > 5) TRIGGER[0,3] P(x)` is
-monitorable; in a conjunction, such a trigger comes before a conjunct that is not monitorable,
+monitorable; in a conjunction, a trigger with 0 in its interval comes before a conjunct that is not monitorable,
 as in `x < 8 AND ((x > 5) TRIGGER[0,3] P(x))` (`trig0` in `MFODL_Logic/Rewriting`). If none of them is monitorable, it tries the three again with the conjuncts of each
 conjunction put in an order that binds every variable before it is used (`x = y + 1 AND R(y)`
 becomes `R(y) AND x = y + 1`), and reports that the formula is not monitorable if that does not

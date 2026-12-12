@@ -957,7 +957,7 @@ safe formula. A trigger whose left operand @{text \<beta>} is neither gets the l
 @{text "\<gamma> \<and> \<beta>"}, where @{text \<gamma>} is its right operand (lemma @{text sat_trigger_conj_0}), as a
 release with 0 in its interval has it; the conjuncts of @{text \<beta>} are nested to the left, so that
 a conjunction of constraints follows @{text \<gamma>} one by one. A trigger that is safe stays as it is. In a
-conjunction whose other conjunct is not safe, such a trigger comes first, so that the other
+conjunction whose other conjunct is not safe, a trigger with 0 in its interval comes first, so that the other
 conjunct may be a constraint on its free variables.\<close>
 
 definition safe_left :: "'a formula \<Rightarrow> bool" where
