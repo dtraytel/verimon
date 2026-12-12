@@ -759,6 +759,12 @@ lemma wty_frz_conj_rw:
   shows "S, E \<turnstile> project (Frz q (rewrite \<alpha> Same) (And (rewrite \<alpha> Same) X))"
   using wty_frz_and[of S E "rewrite \<alpha> Same" q X] assms by simp
 
+lemma wty_conj_left: "S, E \<turnstile> project \<gamma> \<Longrightarrow> S, E \<turnstile> project \<beta> \<Longrightarrow> S, E \<turnstile> project (conj_left \<gamma> \<beta>)"
+  by (induction \<gamma> \<beta> rule: conj_left.induct) (auto dest: wty_formulaD intro!: wty_formula.intros)
+
+lemma wty_trig0: "S, E \<turnstile> project \<beta> \<Longrightarrow> S, E \<turnstile> project \<gamma> \<Longrightarrow> S, E \<turnstile> project (trig0 \<beta> I \<gamma>)"
+  by (auto simp: trig0_def intro!: wty_formula.intros wty_conj_left)
+
 lemma wty_rewrite: "S, E \<turnstile> project \<phi> \<Longrightarrow> S, E \<turnstile> project (rewrite \<phi> t)"
 proof (induction \<phi> t arbitrary: S E rule: rewrite.induct)
   case (1 \<alpha> \<beta> \<gamma> t)
@@ -805,10 +811,10 @@ next
       by (rule "3.IH"(2)[OF True refl refl refl wty_frz_atom_and[OF w\<beta>]]) (simp add: frz_name_fresh)
     have w2: "?S, E \<turnstile> project (rewrite (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same)"
       by (rule "3.IH"(3)[OF True refl refl refl wty_frz_atom_and[OF w\<gamma>]]) (simp add: frz_name_fresh)
-    from w1 w2 have body: "?S, E \<turnstile> project (Trigger (rewrite (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same) I
+    from w1 w2 have body: "?S, E \<turnstile> project (trig0 (rewrite (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same) I
       (rewrite (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same))"
-      by (auto intro!: wty_formula.intros)
-    have eq: "rewrite (And \<alpha> (Trigger \<beta> I \<gamma>)) t = Frz ?q (rewrite \<alpha> Same) (And (rewrite \<alpha> Same) (Trigger (rewrite (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same) I
+      by (rule wty_trig0)
+    have eq: "rewrite (And \<alpha> (Trigger \<beta> I \<gamma>)) t = Frz ?q (rewrite \<alpha> Same) (And (rewrite \<alpha> Same) (trig0 (rewrite (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same) I
       (rewrite (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same)))"
       using True by (simp add: Let_def)
     show ?thesis
@@ -816,7 +822,7 @@ next
   next
     case False
     with 3 w\<alpha> w\<beta> w\<gamma> show ?thesis
-      by (auto simp: Let_def intro!: wty_formula.intros)
+      by (auto simp: Let_def intro!: wty_formula.intros wty_trig0)
   qed
 next
   case (4 \<alpha> k \<beta> t)
@@ -1240,6 +1246,12 @@ next
   ultimately show ?case
     unfolding rewrite.simps project.simps
     by (intro wty_formula.LetRec[where E'=E']) (simp_all only: nfv_project n)
+next
+  case (29 \<phi> I \<psi> t)
+  from "29.prems" have "S, E \<turnstile> project \<phi>" "S, E \<turnstile> project \<psi>"
+    by auto
+  then show ?case
+    using "29.IH" by (simp add: wty_trig0)
 qed (auto simp: once_def eventually_def always_def historically_def intro!: wty_formula.intros)
 
 lemma wty_project_embed: "S, E \<turnstile> \<phi> \<Longrightarrow> S, E \<turnstile> project (embed \<phi>)"
@@ -1353,6 +1365,14 @@ lemma future_bounded_fix_r[simp]: "Safety.future_bounded (project (fix_r \<phi> 
 
 lemma future_bounded_frz_atom[simp]: "Safety.future_bounded (project (frz_atom q n))"
   by (simp add: frz_atom_def)
+
+lemma future_bounded_conj_left[simp]: "Safety.future_bounded (project (conj_left \<gamma> \<beta>)) =
+    (Safety.future_bounded (project \<gamma>) \<and> Safety.future_bounded (project \<beta>))"
+  by (induction \<gamma> \<beta> rule: conj_left.induct) auto
+
+lemma future_bounded_trig0[simp]: "Safety.future_bounded (project (trig0 \<beta> I \<gamma>)) =
+    (Safety.future_bounded (project \<beta>) \<and> Safety.future_bounded (project \<gamma>))"
+  by (auto simp: trig0_def)
 
 lemma future_bounded_rewrite: "Safety.future_bounded (project (rewrite \<phi> t)) \<Longrightarrow> Safety.future_bounded (project \<phi>)"
 proof (induction \<phi> t rule: rewrite.induct)

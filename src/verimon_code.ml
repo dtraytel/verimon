@@ -62228,7 +62228,71 @@ let rec nfva
 let rec frz_ok
   alpha =
     nat_subset (unbox nat_atLeastLessThan_v zero_nata (nfva alpha))
-      (fvia zero_nata alpha);;
+      (fvia zero_nata alpha) &&
+      (match alpha with Preda (_, _) -> true | Leta (_, _, _) -> true
+        | Frza (_, _, _) -> true | LetPasta (_, _, _) -> true
+        | Eqb (_, _) -> safe_formula (project alpha) | Lessa (_, _) -> false
+        | LessEqa (_, _) -> false | Nega _ -> true | Ora (_, _) -> true
+        | Anda (_, _) -> true | Andsa _ -> true | Existsa (_, _) -> true
+        | Agga (_, _, _, _, _) -> true | Preva (_, _) -> true
+        | Nexta (_, _) -> true | Once (_, _) -> true | Eventually (_, _) -> true
+        | Historically (_, _) -> true | Always (_, _) -> true
+        | Sincea (_, _, _) -> true | Untila (_, _, _) -> true
+        | Triggera (_, _, _) -> true | Releasea (_, _, _) -> true
+        | MatchFa (_, _) -> true | MatchPa (_, _) -> true
+        | LetReca (_, _, _) -> true | TPa _ -> true | TSa _ -> true);;
+
+let rec safe_left
+  beta =
+    safe_formula (project beta) ||
+      (match project beta with Pred (_, _) -> false | Let (_, _, _) -> false
+        | Frz (_, _, _) -> false | LetPast (_, _, _) -> false
+        | Eq (_, _) -> false | Less (_, _) -> false | LessEq (_, _) -> false
+        | Neg a -> safe_formula a | Or (_, _) -> false | And (_, _) -> false
+        | Ands _ -> false | Exists (_, _) -> false
+        | Agg (_, _, _, _, _) -> false | Prev (_, _) -> false
+        | Next (_, _) -> false | Since (_, _, _) -> false
+        | Until (_, _, _) -> false | Trigger (_, _, _) -> false
+        | Release (_, _, _) -> false | MatchF (_, _) -> false
+        | MatchP (_, _) -> false | TP _ -> false | TS _ -> false
+        | LetRec (_, _, _) -> false);;
+
+let rec conj_left
+  gamma x1 = match gamma, x1 with
+    gamma, Anda (beta_1, beta_2) -> Anda (conj_left gamma beta_1, beta_2)
+    | gamma, Preda (v, va) -> Anda (gamma, Preda (v, va))
+    | gamma, Leta (v, va, vb) -> Anda (gamma, Leta (v, va, vb))
+    | gamma, Frza (v, va, vb) -> Anda (gamma, Frza (v, va, vb))
+    | gamma, LetPasta (v, va, vb) -> Anda (gamma, LetPasta (v, va, vb))
+    | gamma, Eqb (v, va) -> Anda (gamma, Eqb (v, va))
+    | gamma, Lessa (v, va) -> Anda (gamma, Lessa (v, va))
+    | gamma, LessEqa (v, va) -> Anda (gamma, LessEqa (v, va))
+    | gamma, Nega v -> Anda (gamma, Nega v)
+    | gamma, Ora (v, va) -> Anda (gamma, Ora (v, va))
+    | gamma, Andsa v -> Anda (gamma, Andsa v)
+    | gamma, Existsa (v, va) -> Anda (gamma, Existsa (v, va))
+    | gamma, Agga (v, va, vb, vc, vd) -> Anda (gamma, Agga (v, va, vb, vc, vd))
+    | gamma, Preva (v, va) -> Anda (gamma, Preva (v, va))
+    | gamma, Nexta (v, va) -> Anda (gamma, Nexta (v, va))
+    | gamma, Once (v, va) -> Anda (gamma, Once (v, va))
+    | gamma, Eventually (v, va) -> Anda (gamma, Eventually (v, va))
+    | gamma, Historically (v, va) -> Anda (gamma, Historically (v, va))
+    | gamma, Always (v, va) -> Anda (gamma, Always (v, va))
+    | gamma, Sincea (v, va, vb) -> Anda (gamma, Sincea (v, va, vb))
+    | gamma, Untila (v, va, vb) -> Anda (gamma, Untila (v, va, vb))
+    | gamma, Triggera (v, va, vb) -> Anda (gamma, Triggera (v, va, vb))
+    | gamma, Releasea (v, va, vb) -> Anda (gamma, Releasea (v, va, vb))
+    | gamma, MatchFa (v, va) -> Anda (gamma, MatchFa (v, va))
+    | gamma, MatchPa (v, va) -> Anda (gamma, MatchPa (v, va))
+    | gamma, LetReca (v, va, vb) -> Anda (gamma, LetReca (v, va, vb))
+    | gamma, TPa v -> Anda (gamma, TPa v)
+    | gamma, TSa v -> Anda (gamma, TSa v);;
+
+let rec trig0
+  beta i gamma =
+    (if memL i zero_nata && memR i zero_nata && not (safe_left beta)
+      then Triggera (conj_left gamma beta, i, gamma)
+      else Triggera (beta, i, gamma));;
 
 let rec is_FF
   phi = (match phi with Preda (_, _) -> false | Leta (_, _, _) -> false
@@ -62354,16 +62418,18 @@ let rec rewrite
                 let q_alpha = frz_atom q (nfva alpha) in
                  Frza (q, alphaa,
                         Anda (alphaa,
-                               Triggera
-                                 (rewrite (Anda (q_alpha, beta)) Same, i,
-                                   rewrite (Anda (q_alpha, gamma)) Same))))
+                               trig0 (rewrite (Anda (q_alpha, beta)) Same) i
+                                 (rewrite (Anda (q_alpha, gamma)) Same))))
           else (let alphaa = rewrite alpha Same in
                 let betaa = rewrite beta Same in
                 let gammaa = rewrite gamma Same in
                  (if not (memL i zero_nata && memR i zero_nata) && is_FF beta
                    then Anda (alphaa,
                                Triggera (Anda (gammaa, betaa), i, gammaa))
-                   else Anda (alphaa, Triggera (betaa, i, gammaa)))))
+                   else (if memL i zero_nata && memR i zero_nata &&
+                              not (safe_formula (project alphaa))
+                          then Anda (trig0 betaa i gammaa, alphaa)
+                          else Anda (alphaa, trig0 betaa i gammaa)))))
     | Anda (alpha, Existsa (k, beta)), t ->
         (if prop_cond alpha beta
           then Existsa (k, rewrite (Anda (shiftI_r zero_nata alpha, beta)) Same)
@@ -62853,8 +62919,7 @@ let rec rewrite
     | Nexta (i, phi), t -> Nexta (i, rewrite phi Same)
     | Releasea (phi, i, psi), t ->
         Releasea (rewrite phi Same, i, rewrite psi Same)
-    | Triggera (phi, i, psi), t ->
-        Triggera (rewrite phi Same, i, rewrite psi Same)
+    | Triggera (phi, i, psi), t -> trig0 (rewrite phi Same) i (rewrite psi Same)
     | Nega alpha, t -> Nega (rewrite alpha Same)
     | Eventually (i, alpha), t -> Eventually (i, rewrite alpha Same)
     | Once (i, alpha), t -> Once (i, rewrite alpha Same)

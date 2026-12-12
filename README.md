@@ -145,7 +145,12 @@ disjunctions, negations and quantifiers, also inside the definition and the body
 or FRZ; in the last, a conjunct `ALWAYS[a,b] psi` or `PAST_ALWAYS[a,b] psi` whose interval does
 not contain 0 (a release or trigger with the left operand `FALSE`) gets the left operand
 `psi AND FALSE`, so that `alpha AND ALWAYS[a,b] psi` is monitorable when `alpha` binds the
-variables of `psi` (`is_FF` in `MFODL_Logic/Rewriting`). If none of them is monitorable, it tries the three again with the conjuncts of each
+variables of `psi` (`is_FF` in `MFODL_Logic/Rewriting`), and a trigger `phi TRIGGER I psi`
+whose interval contains 0 and whose left operand is neither monitorable nor the negation of a
+monitorable formula gets the left operand `psi AND phi` (the conjuncts of `phi` nested to the
+left), as a release with 0 in its interval has it, so that `(x > 5) TRIGGER[0,3] P(x)` is
+monitorable; in a conjunction, such a trigger comes before a conjunct that is not monitorable,
+as in `x < 8 AND ((x > 5) TRIGGER[0,3] P(x))` (`trig0` in `MFODL_Logic/Rewriting`). If none of them is monitorable, it tries the three again with the conjuncts of each
 conjunction put in an order that binds every variable before it is used (`x = y + 1 AND R(y)`
 becomes `R(y) AND x = y + 1`), and reports that the formula is not monitorable if that does not
 help either.
