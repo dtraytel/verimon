@@ -223,8 +223,10 @@ lift_definition clopen_ivlL :: "nat \<Rightarrow> enat \<Rightarrow> \<I>" is
   using enat_iless Suc_ile_eq
   by (auto simp: upclosed_def downclosed_def not_le order_subst2)
 
-text \<open>If 0 lies below the lower bound of @{term I}, @{text "flip_int_less_lower I"} contains
-  exactly the distances below that bound: @{text "[0, a-1]"} for @{text "[a, b]"} with
+subsection \<open>Distances that fail the lower bound\<close>
+
+text \<open>If @{term I} does not contain 0, @{text "flip_int_less_lower I"} contains exactly the
+  distances that fail the lower bound of @{term I}: @{text "[0, a-1]"} for @{text "[a, b]"} with
   @{text "a > 0"}, and @{text "[0, a]"} for @{text "(a, b]"}.  Otherwise it is
   @{text "[0, \<infinity>)"}.\<close>
 
