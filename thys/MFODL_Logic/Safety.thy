@@ -362,8 +362,9 @@ lemma safe_dual_size [fundef_cong]:
   using assms
   by (auto simp add: safe_dual_def split: formula.splits)
 
-text \<open>The termination measure counts connectives.  A release counts as two: if its interval
-contains 0, its safety condition inspects the conjunction of its operands, which must be smaller.\<close>
+text \<open>The termination measure counts connectives.  A release counts as two: its safety
+condition (which also requires 0 in its interval) inspects the conjunction of its operands, which
+must be smaller.\<close>
 
 fun size' :: "'t Formula.formula \<Rightarrow> nat" 
   where "size' (r \<dagger> ts) = 0"
