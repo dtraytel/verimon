@@ -140,9 +140,6 @@ proof -
     by (meson min.absorb2 not_le_imp_less)
 qed
 
-lemma memR_flip_int_double_upper: "memR I t \<Longrightarrow> memR (flip_int_double_upper I) t"
-  by transfer auto
-
 
 subsection \<open> Progress function \<close>
 
@@ -187,8 +184,7 @@ function (sequential) progress :: "(Formula.name \<times> nat \<rightharpoonup> 
 termination
   using size'_Or
   by (relation "measure (\<lambda>(_, \<phi>, _). size' \<phi>)")
-    (simp_all add: less_Suc_eq_le sum_list_mem_leq size'_release_aux(3)
-      less_imp_le[OF regex_atms_size'])
+    (simp_all add: less_Suc_eq_le sum_list_mem_leq less_imp_le[OF regex_atms_size'])
 
 lemma progress_FF [simp]: "progress P Formula.FF j = j"
   unfolding Formula.FF_def
@@ -215,33 +211,6 @@ lemma progress_eventually: "progress P (eventually I \<phi>) j
   unfolding eventually_def
   by (auto intro: arg_cong[where f = Inf])
 
-lemma progress_always_safe_0 [simp]: "progress P (always_safe_0 I \<phi>) j =
-  Inf {i. \<forall>k. k < j \<and> k \<le> progress P \<phi> j \<longrightarrow> memR (flip_int_double_upper I) (\<tau> \<sigma> k - \<tau> \<sigma> i)}"
-proof -
-  have set_eq: "{i. \<forall>k. k < j \<and> k \<le> local.progress P \<phi> j \<and> k \<le> Suc (local.progress P \<phi> j) \<and> k \<le> j \<longrightarrow> memR (flip_int_double_upper I) (\<tau> \<sigma> k - \<tau> \<sigma> i)} =
-        {i. \<forall>k. k < j \<and> k \<le> local.progress P \<phi> j \<longrightarrow> memR (flip_int_double_upper I) (\<tau> \<sigma> k - \<tau> \<sigma> i)}"
-    by auto
-  have subset: "{i. \<forall>k. k < j \<and> k \<le> local.progress P \<phi> j \<and> k \<le> j - Suc 0 \<longrightarrow> memR I (\<tau> \<sigma> k - \<tau> \<sigma> i)} \<subseteq>
-  {i. \<forall>k. k < j \<and> k \<le> local.progress P \<phi> j \<longrightarrow> memR (flip_int_double_upper I) (\<tau> \<sigma> k - \<tau> \<sigma> i)}"
-    using memR_flip_int_double_upper
-    by auto
-  have "(local.progress P \<phi> j + 1) \<in> {i. \<forall>k. k < j \<and> k \<le> local.progress P \<phi> j \<and> k \<le> j - Suc 0 \<longrightarrow> memR I (\<tau> \<sigma> k - \<tau> \<sigma> i)}"
-    by auto
-  then have non_empty: "{i. \<forall>k. k < j \<and> k \<le> local.progress P \<phi> j \<and> k \<le> j - Suc 0 \<longrightarrow> memR I (\<tau> \<sigma> k - \<tau> \<sigma> i)} \<noteq> {}"
-    by blast
-
-  have "min (\<Sqinter> {i. \<forall>k. k < j \<and> k \<le> local.progress P \<phi> j \<longrightarrow> memR (flip_int_double_upper I) (\<tau> \<sigma> k - \<tau> \<sigma> i)})
-     (\<Sqinter> {i. \<forall>k. k < j \<and> k \<le> local.progress P \<phi> j \<and> k \<le> j - Suc 0 \<longrightarrow> memR I (\<tau> \<sigma> k - \<tau> \<sigma> i)}) =
-    \<Sqinter> {i. \<forall>k. k < j \<and> k \<le> local.progress P \<phi> j \<longrightarrow> memR (flip_int_double_upper I) (\<tau> \<sigma> k - \<tau> \<sigma> i)}"
-    using cInf_superset_mono[OF non_empty bdd_below_bot subset]
-    by auto
-  
-  then show ?thesis
-    using set_eq
-    unfolding always_safe_0_def
-    by auto
-qed
-
 lemma progress_eventually_nempty: 
   "{i. \<forall>k. k < j \<and> k \<le> n \<longrightarrow> memR I (\<tau> \<sigma> k - \<tau> \<sigma> i)} \<noteq> {}"
   by (auto intro!: exI[of _ n])
@@ -254,10 +223,6 @@ lemma progress_eventually_or[simp]: "progress P (eventually I (Formula.Or \<phi>
 lemma progress_eventually_monos:
   assumes "progress P \<phi> j \<le> progress P' \<psi> j'" and "j \<le> j'"
   shows "(progress P (Formula.eventually I \<phi>) j) \<le> (progress P' (Formula.eventually I \<psi>) j')"
-    and "(progress P (Formula.eventually (int_remove_lower_bound I) \<phi>) j) 
-        \<le> (progress P' (Formula.eventually (int_remove_lower_bound I) \<psi>) j')"
-    and "(progress P (Formula.eventually (flip_int_less_lower I) \<phi>) j) 
-        \<le> (progress P' (Formula.eventually (flip_int_less_lower I) \<psi>) j')"
   using assms 
   by (auto simp: progress_eventually intro!: cInf_superset_mono
           elim!: allE[of "\<lambda>x. \<exists>k<j'. k \<le> _ \<and> \<not> memR _ (\<tau> \<sigma> k - \<tau> \<sigma> x)" j'])
@@ -737,7 +702,7 @@ lemma progress_Release_cong:
   assumes "progress \<sigma> P \<phi> j = progress \<sigma> P' \<phi>' j" "progress \<sigma> P \<psi> j = progress \<sigma> P' \<psi>' j"
   shows "progress \<sigma> P (Formula.Release \<phi> I \<psi>) j = progress \<sigma> P' (Formula.Release \<phi>' I \<psi>') j"
   using assms
-  by (simp only: progress.simps release_safe_bounded_def always_safe_bounded_def Formula.eventually_def once_def Formula.TT_def)
+  by (simp only: progress.simps)
 
 
 subsection \<open> Progress of LetPast \<close>
@@ -2253,10 +2218,6 @@ next
   hence f_bdd1: "Safety.future_bounded \<phi>1" 
     and f_bdd2: "Safety.future_bounded \<phi>2"
     by clarsimp+
-  have size':
-    "size' \<phi>1 \<le> size' \<phi>1 + size' \<phi>2"
-    "size' \<phi>2 \<le> size' \<phi>1 + size' \<phi>2"
-    by auto
   obtain P1 j1 where P1: "dom P1 = S" "range_mapping i j1 P1"  "i \<le> progress \<sigma> P1 \<phi>1 j1"
     using Trigger(1)[OF f_bdd1, of S i] by auto
   moreover

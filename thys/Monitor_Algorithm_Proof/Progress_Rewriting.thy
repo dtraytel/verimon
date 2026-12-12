@@ -189,8 +189,7 @@ lemma progress_dual_since: "progress \<sigma> P (dual_since \<phi>) j = progress
 lemma progress_simplify_terms[simp]: "progress \<sigma> P (simplify_terms \<phi>) j = progress \<sigma> P \<phi> j"
   using [[linarith_split_limit = 17]]
   by (induction \<phi> arbitrary: P j rule: simplify_terms.induct)
-    (auto simp: simplify_terms_nfv letpast_progress_def letrec_progress_def frz_progress_def progress_regex_def regex.set_map image_image
-     release_safe_bounded_def Formula.eventually_def always_safe_bounded_def)
+    (auto simp: simplify_terms_nfv letpast_progress_def letrec_progress_def frz_progress_def progress_regex_def regex.set_map image_image)
 
 lemma progress_push_negation[simp]: "progress \<sigma> P (push_negation \<phi>) j = progress \<sigma> P \<phi> j"
   by (induction \<phi> arbitrary: P j rule: push_negation.induct)
@@ -225,8 +224,7 @@ proof (induction \<phi> arbitrary: i P j rule: Rewriting.formula.induct)
 next
   case (Release \<phi> I \<psi>)
   then show ?case
-    by (simp only: project.simps shiftI_r.simps progress.simps release_safe_bounded_def
-      always_safe_bounded_def Formula.eventually_def once_def Formula.TT_def)
+    by (simp only: project.simps shiftI_r.simps progress.simps)
 next
   case (MatchF I r)
   then show ?case

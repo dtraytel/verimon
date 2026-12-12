@@ -1053,44 +1053,28 @@ function (in maux_ops) (sequential) minit0 :: "nat \<Rightarrow> ty Formula.form
 
 termination (in maux_ops) minit0
 proof ((relation "measure (\<lambda>(_, \<phi>). size' \<phi>)"; clarsimp), goal_cases)
-  case (1 \<phi> \<psi>)
-  then show ?case
-    by (cases \<psi>; clarsimp)
-next
-  case (2 \<phi> \<psi>)
-  then show ?case
-    by (cases \<psi>; clarsimp)
-next
-  case (3 \<phi> \<psi>)
-  then show ?case 
-    by (cases \<psi>; clarsimp)
-next
-  case (4 \<phi> \<psi>)
-  then show ?case 
-    by (cases \<psi>; clarsimp)
-next
-  case (5 \<phi>s \<phi>)
+  case (1 \<phi>s \<phi>)
   then show ?case
     unfolding less_Suc_eq_le
     using size_list_estimation'[of \<phi> \<phi>s]
     by (simp add: sum_list_mem_leq)
 next
-  case (6 n \<phi>s \<phi>)
+  case (2 n \<phi>s \<phi>)
   then show ?case
     unfolding less_Suc_eq_le
     using sum_list_mem_leq[of \<phi> \<phi>s size']
       size'_remove_neg le_trans by metis
 next
-  case (7 \<phi> I \<psi>)
+  case (3 \<phi> I \<psi>)
   then show ?case 
     using size'_release_left[of \<phi> \<psi> I]
     by simp
 next
-  case (8 r r' \<phi>s r'' \<phi>s' \<phi>)
+  case (4 r r' \<phi>s r'' \<phi>s' \<phi>)
   then show ?case 
     by (clarsimp  dest!: to_mregex_ok[OF sym] atms_size')
 next
-  case (9 r r' \<phi>s r'' \<phi>s' \<phi>)
+  case (5 r r' \<phi>s r'' \<phi>s' \<phi>)
   then show ?case 
     by (clarsimp  dest!: to_mregex_ok[OF sym] atms_size')
 qed

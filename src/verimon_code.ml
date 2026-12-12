@@ -9381,7 +9381,7 @@ let rec rBT_Impl_rbt_all
     | p, Branch (c, l, k, v, r) ->
         p k v && (rBT_Impl_rbt_all p l && rBT_Impl_rbt_all p r);;
 
-let rec alla _A xb xc = rBT_Impl_rbt_all xb (impl_ofa _A xc);;
+let rec all _A xb xc = rBT_Impl_rbt_all xb (impl_ofa _A xc);;
 
 let rec ball (_A1, _A2)
   x0 p = match x0, p with
@@ -9390,7 +9390,7 @@ let rec ball (_A1, _A2)
         with None ->
           failwith "Ball RBT_set: ccompare = None"
             (fun _ -> ball (_A1, _A2) (RBT_set rbt) p)
-        | Some _ -> alla _A2 (fun k _ -> p k) rbt)
+        | Some _ -> all _A2 (fun k _ -> p k) rbt)
     | DList_set dxs, p ->
         (match ceq _A1
           with None ->
@@ -57070,42 +57070,6 @@ let rec nat_subset
 
 let rec unbox (Box x) = x;;
 
-let rec int_remove_lower_bound
-  xa = Abs_I ((fun _ -> true), (memR xa, bounded xa));;
-
-let rec flip_int_less_lower
-  xa = Abs_I (if not (memL xa zero_nata)
-               then ((fun _ -> true), ((fun i -> not (memL xa i)), true))
-               else ((fun _ -> true), ((fun _ -> true), false)));;
-
-let rec eventually i phi = Until (tt, i, phi);;
-
-let rec once i phi = Since (tt, i, phi);;
-
-let rec always_safe_bounded
-  i phi =
-    And (eventually i phi,
-          Neg (eventually i
-                (And (Or (once (int_remove_lower_bound i) phi,
-                           eventually (int_remove_lower_bound i) phi),
-                       Neg phi))));;
-
-let all : i = Abs_I ((fun _ -> true), ((fun _ -> true), false));;
-
-let rec release_safe_bounded
-  phi i psi =
-    And (eventually i tt,
-          Or (Or (always_safe_bounded i psi,
-                   eventually (flip_int_less_lower i) phi),
-               eventually (flip_int_less_lower i)
-                 (Next (all, Until (psi, int_remove_lower_bound i,
-                                     And (psi, phi))))));;
-
-let rec and_release_safe_bounded
-  phia phi i psi =
-    Or (And (phia, Neg (eventually i tt)),
-         And (phia, release_safe_bounded phi i psi));;
-
 let rec safe_assignment
   x alpha =
     (match alpha with Pred (_, _) -> false | Let (_, _, _) -> false
@@ -57526,10 +57490,8 @@ let rec safe_formula
                         (not (memL i zero_nata && memR i zero_nata) &&
                           (safe_formula phia &&
                             (safe_formula psia &&
-                              (set_eq (cenum_nat, ceq_nat, ccompare_nat)
-                                 (fvi zero_nata phia) (fvi zero_nata psia) &&
-                                safe_formula
-                                  (and_release_safe_bounded phi phia i psia)))))
+                              set_eq (cenum_nat, ceq_nat, ccompare_nat)
+                                (fvi zero_nata phia) (fvi zero_nata psia))))
                     | MatchF (_, _) -> false | MatchP (_, _) -> false
                     | TP _ -> false | TS _ -> false
                     | LetRec (_, _, _) -> false))))
@@ -61794,7 +61756,11 @@ let rec minus_set (_A1, _A2)
         | Some _ -> RBT_set (minus _A2 rbt1 rbt2))
     | a, b -> inf_seta (_A1, _A2) a (uminus_set b);;
 
+let rec once i phi = Since (tt, i, phi);;
+
 let rec historically i phi = Neg (once i (Neg phi));;
+
+let rec eventually i phi = Until (tt, i, phi);;
 
 let rec always i phi = Neg (eventually i (Neg phi));;
 
@@ -69373,6 +69339,11 @@ let rec shift_enda (_B1, _B2, _B3)
          in_discard (tuple_in, tuple_in_keys)
        in
       (data_preva, (data_ina, (in_discard, (tuple_ina, tuple_in_keysa)))));;
+
+let rec flip_int_less_lower
+  xa = Abs_I (if not (memL xa zero_nata)
+               then ((fun _ -> true), ((fun i -> not (memL xa i)), true))
+               else ((fun _ -> true), ((fun _ -> true), false)));;
 
 let rec upd_set (_A1, _A2, _A3, _A4)
   m f x2 = match m, f, x2 with
