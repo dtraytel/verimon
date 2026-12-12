@@ -295,6 +295,14 @@ proof -
     using P letrec_progress_le[of \<sigma> P "(p, Formula.nfv \<phi>)" \<phi> j] by (simp add: n \<psi>)
 qed
 
+lemma progress_conj_left[simp]: "progress \<sigma> P (project (conj_left \<gamma> \<beta>)) j =
+    min (progress \<sigma> P (project \<gamma>) j) (progress \<sigma> P (project \<beta>) j)"
+  by (induction \<gamma> \<beta> rule: conj_left.induct) (auto simp: min.assoc)
+
+lemma progress_trig0[simp]: "progress \<sigma> P (project (trig0 \<beta> I \<gamma>)) j =
+    min (progress \<sigma> P (project \<beta>) j) (progress \<sigma> P (project \<gamma>) j)"
+  by (auto simp: trig0_def min_def)
+
 lemma progress_rewrite:
   "pred_mapping (\<lambda>x. x \<le> j) P \<Longrightarrow>
    progress \<sigma> P (project (rewrite \<phi> t)) j = progress \<sigma> P (project (fix_r \<phi> t)) j"
@@ -343,7 +351,7 @@ next
     have h2: "progress \<sigma> ?P (project (rewrite (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same)) j = progress \<sigma> P (project \<gamma>) j"
       by (rule progress_frz_ih[OF P _ "3.IH"(3)[OF True refl refl refl]]) (simp add: frz_name_fresh)
     have eq: "rewrite (And \<alpha> (Trigger \<beta> I \<gamma>)) t = Frz ?q (rewrite \<alpha> Same) (And (rewrite \<alpha> Same)
-      (Trigger (rewrite (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same) I (rewrite (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same)))"
+      (trig0 (rewrite (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same) I (rewrite (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same)))"
       using True by (simp add: Let_def)
     have "progress \<sigma> P (project (rewrite (And \<alpha> (Trigger \<beta> I \<gamma>)) t)) j =
       min (progress \<sigma> P (project (rewrite \<alpha> Same)) j) (progress \<sigma> ?P (Formula.Trigger
@@ -356,7 +364,9 @@ next
     case False
     then have eq: "rewrite (And \<alpha> (Trigger \<beta> I \<gamma>)) t = (if \<not> mem I 0 \<and> is_FF \<beta>
       then And (rewrite \<alpha> Same) (Trigger (And (rewrite \<gamma> Same) (rewrite \<beta> Same)) I (rewrite \<gamma> Same))
-      else And (rewrite \<alpha> Same) (Trigger (rewrite \<beta> Same) I (rewrite \<gamma> Same)))"
+      else if mem I 0 \<and> \<not> safe_formula (project (rewrite \<alpha> Same))
+      then And (trig0 (rewrite \<beta> Same) I (rewrite \<gamma> Same)) (rewrite \<alpha> Same)
+      else And (rewrite \<alpha> Same) (trig0 (rewrite \<beta> Same) I (rewrite \<gamma> Same)))"
       by (auto simp: Let_def)
     show ?thesis
       unfolding eq using "3.IH"(4)[OF False P] "3.IH"(5)[OF False refl P] "3.IH"(6)[OF False refl refl P]

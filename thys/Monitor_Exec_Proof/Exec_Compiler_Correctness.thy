@@ -498,7 +498,7 @@ next
   let ?\<phi>d = "eof ?m (Formula.fv_list \<phi>) [0..<?m] (minit0 ?m \<phi>)"
   let ?\<psi>d = "eof n (Formula.fv_list \<psi>) (ecols (Formula.fv_list \<psi>)) (minit0 n \<psi>)"
   have c: "ecols (Formula.fv_list \<phi>) = [0..<?m]"
-    by (rule ecols_upt) (use LetRec.hyps(3) fvi_less_nfv[of \<phi>] in auto)
+    by (rule ecols_upt) (use LetRec.hyps(2) fvi_less_nfv[of \<phi>] in auto)
   have s1: "esim ?m (Formula.fv_list \<phi>) [0..<?m] tw
       (if efail_nodes ?\<phi>d = 0 then ?\<phi>d else EKernel ?m (Formula.fv_list \<phi>) [0..<?m] (minit0 ?m \<phi>))
       (minit0 ?m \<phi>)"

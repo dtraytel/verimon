@@ -1318,7 +1318,7 @@ proof -
     and win: "maux.wf_frz_win \<sigma> j0 P V n R p m \<phi>1 \<psi>1 jfrz w pR tq rb d"
     and fv0: "{0..<m} \<subseteq> Formula.fv \<phi>1" and fv1: "m = Formula.nfv \<phi>1"
     and safe1: "safe_formula \<phi>1" and fb1: "Safety.future_bounded \<phi>1" and safe2: "safe_formula \<psi>1"
-    and po: "po \<longrightarrow> safe_letpast (p, m) \<psi>1 \<le> NonFutuRec"
+    and po: "po \<longrightarrow> safe_letrec (p, m) \<psi>1 \<le> RNonFutu"
     and live0: "\<forall>g. lv = Some g \<longrightarrow> \<not> po \<and> (\<exists>wL NL. (\<forall>k<wL. enat (\<tau> \<sigma> k) + past_reach \<psi>1 < enat (\<tau> \<sigma> jfrz)) \<and>
       jfrz = progress \<sigma> (P((p, m) \<mapsto> j0)) \<psi>1 j0 + g \<and>
       kwf_mformula \<sigma> j0 (P((p, m) \<mapsto> j0)) (V((p, m) \<mapsto> frz_cv \<sigma> V \<phi>1 NL wL jfrz)) n R \<rho>L \<psi>1)"
@@ -1678,7 +1678,7 @@ definition lpgood :: "nat \<Rightarrow> nat list \<Rightarrow> nat \<Rightarrow>
      ts = map (\<tau> \<sigma>) [j - length ts..<j] \<and>
      kletpast_meval_invar n V \<sigma> P \<phi>1 m j i ys xs (fst pm) ts db \<phi> k \<and>
      wf_envs S \<sigma> (j - length ts) (length ts) P P' V db \<and>
-     safe_letpast pm \<phi>1 \<le> PastRec \<and> m = Formula.nfv \<phi>1 \<and> {0..<m} \<subseteq> Formula.fv \<phi>1 \<and> safe_formula \<phi>1 \<and> Safety.future_bounded \<phi>1 \<and>
+     safe_letrec pm \<phi>1 \<le> RPast \<and> m = Formula.nfv \<phi>1 \<and> {0..<m} \<subseteq> Formula.fv \<phi>1 \<and> safe_formula \<phi>1 \<and> Safety.future_bounded \<phi>1 \<and>
      kks = Formula.fv_list \<phi>1 \<and> S(pm \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E' \<turnstile> \<phi>1)"
 
 lemma lpgoodE:
@@ -1686,7 +1686,7 @@ lemma lpgoodE:
   obtains S E' \<sigma> P P' V \<phi>1 and n :: nat and k where "length ts \<le> j" "ts = map (\<tau> \<sigma>) [j - length ts..<j]"
     "kletpast_meval_invar n V \<sigma> P \<phi>1 m j i ys xs p ts db \<phi> k"
     "wf_envs S \<sigma> (j - length ts) (length ts) P P' V db"
-    "safe_letpast (p, m) \<phi>1 \<le> PastRec" "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1"
+    "safe_letrec (p, m) \<phi>1 \<le> RPast" "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1"
     "safe_formula \<phi>1" "Safety.future_bounded \<phi>1" "kks = Formula.fv_list \<phi>1" "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E' \<turnstile> \<phi>1"
   using assms unfolding lpgood_def by fastforce
 
@@ -1696,7 +1696,7 @@ lemma lpgood_correct:
     "kgood m kks j ts (Mapping.update (p, m) xs db) \<phi>"
     "kletpast_meval_invar n V \<sigma> P \<phi>1 m j i ys xs p ts db \<phi> k"
     "wf_envs S \<sigma> (j - length ts) (length ts) P P' V db"
-    "length ts \<le> j" "ts = map (\<tau> \<sigma>) [j - length ts..<j]" "safe_letpast (p, m) \<phi>1 \<le> PastRec"
+    "length ts \<le> j" "ts = map (\<tau> \<sigma>) [j - length ts..<j]" "safe_letrec (p, m) \<phi>1 \<le> RPast"
     "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1" "safe_formula \<phi>1" "Safety.future_bounded \<phi>1"
     "kks = Formula.fv_list \<phi>1" "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E' \<turnstile> \<phi>1"
     "case apfst (map (reorder [0..<m] kks)) (meval j m ts (Mapping.update (p, m) xs db) \<phi>) of (xs', \<phi>\<^sub>n) \<Rightarrow>
@@ -1709,7 +1709,7 @@ proof -
   obtain S E' \<sigma> P P' V \<phi>1 and n :: nat and k where len: "length ts \<le> j" and ts: "ts = map (\<tau> \<sigma>) [j - length ts..<j]"
     and invar: "kletpast_meval_invar n V \<sigma> P \<phi>1 m j i ys xs p ts db \<phi> k"
     and envs: "wf_envs S \<sigma> (j - length ts) (length ts) P P' V db"
-    and safe: "safe_letpast (p, m) \<phi>1 \<le> PastRec" and fv: "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1"
+    and safe: "safe_letrec (p, m) \<phi>1 \<le> RPast" and fv: "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1"
     and safe1: "safe_formula \<phi>1" and fb1: "Safety.future_bounded \<phi>1" and kks: "kks = Formula.fv_list \<phi>1"
     and wty: "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E' \<turnstile> \<phi>1"
     using assms by (rule lpgoodE)
@@ -1779,7 +1779,7 @@ proof -
   from lp obtain S E' \<sigma> P P' V \<phi>1 and n :: nat and k where
     invar: "kletpast_meval_invar n V \<sigma> P \<phi>1 m j i ys xs p ts db \<phi> k"
     and envs: "wf_envs S \<sigma> (j - length ts) (length ts) P P' V db" and len: "length ts \<le> j"
-    and safe: "safe_letpast (p, m) \<phi>1 \<le> PastRec" and fv: "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1"
+    and safe: "safe_letrec (p, m) \<phi>1 \<le> RPast" and fv: "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1"
     and safe1: "safe_formula \<phi>1" and fb1: "Safety.future_bounded \<phi>1" and kks: "kks = Formula.fv_list \<phi>1"
     and wty: "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E' \<turnstile> \<phi>1"
     and res: "case apfst (map (reorder [0..<m] kks)) (meval j m ts (Mapping.update (p, m) xs db) \<phi>) of (xs', \<phi>\<^sub>n) \<Rightarrow>
@@ -1810,7 +1810,7 @@ lemma kgood_MLetPastE:
     "kwf_mformula \<sigma> j0 P V n R (MLetPast p m kks \<phi> \<psi> i buf) (Formula.LetPast p \<phi>1 \<psi>1)"
     "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E' \<turnstile> \<phi>1"
     "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E \<turnstile> \<psi>1"
-    "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1" "safe_letpast (p, m) \<phi>1 \<le> PastRec"
+    "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1" "safe_letrec (p, m) \<phi>1 \<le> RPast"
     "safe_formula \<phi>1" "Safety.future_bounded \<phi>1" "ks = Formula.fv_list \<psi>1" "kks = Formula.fv_list \<phi>1"
     "kwf_mformula \<sigma> j0 (P((p, m) \<mapsto> letpast_progress \<sigma> P (p, m) \<phi>1 j0))
       (V((p, m) \<mapsto> letpast_sat (\<lambda>X v i. Formula.sat \<sigma> (V((p, m) \<mapsto> X)) v i \<phi>1))) n R \<psi> \<psi>1"
@@ -1823,7 +1823,7 @@ proof -
     and fv: "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1"
     and wf2: "kwf_mformula \<sigma> j0 (P((p, m) \<mapsto> letpast_progress \<sigma> P (p, m) \<phi>1 j0))
       (V((p, m) \<mapsto> letpast_sat (\<lambda>X v i. Formula.sat \<sigma> (V((p, m) \<mapsto> X)) v i \<phi>1))) n R \<psi> \<psi>1"
-    and safe: "safe_letpast (p, m) \<phi>1 \<le> PastRec" and safe1: "safe_formula \<phi>1" and fb1: "Safety.future_bounded \<phi>1"
+    and safe: "safe_letrec (p, m) \<phi>1 \<le> RPast" and safe1: "safe_formula \<phi>1" and fb1: "Safety.future_bounded \<phi>1"
     and kks: "kks = Formula.fv_list \<phi>1"
     by (cases rule: kmaux_wf_mformula_cases) auto
   from wty obtain E' where wty1: "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E' \<turnstile> \<phi>1"
@@ -1842,7 +1842,7 @@ proof (rule kgood_MLetPastE)
   assume g: "j0 \<le> j" "ts = map (\<tau> \<sigma>) [j0..<j]" and envs: "wf_envs S \<sigma> j0 (j - j0) P P' V db"
     and wf: "kwf_mformula \<sigma> j0 P V n R (MLetPast p m kks \<phi> \<psi> i buf) (Formula.LetPast p \<phi>1 \<psi>1)"
     and wty1: "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E' \<turnstile> \<phi>1"
-    and fv: "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1" and safe: "safe_letpast (p, m) \<phi>1 \<le> PastRec"
+    and fv: "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1" and safe: "safe_letrec (p, m) \<phi>1 \<le> RPast"
     and safe1: "safe_formula \<phi>1" and fb1: "Safety.future_bounded \<phi>1" and kks: "kks = Formula.fv_list \<phi>1"
   have len: "length ts = j - j0" and j0: "j - length ts = j0"
     using g by simp_all
@@ -1869,7 +1869,7 @@ proof (rule kgood_MLetPastE)
     and wf: "kwf_mformula \<sigma> j0 P V n R (MLetPast p m kks \<phi> \<psi> i buf) (Formula.LetPast p \<phi>1 \<psi>1)"
     and wty1: "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E' \<turnstile> \<phi>1"
     and wty2: "S((p, m) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>1)), E \<turnstile> \<psi>1"
-    and fv: "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1" and safe: "safe_letpast (p, m) \<phi>1 \<le> PastRec"
+    and fv: "m = Formula.nfv \<phi>1" "{0..<m} \<subseteq> Formula.fv \<phi>1" and safe: "safe_letrec (p, m) \<phi>1 \<le> RPast"
     and safe1: "safe_formula \<phi>1" and fb1: "Safety.future_bounded \<phi>1" and ks: "ks = Formula.fv_list \<psi>1" and kks: "kks = Formula.fv_list \<phi>1"
     and wf2: "kwf_mformula \<sigma> j0 (P((p, m) \<mapsto> letpast_progress \<sigma> P (p, m) \<phi>1 j0))
       (V((p, m) \<mapsto> letpast_sat (\<lambda>X v i. Formula.sat \<sigma> (V((p, m) \<mapsto> X)) v i \<phi>1))) n R \<psi> \<psi>1"
@@ -1941,7 +1941,7 @@ proof -
         dtab m (\<lambda>v. Formula.sat \<sigma> (V((p, m) \<mapsto> letrec_ext (letrec_sat m (letrec_F \<sigma> V (p, m) \<phi>1)) i X))
           v k \<phi>1) Y)
       [i..<progress \<sigma> (P((p, m) \<mapsto> i)) \<phi>1 j0] ybuf"
-    and pos: "safe_letrec (p, m) \<phi>1 \<le> RPos" and nf: "safe_letpast (p, m) \<phi>1 \<le> NonFutuRec"
+    and pos: "safe_letrec (p, m) \<phi>1 \<le> RPos" and nf: "safe_letrec (p, m) \<phi>1 \<le> RNonFutu"
     and bd: "letrec_bounded (p, m) \<phi>1" and fb: "Safety.future_bounded \<phi>1"
     and fv: "{0..<m} \<subseteq> Formula.fv \<phi>1" "m = Formula.nfv \<phi>1" and safe: "safe_formula \<phi>1"
     and kks: "kks = Formula.fv_list \<phi>1" and lin: "lin \<longrightarrow> letrec_linear (p, m) \<phi>1"

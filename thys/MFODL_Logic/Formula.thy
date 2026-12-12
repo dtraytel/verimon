@@ -943,6 +943,38 @@ proof (rule iffI)
     by auto
 qed auto
 
+text \<open>So may a trigger: the latest point after @{term j} where @{term \<phi>} holds is in the
+window, so @{term \<psi>} holds there as well.\<close>
+
+lemma sat_trigger_conj_0:
+  assumes "mem I 0"
+  shows "sat \<sigma> V v i (Trigger (And \<psi> \<phi>) I \<psi>) \<longleftrightarrow> sat \<sigma> V v i (Trigger \<phi> I \<psi>)"
+proof (rule iffI)
+  assume T: "sat \<sigma> V v i (Trigger \<phi> I \<psi>)"
+  have "sat \<sigma> V v j \<psi> \<or> (\<exists>k\<in>{j<..i}. sat \<sigma> V v k \<psi> \<and> sat \<sigma> V v k \<phi>)"
+    if "j \<le> i" "mem I (\<tau> \<sigma> i - \<tau> \<sigma> j)" for j
+    using that
+  proof (induction j rule: measure_induct_rule[of "\<lambda>j. i - j"])
+    case (less j)
+    show ?case
+    proof (cases "sat \<sigma> V v j \<psi>")
+      case False
+      then obtain k where k: "k \<in> {j<..i}" "sat \<sigma> V v k \<phi>"
+        using T less.prems by auto
+      have "mem I (\<tau> \<sigma> i - \<tau> \<sigma> k)"
+        using assms less.prems(2) k(1) memR_antimono[of I "\<tau> \<sigma> i - \<tau> \<sigma> j" "\<tau> \<sigma> i - \<tau> \<sigma> k"]
+          diff_le_mono2[OF \<tau>_mono[of j k \<sigma>], of "\<tau> \<sigma> i"]
+        by auto
+      moreover have "i - k < i - j"
+        using k(1) by auto
+      ultimately show ?thesis
+        using less.IH[of k] k by fastforce
+    qed simp
+  qed
+  then show "sat \<sigma> V v i (Trigger (And \<psi> \<phi>) I \<psi>)"
+    by auto
+qed auto
+
 definition once :: "\<I> \<Rightarrow> 't formula \<Rightarrow> 't formula" where
   "once I \<phi> = Since TT I \<phi>"
 

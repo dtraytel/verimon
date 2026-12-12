@@ -16,7 +16,7 @@ text \<open>The monitor computes the table of a recursively defined predicate at
   one defined by a linear formula joins @{term S}.\<close>
 
 definition lconst :: "(Formula.name \<times> nat) list \<Rightarrow> (Formula.name \<times> nat) list \<Rightarrow> 't Formula.formula \<Rightarrow> bool" where
-  "lconst S C \<phi> \<longleftrightarrow> list_all (\<lambda>q. safe_letpast q \<phi> \<le> PastRec) S \<and> list_all (\<lambda>q. safe_letpast q \<phi> \<le> NonFutuRec) C"
+  "lconst S C \<phi> \<longleftrightarrow> list_all (\<lambda>q. safe_letrec q \<phi> \<le> RPast) S \<and> list_all (\<lambda>q. safe_letrec q \<phi> \<le> RNonFutu) C"
 
 definition lguard :: "(Formula.name \<times> nat) list \<Rightarrow> (Formula.name \<times> nat) list \<Rightarrow> 't Formula.formula \<Rightarrow> nat \<Rightarrow> nat" where
   "lguard S C \<phi> d = (if lconst S C \<phi> then 0 else max 1 d)"
@@ -67,15 +67,12 @@ lemma foldr_lmul_eq_0: "foldr lmul xs 0 = 0 \<longleftrightarrow> (\<forall>x\<i
   by (induct xs) (simp_all add: lmul_eq_0_iff)
 
 lemma lconstD:
-  "lconst S C \<phi> \<Longrightarrow> q \<in> set S \<Longrightarrow> safe_letpast q \<phi> \<le> PastRec"
-  "lconst S C \<phi> \<Longrightarrow> q \<in> set C \<Longrightarrow> safe_letpast q \<phi> \<le> NonFutuRec"
+  "lconst S C \<phi> \<Longrightarrow> q \<in> set S \<Longrightarrow> safe_letrec q \<phi> \<le> RPast"
+  "lconst S C \<phi> \<Longrightarrow> q \<in> set C \<Longrightarrow> safe_letrec q \<phi> \<le> RNonFutu"
   by (auto simp: lconst_def list_all_iff)
 
-lemma PastRec_le_NonFutuRec: "x \<le> PastRec \<Longrightarrow> x \<le> NonFutuRec"
-  by (cases x) simp_all
-
-lemma lconst_nonfut: "q \<in> set S \<union> set C \<Longrightarrow> lconst S C \<phi> \<Longrightarrow> safe_letpast q \<phi> \<le> NonFutuRec"
-  by (auto dest: lconstD intro: PastRec_le_NonFutuRec)
+lemma lconst_nonfut: "q \<in> set S \<union> set C \<Longrightarrow> lconst S C \<phi> \<Longrightarrow> safe_letrec q \<phi> \<le> RNonFutu"
+  by (auto dest: lconstD intro: RPast_le_RNonFutu)
 
 lemma foldr_lmul_le_1D: "foldr lmul xs 0 \<le> 1 \<Longrightarrow> x \<in> set xs \<Longrightarrow> x \<le> 1"
   by (induct xs) (auto simp: lmul_le_1_iff foldr_lmul_eq_0)
@@ -83,7 +80,7 @@ lemma foldr_lmul_le_1D: "foldr lmul xs 0 \<le> 1 \<Longrightarrow> x \<in> set x
 text \<open>A formula that is constant or linear refers to the predicates of the environment at no later
   time point.\<close>
 
-lemma ldeg_nonfut: "ldeg S C \<phi> \<le> 1 \<Longrightarrow> q \<in> set S \<union> set C \<Longrightarrow> safe_letpast q \<phi> \<le> NonFutuRec"
+lemma ldeg_nonfut: "ldeg S C \<phi> \<le> 1 \<Longrightarrow> q \<in> set S \<union> set C \<Longrightarrow> safe_letrec q \<phi> \<le> RNonFutu"
 proof (induction S C \<phi> arbitrary: q rule: ldeg.induct)
   case (1 S C e ts)
   then show ?case
@@ -130,7 +127,7 @@ next
     have "ldeg S C \<phi> \<le> 1" if "\<phi> \<in> set l" for \<phi>
       using foldr_lmul_le_1D[OF f, of "ldeg S C \<phi>"] that by simp
     with "4.IH" "4.prems"(2) show ?thesis
-      by (simp add: Sup_rec_safety_le_iff)
+      by (simp add: Sup_rec_mode_le_iff)
   qed
 next
   case (5 S C t \<alpha>)
@@ -158,7 +155,7 @@ next
     with "6.prems"(1) have "ldeg S C \<alpha> \<le> 1" "ldeg S C \<beta> \<le> 1"
       by (auto simp: lguard_def split: if_splits)
     with "6.IH" "6.prems"(2) show ?thesis
-      by (auto simp: mult_le_NonFutuRec_iff)
+      by (auto simp: mult_le_RNonFutu_iff)
   qed
 next
   case (7 S C q' \<alpha> \<beta>)
@@ -177,14 +174,14 @@ next
       by (auto simp: lguard_def Let_def split: if_splits)
     have qn: "?qn \<in> set ?S' \<union> set ?C'"
       using d by auto
-    have \<alpha>q: "safe_letpast q \<alpha> \<le> NonFutuRec"
+    have \<alpha>q: "safe_letrec q \<alpha> \<le> RNonFutu"
       by (rule "7.IH"(1)[OF refl d "7.prems"(2)])
-    have \<beta>qn: "safe_letpast ?qn \<beta> \<le> NonFutuRec"
+    have \<beta>qn: "safe_letrec ?qn \<beta> \<le> RNonFutu"
       by (rule "7.IH"(2)[OF refl refl d \<beta> qn])
-    have \<beta>q: "safe_letpast q \<beta> \<le> NonFutuRec" if "q \<noteq> ?qn"
+    have \<beta>q: "safe_letrec q \<beta> \<le> RNonFutu" if "q \<noteq> ?qn"
       by (rule "7.IH"(2)[OF refl refl d \<beta>]) (use "7.prems"(2) that in auto)
-    have "safe_letpast ?qn \<beta> * safe_letpast q \<alpha> \<le> NonFutuRec"
-      using \<beta>qn \<alpha>q by (simp add: mult_le_NonFutuRec_iff)
+    have "safe_letrec ?qn \<beta> * safe_letrec q \<alpha> \<le> RNonFutu"
+      using \<beta>qn \<alpha>q by (simp add: mult_le_RNonFutu_iff)
     with \<beta>q show ?thesis
       by auto
   qed
@@ -207,8 +204,8 @@ definition lenvs :: "(Formula.name \<times> nat) list \<Rightarrow> (Formula.nam
 
 lemma sat_subst_list:
   assumes "\<And>q. q \<notin> set F \<Longrightarrow> V1 q = V2 q"
-    and "\<And>q. q \<in> set F \<Longrightarrow> \<exists>f g. V1 q = Some f \<and> V2 q = Some g \<and> safe_letpast q \<phi> \<le> NonFutuRec \<and>
-      (\<forall>u k. k < i \<longrightarrow> f u k = g u k) \<and> (safe_letpast q \<phi> = NonFutuRec \<longrightarrow> (\<forall>u. f u i = g u i))"
+    and "\<And>q. q \<in> set F \<Longrightarrow> \<exists>f g. V1 q = Some f \<and> V2 q = Some g \<and> safe_letrec q \<phi> \<le> RNonFutu \<and>
+      (\<forall>u k. k < i \<longrightarrow> f u k = g u k) \<and> (\<not> safe_letrec q \<phi> \<le> RPast \<longrightarrow> (\<forall>u. f u i = g u i))"
   shows "Formula.sat \<sigma> V1 v i \<phi> = Formula.sat \<sigma> V2 v i \<phi>"
   using assms
 proof (induction F arbitrary: V1)
@@ -220,13 +217,13 @@ proof (induction F arbitrary: V1)
 next
   case (Cons q F)
   from Cons.prems(2)[of q] obtain f g where fg: "V1 q = Some f" "V2 q = Some g"
-    "safe_letpast q \<phi> \<le> NonFutuRec" "\<forall>u k. k < i \<longrightarrow> f u k = g u k"
-    "safe_letpast q \<phi> = NonFutuRec \<longrightarrow> (\<forall>u. f u i = g u i)"
+    "safe_letrec q \<phi> \<le> RNonFutu" "\<forall>u k. k < i \<longrightarrow> f u k = g u k"
+    "\<not> safe_letrec q \<phi> \<le> RPast \<longrightarrow> (\<forall>u. f u i = g u i)"
     by auto
   let ?V1 = "V1(q := V2 q)"
   have "Formula.sat \<sigma> (V1(q \<mapsto> f)) v i \<phi> = Formula.sat \<sigma> (V1(q \<mapsto> g)) v i \<phi>"
   proof (rule V_subst_letpast_gen[OF fg(3)])
-    show "f u j = g u j" if "safe_letpast q \<phi> = NonFutuRec" "j \<le> i" for u j
+    show "f u j = g u j" if "\<not> safe_letrec q \<phi> \<le> RPast" "j \<le> i" for u j
       using fg(4,5) that by (cases "j = i") auto
     show "f u j = g u j" if "j < i" for u j
       using fg(4) that by auto
@@ -237,8 +234,8 @@ next
   proof (rule Cons.IH)
     show "?V1 q' = V2 q'" if "q' \<notin> set F" for q'
       using Cons.prems(1)[of q'] that by auto
-    show "\<exists>f g. ?V1 q' = Some f \<and> V2 q' = Some g \<and> safe_letpast q' \<phi> \<le> NonFutuRec \<and>
-      (\<forall>u k. k < i \<longrightarrow> f u k = g u k) \<and> (safe_letpast q' \<phi> = NonFutuRec \<longrightarrow> (\<forall>u. f u i = g u i))"
+    show "\<exists>f g. ?V1 q' = Some f \<and> V2 q' = Some g \<and> safe_letrec q' \<phi> \<le> RNonFutu \<and>
+      (\<forall>u k. k < i \<longrightarrow> f u k = g u k) \<and> (\<not> safe_letrec q' \<phi> \<le> RPast \<longrightarrow> (\<forall>u. f u i = g u i))"
       if "q' \<in> set F" for q'
     proof (cases "q' = q")
       case True
@@ -256,13 +253,13 @@ qed
 
 lemma lenvs_sat_eq:
   assumes envs: "lenvs S C i VX VY VZ"
-    and nf: "\<And>q. q \<in> set S \<union> set C \<Longrightarrow> safe_letpast q \<phi> \<le> NonFutuRec"
+    and nf: "\<And>q. q \<in> set S \<union> set C \<Longrightarrow> safe_letrec q \<phi> \<le> RNonFutu"
     and now: "k < i \<or> (k = i \<and> lconst S C \<phi>)"
   shows "Formula.sat \<sigma> VZ v k \<phi> = Formula.sat \<sigma> VX v k \<phi> \<and> Formula.sat \<sigma> VZ v k \<phi> = Formula.sat \<sigma> VY v k \<phi>"
 proof -
   note E = envs[unfolded lenvs_def]
-  have S_past: "safe_letpast q \<phi> \<noteq> NonFutuRec" if "k = i" "lconst S C \<phi>" "q \<in> set S" for q
-    using lconstD(1)[OF that(2,3)] by (cases "safe_letpast q \<phi>") simp_all
+  have S_past: "safe_letrec q \<phi> \<le> RPast" if "k = i" "lconst S C \<phi>" "q \<in> set S" for q
+    using lconstD(1)[OF that(2,3)] .
   have main: "Formula.sat \<sigma> VA v k \<phi> = Formula.sat \<sigma> VZ v k \<phi>"
     if A: "\<forall>q\<in>set S. \<exists>fa fz. VA q = Some fa \<and> VZ q = Some fz \<and>
         (\<forall>u k. k < i \<longrightarrow> fa u k = fz u k)"
@@ -271,8 +268,8 @@ proof -
   proof (rule sat_subst_list[where F = "C @ S"])
     show "VA q = VZ q" if "q \<notin> set (C @ S)" for q
       using A(3)[rule_format, of q] that by auto
-    show "\<exists>f g. VA q = Some f \<and> VZ q = Some g \<and> safe_letpast q \<phi> \<le> NonFutuRec \<and>
-      (\<forall>u k'. k' < k \<longrightarrow> f u k' = g u k') \<and> (safe_letpast q \<phi> = NonFutuRec \<longrightarrow> (\<forall>u. f u k = g u k))"
+    show "\<exists>f g. VA q = Some f \<and> VZ q = Some g \<and> safe_letrec q \<phi> \<le> RNonFutu \<and>
+      (\<forall>u k'. k' < k \<longrightarrow> f u k' = g u k') \<and> (\<not> safe_letrec q \<phi> \<le> RPast \<longrightarrow> (\<forall>u. f u k = g u k))"
       if q: "q \<in> set (C @ S)" for q
     proof (cases "q \<in> set C")
       case True
@@ -290,11 +287,11 @@ proof -
       proof (intro exI conjI allI impI)
         show "VA q = Some fa" "VZ q = Some fz"
           by (rule fa)+
-        show "safe_letpast q \<phi> \<le> NonFutuRec"
+        show "safe_letrec q \<phi> \<le> RNonFutu"
           using nf qS by simp
         show "fa u k' = fz u k'" if "k' < k" for u k'
           using fa(3) now that by auto
-        show "fa u k = fz u k" if "safe_letpast q \<phi> = NonFutuRec" for u
+        show "fa u k = fz u k" if "\<not> safe_letrec q \<phi> \<le> RPast" for u
           using fa(3) now S_past[OF _ _ qS] that by auto
       qed
     qed

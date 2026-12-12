@@ -1395,7 +1395,7 @@ next
     fix xs i
     assume "?L xs i"
     then show "wty_tuple (tabulate E' 0 (Formula.nfv \<phi>)) xs"
-      by (rule wty_letrec_sat[OF LetRec.prems(2) wty_phi LetRec.hyps(3), rotated])
+      by (rule wty_letrec_sat[OF LetRec.prems(2) wty_phi LetRec.hyps(2), rotated])
         (rule LetRec.IH(1); assumption)
   qed
   show ?case using LetRec.IH(2)[OF wty_psi wty_envs sat' x_fv] by auto
