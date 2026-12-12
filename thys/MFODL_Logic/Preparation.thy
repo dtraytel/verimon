@@ -142,10 +142,10 @@ next
     by (auto simp: regex.pred_map comp_def intro!: wty_formula.MatchF elim: regex.pred_mono_strong)
 qed (auto intro!: wty_formula.intros)
 
-lemma safe_letpast_neg_dual[simp]: "safe_letpast p (neg_dual \<phi>) = safe_letpast p \<phi>"
+lemma safe_letrec_neg_dual[simp]: "safe_letrec p (neg_dual \<phi>) = RNeg * safe_letrec p \<phi>"
   by (cases \<phi>) (auto simp: neg_dual_def)
 
-lemma safe_letpast_dual_since[simp]: "safe_letpast (p, n) (dual_since \<phi>) = safe_letpast (p, n) \<phi>"
+lemma safe_letrec_dual_since[simp]: "safe_letrec (p, n) (dual_since \<phi>) = safe_letrec (p, n) \<phi>"
   by (induction \<phi> arbitrary: p n rule: dual_since.induct)
     (auto simp: dual_since_nfv image_image regex.set_map)
 
@@ -1263,7 +1263,7 @@ lemma wty_rrewrite: "S, E \<turnstile> \<phi> \<Longrightarrow> S, E \<turnstile
 
 subsection \<open>Future boundedness of the original formula\<close>
 
-lemma safe_letpast_simplify_terms[simp]: "safe_letpast (p, n) (simplify_terms \<phi>) = safe_letpast (p, n) \<phi>"
+lemma safe_letrec_simplify_terms[simp]: "safe_letrec (p, n) (simplify_terms \<phi>) = safe_letrec (p, n) \<phi>"
   by (induction \<phi> arbitrary: p n rule: simplify_terms.induct)
     (auto simp: simplify_terms_nfv image_image regex.set_map)
 
@@ -1271,7 +1271,7 @@ lemma future_bounded_simplify_terms: "Safety.future_bounded (simplify_terms \<ph
   by (induction \<phi> rule: simplify_terms.induct)
     (auto simp: simplify_terms_nfv list.pred_map regex.pred_map elim: list.pred_mono_strong regex.pred_mono_strong)
 
-lemma safe_letpast_push_negation[simp]: "safe_letpast (p, n) (push_negation \<phi>) = safe_letpast (p, n) \<phi>"
+lemma safe_letrec_push_negation[simp]: "safe_letrec (p, n) (push_negation \<phi>) = safe_letrec (p, n) \<phi>"
   by (induction \<phi> arbitrary: p n rule: push_negation.induct)
     (auto simp: push_negation_nfv image_image regex.set_map)
 
@@ -1279,7 +1279,7 @@ lemma future_bounded_push_negation: "Safety.future_bounded (push_negation \<phi>
   by (induction \<phi> rule: push_negation.induct)
     (auto simp: push_negation_nfv list.pred_map regex.pred_map elim: list.pred_mono_strong regex.pred_mono_strong)
 
-lemma safe_letpast_elim_double_negation[simp]: "safe_letpast (p, n) (elim_double_negation \<phi>) = safe_letpast (p, n) \<phi>"
+lemma safe_letrec_elim_double_negation[simp]: "safe_letrec (p, n) (elim_double_negation \<phi>) = safe_letrec (p, n) \<phi>"
   by (induction \<phi> arbitrary: p n rule: elim_double_negation.induct)
     (auto simp: elim_double_negation_nfv image_image regex.set_map)
 
@@ -1287,11 +1287,11 @@ lemma future_bounded_elim_double_negation: "Safety.future_bounded (elim_double_n
   by (induction \<phi> rule: elim_double_negation.induct)
     (auto simp: elim_double_negation_nfv list.pred_map regex.pred_map elim: list.pred_mono_strong regex.pred_mono_strong)
 
-lemma safe_letpast_and_app[simp]:
-  "safe_letpast p (and_app \<phi> \<psi>) = safe_letpast p \<phi> \<squnion> safe_letpast p \<psi>"
-  using and_app_cong[where P = "safe_letpast p" and f = "(\<squnion>)"] by (simp add: sup_assoc)
+lemma safe_letrec_and_app[simp]:
+  "safe_letrec p (and_app \<phi> \<psi>) = safe_letrec p \<phi> \<squnion> safe_letrec p \<psi>"
+  using and_app_cong[where P = "safe_letrec p" and f = "(\<squnion>)"] by (simp add: sup_assoc)
 
-lemma safe_letpast_assoc_and[simp]: "safe_letpast (p, n) (assoc_and \<phi>) = safe_letpast (p, n) \<phi>"
+lemma safe_letrec_assoc_and[simp]: "safe_letrec (p, n) (assoc_and \<phi>) = safe_letrec (p, n) \<phi>"
   by (induction \<phi> arbitrary: p n rule: assoc_and.induct)
     (auto simp: assoc_and_nfv image_image regex.set_map)
 
@@ -1307,28 +1307,28 @@ lemma future_bounded_normalize: "Safety.future_bounded (normalize \<phi>) \<Long
   unfolding normalize_def using future_bounded_simplify_terms future_bounded_push_negation future_bounded_elim_double_negation
     future_bounded_assoc_and by auto
 
-lemma foldl_And_safe_letpast:
-  "safe_letpast p (foldl Formula.And \<phi> \<phi>s) = safe_letpast p \<phi> \<squnion> \<Squnion>(safe_letpast p ` set \<phi>s)"
+lemma foldl_And_safe_letrec:
+  "safe_letrec p (foldl Formula.And \<phi> \<phi>s) = safe_letrec p \<phi> \<squnion> \<Squnion>(safe_letrec p ` set \<phi>s)"
   by (induction \<phi>s arbitrary: \<phi>) (simp_all add: sup_assoc)
 
-lemma safe_letpast_conj_list[simp]: "safe_letpast p (conj_list \<phi>s) = \<Squnion>(safe_letpast p ` set \<phi>s)"
-  by (simp add: conj_list_def foldl_And_safe_letpast Formula.TT_def split: list.splits)
+lemma safe_letrec_conj_list[simp]: "safe_letrec p (conj_list \<phi>s) = \<Squnion>(safe_letrec p ` set \<phi>s)"
+  by (simp add: conj_list_def foldl_And_safe_letrec Formula.TT_def split: list.splits)
 
-lemma conjuncts_safe_letpast: "\<Squnion>(safe_letpast p ` set (conjuncts \<phi>)) = safe_letpast p \<phi>"
-  by (induction \<phi> rule: conjuncts.induct) (simp_all add: image_Un Sup_rec_safety_union)
+lemma conjuncts_safe_letrec: "\<Squnion>(safe_letrec p ` set (conjuncts \<phi>)) = safe_letrec p \<phi>"
+  by (induction \<phi> rule: conjuncts.induct) (simp_all add: image_Un Sup_rec_mode_union)
 
-lemma safe_letpast_order_conjuncts[simp]:
-  "safe_letpast (p, n) (order_conjuncts \<phi>) = safe_letpast (p, n) \<phi>"
+lemma safe_letrec_order_conjuncts[simp]:
+  "safe_letrec (p, n) (order_conjuncts \<phi>) = safe_letrec (p, n) \<phi>"
 proof (induction \<phi> arbitrary: p n rule: order_conjuncts.induct)
   case (1 \<phi> \<psi>)
-  have "safe_letpast (p, n) ` order_conjuncts ` set (conjuncts (Formula.And \<phi> \<psi>)) =
-      safe_letpast (p, n) ` set (conjuncts (Formula.And \<phi> \<psi>))"
+  have "safe_letrec (p, n) ` order_conjuncts ` set (conjuncts (Formula.And \<phi> \<psi>)) =
+      safe_letrec (p, n) ` set (conjuncts (Formula.And \<phi> \<psi>))"
     unfolding image_image by (rule image_cong[OF refl]) (rule "1.IH")
-  then have "safe_letpast (p, n) (order_conjuncts (Formula.And \<phi> \<psi>)) =
-      \<Squnion>(safe_letpast (p, n) ` set (conjuncts (Formula.And \<phi> \<psi>)))"
+  then have "safe_letrec (p, n) (order_conjuncts (Formula.And \<phi> \<psi>)) =
+      \<Squnion>(safe_letrec (p, n) ` set (conjuncts (Formula.And \<phi> \<psi>)))"
     by (simp del: conjuncts.simps)
   then show ?case
-    unfolding conjuncts_safe_letpast .
+    unfolding conjuncts_safe_letrec .
 qed (auto simp: order_conjuncts_nfv image_image regex.set_map)
 
 lemma foldl_And_future_bounded: "Safety.future_bounded (foldl Formula.And \<phi> \<phi>s) \<longleftrightarrow>

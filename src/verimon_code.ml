@@ -9249,8 +9249,6 @@ type 'a formulaa = Preda of string * trm list |
   MatchPa of i * 'a formulaa regex |
   LetReca of string * 'a formulaa * 'a formulaa | TPa of trm | TSa of trm;;
 
-type rec_safety = Unused | PastRec | NonFutuRec | AnyRec;;
-
 type ('a, 'b) lex_token_ext = Lex_token_ext of 'a list * 'b;;
 
 type ('a, 'b) span_ext = Span_ext of nat * nat * nat * nat * 'a list * 'b;;
@@ -56959,20 +56957,6 @@ let rec map_sig f s = comp (map_option (mapa f)) s;;
 
 let rec lsig_tsig s = map_sig (fun a -> TCst a) (lsig_lookup s);;
 
-let rec less_eq_rec_safety x0 uu = match x0, uu with Unused, uu -> true
-                             | PastRec, PastRec -> true
-                             | PastRec, NonFutuRec -> true
-                             | PastRec, AnyRec -> true
-                             | NonFutuRec, NonFutuRec -> true
-                             | NonFutuRec, AnyRec -> true
-                             | AnyRec, AnyRec -> true
-                             | PastRec, Unused -> false
-                             | NonFutuRec, Unused -> false
-                             | NonFutuRec, PastRec -> false
-                             | AnyRec, Unused -> false
-                             | AnyRec, PastRec -> false
-                             | AnyRec, NonFutuRec -> false;;
-
 let rec top_fun _B x = top _B;;
 
 let rec pred_regex p x1 = match p, x1 with p, Skip a -> top_fun top_bool a
@@ -56981,15 +56965,6 @@ let rec pred_regex p x1 = match p, x1 with p, Skip a -> top_fun top_bool a
                      | p, Times (a, aa) -> pred_regex p a && pred_regex p aa
                      | p, Star a -> pred_regex p a;;
 
-let rec forget_polarity = function RUnused -> Unused
-                          | RPast -> PastRec
-                          | RAny -> AnyRec
-                          | RPos -> NonFutuRec
-                          | RNeg -> NonFutuRec
-                          | RNonFutu -> NonFutuRec;;
-
-let rec safe_letpast p phi = forget_polarity (safe_letrec p phi);;
-
 let rec bounded x = snd (snd (rep_I x));;
 
 let rec future_bounded
@@ -56997,10 +56972,10 @@ let rec future_bounded
     | Let (p, phi, psi) -> future_bounded phi && future_bounded psi
     | Frz (p, phi, psi) -> future_bounded phi && future_bounded psi
     | LetPast (p, phi, psi) ->
-        less_eq_rec_safety (safe_letpast (p, nfv phi) phi) PastRec &&
+        less_eq_rec_mode (safe_letrec (p, nfv phi) phi) RPast &&
           (future_bounded phi && future_bounded psi)
     | LetRec (p, phi, psi) ->
-        less_eq_rec_safety (safe_letpast (p, nfv phi) phi) NonFutuRec &&
+        less_eq_rec_mode (safe_letrec (p, nfv phi) phi) RNonFutu &&
           (future_bounded phi && future_bounded psi)
     | Eq (uw, ux) -> true
     | Less (uy, uz) -> true
@@ -57458,7 +57433,7 @@ let rec safe_formula
           (fvi zero_nata phi) &&
           (safe_formula phi && safe_formula psi)
     | LetPast (p, phi, psi) ->
-        less_eq_rec_safety (safe_letpast (p, nfv phi) phi) PastRec &&
+        less_eq_rec_mode (safe_letrec (p, nfv phi) phi) RPast &&
           (nat_subset (unbox nat_atLeastLessThan_v zero_nata (nfv phi))
              (fvi zero_nata phi) &&
             (safe_formula phi && safe_formula psi))
@@ -57614,11 +57589,10 @@ let rec safe_formula
     | TS t -> is_Var t || is_Const t
     | LetRec (p, phi, psi) ->
         less_eq_rec_mode (safe_letrec (p, nfv phi) phi) RPos &&
-          (less_eq_rec_safety (safe_letpast (p, nfv phi) phi) NonFutuRec &&
-            (nat_subset (unbox nat_atLeastLessThan_v zero_nata (nfv phi))
-               (fvi zero_nata phi) &&
-              (letrec_bounded (p, nfv phi) phi &&
-                (safe_formula phi && safe_formula psi))));;
+          (nat_subset (unbox nat_atLeastLessThan_v zero_nata (nfv phi))
+             (fvi zero_nata phi) &&
+            (letrec_bounded (p, nfv phi) phi &&
+              (safe_formula phi && safe_formula psi)));;
 
 let rec mmonitorable phi = future_bounded phi && safe_formula phi;;
 
@@ -57751,8 +57725,8 @@ let rec kinit_and_trigger
 
 let rec lconst
   s c phi =
-    list_all (fun q -> less_eq_rec_safety (safe_letpast q phi) PastRec) s &&
-      list_all (fun q -> less_eq_rec_safety (safe_letpast q phi) NonFutuRec) c;;
+    list_all (fun q -> less_eq_rec_mode (safe_letrec q phi) RPast) s &&
+      list_all (fun q -> less_eq_rec_mode (safe_letrec q phi) RNonFutu) c;;
 
 let rec lguard
   s c phi d = (if lconst s c phi then zero_nata else ed_max_nat one_nata d);;
@@ -58535,7 +58509,7 @@ let rec minit0
         MFrz (p, nfv phi, fvi_list zero_nata phi, minit0 (nfv phi) phi,
                minit0 n psi, zero_nata, zero_nata, zero_nata, [], minit0 n psi,
                zero_nata, zero_nata, [], [], past_reach psi,
-               less_eq_rec_safety (safe_letpast (p, nfv phi) psi) NonFutuRec,
+               less_eq_rec_mode (safe_letrec (p, nfv phi) psi) RNonFutu,
                neg_pred (p, nfv phi) psi, None, minit0 n psi,
                frz_sep_init
                  ((ceq_list ceq_event_data),
@@ -60719,7 +60693,7 @@ let rec sq_lin
 let rec sq_ok
   p c = not (Stdlib.(=) p sq_name) &&
           (equal_nata (nfv c) (Nat (Z.of_int 2)) &&
-            less_eq_rec_safety (safe_letpast (p, Nat (Z.of_int 2)) c) PastRec);;
+            less_eq_rec_mode (safe_letrec (p, Nat (Z.of_int 2)) c) RPast);;
 
 let rec sq_body
   p phi =

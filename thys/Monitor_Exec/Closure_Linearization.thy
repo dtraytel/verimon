@@ -38,7 +38,7 @@ text \<open>The base formula has the free variables @{text x} and @{text y} and 
   earlier time points only.\<close>
 
 definition sq_ok :: "Formula.name \<Rightarrow> 't Formula.formula \<Rightarrow> bool" where
-  "sq_ok p c \<longleftrightarrow> p \<noteq> sq_name \<and> Formula.nfv c = 2 \<and> safe_letpast (p, 2) c \<le> PastRec"
+  "sq_ok p c \<longleftrightarrow> p \<noteq> sq_name \<and> Formula.nfv c = 2 \<and> safe_letrec (p, 2) c \<le> RPast"
 
 definition sq_lin :: "Formula.name \<Rightarrow> 't \<times> bool \<Rightarrow> 't Formula.formula \<Rightarrow> 't Formula.formula" where
   "sq_lin p tm c = (let a = Formula.Pred p [Formula.Var 1, Formula.Var 0];

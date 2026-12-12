@@ -118,7 +118,7 @@ proof (induction i arbitrary: v rule: less_induct)
   case (less i)
   let ?F1 = "\<lambda>X u k. Formula.sat \<sigma> (V((p, 2) \<mapsto> X)) u k (sq_lin p tm c)"
   let ?F2 = "\<lambda>X u k. Formula.sat \<sigma> (V((p, 2) \<mapsto> X)) u k (Formula.Or c Q)"
-  have nfv: "Formula.nfv c = 2" and pn: "p \<noteq> sq_name" and lp: "safe_letpast (p, 2) c \<le> PastRec"
+  have nfv: "Formula.nfv c = 2" and pn: "p \<noteq> sq_name" and lp: "safe_letrec (p, 2) c \<le> RPast"
     using assms(2) by (auto simp: sq_ok_def)
   define H where "H S = (\<lambda>u k. if k < i then letrec_sat 2 ?F2 u k else u \<in> S)" for S
   have H1: "(\<lambda>u k. if k < i then letrec_sat 2 ?F1 u k else u \<in> S) = H S" for S
