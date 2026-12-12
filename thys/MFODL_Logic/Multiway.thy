@@ -1528,8 +1528,6 @@ next
     convert_multiway \<phi> \<and>\<^sub>F ((convert_multiway \<phi>') \<^bold>R I (convert_multiway \<psi>'))"
     by (auto simp: safe_assignment_iff is_constraint_iff)
   with And_Release show ?case
-    using safe_and_release_safe_bounded[of "convert_multiway \<phi>" "convert_multiway \<phi>'"
-        "convert_multiway \<psi>'" I]
     by (simp add: fv_convert_multiway)
 next
   case (Release_0 \<phi> I \<psi>)

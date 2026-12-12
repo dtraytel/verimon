@@ -225,76 +225,12 @@ lift_definition clopen_ivlL :: "nat \<Rightarrow> enat \<Rightarrow> \<I>" is
 
 subsection \<open>Flipped intervals\<close>
 
-text \<open>For an interval @{text "[a, b]"}, the definitions below yield @{text "[b+1, \<infinity>)"},
-  @{text "[b+1, 2b]"}, @{text "[0, a-1]"} and @{text "[0, b]"}.\<close>
-
-lift_definition flip_int :: "\<I> \<Rightarrow> \<I>" is
-  "\<lambda>I. if bounded I then ((\<lambda>i. \<not>memR I i), (\<lambda>i. True), False) else ((\<lambda>i. True), (\<lambda>i. True), False)"
-  by transfer (auto simp: upclosed_def downclosed_def)
-
-lift_definition flip_int_double_upper :: "\<I> \<Rightarrow> \<I>" is
-  "\<lambda>I. if (bounded I) then ((\<lambda>i. \<not>memR I i), (\<lambda>i. memR I ((div) i 2)), True) else ((\<lambda>i. True), (\<lambda>i. True), False)"
-proof -
-  define A where "A = {(memL, memR, bounded). (\<exists>m. memL m \<and> memR m) \<and> upclosed memL \<and> downclosed memR \<and> bounded = (\<exists>m. \<not> memR m)}"
-  {
-    fix I :: \<I>
-    assume I_props: "bounded I"
-    define B where "B = {x. \<not> memR I x}"
-    define b where "b = Inf B"
-    define x where "x = 2 * b"
-    have up: "upclosed (\<lambda>i. \<not> memR I i)"
-      using memR_antimono upclosed_def
-      by blast
-    {
-      fix r m
-      assume assumptions: "(\<lambda>i. memR I ((div) i 2)) r" "m\<le>r"
-      then have "(\<lambda>i. memR I ((div) i 2)) m" by auto
-    }
-    then have "\<forall>m r. (\<lambda>i. memR I ((div) i 2)) r \<longrightarrow> m \<le> r \<longrightarrow> (\<lambda>i. memR I ((div) i 2)) m" by auto
-    then have down: "downclosed (\<lambda>i. memR I ((div) i 2))" using downclosed_def by auto
-    have "\<exists>b. \<not>memR I b" using I_props bounded_memR by auto
-    then have B_props: "B \<noteq> {}" using B_def by auto
-    then have "b \<in> B" using b_def by (simp add: Inf_nat_def1)
-    then have b_props: "\<not> memR I b" using B_def by auto
-    then have "0 < b" using memR_nonzeroD by blast
-    then have b_half_props: "(b div 2) < b" by auto
-    {
-      assume "\<not> memR I (b div 2)"
-      then have "(b div 2) \<in> B" using B_def by blast
-      then have "(b div 2) \<ge> b" using cInf_lower b_def by auto
-      then have "False" using b_half_props by auto
-    }
-    then have "memR I (b div 2)" by blast
-    moreover have "\<not>memR I (x div 2)" using x_def b_props by auto
-    ultimately have "(\<lambda>i. \<not> memR I i, \<lambda>i. memR I (i div 2), True) \<in> A"
-      using b_props A_def up down
-      by auto
-  }
-  then have "\<forall>I. bounded I \<longrightarrow> (\<lambda>i. \<not> memR I i, \<lambda>i. memR I (i div 2), True) \<in> A" by auto
-  moreover have "\<forall>I. \<not>bounded I \<longrightarrow> (\<lambda>i. True, \<lambda>i. True, False) \<in> A"
-    using A_def
-    by (metis Interval.all.rep_eq Rep_\<I>)
-  ultimately have "\<forall>I. (if bounded I then (\<lambda>i. \<not> memR I i, \<lambda>i. memR I (i div 2), True) else (\<lambda>i. True, \<lambda>i. True, False)) \<in> A"
-    by (auto split: if_splits)
-  then show "\<And>\<I>. (if bounded \<I> then (\<lambda>i. \<not> memR \<I> i, \<lambda>i. memR \<I> (i div 2), True) else (\<lambda>i. True, \<lambda>i. True, False))
-         \<in> {(memL, memR, bounded). (\<exists>m. memL m \<and> memR m) \<and> upclosed memL \<and> downclosed memR \<and> bounded = (\<exists>m. \<not> memR m)}"
-    using A_def
-    by auto
-qed
+text \<open>For an interval @{text "[a, b]"} with @{text "a > 0"}, the definition below yields
+  @{text "[0, a-1]"}.\<close>
 
 lift_definition flip_int_less_lower :: "\<I> \<Rightarrow> \<I>" is
   "\<lambda>I. if \<not>memL I 0 then ((\<lambda>i. True), (\<lambda>i. \<not>memL I i), True) else ((\<lambda>i. True), (\<lambda>i. True), False)"
   by transfer (auto simp: upclosed_def downclosed_def)
-
-lift_definition int_remove_lower_bound :: "\<I> \<Rightarrow> \<I>" is
-  "\<lambda>I. ((\<lambda>i. True), (\<lambda>i. memR I i), bounded I)"
-  by transfer (auto simp: upclosed_def downclosed_def)
-
-lemma flip_int_props:
-  assumes "bounded I"
-  assumes "I' = flip_int I"
-  shows "\<not>bounded I' \<and> \<not>mem I' 0"
-  using assms by (transfer') (auto split: if_splits)
 
 lemma flip_int_less_lower_props:
   assumes "\<not>memL I 0"
@@ -307,35 +243,6 @@ lemma flip_int_less_lower_mem:
   shows "mem (flip_int_less_lower I) x"
   using assms
   by (transfer') (simp add: bounded_memR)
-
-lemma int_flip_mem:
-  assumes "bounded I" "mem I 0" "\<not>mem I x"
-  shows "mem (flip_int I) x"
-  using assms memL_mono
-  by (transfer') (auto split: if_splits)
-
-lemma flip_int_double_upper_leq:
-  assumes "mem (flip_int_double_upper I) x"
-  assumes "\<not> mem (flip_int_double_upper I) y" "y\<le>x"
-  assumes "mem I 0"
-  shows "mem I y"
-proof -
-  from assms(2) have "\<not>memL (flip_int_double_upper I) y \<or> \<not>memR (flip_int_double_upper I) y" by auto
-  moreover have "\<forall>m. m \<le> x \<longrightarrow> memR (flip_int_double_upper I) m" using assms(1) by auto
-  ultimately have "\<not>memL (flip_int_double_upper I) y" using assms(3) by auto
-  then show "mem I y" using assms(4) by (transfer') (auto split: if_splits)
-qed
-
-lemma flip_int_double_upper_bounded[simp]: "bounded (flip_int_double_upper I) = bounded I"
-  by (transfer') (auto)
-
-lemma int_remove_lower_bound_bounded[simp]: "bounded (int_remove_lower_bound I) = bounded I"
-  by (transfer') (auto)
-
-lemma int_remove_lower_bound_simps [simp]:
-  "memL (int_remove_lower_bound I) 0"
-  "mem (int_remove_lower_bound I) 0"
-  by (transfer, clarsimp)+
 
 subsection \<open>Notation and membership\<close>
 

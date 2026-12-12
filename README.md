@@ -188,9 +188,9 @@ whenever VeriMon starts monitoring:
 The progress of a release (theory `Progress` in `thys/Monitor_Algorithm_Proof`) is that of an
 until for every interval: a time point is decided once a later time point lies past its window.
 For a release with a nonzero lower bound this is, by an informal argument (no lemma states
-it), never below the progress of the bounded encoding `release_safe_bounded` that the monitor
-evaluated before, so the theorem promises these verdicts earlier, and at the end of a log also
-those the encoding never reached; random testing against the previous version agrees.
+it), never below the progress of the encoding by bounded future operators that earlier versions
+of the monitor evaluated instead, so the theorem promises these verdicts earlier, and at the end of
+a log also those the encoding never reached; random testing against such a version agrees.
 
 The log is read without the events that VeriMon skips, those of declared predicates that do
 not occur in the formula (with `-nofilterrel`, no event is skipped); the verdicts do not depend

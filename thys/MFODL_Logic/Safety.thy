@@ -1,6 +1,6 @@
 (*<*)
 theory Safety
-  imports Release_Rewriting Recursive_Predicates
+  imports Recursive_Predicates
 begin
 (*>*)
 
@@ -27,11 +27,6 @@ lemma is_constraint_iff: "is_constraint \<alpha> \<longleftrightarrow> (\<exists
   \<or> \<alpha> = t1 \<le>\<^sub>F t2 \<or> \<alpha> = \<not>\<^sub>F (t1 =\<^sub>F t2) \<or> \<alpha> = \<not>\<^sub>F (t1 <\<^sub>F t2) \<or> \<alpha> = \<not>\<^sub>F (t1 \<le>\<^sub>F t2))"
   by (cases \<alpha>, simp_all add: is_constraint_Neg_iff)
 
-lemma no_constr_release_safe_bounded [simp]: 
-  "\<not> is_constraint (release_safe_bounded \<phi>'' I \<psi>')"
-  unfolding is_constraint_iff release_safe_bounded_def 
-  by simp
-
 definition safe_assignment :: "nat set \<Rightarrow> 'a Formula.formula \<Rightarrow> bool" where
   "safe_assignment X \<alpha> = (case \<alpha> of
        \<^bold>v x =\<^sub>F \<^bold>v y \<Rightarrow> (x \<notin> X \<longleftrightarrow> y \<in> X)
@@ -54,11 +49,6 @@ lemma safe_assignment_iff: "safe_assignment X \<beta>
 
 lemma safe_assignment_Neg_iff[simp]: "safe_assignment X (\<not>\<^sub>F \<beta>) \<longleftrightarrow> False"
   unfolding safe_assignment_iff by auto
-
-lemma no_safe_assign_release_safe_bounded [simp]: 
-  "\<not> safe_assignment X (release_safe_bounded \<phi>'' I \<psi>')"
-  unfolding safe_assignment_iff release_safe_bounded_def 
-  by simp
 
 lemma no_safe_assign_trigger: "\<not> safe_assignment (fv \<phi>) (formula.Trigger \<alpha> I \<beta>)"
   unfolding safe_assignment_def
@@ -372,8 +362,8 @@ lemma safe_dual_size [fundef_cong]:
   using assms
   by (auto simp add: safe_dual_def split: formula.splits)
 
-text \<open>The weights of releases and of conjunctions with a release exceed the sizes of their safe
-rewritings.\<close>
+text \<open>A release weighs more than the conjunction of its operands, which its safety condition
+inspects.\<close>
 
 fun size' :: "'t Formula.formula \<Rightarrow> nat" 
   where "size' (r \<dagger> ts) = 0"
@@ -431,27 +421,6 @@ lemma safe_dual_size' [fundef_cong]:
   shows "safe_dual b safety_pred \<phi> I \<psi> = safe_dual b safety_pred' \<phi> I \<psi>"
   using assms
   by (auto simp add: safe_dual_def split: formula.splits)
-
-lemma size'_and_release: "size' (\<phi> \<and>\<^sub>F (\<phi>' \<^bold>R I \<psi>')) \<ge> size' (and_release_safe_bounded \<phi> \<phi>' I \<psi>') + 1"
-  by (clarsimp simp add: and_release_safe_bounded_def eventually_def once_def
-      release_safe_bounded_def always_safe_bounded_def Formula.TT_def Formula.FF_def
-      split: formula.splits)
-
-lemma size'_Release: "size' (\<phi> \<^bold>R I \<psi>) \<ge> size' (release_safe_0 \<phi> I \<psi>) + size' (release_safe_bounded \<phi> I \<psi>) + 1"
-  by (clarsimp simp add: release_safe_0_def eventually_def once_def always_safe_0_def
-      release_safe_bounded_def always_safe_bounded_def Formula.TT_def Formula.FF_def
-      split: formula.splits)
-
-lemma size'_release_aux:
-  "size' (and_release_safe_bounded \<phi> \<phi>' I \<psi>') < 221 + (2 * size' \<phi> + (12 * size' \<phi>' + 48 * size' \<psi>'))"
-  "(case \<phi> of \<phi>' \<^bold>R I \<psi>' \<Rightarrow> 2 * size' \<psi> + 2 * size' \<phi> + 1 | _ \<Rightarrow> size' \<psi> + size' \<phi> + 1) + size' (always_safe_0 I \<psi>) < 23 * size' \<psi> + (108 + 6 * size' \<phi>)"
-  "size' (release_safe_bounded \<phi> I \<psi>) < 6 * size' \<phi> + 24 * size' \<psi> + 110"
-  "size' (release_safe_0 \<phi> I \<psi>) < 6 * size' \<phi> + 24 * size' \<psi> + 110"
-  unfolding and_release_safe_bounded_def release_safe_0_def release_safe_bounded_def 
-    always_safe_bounded_def always_safe_0_def eventually_def once_def 
-    Formula.TT_def Formula.FF_def 
-  by (auto split: formula.split)
-
 
 subsubsection \<open>Boundedness of recursive definitions\<close>
 
@@ -661,10 +630,8 @@ function (sequential) safe_formula :: "'t Formula.formula \<Rightarrow> bool"
         \<or> (case \<psi> of 
           \<not>\<^sub>F \<psi>' \<Rightarrow> safe_formula \<psi>'
         | (\<phi>' \<^bold>T I \<psi>') \<Rightarrow> safe_dual True safe_formula \<phi>' I \<psi>'
-        | (\<phi>' \<^bold>R I \<psi>') \<Rightarrow> (bounded I \<and> \<not> mem I 0 \<and>
-            safe_formula \<phi>' \<and> safe_formula \<psi>' \<and> fv \<phi>' = fv \<psi>' \<and>
-            safe_formula (and_release_safe_bounded \<phi> \<phi>' I \<psi>')
-          )
+        | (\<phi>' \<^bold>R I \<psi>') \<Rightarrow> bounded I \<and> \<not> mem I 0 \<and>
+            safe_formula \<phi>' \<and> safe_formula \<psi>' \<and> fv \<phi>' = fv \<psi>'
         | _ \<Rightarrow> False))))"
   | "safe_formula (\<And>\<^sub>F l) = (let (pos, neg) = partition safe_formula l in pos \<noteq> [] \<and>
       list_all safe_formula (map remove_neg neg) \<and> \<Union>(set (map fv neg)) \<subseteq> \<Union>(set (map fv pos)))"
@@ -692,13 +659,7 @@ function (sequential) safe_formula :: "'t Formula.formula \<Rightarrow> bool"
 
 termination safe_formula
 proof ((relation "measure size'"; simp split: formula.splits), 
-    goal_cases R_self_bdd Ands1 Ands2 rgx1 rgx2 rgx3 rgx4)
-  case (R_self_bdd \<phi> \<psi> \<psi>\<^sub>L I \<psi>\<^sub>R)
-  then show ?case
-    by (clarsimp simp add: and_release_safe_bounded_def release_safe_bounded_def 
-        Formula.eventually_def Formula.once_def always_safe_bounded_def Formula.TT_def 
-        split: formula.splits)
-next
+    goal_cases Ands1 Ands2 rgx1 rgx2 rgx3 rgx4)
   case (Ands1 l \<phi>)
   then show ?case 
     by (force dest!: sum_list_mem_leq[of _ _ size'])
@@ -728,34 +689,11 @@ lemma eventually_safe[simp]: "safe_formula (eventually I \<phi>) = safe_formula 
 lemma safe_eventually_TT [simp]: "safe_formula (\<not>\<^sub>F Formula.eventually I Formula.TT)"
   by (simp add: eventually_def)
 
-lemma always_safe_0_safe[simp]: "safe_formula (always_safe_0 I \<phi>) = safe_formula \<phi>"
-  by (auto simp add: always_safe_0_def)
-
-lemma always_safe_bounded_safe[simp]: "safe_formula (always_safe_bounded I \<phi>) = safe_formula \<phi>"
-  by (auto simp add: always_safe_bounded_def)
-
-lemma safe_release_bdd_iff: "safe_formula (release_safe_bounded \<phi>' I \<psi>') \<longleftrightarrow> 
-  safe_formula \<phi>' \<and> safe_formula \<psi>' \<and> fv \<phi>' = fv \<psi>'"
-  by (auto simp add: release_safe_bounded_def once_def safe_dual_def
-      safe_assignment_iff)
-
-lemma safe_formula_release_bounded:
-  assumes "safe_formula \<phi> \<and> safe_formula \<psi> \<and> fv \<phi> = fv \<psi>"
-  shows "safe_formula (release_safe_bounded \<phi> I \<psi>)"
-  using assms safe_release_bdd_iff
-  by blast
-
-lemma safe_and_release_safe_bounded:
-  assumes "safe_formula \<alpha>" "safe_formula \<phi>'" "safe_formula \<psi>'" "fv \<phi>' = fv \<psi>'" "fv \<psi>' \<subseteq> fv \<alpha>"
-  shows "safe_formula (and_release_safe_bounded \<alpha> \<phi>' I \<psi>')"
-  using assms safe_release_bdd_iff[of \<phi>' I \<psi>']
-  by (auto simp: and_release_safe_bounded_def eventually_def Formula.TT_def Formula.FF_def)
-
 lemma safe_and_release_iff:
   assumes "\<not> mem I 0"
   shows "safe_formula (\<alpha> \<and>\<^sub>F (\<phi>' \<^bold>R I \<psi>')) \<longleftrightarrow> safe_formula \<alpha> \<and> fv \<psi>' \<subseteq> fv \<alpha> \<and> bounded I \<and>
     safe_dual True safe_formula \<phi>' I \<psi>'"
-  using assms safe_and_release_safe_bounded[of \<alpha> \<phi>' \<psi>' I]
+  using assms
   by (auto simp: safe_dual_def safe_assignment_iff is_constraint_iff)
 
 
@@ -898,7 +836,7 @@ lemma safe_formula_induct[consumes 1, case_names Eq_Const Eq_Var1 Eq_Var2 Pred L
       \<Longrightarrow> P \<phi> \<Longrightarrow> P \<phi>' \<Longrightarrow> P \<psi>' \<Longrightarrow> P (\<phi> \<and>\<^sub>F (\<phi>' \<^bold>T I \<psi>'))"
     and And_Release: "\<And>\<phi> \<phi>' I \<psi>'. safe_formula \<phi> \<Longrightarrow> safe_formula \<phi>' 
       \<Longrightarrow> safe_formula \<psi>' \<Longrightarrow> fv \<phi>' = fv \<psi>' \<Longrightarrow> bounded I \<Longrightarrow> \<not> mem I 0 
-      \<Longrightarrow> fv (\<phi>' \<^bold>R I \<psi>') \<subseteq> fv \<phi>  \<Longrightarrow> P (and_release_safe_bounded \<phi> \<phi>' I \<psi>') 
+      \<Longrightarrow> fv (\<phi>' \<^bold>R I \<psi>') \<subseteq> fv \<phi>
       \<Longrightarrow> P \<phi> \<Longrightarrow> P \<phi>' \<Longrightarrow> P \<psi>' \<Longrightarrow> P (\<phi> \<and>\<^sub>F (\<phi>' \<^bold>R I \<psi>'))"
     and Ands: "\<And>l pos neg. (pos, neg) = partition safe_formula l \<Longrightarrow> pos \<noteq> [] \<Longrightarrow>
       list_all safe_formula pos \<Longrightarrow> list_all safe_formula (map remove_neg neg) \<Longrightarrow>
@@ -968,8 +906,8 @@ proof (induction "size' \<phi>" arbitrary: \<phi> rule: nat_less_induct)
             | (e) \<phi>'' I \<psi>'' where "\<psi>' = \<phi>'' \<^bold>T I \<psi>''" "safe_dual True safe_formula \<phi>'' I \<psi>''" 
           "fv \<psi>' \<subseteq> fv \<phi>'" "safe_formula \<phi>'"
       | (f) \<phi>'' I \<psi>'' where "\<psi>' = \<phi>'' \<^bold>R I \<psi>''" "\<not>mem I 0" "bounded I"
-          "safe_formula (and_release_safe_bounded \<phi>' \<phi>'' I \<psi>'')" "safe_formula \<phi>'" 
-          "safe_formula \<phi>''" "safe_formula \<psi>''" "fv \<phi>'' = fv \<psi>''" "fv \<psi>' \<subseteq> fv \<phi>'"
+          "safe_formula \<phi>'" "safe_formula \<phi>''" "safe_formula \<psi>''" "fv \<phi>'' = fv \<psi>''"
+          "fv \<psi>' \<subseteq> fv \<phi>'"
       by (cases \<psi>')
         (auto split: if_splits)
     then show ?thesis 
@@ -1026,12 +964,10 @@ proof (induction "size' \<phi>" arbitrary: \<phi> rule: nat_less_induct)
         using f
         by (auto simp: 10 intro!: IH)
       have subs: "FV (\<phi>'' \<^bold>R I \<psi>'') \<subseteq> FV \<phi>'"
-        using f(9)[unfolded f(1)] .
+        using f(8)[unfolded f(1)] .
       show ?thesis
-        unfolding 10
-        using IH(2)
-        by (auto simp: 10 f intro!: And_Release[OF \<open>safe_formula \<phi>'\<close> f(6,7,8,3,2) subs _ p]
-            IH size'_and_release size'_release_aux split: formula.splits)
+        unfolding 10 f(1)
+        by (rule And_Release[OF \<open>safe_formula \<phi>'\<close> f(5,6,7,3,2) subs p])
     qed
   next
     case (11 l)
@@ -1242,31 +1178,6 @@ lemma once_future_bounded[simp]: "future_bounded (once I \<phi>) = future_bounde
 lemma eventually_future_bounded[simp]: 
   "future_bounded (eventually I \<phi>) = (future_bounded \<phi> \<and> bounded I)"
   by (simp add: eventually_def)
-
-lemma always_safe_0_future_bounded[simp]: 
-  "future_bounded (always_safe_0 I \<phi>) = (future_bounded \<phi> \<and> bounded I)"
-  by (simp add: always_safe_0_def bounded.rep_eq flip_int_double_upper.rep_eq)
-
-lemma always_safe_bounded_future_bounded[simp]: 
-  "future_bounded (always_safe_bounded I \<phi>) = (future_bounded \<phi> \<and> bounded I)"
-  by (auto simp add: always_safe_bounded_def bounded.rep_eq int_remove_lower_bound.rep_eq)
-
-lemma release_bounded_future_bounded: "future_bounded (release_safe_bounded \<phi> I \<psi>) 
-  \<longleftrightarrow> (bounded I \<and> \<not>mem I 0 \<and> future_bounded \<psi> \<and> future_bounded \<phi>)"
-proof (rule iffI)
-  assume "future_bounded (release_safe_bounded \<phi> I \<psi>)"
-  then show "bounded I \<and> \<not>mem I 0 \<and> future_bounded \<psi> \<and> future_bounded \<phi>"
-    by (auto simp add: release_safe_bounded_def eventually_def bounded.rep_eq flip_int_less_lower.rep_eq)
-next
-  assume "bounded I \<and> \<not>mem I 0 \<and> future_bounded \<psi> \<and> future_bounded \<phi>"
-  then show "future_bounded (release_safe_bounded \<phi> I \<psi>)"
-    using flip_int_less_lower_props[of I "flip_int_less_lower I"] int_remove_lower_bound_bounded
-  by (auto simp add: release_safe_bounded_def eventually_def)
-qed
-
-lemma release_safe_0_future_bounded[simp]:
-  "future_bounded (release_safe_0 \<phi> I \<psi>) = (bounded I \<and> future_bounded \<psi> \<and> future_bounded \<phi>)"
-  by (auto simp add: release_safe_0_def)
 
 lemma future_bounded_remove_neg: "future_bounded (remove_neg \<phi>) = future_bounded \<phi>"
   by (cases \<phi>) auto

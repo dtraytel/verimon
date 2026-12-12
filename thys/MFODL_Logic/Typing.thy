@@ -1086,7 +1086,7 @@ next
   from And_Release.prems(4) And_Release.hyps(7) have "x \<in> fv \<phi>"
     by auto
   show ?case
-    by (rule And_Release.IH(2)) fact+
+    by (rule And_Release.IH(1)) fact+
 next
   case (Ands l pos neg)
   from Ands have "\<exists>\<phi> \<in> set l . x \<in> fv \<phi>" by auto
