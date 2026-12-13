@@ -454,3 +454,90 @@ so -no_rw refuses the formulas.
   The formula is NOT monitorable. Use the -check or -verbose flags.
   === ONCE[0,2] ((x > 5) TRIGGER[0,3] P(x))
   The formula is NOT monitorable. Use the -check or -verbose flags.
+
+Both rewrites that copy the right operand psi into the left one (this one and the FALSE release or
+trigger in a conjunct) bind psi once with LET to a fresh predicate and use an atom of it in both
+operands: (x > 5) TRIGGER[0,3] psi becomes LET q(x) = psi IN (q(x) AND x > 5) TRIGGER[0,3] q(x).
+psi is copied instead if it is an atom or if its free variables are not all the variables below
+the largest one: in the last pair, the right operand ONCE[0,2] P(y) has y but not x.  Each pair
+gives the formula and a hand-written form with the sharing (or the copy) spelled out; both give
+the same verdicts.
+
+  $ while IFS= read -r phi && IFS= read -r psi; do
+  >   printf '%s\n' "$phi" > f.mfotl
+  >   printf '%s\n' "$psi" > g.mfotl
+  >   echo "=== $phi"
+  >   verimon -sig cov.sig -formula f.mfotl -log cov.log > f.out 2>&1
+  >   verimon -sig cov.sig -formula g.mfotl -log cov.log > g.out 2>&1
+  >   cat f.out
+  >   cmp -s f.out g.out && echo "same as $psi"
+  > done < share_pairs.txt
+  === (x > 2) TRIGGER[0,3] ((x > 1) TRIGGER[0,2] ((x > 0) TRIGGER[0,1] P(x)))
+  @0 (time point 0): (1) (6)
+  @1 (time point 1): (6) (7)
+  @1 (time point 2): (7)
+  @2 (time point 3): (6)
+  @4 (time point 4): (6) (8)
+  @5 (time point 5): (6) (7)
+  @9 (time point 6): (8) (9)
+  @10 (time point 7): (6) (8)
+  @11 (time point 8): (9)
+  same as LET q(x) = (LET qq(x) = ((P(x) AND x > 0) TRIGGER[0,1] P(x)) IN (qq(x) AND x > 1) TRIGGER[0,2] qq(x)) IN (q(x) AND x > 2) TRIGGER[0,3] q(x)
+  === (x > y) TRIGGER[0,3] (ONCE[0,2] R(x,y))
+  @0 (time point 0): (1,1) (2,3)
+  @1 (time point 1): (1,1) (2,3)
+  @1 (time point 2): (1,1) (2,3) (5,4)
+  @2 (time point 3): (1,1) (2,3) (5,4)
+  @4 (time point 4): (3,3) (5,4)
+  @5 (time point 5): (2,2) (4,5) (5,4)
+  @9 (time point 6): (6,6)
+  @10 (time point 7): (6,6)
+  @11 (time point 8): (6,6)
+  same as LET q(x,y) = ONCE[0,2] R(x,y) IN (q(x,y) AND x > y) TRIGGER[0,3] q(x,y)
+  === S(x) AND ALWAYS[1,2] (ONCE[0,1] P(x))
+  @0 (time point 0): (6)
+  @5 (time point 5): (6)
+  @9 (time point 6): (8)
+  @10 (time point 7): (6)
+  @11 (time point 8): (9)
+  same as S(x) AND ((ONCE[0,1] P(x) AND FALSE) RELEASE[1,2] (ONCE[0,1] P(x)))
+  === S(x) AND PAST_ALWAYS[1,2] (ONCE[0,1] P(x))
+  @0 (time point 0): (6)
+  @1 (time point 1): (1)
+  @5 (time point 5): (6)
+  @9 (time point 6): (8)
+  @11 (time point 8): (9)
+  same as S(x) AND ((ONCE[0,1] P(x) AND FALSE) TRIGGER[1,2] (ONCE[0,1] P(x)))
+  === S(x) AND ((y > 5) TRIGGER[0,3] (ONCE[0,2] P(y)))
+  @0 (time point 0): (6,1) (6,6)
+  @1 (time point 1): (1,1) (1,6) (1,7)
+  @2 (time point 3): (7,1) (7,6) (7,7)
+  @5 (time point 5): (6,6) (6,7) (6,8)
+  @9 (time point 6): (8,8) (8,9)
+  @10 (time point 7): (6,6) (6,8) (6,9)
+  @11 (time point 8): (9,6) (9,8) (9,9)
+  same as S(x) AND ((ONCE[0,2] P(y) AND y > 5) TRIGGER[0,3] (ONCE[0,2] P(y)))
+
+Eighteen triggers, each in the right operand of the next: copying the right operand doubled the
+formula at each level, so that the rewriting alone took half a minute; shared, the formula grows
+linearly.  On the log, the verdicts are those of the same nest written with LET.
+
+  $ f="P(x)"; g="LET q0(x) = P(x) IN"
+  > for k in $(seq 1 18); do
+  >   f="(x > $k) TRIGGER[0,3] ($f)"
+  >   g="$g LET q$k(x) = (q$((k-1))(x) AND x > $k) TRIGGER[0,3] q$((k-1))(x) IN"
+  > done
+  > printf '%s\n' "$f" > deep.mfotl
+  > printf '%s q18(x)\n' "$g" > deeplet.mfotl
+  > verimon -sig cov.sig -formula deep.mfotl -check
+  > verimon -sig cov.sig -formula deep.mfotl -log cov.log > f.out 2>&1
+  > verimon -sig cov.sig -formula deeplet.mfotl -log cov.log > g.out 2>&1
+  > cat f.out
+  > cmp -s f.out g.out && echo "same as the nest of LETs"
+  The sequence of free variables is: (x)
+  The analyzed formula is monitorable.
+  @0 (time point 0): (1) (6)
+  @1 (time point 1): (6)
+  @9 (time point 6): (8) (9)
+  @10 (time point 7): (8)
+  same as the nest of LETs
