@@ -279,8 +279,9 @@
       <code>p</code>(<i class="m">x</i>) is monitorable; in a conjunction, a trigger with 0 in its interval comes before a
       conjunct that is not in <span class="mv" style="font-style:normal">ℳ</span>. Both rewrites
       bind <i class="m">&beta;</i> once with <code>LET</code> to a fresh predicate and use it in both
-      operands, unless <i class="m">&beta;</i> is an atom or the <code>LET</code> would not be in
-      <span class="mv" style="font-style:normal">ℳ</span>; then <i class="m">&beta;</i> is copied. If none of
+      operands, unless <i class="m">&beta;</i> is an atom or its free variables are not all the
+      variables below the largest one; then <i class="m">&beta;</i> is copied. If the shared result is
+      not in <span class="mv" style="font-style:normal">ℳ</span>, the copying rewriting is tried as well. If none of
       these is in <span class="mv" style="font-style:normal">ℳ</span>, they are tried again with the conjuncts of each conjunction in an
       order that binds every variable before it is used: <i class="m">x</i> = <i class="m">y</i> + 1 <code>AND</code>
       <code>r</code>(<i class="m">y</i>) becomes <code>r</code>(<i class="m">y</i>) <code>AND</code> <i class="m">x</i> = <i class="m">y</i> + 1. If
