@@ -6,8 +6,7 @@ the result.  Each formula below is rewritten by one of the freeze rules (ONCE, E
 and UNTIL with the conjunct frozen into either operand, RELEASE, TRIGGER, and frozen conjuncts that
 contain PAST_ALWAYS and ALWAYS, which the front end turns into a TRIGGER and a RELEASE); it comes
 with the hand-written frozen form, which is monitorable without the rewriting, and both give the
-same verdicts, with the default flags and with -nonewlastts.  The verdicts are those of the
-rewriting that copies alpha into the body of the freeze.
+same verdicts, with the default flags and with -nonewlastts.
 
   $ while IFS= read -r phi && IFS= read -r psi; do
   >   printf '%s\n' "$phi" > f.mfotl
@@ -145,10 +144,9 @@ rewriting that copies alpha into the body of the freeze.
   same as FRZ q(x) = (FRZ q(x) = P(x) IN q(x) AND ONCE[1,2] (q(x) AND NOT Q(x))) IN q(x) AND ONCE[1,2] (q(x) AND NOT Q(x))
 
 A freeze nested in the frozen conjunct: alpha is frozen once per level, and the result grows
-linearly with the depth (a copy of alpha in the body of each freeze would double it at each
-level).  At depth 9 the check and the monitor take less than a second (with the copy, the check
-ran out of memory after two minutes); the formula is equivalent to the one of depth 1 and to the
-hand-written nested freezes, which are monitorable as they are.
+linearly with the depth.  At depth 9 the check and the monitor take less than a second; the
+formula is equivalent to the one of depth 1 and to the hand-written nested freezes, which are
+monitorable as they are.
 
   $ timeout 20 verimon -sig cov.sig -formula d9.mfotl -check
   The sequence of free variables is: (x)

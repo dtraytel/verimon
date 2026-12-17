@@ -142,11 +142,12 @@ formula (negations pushed inwards, conjunctions nested to the left), the normali
 with the temporal operators that have a negated operand replaced by their duals, and the
 normalized formula with the conjuncts that bind variables propagated into temporal operators,
 disjunctions, negations and quantifiers, also inside the definition and the body of a LET, LETPAST, LETREC
-or FRZ. A conjunct propagated into a temporal operator is frozen at the current time point:
+or FRZ. A conjunct `alpha` of `alpha AND op(...)`, with `op` one of `ONCE`, `EVENTUALLY`,
+`SINCE`, `UNTIL`, `TRIGGER` and `RELEASE`, is frozen at the current time point:
 `P(x) AND ONCE[1,2] NOT Q(x)` becomes `FRZ q(x) = P(x) IN q(x) AND ONCE[1,2] (q(x) AND NOT Q(x))`,
-where the atom `q(x)` takes the place of the conjunct also outside the operator, so that the
-conjunct occurs once and a freeze nested in the conjunct does not double the formula (`rewrite`
-in `MFODL_Logic/Rewriting`). In the last formula, a conjunct `ALWAYS[a,b] psi` or `PAST_ALWAYS[a,b] psi` whose interval does
+where the atom `q(x)` takes the place of `alpha` also outside the operator, so that `alpha`
+occurs once and a freeze nested in `alpha` does not double the formula (`rewrite` in
+`MFODL_Logic/Rewriting`). In the third formula, a conjunct `ALWAYS[a,b] psi` or `PAST_ALWAYS[a,b] psi` whose interval does
 not contain 0 (a release or trigger with the left operand `FALSE`) gets the left operand
 `psi AND FALSE`, so that `alpha AND ALWAYS[a,b] psi` is monitorable when `alpha` binds the
 variables of `psi` (`is_FF` in `MFODL_Logic/Rewriting`), and a trigger `phi TRIGGER I psi`
