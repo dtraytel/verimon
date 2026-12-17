@@ -62104,6 +62104,35 @@ let rec frz_name
 
 let rec frz_atom q n = Preda (q, mapa (fun a -> Var a) (upt zero_nata n));;
 
+let rec is_Pred = function Preda (x11, x12) -> true
+                  | Leta (x21, x22, x23) -> false
+                  | Frza (x31, x32, x33) -> false
+                  | LetPasta (x41, x42, x43) -> false
+                  | Eqb (x51, x52) -> false
+                  | Lessa (x61, x62) -> false
+                  | LessEqa (x71, x72) -> false
+                  | Nega x8 -> false
+                  | Ora (x91, x92) -> false
+                  | Anda (x101, x102) -> false
+                  | Andsa x11a -> false
+                  | Existsa (x121, x122) -> false
+                  | Agga (x131, x132, x133, x134, x135) -> false
+                  | Preva (x141, x142) -> false
+                  | Nexta (x151, x152) -> false
+                  | Once (x161, x162) -> false
+                  | Eventually (x171, x172) -> false
+                  | Historically (x181, x182) -> false
+                  | Always (x191, x192) -> false
+                  | Sincea (x201, x202, x203) -> false
+                  | Untila (x211, x212, x213) -> false
+                  | Triggera (x221, x222, x223) -> false
+                  | Releasea (x231, x232, x233) -> false
+                  | MatchFa (x241, x242) -> false
+                  | MatchPa (x251, x252) -> false
+                  | LetReca (x261, x262, x263) -> false
+                  | TPa x27 -> false
+                  | TSa x28 -> false;;
+
 let rec fvia
   b x1 = match b, x1 with
     b, Preda (r, ts) ->
@@ -62199,6 +62228,28 @@ let rec nfva
             (image (ceq_nat, ccompare_nat) (ceq_nat, ccompare_nat, set_impl_nat)
               suc (fvia zero_nata phi)));;
 
+let rec shareable
+  gamma =
+    nat_subset (unbox nat_atLeastLessThan_v zero_nata (nfva gamma))
+      (fvia zero_nata gamma) &&
+      not (is_Pred gamma);;
+
+let rec trig_ff
+  sh alpha beta i gamma =
+    (if sh && shareable gamma
+      then (let q = frz_name [alpha; beta; gamma] in
+            let g = frz_atom q (nfva gamma) in
+             Leta (q, gamma, Anda (alpha, Triggera (Anda (g, beta), i, g))))
+      else Anda (alpha, Triggera (Anda (gamma, beta), i, gamma)));;
+
+let rec rel_ff
+  sh alpha beta i gamma =
+    (if sh && shareable gamma
+      then (let q = frz_name [alpha; beta; gamma] in
+            let g = frz_atom q (nfva gamma) in
+             Leta (q, gamma, Anda (alpha, Releasea (Anda (g, beta), i, g))))
+      else Anda (alpha, Releasea (Anda (gamma, beta), i, gamma)));;
+
 let rec frz_ok
   alpha =
     nat_subset (unbox nat_atLeastLessThan_v zero_nata (nfva alpha))
@@ -62263,9 +62314,13 @@ let rec conj_left
     | gamma, TSa v -> Anda (gamma, TSa v);;
 
 let rec trig0
-  beta i gamma =
+  sh beta i gamma =
     (if memL i zero_nata && memR i zero_nata && not (safe_left beta)
-      then Triggera (conj_left gamma beta, i, gamma)
+      then (if sh && shareable gamma
+             then (let q = frz_name [beta; gamma] in
+                   let g = frz_atom q (nfva gamma) in
+                    Leta (q, gamma, Triggera (conj_left g beta, i, g)))
+             else Triggera (conj_left gamma beta, i, gamma))
       else Triggera (beta, i, gamma));;
 
 let rec is_FF
@@ -62359,573 +62414,595 @@ let rec fix_r
     | r, Same -> r;;
 
 let rec rewrite
-  x0 t = match x0, t with
-    Anda (alpha, Ora (beta, gamma)), t ->
+  sh x1 t = match sh, x1, t with
+    sh, Anda (alpha, Ora (beta, gamma)), t ->
       (if prop_cond alpha beta || prop_cond alpha gamma
-        then Ora (rewrite (Anda (alpha, beta)) Same,
-                   rewrite (Anda (alpha, gamma)) Same)
-        else (let alphaa = rewrite alpha Same in
-              let betaa = rewrite beta Same in
-              let gammaa = rewrite gamma Same in
+        then Ora (rewrite sh (Anda (alpha, beta)) Same,
+                   rewrite sh (Anda (alpha, gamma)) Same)
+        else (let alphaa = rewrite sh alpha Same in
+              let betaa = rewrite sh beta Same in
+              let gammaa = rewrite sh gamma Same in
                Anda (alphaa, Ora (betaa, gammaa))))
-    | Anda (alpha, Releasea (beta, i, gamma)), t ->
+    | sh, Anda (alpha, Releasea (beta, i, gamma)), t ->
         (if prop_cond alpha beta && frz_ok alpha
-          then (let alphaa = rewrite alpha Same in
+          then (let alphaa = rewrite sh alpha Same in
                 let q = frz_name [alpha; beta; gamma] in
                 let q_alpha = frz_atom q (nfva alpha) in
                  Frza (q, alphaa,
                         Anda (alphaa,
                                Releasea
-                                 (rewrite (Anda (q_alpha, beta)) Same, i,
-                                   rewrite (Anda (q_alpha, gamma)) Same))))
-          else (let alphaa = rewrite alpha Same in
-                let betaa = rewrite beta Same in
-                let gammaa = rewrite gamma Same in
+                                 (rewrite sh (Anda (q_alpha, beta)) Same, i,
+                                   rewrite sh (Anda (q_alpha, gamma)) Same))))
+          else (let alphaa = rewrite sh alpha Same in
+                let betaa = rewrite sh beta Same in
+                let gammaa = rewrite sh gamma Same in
                  (if not (memL i zero_nata && memR i zero_nata) && is_FF beta
-                   then Anda (alphaa,
-                               Releasea (Anda (gammaa, betaa), i, gammaa))
+                   then rel_ff sh alphaa betaa i gammaa
                    else Anda (alphaa, Releasea (betaa, i, gammaa)))))
-    | Anda (alpha, Triggera (beta, i, gamma)), t ->
+    | sh, Anda (alpha, Triggera (beta, i, gamma)), t ->
         (if prop_cond alpha beta && frz_ok alpha
-          then (let alphaa = rewrite alpha Same in
+          then (let alphaa = rewrite sh alpha Same in
                 let q = frz_name [alpha; beta; gamma] in
                 let q_alpha = frz_atom q (nfva alpha) in
                  Frza (q, alphaa,
                         Anda (alphaa,
-                               trig0 (rewrite (Anda (q_alpha, beta)) Same) i
-                                 (rewrite (Anda (q_alpha, gamma)) Same))))
-          else (let alphaa = rewrite alpha Same in
-                let betaa = rewrite beta Same in
-                let gammaa = rewrite gamma Same in
+                               trig0 sh (rewrite sh (Anda (q_alpha, beta)) Same)
+                                 i (rewrite sh (Anda (q_alpha, gamma)) Same))))
+          else (let alphaa = rewrite sh alpha Same in
+                let betaa = rewrite sh beta Same in
+                let gammaa = rewrite sh gamma Same in
                  (if not (memL i zero_nata && memR i zero_nata) && is_FF beta
-                   then Anda (alphaa,
-                               Triggera (Anda (gammaa, betaa), i, gammaa))
+                   then trig_ff sh alphaa betaa i gammaa
                    else (if memL i zero_nata && memR i zero_nata &&
                               not (safe_formula (project alphaa))
-                          then Anda (trig0 betaa i gammaa, alphaa)
-                          else Anda (alphaa, trig0 betaa i gammaa)))))
-    | Anda (alpha, Existsa (k, beta)), t ->
+                          then Anda (trig0 sh betaa i gammaa, alphaa)
+                          else Anda (alphaa, trig0 sh betaa i gammaa)))))
+    | sh, Anda (alpha, Existsa (k, beta)), t ->
         (if prop_cond alpha beta
-          then Existsa (k, rewrite (Anda (shiftI_r zero_nata alpha, beta)) Same)
-          else (let alphaa = rewrite alpha Same in
-                let betaa = rewrite beta Same in
+          then Existsa
+                 (k, rewrite sh (Anda (shiftI_r zero_nata alpha, beta)) Same)
+          else (let alphaa = rewrite sh alpha Same in
+                let betaa = rewrite sh beta Same in
                  Anda (alphaa, Existsa (k, betaa))))
-    | Anda (alpha, Nega beta), t ->
+    | sh, Anda (alpha, Nega beta), t ->
         (if prop_cond alpha beta
-          then Anda (rewrite alpha Same,
-                      Nega (rewrite (Anda (alpha, beta)) Same))
-          else (let alphaa = rewrite alpha Same in
-                let betaa = rewrite beta Same in
+          then Anda (rewrite sh alpha Same,
+                      Nega (rewrite sh (Anda (alpha, beta)) Same))
+          else (let alphaa = rewrite sh alpha Same in
+                let betaa = rewrite sh beta Same in
                  Anda (alphaa, Nega betaa)))
-    | Anda (alpha, Sincea (beta, i, gamma)), t ->
+    | sh, Anda (alpha, Sincea (beta, i, gamma)), t ->
         (if prop_cond alpha beta && frz_ok alpha
-          then (let alphaa = rewrite alpha Same in
+          then (let alphaa = rewrite sh alpha Same in
                 let q = frz_name [alpha; beta; gamma] in
                 let q_alpha = frz_atom q (nfva alpha) in
                  Frza (q, alphaa,
                         Anda (alphaa,
                                Sincea
-                                 (rewrite (Anda (q_alpha, beta)) Same, i,
-                                   rewrite gamma Same))))
+                                 (rewrite sh (Anda (q_alpha, beta)) Same, i,
+                                   rewrite sh gamma Same))))
           else (if prop_cond alpha gamma && frz_ok alpha
-                 then (let alphaa = rewrite alpha Same in
+                 then (let alphaa = rewrite sh alpha Same in
                        let q = frz_name [alpha; beta; gamma] in
                        let q_alpha = frz_atom q (nfva alpha) in
                         Frza (q, alphaa,
                                Anda (alphaa,
                                       Sincea
-(rewrite beta Same, i, rewrite (Anda (q_alpha, gamma)) Same))))
-                 else (let alphaa = rewrite alpha Same in
-                       let betaa = rewrite beta Same in
-                       let gammaa = rewrite gamma Same in
+(rewrite sh beta Same, i, rewrite sh (Anda (q_alpha, gamma)) Same))))
+                 else (let alphaa = rewrite sh alpha Same in
+                       let betaa = rewrite sh beta Same in
+                       let gammaa = rewrite sh gamma Same in
                         Anda (alphaa, Sincea (betaa, i, gammaa)))))
-    | Anda (alpha, Untila (beta, i, gamma)), t ->
+    | sh, Anda (alpha, Untila (beta, i, gamma)), t ->
         (if prop_cond alpha beta && frz_ok alpha
-          then (let alphaa = rewrite alpha Same in
+          then (let alphaa = rewrite sh alpha Same in
                 let q = frz_name [alpha; beta; gamma] in
                 let q_alpha = frz_atom q (nfva alpha) in
                  Frza (q, alphaa,
                         Anda (alphaa,
                                Untila
-                                 (rewrite (Anda (q_alpha, beta)) Same, i,
-                                   rewrite gamma Same))))
+                                 (rewrite sh (Anda (q_alpha, beta)) Same, i,
+                                   rewrite sh gamma Same))))
           else (if prop_cond alpha gamma && frz_ok alpha
-                 then (let alphaa = rewrite alpha Same in
+                 then (let alphaa = rewrite sh alpha Same in
                        let q = frz_name [alpha; beta; gamma] in
                        let q_alpha = frz_atom q (nfva alpha) in
                         Frza (q, alphaa,
                                Anda (alphaa,
                                       Untila
-(rewrite beta Same, i, rewrite (Anda (q_alpha, gamma)) Same))))
-                 else (let alphaa = rewrite alpha Same in
-                       let betaa = rewrite beta Same in
-                       let gammaa = rewrite gamma Same in
+(rewrite sh beta Same, i, rewrite sh (Anda (q_alpha, gamma)) Same))))
+                 else (let alphaa = rewrite sh alpha Same in
+                       let betaa = rewrite sh beta Same in
+                       let gammaa = rewrite sh gamma Same in
                         Anda (alphaa, Untila (betaa, i, gammaa)))))
-    | Anda (alpha, Once (i, beta)), t ->
+    | sh, Anda (alpha, Once (i, beta)), t ->
         (if prop_cond alpha beta && frz_ok alpha
-          then (let alphaa = rewrite alpha Same in
+          then (let alphaa = rewrite sh alpha Same in
                 let q = frz_name [alpha; beta] in
                 let q_alpha = frz_atom q (nfva alpha) in
                  Frza (q, alphaa,
                         Anda (alphaa,
-                               Once (i, rewrite (Anda (q_alpha, beta)) Same))))
-          else (let alphaa = rewrite alpha Same in
-                let betaa = rewrite beta Same in
+                               Once (i, rewrite sh (Anda (q_alpha, beta))
+  Same))))
+          else (let alphaa = rewrite sh alpha Same in
+                let betaa = rewrite sh beta Same in
                  Anda (alphaa, Once (i, betaa))))
-    | Anda (alpha, Eventually (i, beta)), t ->
+    | sh, Anda (alpha, Eventually (i, beta)), t ->
         (if prop_cond alpha beta && frz_ok alpha
-          then (let alphaa = rewrite alpha Same in
+          then (let alphaa = rewrite sh alpha Same in
                 let q = frz_name [alpha; beta] in
                 let q_alpha = frz_atom q (nfva alpha) in
                  Frza (q, alphaa,
                         Anda (alphaa,
                                Eventually
-                                 (i, rewrite (Anda (q_alpha, beta)) Same))))
-          else (let alphaa = rewrite alpha Same in
-                let betaa = rewrite beta Same in
+                                 (i, rewrite sh (Anda (q_alpha, beta)) Same))))
+          else (let alphaa = rewrite sh alpha Same in
+                let betaa = rewrite sh beta Same in
                  Anda (alphaa, Eventually (i, betaa))))
-    | Anda (alpha, Historically (i, beta)), t ->
+    | sh, Anda (alpha, Historically (i, beta)), t ->
         (if prop_cond alpha beta && frz_ok alpha
-          then (let alphaa = rewrite alpha Same in
+          then (let alphaa = rewrite sh alpha Same in
                 let q = frz_name [alpha; beta] in
                 let q_alpha = frz_atom q (nfva alpha) in
                  Frza (q, alphaa,
                         Anda (alphaa,
                                Historically
-                                 (i, rewrite (Anda (q_alpha, beta)) Same))))
-          else (let alphaa = rewrite alpha Same in
-                let betaa = rewrite beta Same in
+                                 (i, rewrite sh (Anda (q_alpha, beta)) Same))))
+          else (let alphaa = rewrite sh alpha Same in
+                let betaa = rewrite sh beta Same in
                  Anda (alphaa, Historically (i, betaa))))
-    | Anda (alpha, Always (i, beta)), t ->
+    | sh, Anda (alpha, Always (i, beta)), t ->
         (if prop_cond alpha beta && frz_ok alpha
-          then (let alphaa = rewrite alpha Same in
+          then (let alphaa = rewrite sh alpha Same in
                 let q = frz_name [alpha; beta] in
                 let q_alpha = frz_atom q (nfva alpha) in
                  Frza (q, alphaa,
                         Anda (alphaa,
                                Always
-                                 (i, rewrite (Anda (q_alpha, beta)) Same))))
-          else (let alphaa = rewrite alpha Same in
-                let betaa = rewrite beta Same in
+                                 (i, rewrite sh (Anda (q_alpha, beta)) Same))))
+          else (let alphaa = rewrite sh alpha Same in
+                let betaa = rewrite sh beta Same in
                  Anda (alphaa, Always (i, betaa))))
-    | Anda (alpha, Preva (i, beta)), t ->
+    | sh, Anda (alpha, Preva (i, beta)), t ->
         (if prop_cond alpha beta
-          then Anda (rewrite alpha Same,
-                      Preva (i, Anda (Nexta (i, rewrite alpha Same),
-                                       rewrite beta Same)))
-          else (let alphaa = rewrite alpha Same in
-                let betaa = rewrite beta Same in
+          then Anda (rewrite sh alpha Same,
+                      Preva (i, Anda (Nexta (i, rewrite sh alpha Same),
+                                       rewrite sh beta Same)))
+          else (let alphaa = rewrite sh alpha Same in
+                let betaa = rewrite sh beta Same in
                  Anda (alphaa, Preva (i, betaa))))
-    | Anda (alpha, Nexta (i, beta)), t ->
+    | sh, Anda (alpha, Nexta (i, beta)), t ->
         (if prop_cond alpha beta
-          then Anda (rewrite alpha Same,
-                      Nexta (i, Anda (Preva (i, rewrite alpha Same),
-                                       rewrite beta Same)))
-          else (let alphaa = rewrite alpha Same in
-                let betaa = rewrite beta Same in
+          then Anda (rewrite sh alpha Same,
+                      Nexta (i, Anda (Preva (i, rewrite sh alpha Same),
+                                       rewrite sh beta Same)))
+          else (let alphaa = rewrite sh alpha Same in
+                let betaa = rewrite sh beta Same in
                  Anda (alphaa, Nexta (i, betaa))))
-    | Sincea (Anda (alpha, gamma), i, beta), t ->
-        (let l = rewrite (Anda (alpha, gamma)) Same in
+    | sh, Sincea (Anda (alpha, gamma), i, beta), t ->
+        (let l = rewrite sh (Anda (alpha, gamma)) Same in
           (if equal_argpos t Same &&
                 (not (memL i zero_nata && memR i zero_nata) &&
                   (prop_cond alpha beta && frz_ok alpha))
             then (let q = frz_name [alpha; gamma; beta] in
                   let q_alpha = frz_atom q (nfva alpha) in
-                   Frza (q, rewrite alpha Same,
-                          Sincea (l, i, rewrite (Anda (q_alpha, beta)) Same)))
+                   Frza (q, rewrite sh alpha Same,
+                          Sincea
+                            (l, i, rewrite sh (Anda (q_alpha, beta)) Same)))
             else (if equal_argpos t Same &&
                        (not (memL i zero_nata && memR i zero_nata) &&
                          (prop_cond gamma beta && frz_ok gamma))
                    then (let q = frz_name [alpha; gamma; beta] in
                          let q_gamma = frz_atom q (nfva gamma) in
-                          Frza (q, rewrite gamma Same,
+                          Frza (q, rewrite sh gamma Same,
                                  Sincea
-                                   (l, i, rewrite (Anda (q_gamma, beta)) Same)))
+                                   (l, i,
+                                     rewrite sh (Anda (q_gamma, beta)) Same)))
                    else (let r =
                            (if equal_argpos t Swapped &&
                                  (memL i zero_nata && memR i zero_nata &&
                                    (bounded i && prop_cond alpha beta))
-                             then rewrite
+                             then rewrite sh
                                     (Anda (Once (init_ivl i, alpha), beta)) Same
                              else (if equal_argpos t Swapped &&
 (memL i zero_nata && memR i zero_nata && (bounded i && prop_cond gamma beta))
-                                    then rewrite
+                                    then rewrite sh
    (Anda (Once (init_ivl i, gamma), beta)) Same
-                                    else rewrite beta Same))
+                                    else rewrite sh beta Same))
                            in
                           fix_r (Sincea (l, i, r)) t))))
-    | Untila (Anda (alpha, gamma), i, beta), t ->
-        (let l = rewrite (Anda (alpha, gamma)) Same in
+    | sh, Untila (Anda (alpha, gamma), i, beta), t ->
+        (let l = rewrite sh (Anda (alpha, gamma)) Same in
          let r =
            (if equal_argpos t Same &&
                  (not (memL i zero_nata && memR i zero_nata) &&
                    prop_cond alpha beta)
-             then rewrite (Anda (Once (i, alpha), beta)) Same
+             then rewrite sh (Anda (Once (i, alpha), beta)) Same
              else (if equal_argpos t Same &&
                         (not (memL i zero_nata && memR i zero_nata) &&
                           prop_cond gamma beta)
-                    then rewrite (Anda (Once (i, gamma), beta)) Same
-                    else rewrite beta Same))
+                    then rewrite sh (Anda (Once (i, gamma), beta)) Same
+                    else rewrite sh beta Same))
            in
           fix_r (Untila (l, i, r)) t)
-    | Sincea (Preda (v, va), i, r), Same ->
-        rewrite (Sincea (r, i, Preda (v, va))) Swapped
-    | Sincea (Leta (v, va, vb), i, r), Same ->
-        rewrite (Sincea (r, i, Leta (v, va, vb))) Swapped
-    | Sincea (Frza (v, va, vb), i, r), Same ->
-        rewrite (Sincea (r, i, Frza (v, va, vb))) Swapped
-    | Sincea (LetPasta (v, va, vb), i, r), Same ->
-        rewrite (Sincea (r, i, LetPasta (v, va, vb))) Swapped
-    | Sincea (Eqb (v, va), i, r), Same ->
-        rewrite (Sincea (r, i, Eqb (v, va))) Swapped
-    | Sincea (Lessa (v, va), i, r), Same ->
-        rewrite (Sincea (r, i, Lessa (v, va))) Swapped
-    | Sincea (LessEqa (v, va), i, r), Same ->
-        rewrite (Sincea (r, i, LessEqa (v, va))) Swapped
-    | Sincea (Nega v, i, r), Same -> rewrite (Sincea (r, i, Nega v)) Swapped
-    | Sincea (Ora (v, va), i, r), Same ->
-        rewrite (Sincea (r, i, Ora (v, va))) Swapped
-    | Sincea (Andsa v, i, r), Same -> rewrite (Sincea (r, i, Andsa v)) Swapped
-    | Sincea (Existsa (v, va), i, r), Same ->
-        rewrite (Sincea (r, i, Existsa (v, va))) Swapped
-    | Sincea (Agga (v, va, vb, vc, vd), i, r), Same ->
-        rewrite (Sincea (r, i, Agga (v, va, vb, vc, vd))) Swapped
-    | Sincea (Preva (v, va), i, r), Same ->
-        rewrite (Sincea (r, i, Preva (v, va))) Swapped
-    | Sincea (Nexta (v, va), i, r), Same ->
-        rewrite (Sincea (r, i, Nexta (v, va))) Swapped
-    | Sincea (Once (v, va), i, r), Same ->
-        rewrite (Sincea (r, i, Once (v, va))) Swapped
-    | Sincea (Eventually (v, va), i, r), Same ->
-        rewrite (Sincea (r, i, Eventually (v, va))) Swapped
-    | Sincea (Historically (v, va), i, r), Same ->
-        rewrite (Sincea (r, i, Historically (v, va))) Swapped
-    | Sincea (Always (v, va), i, r), Same ->
-        rewrite (Sincea (r, i, Always (v, va))) Swapped
-    | Sincea (Sincea (v, va, vb), i, r), Same ->
-        rewrite (Sincea (r, i, Sincea (v, va, vb))) Swapped
-    | Sincea (Untila (v, va, vb), i, r), Same ->
-        rewrite (Sincea (r, i, Untila (v, va, vb))) Swapped
-    | Sincea (Triggera (v, va, vb), i, r), Same ->
-        rewrite (Sincea (r, i, Triggera (v, va, vb))) Swapped
-    | Sincea (Releasea (v, va, vb), i, r), Same ->
-        rewrite (Sincea (r, i, Releasea (v, va, vb))) Swapped
-    | Sincea (MatchFa (v, va), i, r), Same ->
-        rewrite (Sincea (r, i, MatchFa (v, va))) Swapped
-    | Sincea (MatchPa (v, va), i, r), Same ->
-        rewrite (Sincea (r, i, MatchPa (v, va))) Swapped
-    | Sincea (LetReca (v, va, vb), i, r), Same ->
-        rewrite (Sincea (r, i, LetReca (v, va, vb))) Swapped
-    | Sincea (TPa v, i, r), Same -> rewrite (Sincea (r, i, TPa v)) Swapped
-    | Sincea (TSa v, i, r), Same -> rewrite (Sincea (r, i, TSa v)) Swapped
-    | Untila (Preda (v, va), i, r), Same ->
-        rewrite (Untila (r, i, Preda (v, va))) Swapped
-    | Untila (Leta (v, va, vb), i, r), Same ->
-        rewrite (Untila (r, i, Leta (v, va, vb))) Swapped
-    | Untila (Frza (v, va, vb), i, r), Same ->
-        rewrite (Untila (r, i, Frza (v, va, vb))) Swapped
-    | Untila (LetPasta (v, va, vb), i, r), Same ->
-        rewrite (Untila (r, i, LetPasta (v, va, vb))) Swapped
-    | Untila (Eqb (v, va), i, r), Same ->
-        rewrite (Untila (r, i, Eqb (v, va))) Swapped
-    | Untila (Lessa (v, va), i, r), Same ->
-        rewrite (Untila (r, i, Lessa (v, va))) Swapped
-    | Untila (LessEqa (v, va), i, r), Same ->
-        rewrite (Untila (r, i, LessEqa (v, va))) Swapped
-    | Untila (Nega v, i, r), Same -> rewrite (Untila (r, i, Nega v)) Swapped
-    | Untila (Ora (v, va), i, r), Same ->
-        rewrite (Untila (r, i, Ora (v, va))) Swapped
-    | Untila (Andsa v, i, r), Same -> rewrite (Untila (r, i, Andsa v)) Swapped
-    | Untila (Existsa (v, va), i, r), Same ->
-        rewrite (Untila (r, i, Existsa (v, va))) Swapped
-    | Untila (Agga (v, va, vb, vc, vd), i, r), Same ->
-        rewrite (Untila (r, i, Agga (v, va, vb, vc, vd))) Swapped
-    | Untila (Preva (v, va), i, r), Same ->
-        rewrite (Untila (r, i, Preva (v, va))) Swapped
-    | Untila (Nexta (v, va), i, r), Same ->
-        rewrite (Untila (r, i, Nexta (v, va))) Swapped
-    | Untila (Once (v, va), i, r), Same ->
-        rewrite (Untila (r, i, Once (v, va))) Swapped
-    | Untila (Eventually (v, va), i, r), Same ->
-        rewrite (Untila (r, i, Eventually (v, va))) Swapped
-    | Untila (Historically (v, va), i, r), Same ->
-        rewrite (Untila (r, i, Historically (v, va))) Swapped
-    | Untila (Always (v, va), i, r), Same ->
-        rewrite (Untila (r, i, Always (v, va))) Swapped
-    | Untila (Sincea (v, va, vb), i, r), Same ->
-        rewrite (Untila (r, i, Sincea (v, va, vb))) Swapped
-    | Untila (Untila (v, va, vb), i, r), Same ->
-        rewrite (Untila (r, i, Untila (v, va, vb))) Swapped
-    | Untila (Triggera (v, va, vb), i, r), Same ->
-        rewrite (Untila (r, i, Triggera (v, va, vb))) Swapped
-    | Untila (Releasea (v, va, vb), i, r), Same ->
-        rewrite (Untila (r, i, Releasea (v, va, vb))) Swapped
-    | Untila (MatchFa (v, va), i, r), Same ->
-        rewrite (Untila (r, i, MatchFa (v, va))) Swapped
-    | Untila (MatchPa (v, va), i, r), Same ->
-        rewrite (Untila (r, i, MatchPa (v, va))) Swapped
-    | Untila (LetReca (v, va, vb), i, r), Same ->
-        rewrite (Untila (r, i, LetReca (v, va, vb))) Swapped
-    | Untila (TPa v, i, r), Same -> rewrite (Untila (r, i, TPa v)) Swapped
-    | Untila (TSa v, i, r), Same -> rewrite (Untila (r, i, TSa v)) Swapped
-    | Anda (l, Anda (beta, Ora (gamma_1, gamma_2))), Same ->
+    | sh, Sincea (Preda (v, va), i, r), Same ->
+        rewrite sh (Sincea (r, i, Preda (v, va))) Swapped
+    | sh, Sincea (Leta (v, va, vb), i, r), Same ->
+        rewrite sh (Sincea (r, i, Leta (v, va, vb))) Swapped
+    | sh, Sincea (Frza (v, va, vb), i, r), Same ->
+        rewrite sh (Sincea (r, i, Frza (v, va, vb))) Swapped
+    | sh, Sincea (LetPasta (v, va, vb), i, r), Same ->
+        rewrite sh (Sincea (r, i, LetPasta (v, va, vb))) Swapped
+    | sh, Sincea (Eqb (v, va), i, r), Same ->
+        rewrite sh (Sincea (r, i, Eqb (v, va))) Swapped
+    | sh, Sincea (Lessa (v, va), i, r), Same ->
+        rewrite sh (Sincea (r, i, Lessa (v, va))) Swapped
+    | sh, Sincea (LessEqa (v, va), i, r), Same ->
+        rewrite sh (Sincea (r, i, LessEqa (v, va))) Swapped
+    | sh, Sincea (Nega v, i, r), Same ->
+        rewrite sh (Sincea (r, i, Nega v)) Swapped
+    | sh, Sincea (Ora (v, va), i, r), Same ->
+        rewrite sh (Sincea (r, i, Ora (v, va))) Swapped
+    | sh, Sincea (Andsa v, i, r), Same ->
+        rewrite sh (Sincea (r, i, Andsa v)) Swapped
+    | sh, Sincea (Existsa (v, va), i, r), Same ->
+        rewrite sh (Sincea (r, i, Existsa (v, va))) Swapped
+    | sh, Sincea (Agga (v, va, vb, vc, vd), i, r), Same ->
+        rewrite sh (Sincea (r, i, Agga (v, va, vb, vc, vd))) Swapped
+    | sh, Sincea (Preva (v, va), i, r), Same ->
+        rewrite sh (Sincea (r, i, Preva (v, va))) Swapped
+    | sh, Sincea (Nexta (v, va), i, r), Same ->
+        rewrite sh (Sincea (r, i, Nexta (v, va))) Swapped
+    | sh, Sincea (Once (v, va), i, r), Same ->
+        rewrite sh (Sincea (r, i, Once (v, va))) Swapped
+    | sh, Sincea (Eventually (v, va), i, r), Same ->
+        rewrite sh (Sincea (r, i, Eventually (v, va))) Swapped
+    | sh, Sincea (Historically (v, va), i, r), Same ->
+        rewrite sh (Sincea (r, i, Historically (v, va))) Swapped
+    | sh, Sincea (Always (v, va), i, r), Same ->
+        rewrite sh (Sincea (r, i, Always (v, va))) Swapped
+    | sh, Sincea (Sincea (v, va, vb), i, r), Same ->
+        rewrite sh (Sincea (r, i, Sincea (v, va, vb))) Swapped
+    | sh, Sincea (Untila (v, va, vb), i, r), Same ->
+        rewrite sh (Sincea (r, i, Untila (v, va, vb))) Swapped
+    | sh, Sincea (Triggera (v, va, vb), i, r), Same ->
+        rewrite sh (Sincea (r, i, Triggera (v, va, vb))) Swapped
+    | sh, Sincea (Releasea (v, va, vb), i, r), Same ->
+        rewrite sh (Sincea (r, i, Releasea (v, va, vb))) Swapped
+    | sh, Sincea (MatchFa (v, va), i, r), Same ->
+        rewrite sh (Sincea (r, i, MatchFa (v, va))) Swapped
+    | sh, Sincea (MatchPa (v, va), i, r), Same ->
+        rewrite sh (Sincea (r, i, MatchPa (v, va))) Swapped
+    | sh, Sincea (LetReca (v, va, vb), i, r), Same ->
+        rewrite sh (Sincea (r, i, LetReca (v, va, vb))) Swapped
+    | sh, Sincea (TPa v, i, r), Same ->
+        rewrite sh (Sincea (r, i, TPa v)) Swapped
+    | sh, Sincea (TSa v, i, r), Same ->
+        rewrite sh (Sincea (r, i, TSa v)) Swapped
+    | sh, Untila (Preda (v, va), i, r), Same ->
+        rewrite sh (Untila (r, i, Preda (v, va))) Swapped
+    | sh, Untila (Leta (v, va, vb), i, r), Same ->
+        rewrite sh (Untila (r, i, Leta (v, va, vb))) Swapped
+    | sh, Untila (Frza (v, va, vb), i, r), Same ->
+        rewrite sh (Untila (r, i, Frza (v, va, vb))) Swapped
+    | sh, Untila (LetPasta (v, va, vb), i, r), Same ->
+        rewrite sh (Untila (r, i, LetPasta (v, va, vb))) Swapped
+    | sh, Untila (Eqb (v, va), i, r), Same ->
+        rewrite sh (Untila (r, i, Eqb (v, va))) Swapped
+    | sh, Untila (Lessa (v, va), i, r), Same ->
+        rewrite sh (Untila (r, i, Lessa (v, va))) Swapped
+    | sh, Untila (LessEqa (v, va), i, r), Same ->
+        rewrite sh (Untila (r, i, LessEqa (v, va))) Swapped
+    | sh, Untila (Nega v, i, r), Same ->
+        rewrite sh (Untila (r, i, Nega v)) Swapped
+    | sh, Untila (Ora (v, va), i, r), Same ->
+        rewrite sh (Untila (r, i, Ora (v, va))) Swapped
+    | sh, Untila (Andsa v, i, r), Same ->
+        rewrite sh (Untila (r, i, Andsa v)) Swapped
+    | sh, Untila (Existsa (v, va), i, r), Same ->
+        rewrite sh (Untila (r, i, Existsa (v, va))) Swapped
+    | sh, Untila (Agga (v, va, vb, vc, vd), i, r), Same ->
+        rewrite sh (Untila (r, i, Agga (v, va, vb, vc, vd))) Swapped
+    | sh, Untila (Preva (v, va), i, r), Same ->
+        rewrite sh (Untila (r, i, Preva (v, va))) Swapped
+    | sh, Untila (Nexta (v, va), i, r), Same ->
+        rewrite sh (Untila (r, i, Nexta (v, va))) Swapped
+    | sh, Untila (Once (v, va), i, r), Same ->
+        rewrite sh (Untila (r, i, Once (v, va))) Swapped
+    | sh, Untila (Eventually (v, va), i, r), Same ->
+        rewrite sh (Untila (r, i, Eventually (v, va))) Swapped
+    | sh, Untila (Historically (v, va), i, r), Same ->
+        rewrite sh (Untila (r, i, Historically (v, va))) Swapped
+    | sh, Untila (Always (v, va), i, r), Same ->
+        rewrite sh (Untila (r, i, Always (v, va))) Swapped
+    | sh, Untila (Sincea (v, va, vb), i, r), Same ->
+        rewrite sh (Untila (r, i, Sincea (v, va, vb))) Swapped
+    | sh, Untila (Untila (v, va, vb), i, r), Same ->
+        rewrite sh (Untila (r, i, Untila (v, va, vb))) Swapped
+    | sh, Untila (Triggera (v, va, vb), i, r), Same ->
+        rewrite sh (Untila (r, i, Triggera (v, va, vb))) Swapped
+    | sh, Untila (Releasea (v, va, vb), i, r), Same ->
+        rewrite sh (Untila (r, i, Releasea (v, va, vb))) Swapped
+    | sh, Untila (MatchFa (v, va), i, r), Same ->
+        rewrite sh (Untila (r, i, MatchFa (v, va))) Swapped
+    | sh, Untila (MatchPa (v, va), i, r), Same ->
+        rewrite sh (Untila (r, i, MatchPa (v, va))) Swapped
+    | sh, Untila (LetReca (v, va, vb), i, r), Same ->
+        rewrite sh (Untila (r, i, LetReca (v, va, vb))) Swapped
+    | sh, Untila (TPa v, i, r), Same ->
+        rewrite sh (Untila (r, i, TPa v)) Swapped
+    | sh, Untila (TSa v, i, r), Same ->
+        rewrite sh (Untila (r, i, TSa v)) Swapped
+    | sh, Anda (l, Anda (beta, Ora (gamma_1, gamma_2))), Same ->
         (if prop_cond (Anda (l, beta)) gamma_1 ||
               prop_cond (Anda (l, beta)) gamma_2
-          then Ora (rewrite (Anda (Anda (l, beta), gamma_1)) Same,
-                     rewrite (Anda (Anda (l, beta), gamma_2)) Same)
-          else rewrite (Anda (Anda (beta, Ora (gamma_1, gamma_2)), l)) Swapped)
-    | Anda (l, Preda (v, va)), Same -> rewrite (Anda (Preda (v, va), l)) Swapped
-    | Anda (l, Leta (v, va, vb)), Same ->
-        rewrite (Anda (Leta (v, va, vb), l)) Swapped
-    | Anda (l, Frza (v, va, vb)), Same ->
-        rewrite (Anda (Frza (v, va, vb), l)) Swapped
-    | Anda (l, LetPasta (v, va, vb)), Same ->
-        rewrite (Anda (LetPasta (v, va, vb), l)) Swapped
-    | Anda (l, Eqb (v, va)), Same -> rewrite (Anda (Eqb (v, va), l)) Swapped
-    | Anda (l, Lessa (v, va)), Same -> rewrite (Anda (Lessa (v, va), l)) Swapped
-    | Anda (l, LessEqa (v, va)), Same ->
-        rewrite (Anda (LessEqa (v, va), l)) Swapped
-    | Anda (l, Anda (v, Preda (vb, vc))), Same ->
-        rewrite (Anda (Anda (v, Preda (vb, vc)), l)) Swapped
-    | Anda (l, Anda (v, Leta (vb, vc, vd))), Same ->
-        rewrite (Anda (Anda (v, Leta (vb, vc, vd)), l)) Swapped
-    | Anda (l, Anda (v, Frza (vb, vc, vd))), Same ->
-        rewrite (Anda (Anda (v, Frza (vb, vc, vd)), l)) Swapped
-    | Anda (l, Anda (v, LetPasta (vb, vc, vd))), Same ->
-        rewrite (Anda (Anda (v, LetPasta (vb, vc, vd)), l)) Swapped
-    | Anda (l, Anda (v, Eqb (vb, vc))), Same ->
-        rewrite (Anda (Anda (v, Eqb (vb, vc)), l)) Swapped
-    | Anda (l, Anda (v, Lessa (vb, vc))), Same ->
-        rewrite (Anda (Anda (v, Lessa (vb, vc)), l)) Swapped
-    | Anda (l, Anda (v, LessEqa (vb, vc))), Same ->
-        rewrite (Anda (Anda (v, LessEqa (vb, vc)), l)) Swapped
-    | Anda (l, Anda (v, Nega vb)), Same ->
-        rewrite (Anda (Anda (v, Nega vb), l)) Swapped
-    | Anda (l, Anda (v, Anda (vb, vc))), Same ->
-        rewrite (Anda (Anda (v, Anda (vb, vc)), l)) Swapped
-    | Anda (l, Anda (v, Andsa vb)), Same ->
-        rewrite (Anda (Anda (v, Andsa vb), l)) Swapped
-    | Anda (l, Anda (v, Existsa (vb, vc))), Same ->
-        rewrite (Anda (Anda (v, Existsa (vb, vc)), l)) Swapped
-    | Anda (l, Anda (v, Agga (vb, vc, vd, ve, vf))), Same ->
-        rewrite (Anda (Anda (v, Agga (vb, vc, vd, ve, vf)), l)) Swapped
-    | Anda (l, Anda (v, Preva (vb, vc))), Same ->
-        rewrite (Anda (Anda (v, Preva (vb, vc)), l)) Swapped
-    | Anda (l, Anda (v, Nexta (vb, vc))), Same ->
-        rewrite (Anda (Anda (v, Nexta (vb, vc)), l)) Swapped
-    | Anda (l, Anda (v, Once (vb, vc))), Same ->
-        rewrite (Anda (Anda (v, Once (vb, vc)), l)) Swapped
-    | Anda (l, Anda (v, Eventually (vb, vc))), Same ->
-        rewrite (Anda (Anda (v, Eventually (vb, vc)), l)) Swapped
-    | Anda (l, Anda (v, Historically (vb, vc))), Same ->
-        rewrite (Anda (Anda (v, Historically (vb, vc)), l)) Swapped
-    | Anda (l, Anda (v, Always (vb, vc))), Same ->
-        rewrite (Anda (Anda (v, Always (vb, vc)), l)) Swapped
-    | Anda (l, Anda (v, Sincea (vb, vc, vd))), Same ->
-        rewrite (Anda (Anda (v, Sincea (vb, vc, vd)), l)) Swapped
-    | Anda (l, Anda (v, Untila (vb, vc, vd))), Same ->
-        rewrite (Anda (Anda (v, Untila (vb, vc, vd)), l)) Swapped
-    | Anda (l, Anda (v, Triggera (vb, vc, vd))), Same ->
-        rewrite (Anda (Anda (v, Triggera (vb, vc, vd)), l)) Swapped
-    | Anda (l, Anda (v, Releasea (vb, vc, vd))), Same ->
-        rewrite (Anda (Anda (v, Releasea (vb, vc, vd)), l)) Swapped
-    | Anda (l, Anda (v, MatchFa (vb, vc))), Same ->
-        rewrite (Anda (Anda (v, MatchFa (vb, vc)), l)) Swapped
-    | Anda (l, Anda (v, MatchPa (vb, vc))), Same ->
-        rewrite (Anda (Anda (v, MatchPa (vb, vc)), l)) Swapped
-    | Anda (l, Anda (v, LetReca (vb, vc, vd))), Same ->
-        rewrite (Anda (Anda (v, LetReca (vb, vc, vd)), l)) Swapped
-    | Anda (l, Anda (v, TPa vb)), Same ->
-        rewrite (Anda (Anda (v, TPa vb), l)) Swapped
-    | Anda (l, Anda (v, TSa vb)), Same ->
-        rewrite (Anda (Anda (v, TSa vb), l)) Swapped
-    | Anda (l, Andsa v), Same -> rewrite (Anda (Andsa v, l)) Swapped
-    | Anda (l, Agga (v, va, vb, vc, vd)), Same ->
-        rewrite (Anda (Agga (v, va, vb, vc, vd), l)) Swapped
-    | Anda (l, MatchFa (v, va)), Same ->
-        rewrite (Anda (MatchFa (v, va), l)) Swapped
-    | Anda (l, MatchPa (v, va)), Same ->
-        rewrite (Anda (MatchPa (v, va), l)) Swapped
-    | Anda (l, LetReca (v, va, vb)), Same ->
-        rewrite (Anda (LetReca (v, va, vb), l)) Swapped
-    | Anda (l, TPa v), Same -> rewrite (Anda (TPa v, l)) Swapped
-    | Anda (l, TSa v), Same -> rewrite (Anda (TSa v, l)) Swapped
-    | Sincea (Preda (v, va), i, r), Swapped ->
-        Sincea (rewrite r Same, i, rewrite (Preda (v, va)) Same)
-    | Sincea (Leta (v, va, vb), i, r), Swapped ->
-        Sincea (rewrite r Same, i, rewrite (Leta (v, va, vb)) Same)
-    | Sincea (Frza (v, va, vb), i, r), Swapped ->
-        Sincea (rewrite r Same, i, rewrite (Frza (v, va, vb)) Same)
-    | Sincea (LetPasta (v, va, vb), i, r), Swapped ->
-        Sincea (rewrite r Same, i, rewrite (LetPasta (v, va, vb)) Same)
-    | Sincea (Eqb (v, va), i, r), Swapped ->
-        Sincea (rewrite r Same, i, rewrite (Eqb (v, va)) Same)
-    | Sincea (Lessa (v, va), i, r), Swapped ->
-        Sincea (rewrite r Same, i, rewrite (Lessa (v, va)) Same)
-    | Sincea (LessEqa (v, va), i, r), Swapped ->
-        Sincea (rewrite r Same, i, rewrite (LessEqa (v, va)) Same)
-    | Sincea (Nega v, i, r), Swapped ->
-        Sincea (rewrite r Same, i, rewrite (Nega v) Same)
-    | Sincea (Ora (v, va), i, r), Swapped ->
-        Sincea (rewrite r Same, i, rewrite (Ora (v, va)) Same)
-    | Sincea (Andsa v, i, r), Swapped ->
-        Sincea (rewrite r Same, i, rewrite (Andsa v) Same)
-    | Sincea (Existsa (v, va), i, r), Swapped ->
-        Sincea (rewrite r Same, i, rewrite (Existsa (v, va)) Same)
-    | Sincea (Agga (v, va, vb, vc, vd), i, r), Swapped ->
-        Sincea (rewrite r Same, i, rewrite (Agga (v, va, vb, vc, vd)) Same)
-    | Sincea (Preva (v, va), i, r), Swapped ->
-        Sincea (rewrite r Same, i, rewrite (Preva (v, va)) Same)
-    | Sincea (Nexta (v, va), i, r), Swapped ->
-        Sincea (rewrite r Same, i, rewrite (Nexta (v, va)) Same)
-    | Sincea (Once (v, va), i, r), Swapped ->
-        Sincea (rewrite r Same, i, rewrite (Once (v, va)) Same)
-    | Sincea (Eventually (v, va), i, r), Swapped ->
-        Sincea (rewrite r Same, i, rewrite (Eventually (v, va)) Same)
-    | Sincea (Historically (v, va), i, r), Swapped ->
-        Sincea (rewrite r Same, i, rewrite (Historically (v, va)) Same)
-    | Sincea (Always (v, va), i, r), Swapped ->
-        Sincea (rewrite r Same, i, rewrite (Always (v, va)) Same)
-    | Sincea (Sincea (v, va, vb), i, r), Swapped ->
-        Sincea (rewrite r Same, i, rewrite (Sincea (v, va, vb)) Same)
-    | Sincea (Untila (v, va, vb), i, r), Swapped ->
-        Sincea (rewrite r Same, i, rewrite (Untila (v, va, vb)) Same)
-    | Sincea (Triggera (v, va, vb), i, r), Swapped ->
-        Sincea (rewrite r Same, i, rewrite (Triggera (v, va, vb)) Same)
-    | Sincea (Releasea (v, va, vb), i, r), Swapped ->
-        Sincea (rewrite r Same, i, rewrite (Releasea (v, va, vb)) Same)
-    | Sincea (MatchFa (v, va), i, r), Swapped ->
-        Sincea (rewrite r Same, i, rewrite (MatchFa (v, va)) Same)
-    | Sincea (MatchPa (v, va), i, r), Swapped ->
-        Sincea (rewrite r Same, i, rewrite (MatchPa (v, va)) Same)
-    | Sincea (LetReca (v, va, vb), i, r), Swapped ->
-        Sincea (rewrite r Same, i, rewrite (LetReca (v, va, vb)) Same)
-    | Sincea (TPa v, i, r), Swapped ->
-        Sincea (rewrite r Same, i, rewrite (TPa v) Same)
-    | Sincea (TSa v, i, r), Swapped ->
-        Sincea (rewrite r Same, i, rewrite (TSa v) Same)
-    | Untila (Preda (v, va), i, r), Swapped ->
-        Untila (rewrite r Same, i, rewrite (Preda (v, va)) Same)
-    | Untila (Leta (v, va, vb), i, r), Swapped ->
-        Untila (rewrite r Same, i, rewrite (Leta (v, va, vb)) Same)
-    | Untila (Frza (v, va, vb), i, r), Swapped ->
-        Untila (rewrite r Same, i, rewrite (Frza (v, va, vb)) Same)
-    | Untila (LetPasta (v, va, vb), i, r), Swapped ->
-        Untila (rewrite r Same, i, rewrite (LetPasta (v, va, vb)) Same)
-    | Untila (Eqb (v, va), i, r), Swapped ->
-        Untila (rewrite r Same, i, rewrite (Eqb (v, va)) Same)
-    | Untila (Lessa (v, va), i, r), Swapped ->
-        Untila (rewrite r Same, i, rewrite (Lessa (v, va)) Same)
-    | Untila (LessEqa (v, va), i, r), Swapped ->
-        Untila (rewrite r Same, i, rewrite (LessEqa (v, va)) Same)
-    | Untila (Nega v, i, r), Swapped ->
-        Untila (rewrite r Same, i, rewrite (Nega v) Same)
-    | Untila (Ora (v, va), i, r), Swapped ->
-        Untila (rewrite r Same, i, rewrite (Ora (v, va)) Same)
-    | Untila (Andsa v, i, r), Swapped ->
-        Untila (rewrite r Same, i, rewrite (Andsa v) Same)
-    | Untila (Existsa (v, va), i, r), Swapped ->
-        Untila (rewrite r Same, i, rewrite (Existsa (v, va)) Same)
-    | Untila (Agga (v, va, vb, vc, vd), i, r), Swapped ->
-        Untila (rewrite r Same, i, rewrite (Agga (v, va, vb, vc, vd)) Same)
-    | Untila (Preva (v, va), i, r), Swapped ->
-        Untila (rewrite r Same, i, rewrite (Preva (v, va)) Same)
-    | Untila (Nexta (v, va), i, r), Swapped ->
-        Untila (rewrite r Same, i, rewrite (Nexta (v, va)) Same)
-    | Untila (Once (v, va), i, r), Swapped ->
-        Untila (rewrite r Same, i, rewrite (Once (v, va)) Same)
-    | Untila (Eventually (v, va), i, r), Swapped ->
-        Untila (rewrite r Same, i, rewrite (Eventually (v, va)) Same)
-    | Untila (Historically (v, va), i, r), Swapped ->
-        Untila (rewrite r Same, i, rewrite (Historically (v, va)) Same)
-    | Untila (Always (v, va), i, r), Swapped ->
-        Untila (rewrite r Same, i, rewrite (Always (v, va)) Same)
-    | Untila (Sincea (v, va, vb), i, r), Swapped ->
-        Untila (rewrite r Same, i, rewrite (Sincea (v, va, vb)) Same)
-    | Untila (Untila (v, va, vb), i, r), Swapped ->
-        Untila (rewrite r Same, i, rewrite (Untila (v, va, vb)) Same)
-    | Untila (Triggera (v, va, vb), i, r), Swapped ->
-        Untila (rewrite r Same, i, rewrite (Triggera (v, va, vb)) Same)
-    | Untila (Releasea (v, va, vb), i, r), Swapped ->
-        Untila (rewrite r Same, i, rewrite (Releasea (v, va, vb)) Same)
-    | Untila (MatchFa (v, va), i, r), Swapped ->
-        Untila (rewrite r Same, i, rewrite (MatchFa (v, va)) Same)
-    | Untila (MatchPa (v, va), i, r), Swapped ->
-        Untila (rewrite r Same, i, rewrite (MatchPa (v, va)) Same)
-    | Untila (LetReca (v, va, vb), i, r), Swapped ->
-        Untila (rewrite r Same, i, rewrite (LetReca (v, va, vb)) Same)
-    | Untila (TPa v, i, r), Swapped ->
-        Untila (rewrite r Same, i, rewrite (TPa v) Same)
-    | Untila (TSa v, i, r), Swapped ->
-        Untila (rewrite r Same, i, rewrite (TSa v) Same)
-    | Anda (l, Preda (v, va)), Swapped ->
-        Anda (rewrite (Preda (v, va)) Same, rewrite l Same)
-    | Anda (l, Leta (v, va, vb)), Swapped ->
-        Anda (rewrite (Leta (v, va, vb)) Same, rewrite l Same)
-    | Anda (l, Frza (v, va, vb)), Swapped ->
-        Anda (rewrite (Frza (v, va, vb)) Same, rewrite l Same)
-    | Anda (l, LetPasta (v, va, vb)), Swapped ->
-        Anda (rewrite (LetPasta (v, va, vb)) Same, rewrite l Same)
-    | Anda (l, Eqb (v, va)), Swapped ->
-        Anda (rewrite (Eqb (v, va)) Same, rewrite l Same)
-    | Anda (l, Lessa (v, va)), Swapped ->
-        Anda (rewrite (Lessa (v, va)) Same, rewrite l Same)
-    | Anda (l, LessEqa (v, va)), Swapped ->
-        Anda (rewrite (LessEqa (v, va)) Same, rewrite l Same)
-    | Anda (l, Anda (v, va)), Swapped ->
-        Anda (rewrite (Anda (v, va)) Same, rewrite l Same)
-    | Anda (l, Andsa v), Swapped ->
-        Anda (rewrite (Andsa v) Same, rewrite l Same)
-    | Anda (l, Agga (v, va, vb, vc, vd)), Swapped ->
-        Anda (rewrite (Agga (v, va, vb, vc, vd)) Same, rewrite l Same)
-    | Anda (l, MatchFa (v, va)), Swapped ->
-        Anda (rewrite (MatchFa (v, va)) Same, rewrite l Same)
-    | Anda (l, MatchPa (v, va)), Swapped ->
-        Anda (rewrite (MatchPa (v, va)) Same, rewrite l Same)
-    | Anda (l, LetReca (v, va, vb)), Swapped ->
-        Anda (rewrite (LetReca (v, va, vb)) Same, rewrite l Same)
-    | Anda (l, TPa v), Swapped -> Anda (rewrite (TPa v) Same, rewrite l Same)
-    | Anda (l, TSa v), Swapped -> Anda (rewrite (TSa v) Same, rewrite l Same)
-    | Ora (phi, psi), t -> Ora (rewrite phi Same, rewrite psi Same)
-    | Existsa (k, phi), t -> Existsa (k, rewrite phi Same)
-    | Agga (y, omega, b, f, phi), t -> Agga (y, omega, b, f, rewrite phi Same)
-    | Preva (i, phi), t -> Preva (i, rewrite phi Same)
-    | Nexta (i, phi), t -> Nexta (i, rewrite phi Same)
-    | Releasea (phi, i, psi), t ->
-        Releasea (rewrite phi Same, i, rewrite psi Same)
-    | Triggera (phi, i, psi), t -> trig0 (rewrite phi Same) i (rewrite psi Same)
-    | Nega alpha, t -> Nega (rewrite alpha Same)
-    | Eventually (i, alpha), t -> Eventually (i, rewrite alpha Same)
-    | Once (i, alpha), t -> Once (i, rewrite alpha Same)
-    | Always (i, alpha), t -> Always (i, rewrite alpha Same)
-    | Historically (i, alpha), t -> Historically (i, rewrite alpha Same)
-    | MatchFa (i, r), t -> MatchFa (i, map_regex (fun f -> rewrite f Same) r)
-    | MatchPa (i, r), t -> MatchPa (i, map_regex (fun f -> rewrite f Same) r)
-    | Andsa phi_s, t -> Andsa (mapa (fun r -> rewrite r Same) phi_s)
-    | Leta (p, phi, psi), t ->
-        Leta (p, (if repairable (Let (p, project phi, tt)) then rewrite phi Same
-                   else phi),
-               (if repairable (project psi) then rewrite psi Same else psi))
-    | Frza (p, phi, psi), t ->
-        Frza (p, (if repairable (Frz (p, project phi, tt)) then rewrite phi Same
-                   else phi),
-               (if repairable (project psi) then rewrite psi Same else psi))
-    | LetPasta (p, phi, psi), t ->
+          then Ora (rewrite sh (Anda (Anda (l, beta), gamma_1)) Same,
+                     rewrite sh (Anda (Anda (l, beta), gamma_2)) Same)
+          else rewrite sh (Anda (Anda (beta, Ora (gamma_1, gamma_2)), l))
+                 Swapped)
+    | sh, Anda (l, Preda (v, va)), Same ->
+        rewrite sh (Anda (Preda (v, va), l)) Swapped
+    | sh, Anda (l, Leta (v, va, vb)), Same ->
+        rewrite sh (Anda (Leta (v, va, vb), l)) Swapped
+    | sh, Anda (l, Frza (v, va, vb)), Same ->
+        rewrite sh (Anda (Frza (v, va, vb), l)) Swapped
+    | sh, Anda (l, LetPasta (v, va, vb)), Same ->
+        rewrite sh (Anda (LetPasta (v, va, vb), l)) Swapped
+    | sh, Anda (l, Eqb (v, va)), Same ->
+        rewrite sh (Anda (Eqb (v, va), l)) Swapped
+    | sh, Anda (l, Lessa (v, va)), Same ->
+        rewrite sh (Anda (Lessa (v, va), l)) Swapped
+    | sh, Anda (l, LessEqa (v, va)), Same ->
+        rewrite sh (Anda (LessEqa (v, va), l)) Swapped
+    | sh, Anda (l, Anda (v, Preda (vb, vc))), Same ->
+        rewrite sh (Anda (Anda (v, Preda (vb, vc)), l)) Swapped
+    | sh, Anda (l, Anda (v, Leta (vb, vc, vd))), Same ->
+        rewrite sh (Anda (Anda (v, Leta (vb, vc, vd)), l)) Swapped
+    | sh, Anda (l, Anda (v, Frza (vb, vc, vd))), Same ->
+        rewrite sh (Anda (Anda (v, Frza (vb, vc, vd)), l)) Swapped
+    | sh, Anda (l, Anda (v, LetPasta (vb, vc, vd))), Same ->
+        rewrite sh (Anda (Anda (v, LetPasta (vb, vc, vd)), l)) Swapped
+    | sh, Anda (l, Anda (v, Eqb (vb, vc))), Same ->
+        rewrite sh (Anda (Anda (v, Eqb (vb, vc)), l)) Swapped
+    | sh, Anda (l, Anda (v, Lessa (vb, vc))), Same ->
+        rewrite sh (Anda (Anda (v, Lessa (vb, vc)), l)) Swapped
+    | sh, Anda (l, Anda (v, LessEqa (vb, vc))), Same ->
+        rewrite sh (Anda (Anda (v, LessEqa (vb, vc)), l)) Swapped
+    | sh, Anda (l, Anda (v, Nega vb)), Same ->
+        rewrite sh (Anda (Anda (v, Nega vb), l)) Swapped
+    | sh, Anda (l, Anda (v, Anda (vb, vc))), Same ->
+        rewrite sh (Anda (Anda (v, Anda (vb, vc)), l)) Swapped
+    | sh, Anda (l, Anda (v, Andsa vb)), Same ->
+        rewrite sh (Anda (Anda (v, Andsa vb), l)) Swapped
+    | sh, Anda (l, Anda (v, Existsa (vb, vc))), Same ->
+        rewrite sh (Anda (Anda (v, Existsa (vb, vc)), l)) Swapped
+    | sh, Anda (l, Anda (v, Agga (vb, vc, vd, ve, vf))), Same ->
+        rewrite sh (Anda (Anda (v, Agga (vb, vc, vd, ve, vf)), l)) Swapped
+    | sh, Anda (l, Anda (v, Preva (vb, vc))), Same ->
+        rewrite sh (Anda (Anda (v, Preva (vb, vc)), l)) Swapped
+    | sh, Anda (l, Anda (v, Nexta (vb, vc))), Same ->
+        rewrite sh (Anda (Anda (v, Nexta (vb, vc)), l)) Swapped
+    | sh, Anda (l, Anda (v, Once (vb, vc))), Same ->
+        rewrite sh (Anda (Anda (v, Once (vb, vc)), l)) Swapped
+    | sh, Anda (l, Anda (v, Eventually (vb, vc))), Same ->
+        rewrite sh (Anda (Anda (v, Eventually (vb, vc)), l)) Swapped
+    | sh, Anda (l, Anda (v, Historically (vb, vc))), Same ->
+        rewrite sh (Anda (Anda (v, Historically (vb, vc)), l)) Swapped
+    | sh, Anda (l, Anda (v, Always (vb, vc))), Same ->
+        rewrite sh (Anda (Anda (v, Always (vb, vc)), l)) Swapped
+    | sh, Anda (l, Anda (v, Sincea (vb, vc, vd))), Same ->
+        rewrite sh (Anda (Anda (v, Sincea (vb, vc, vd)), l)) Swapped
+    | sh, Anda (l, Anda (v, Untila (vb, vc, vd))), Same ->
+        rewrite sh (Anda (Anda (v, Untila (vb, vc, vd)), l)) Swapped
+    | sh, Anda (l, Anda (v, Triggera (vb, vc, vd))), Same ->
+        rewrite sh (Anda (Anda (v, Triggera (vb, vc, vd)), l)) Swapped
+    | sh, Anda (l, Anda (v, Releasea (vb, vc, vd))), Same ->
+        rewrite sh (Anda (Anda (v, Releasea (vb, vc, vd)), l)) Swapped
+    | sh, Anda (l, Anda (v, MatchFa (vb, vc))), Same ->
+        rewrite sh (Anda (Anda (v, MatchFa (vb, vc)), l)) Swapped
+    | sh, Anda (l, Anda (v, MatchPa (vb, vc))), Same ->
+        rewrite sh (Anda (Anda (v, MatchPa (vb, vc)), l)) Swapped
+    | sh, Anda (l, Anda (v, LetReca (vb, vc, vd))), Same ->
+        rewrite sh (Anda (Anda (v, LetReca (vb, vc, vd)), l)) Swapped
+    | sh, Anda (l, Anda (v, TPa vb)), Same ->
+        rewrite sh (Anda (Anda (v, TPa vb), l)) Swapped
+    | sh, Anda (l, Anda (v, TSa vb)), Same ->
+        rewrite sh (Anda (Anda (v, TSa vb), l)) Swapped
+    | sh, Anda (l, Andsa v), Same -> rewrite sh (Anda (Andsa v, l)) Swapped
+    | sh, Anda (l, Agga (v, va, vb, vc, vd)), Same ->
+        rewrite sh (Anda (Agga (v, va, vb, vc, vd), l)) Swapped
+    | sh, Anda (l, MatchFa (v, va)), Same ->
+        rewrite sh (Anda (MatchFa (v, va), l)) Swapped
+    | sh, Anda (l, MatchPa (v, va)), Same ->
+        rewrite sh (Anda (MatchPa (v, va), l)) Swapped
+    | sh, Anda (l, LetReca (v, va, vb)), Same ->
+        rewrite sh (Anda (LetReca (v, va, vb), l)) Swapped
+    | sh, Anda (l, TPa v), Same -> rewrite sh (Anda (TPa v, l)) Swapped
+    | sh, Anda (l, TSa v), Same -> rewrite sh (Anda (TSa v, l)) Swapped
+    | sh, Sincea (Preda (v, va), i, r), Swapped ->
+        Sincea (rewrite sh r Same, i, rewrite sh (Preda (v, va)) Same)
+    | sh, Sincea (Leta (v, va, vb), i, r), Swapped ->
+        Sincea (rewrite sh r Same, i, rewrite sh (Leta (v, va, vb)) Same)
+    | sh, Sincea (Frza (v, va, vb), i, r), Swapped ->
+        Sincea (rewrite sh r Same, i, rewrite sh (Frza (v, va, vb)) Same)
+    | sh, Sincea (LetPasta (v, va, vb), i, r), Swapped ->
+        Sincea (rewrite sh r Same, i, rewrite sh (LetPasta (v, va, vb)) Same)
+    | sh, Sincea (Eqb (v, va), i, r), Swapped ->
+        Sincea (rewrite sh r Same, i, rewrite sh (Eqb (v, va)) Same)
+    | sh, Sincea (Lessa (v, va), i, r), Swapped ->
+        Sincea (rewrite sh r Same, i, rewrite sh (Lessa (v, va)) Same)
+    | sh, Sincea (LessEqa (v, va), i, r), Swapped ->
+        Sincea (rewrite sh r Same, i, rewrite sh (LessEqa (v, va)) Same)
+    | sh, Sincea (Nega v, i, r), Swapped ->
+        Sincea (rewrite sh r Same, i, rewrite sh (Nega v) Same)
+    | sh, Sincea (Ora (v, va), i, r), Swapped ->
+        Sincea (rewrite sh r Same, i, rewrite sh (Ora (v, va)) Same)
+    | sh, Sincea (Andsa v, i, r), Swapped ->
+        Sincea (rewrite sh r Same, i, rewrite sh (Andsa v) Same)
+    | sh, Sincea (Existsa (v, va), i, r), Swapped ->
+        Sincea (rewrite sh r Same, i, rewrite sh (Existsa (v, va)) Same)
+    | sh, Sincea (Agga (v, va, vb, vc, vd), i, r), Swapped ->
+        Sincea
+          (rewrite sh r Same, i, rewrite sh (Agga (v, va, vb, vc, vd)) Same)
+    | sh, Sincea (Preva (v, va), i, r), Swapped ->
+        Sincea (rewrite sh r Same, i, rewrite sh (Preva (v, va)) Same)
+    | sh, Sincea (Nexta (v, va), i, r), Swapped ->
+        Sincea (rewrite sh r Same, i, rewrite sh (Nexta (v, va)) Same)
+    | sh, Sincea (Once (v, va), i, r), Swapped ->
+        Sincea (rewrite sh r Same, i, rewrite sh (Once (v, va)) Same)
+    | sh, Sincea (Eventually (v, va), i, r), Swapped ->
+        Sincea (rewrite sh r Same, i, rewrite sh (Eventually (v, va)) Same)
+    | sh, Sincea (Historically (v, va), i, r), Swapped ->
+        Sincea (rewrite sh r Same, i, rewrite sh (Historically (v, va)) Same)
+    | sh, Sincea (Always (v, va), i, r), Swapped ->
+        Sincea (rewrite sh r Same, i, rewrite sh (Always (v, va)) Same)
+    | sh, Sincea (Sincea (v, va, vb), i, r), Swapped ->
+        Sincea (rewrite sh r Same, i, rewrite sh (Sincea (v, va, vb)) Same)
+    | sh, Sincea (Untila (v, va, vb), i, r), Swapped ->
+        Sincea (rewrite sh r Same, i, rewrite sh (Untila (v, va, vb)) Same)
+    | sh, Sincea (Triggera (v, va, vb), i, r), Swapped ->
+        Sincea (rewrite sh r Same, i, rewrite sh (Triggera (v, va, vb)) Same)
+    | sh, Sincea (Releasea (v, va, vb), i, r), Swapped ->
+        Sincea (rewrite sh r Same, i, rewrite sh (Releasea (v, va, vb)) Same)
+    | sh, Sincea (MatchFa (v, va), i, r), Swapped ->
+        Sincea (rewrite sh r Same, i, rewrite sh (MatchFa (v, va)) Same)
+    | sh, Sincea (MatchPa (v, va), i, r), Swapped ->
+        Sincea (rewrite sh r Same, i, rewrite sh (MatchPa (v, va)) Same)
+    | sh, Sincea (LetReca (v, va, vb), i, r), Swapped ->
+        Sincea (rewrite sh r Same, i, rewrite sh (LetReca (v, va, vb)) Same)
+    | sh, Sincea (TPa v, i, r), Swapped ->
+        Sincea (rewrite sh r Same, i, rewrite sh (TPa v) Same)
+    | sh, Sincea (TSa v, i, r), Swapped ->
+        Sincea (rewrite sh r Same, i, rewrite sh (TSa v) Same)
+    | sh, Untila (Preda (v, va), i, r), Swapped ->
+        Untila (rewrite sh r Same, i, rewrite sh (Preda (v, va)) Same)
+    | sh, Untila (Leta (v, va, vb), i, r), Swapped ->
+        Untila (rewrite sh r Same, i, rewrite sh (Leta (v, va, vb)) Same)
+    | sh, Untila (Frza (v, va, vb), i, r), Swapped ->
+        Untila (rewrite sh r Same, i, rewrite sh (Frza (v, va, vb)) Same)
+    | sh, Untila (LetPasta (v, va, vb), i, r), Swapped ->
+        Untila (rewrite sh r Same, i, rewrite sh (LetPasta (v, va, vb)) Same)
+    | sh, Untila (Eqb (v, va), i, r), Swapped ->
+        Untila (rewrite sh r Same, i, rewrite sh (Eqb (v, va)) Same)
+    | sh, Untila (Lessa (v, va), i, r), Swapped ->
+        Untila (rewrite sh r Same, i, rewrite sh (Lessa (v, va)) Same)
+    | sh, Untila (LessEqa (v, va), i, r), Swapped ->
+        Untila (rewrite sh r Same, i, rewrite sh (LessEqa (v, va)) Same)
+    | sh, Untila (Nega v, i, r), Swapped ->
+        Untila (rewrite sh r Same, i, rewrite sh (Nega v) Same)
+    | sh, Untila (Ora (v, va), i, r), Swapped ->
+        Untila (rewrite sh r Same, i, rewrite sh (Ora (v, va)) Same)
+    | sh, Untila (Andsa v, i, r), Swapped ->
+        Untila (rewrite sh r Same, i, rewrite sh (Andsa v) Same)
+    | sh, Untila (Existsa (v, va), i, r), Swapped ->
+        Untila (rewrite sh r Same, i, rewrite sh (Existsa (v, va)) Same)
+    | sh, Untila (Agga (v, va, vb, vc, vd), i, r), Swapped ->
+        Untila
+          (rewrite sh r Same, i, rewrite sh (Agga (v, va, vb, vc, vd)) Same)
+    | sh, Untila (Preva (v, va), i, r), Swapped ->
+        Untila (rewrite sh r Same, i, rewrite sh (Preva (v, va)) Same)
+    | sh, Untila (Nexta (v, va), i, r), Swapped ->
+        Untila (rewrite sh r Same, i, rewrite sh (Nexta (v, va)) Same)
+    | sh, Untila (Once (v, va), i, r), Swapped ->
+        Untila (rewrite sh r Same, i, rewrite sh (Once (v, va)) Same)
+    | sh, Untila (Eventually (v, va), i, r), Swapped ->
+        Untila (rewrite sh r Same, i, rewrite sh (Eventually (v, va)) Same)
+    | sh, Untila (Historically (v, va), i, r), Swapped ->
+        Untila (rewrite sh r Same, i, rewrite sh (Historically (v, va)) Same)
+    | sh, Untila (Always (v, va), i, r), Swapped ->
+        Untila (rewrite sh r Same, i, rewrite sh (Always (v, va)) Same)
+    | sh, Untila (Sincea (v, va, vb), i, r), Swapped ->
+        Untila (rewrite sh r Same, i, rewrite sh (Sincea (v, va, vb)) Same)
+    | sh, Untila (Untila (v, va, vb), i, r), Swapped ->
+        Untila (rewrite sh r Same, i, rewrite sh (Untila (v, va, vb)) Same)
+    | sh, Untila (Triggera (v, va, vb), i, r), Swapped ->
+        Untila (rewrite sh r Same, i, rewrite sh (Triggera (v, va, vb)) Same)
+    | sh, Untila (Releasea (v, va, vb), i, r), Swapped ->
+        Untila (rewrite sh r Same, i, rewrite sh (Releasea (v, va, vb)) Same)
+    | sh, Untila (MatchFa (v, va), i, r), Swapped ->
+        Untila (rewrite sh r Same, i, rewrite sh (MatchFa (v, va)) Same)
+    | sh, Untila (MatchPa (v, va), i, r), Swapped ->
+        Untila (rewrite sh r Same, i, rewrite sh (MatchPa (v, va)) Same)
+    | sh, Untila (LetReca (v, va, vb), i, r), Swapped ->
+        Untila (rewrite sh r Same, i, rewrite sh (LetReca (v, va, vb)) Same)
+    | sh, Untila (TPa v, i, r), Swapped ->
+        Untila (rewrite sh r Same, i, rewrite sh (TPa v) Same)
+    | sh, Untila (TSa v, i, r), Swapped ->
+        Untila (rewrite sh r Same, i, rewrite sh (TSa v) Same)
+    | sh, Anda (l, Preda (v, va)), Swapped ->
+        Anda (rewrite sh (Preda (v, va)) Same, rewrite sh l Same)
+    | sh, Anda (l, Leta (v, va, vb)), Swapped ->
+        Anda (rewrite sh (Leta (v, va, vb)) Same, rewrite sh l Same)
+    | sh, Anda (l, Frza (v, va, vb)), Swapped ->
+        Anda (rewrite sh (Frza (v, va, vb)) Same, rewrite sh l Same)
+    | sh, Anda (l, LetPasta (v, va, vb)), Swapped ->
+        Anda (rewrite sh (LetPasta (v, va, vb)) Same, rewrite sh l Same)
+    | sh, Anda (l, Eqb (v, va)), Swapped ->
+        Anda (rewrite sh (Eqb (v, va)) Same, rewrite sh l Same)
+    | sh, Anda (l, Lessa (v, va)), Swapped ->
+        Anda (rewrite sh (Lessa (v, va)) Same, rewrite sh l Same)
+    | sh, Anda (l, LessEqa (v, va)), Swapped ->
+        Anda (rewrite sh (LessEqa (v, va)) Same, rewrite sh l Same)
+    | sh, Anda (l, Anda (v, va)), Swapped ->
+        Anda (rewrite sh (Anda (v, va)) Same, rewrite sh l Same)
+    | sh, Anda (l, Andsa v), Swapped ->
+        Anda (rewrite sh (Andsa v) Same, rewrite sh l Same)
+    | sh, Anda (l, Agga (v, va, vb, vc, vd)), Swapped ->
+        Anda (rewrite sh (Agga (v, va, vb, vc, vd)) Same, rewrite sh l Same)
+    | sh, Anda (l, MatchFa (v, va)), Swapped ->
+        Anda (rewrite sh (MatchFa (v, va)) Same, rewrite sh l Same)
+    | sh, Anda (l, MatchPa (v, va)), Swapped ->
+        Anda (rewrite sh (MatchPa (v, va)) Same, rewrite sh l Same)
+    | sh, Anda (l, LetReca (v, va, vb)), Swapped ->
+        Anda (rewrite sh (LetReca (v, va, vb)) Same, rewrite sh l Same)
+    | sh, Anda (l, TPa v), Swapped ->
+        Anda (rewrite sh (TPa v) Same, rewrite sh l Same)
+    | sh, Anda (l, TSa v), Swapped ->
+        Anda (rewrite sh (TSa v) Same, rewrite sh l Same)
+    | sh, Ora (phi, psi), t -> Ora (rewrite sh phi Same, rewrite sh psi Same)
+    | sh, Existsa (k, phi), t -> Existsa (k, rewrite sh phi Same)
+    | sh, Agga (y, omega, b, f, phi), t ->
+        Agga (y, omega, b, f, rewrite sh phi Same)
+    | sh, Preva (i, phi), t -> Preva (i, rewrite sh phi Same)
+    | sh, Nexta (i, phi), t -> Nexta (i, rewrite sh phi Same)
+    | sh, Releasea (phi, i, psi), t ->
+        Releasea (rewrite sh phi Same, i, rewrite sh psi Same)
+    | sh, Triggera (phi, i, psi), t ->
+        trig0 sh (rewrite sh phi Same) i (rewrite sh psi Same)
+    | sh, Nega alpha, t -> Nega (rewrite sh alpha Same)
+    | sh, Eventually (i, alpha), t -> Eventually (i, rewrite sh alpha Same)
+    | sh, Once (i, alpha), t -> Once (i, rewrite sh alpha Same)
+    | sh, Always (i, alpha), t -> Always (i, rewrite sh alpha Same)
+    | sh, Historically (i, alpha), t -> Historically (i, rewrite sh alpha Same)
+    | sh, MatchFa (i, r), t ->
+        MatchFa (i, map_regex (fun f -> rewrite sh f Same) r)
+    | sh, MatchPa (i, r), t ->
+        MatchPa (i, map_regex (fun f -> rewrite sh f Same) r)
+    | sh, Andsa phi_s, t -> Andsa (mapa (fun r -> rewrite sh r Same) phi_s)
+    | sh, Leta (p, phi, psi), t ->
+        Leta (p, (if repairable (Let (p, project phi, tt))
+                   then rewrite sh phi Same else phi),
+               (if repairable (project psi) then rewrite sh psi Same else psi))
+    | sh, Frza (p, phi, psi), t ->
+        Frza (p, (if repairable (Frz (p, project phi, tt))
+                   then rewrite sh phi Same else phi),
+               (if repairable (project psi) then rewrite sh psi Same else psi))
+    | sh, LetPasta (p, phi, psi), t ->
         LetPasta
           (p, (if repairable (LetPast (p, project phi, tt))
-                then rewrite phi Same else phi),
-            (if repairable (project psi) then rewrite psi Same else psi))
-    | LetReca (p, phi, psi), t ->
+                then rewrite sh phi Same else phi),
+            (if repairable (project psi) then rewrite sh psi Same else psi))
+    | sh, LetReca (p, phi, psi), t ->
         LetReca
-          (p, (if repairable (LetRec (p, project phi, tt)) then rewrite phi Same
-                else phi),
-            (if repairable (project psi) then rewrite psi Same else psi))
-    | Preda (v, va), t -> Preda (v, va)
-    | Eqb (v, va), t -> Eqb (v, va)
-    | Lessa (v, va), t -> Lessa (v, va)
-    | LessEqa (v, va), t -> LessEqa (v, va)
-    | TPa v, t -> TPa v
-    | TSa v, t -> TSa v;;
+          (p, (if repairable (LetRec (p, project phi, tt))
+                then rewrite sh phi Same else phi),
+            (if repairable (project psi) then rewrite sh psi Same else psi))
+    | sh, Preda (v, va), t -> Preda (v, va)
+    | sh, Eqb (v, va), t -> Eqb (v, va)
+    | sh, Lessa (v, va), t -> Lessa (v, va)
+    | sh, LessEqa (v, va), t -> LessEqa (v, va)
+    | sh, TPa v, t -> TPa v
+    | sh, TSa v, t -> TSa v;;
 
 let rec neg_r
   phi = (match phi with Preda (_, _) -> Nega phi | Leta (_, _, _) -> Nega phi
@@ -63039,15 +63116,17 @@ let rec embed
     | TP t -> TPa t
     | TS t -> TSa t;;
 
-let rec rrewrite phi = project (rewrite (embed phi) Same);;
+let rec rrewrite sh phi = project (rewrite sh (embed phi) Same);;
 
 let rec monitorable_variant
   phi = (if mmonitorable phi then Some phi
           else (let d_phi = dual_since phi in
                  (if mmonitorable d_phi then Some d_phi
-                   else (let r_phi = rrewrite phi in
+                   else (let r_phi = rrewrite true phi in
                           (if mmonitorable r_phi then Some r_phi
-                            else None)))));;
+                            else (let c_phi = rrewrite false phi in
+                                   (if mmonitorable c_phi then Some c_phi
+                                     else None)))))));;
 
 let rec conj_rank
   phi = (if is_constraint phi then zero_nata
