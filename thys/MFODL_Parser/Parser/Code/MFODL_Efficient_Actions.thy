@@ -22,4 +22,22 @@ lemma int_of_lexeme_code [code]:
      | [] \<Rightarrow> 0)\<close>
   unfolding int_of_lexeme_def by (cases s) (auto simp: nat_of_digits_def split: char.split bool.split)
 
+text \<open>A decoder tries the productions of a nonterminal with the same number of children one after
+  the other, and each production decodes its first child before it looks at the others. For a
+  binary operator, the productions \<open>Formula BOp Formula\<close>, \<open>Formula EQUIV Formula\<close>, \<open>Formula IMPLIES
+  Formula\<close>, \<open>Formula OR Formula\<close> and \<open>Formula AND Formula\<close> thus decode the left operand up to five
+  times, and a chain of \<open>n\<close> conjunctions takes time exponential in \<open>n\<close>. The preprocessor merges
+  consecutive alternatives that start by decoding the same child into one alternative that decodes it
+  once: \<open>x\<close> is evaluated once, and the alternatives are tried on its value in the same order.\<close>
+
+lemma orelse_bind_merge [code_unfold]:
+  \<open>(case Option.bind x f of None \<Rightarrow> (case Option.bind x g of None \<Rightarrow> r | Some y \<Rightarrow> Some y) | Some y \<Rightarrow> Some y) =
+   (case Option.bind x (\<lambda>a. case f a of None \<Rightarrow> g a | Some y \<Rightarrow> Some y) of None \<Rightarrow> r | Some y \<Rightarrow> Some y)\<close>
+  by (cases x) (auto split: option.split)
+
+lemma orelse_bind_merge_last [code_unfold]:
+  \<open>(case Option.bind x f of None \<Rightarrow> Option.bind x g | Some y \<Rightarrow> Some y) =
+   Option.bind x (\<lambda>a. case f a of None \<Rightarrow> g a | Some y \<Rightarrow> Some y)\<close>
+  by (cases x) (auto split: option.split)
+
 end
