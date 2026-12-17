@@ -11835,76 +11835,65 @@ let rec mfodl_dec_Term
                | [c_1; c_2; c_3] ->
                  (match
                    binda (mfodl_dec_Term c_1)
-                     (fun dz_Term ->
-                       (match c_2
-                         with Leafa dz_Terma ->
-                           (if equal_mtoka (toka dz_Terma) PLUS
-                             then binda (mfodl_dec_Term c_3)
-                                    (fun dz_Termb ->
-                                      Some (TPlus (dz_Term, dz_Termb)))
-                             else None)
-                         | Nodea (_, _) -> None))
-                   with None ->
-                     (match
-                       binda (mfodl_dec_Term c_1)
-                         (fun dz_Termc ->
-                           (match c_2
-                             with Leafa dz_Termd ->
-                               (if equal_mtoka (toka dz_Termd) MINUS
-                                 then binda (mfodl_dec_Term c_3)
-(fun dz_Terme -> Some (TMinus (dz_Termc, dz_Terme)))
-                                 else None)
-                             | Nodea (_, _) -> None))
-                       with None ->
-                         (match
-                           binda (mfodl_dec_Term c_1)
-                             (fun dz_Termf ->
-                               (match c_2
-                                 with Leafa dz_Termg ->
-                                   (if equal_mtoka (toka dz_Termg) STAR
-                                     then binda (mfodl_dec_Term c_3)
-    (fun dz_Termh -> Some (TMult (dz_Termf, dz_Termh)))
-                                     else None)
-                                 | Nodea (_, _) -> None))
-                           with None ->
-                             (match
-                               binda (mfodl_dec_Term c_1)
-                                 (fun dz_Termi ->
-                                   (match c_2
-                                     with Leafa dz_Termj ->
-                                       (if equal_mtoka (toka dz_Termj) SLASH
- then binda (mfodl_dec_Term c_3)
-        (fun dz_Termk -> Some (TDiv (dz_Termi, dz_Termk)))
- else None)
-                                     | Nodea (_, _) -> None))
-                               with None ->
-                                 (match
-                                   binda (mfodl_dec_Term c_1)
-                                     (fun dz_Terml ->
+                     (fun a ->
+                       (match
+                         (match c_2
+                           with Leafa dz_Terma ->
+                             (if equal_mtoka (toka dz_Terma) PLUS
+                               then binda (mfodl_dec_Term c_3)
+                                      (fun dz_Termb ->
+Some (TPlus (a, dz_Termb)))
+                               else None)
+                           | Nodea (_, _) -> None)
+                         with None ->
+                           (match
+                             (match c_2
+                               with Leafa dz_Termd ->
+                                 (if equal_mtoka (toka dz_Termd) MINUS
+                                   then binda (mfodl_dec_Term c_3)
+  (fun dz_Terme -> Some (TMinus (a, dz_Terme)))
+                                   else None)
+                               | Nodea (_, _) -> None)
+                             with None ->
+                               (match
+                                 (match c_2
+                                   with Leafa dz_Termg ->
+                                     (if equal_mtoka (toka dz_Termg) STAR
+                                       then binda (mfodl_dec_Term c_3)
+      (fun dz_Termh -> Some (TMult (a, dz_Termh)))
+                                       else None)
+                                   | Nodea (_, _) -> None)
+                                 with None ->
+                                   (match
+                                     (match c_2
+                                       with Leafa dz_Termj ->
+ (if equal_mtoka (toka dz_Termj) SLASH
+   then binda (mfodl_dec_Term c_3) (fun dz_Termk -> Some (TDiv (a, dz_Termk)))
+   else None)
+                                       | Nodea (_, _) -> None)
+                                     with None ->
                                        (match c_2
  with Leafa dz_Termm ->
    (if equal_mtoka (toka dz_Termm) MOD
-     then binda (mfodl_dec_Term c_3)
-            (fun dz_Termn -> Some (TMod (dz_Terml, dz_Termn)))
+     then binda (mfodl_dec_Term c_3) (fun dz_Termn -> Some (TMod (a, dz_Termn)))
      else None)
- | Nodea (_, _) -> None))
-                                   with None ->
-                                     (match c_1
-                                       with Leafa dz_Termo ->
- (if equal_mtoka (toka dz_Termo) LPA
-   then binda (mfodl_dec_Term c_2)
-          (fun dz_Termp ->
-            (match c_3
-              with Leafa dz_Termq ->
-                (if equal_mtoka (toka dz_Termq) RPA then Some dz_Termp
-                  else None)
-              | Nodea (_, _) -> None))
-   else None)
-                                       | Nodea (_, _) -> None)
-                                   | Some a -> Some a)
-                               | Some a -> Some a)
-                           | Some a -> Some a)
-                       | Some a -> Some a)
+ | Nodea (_, _) -> None)
+                                     | Some aa -> Some aa)
+                                 | Some aa -> Some aa)
+                             | Some aa -> Some aa)
+                         | Some aa -> Some aa))
+                   with None ->
+                     (match c_1
+                       with Leafa dz_Termo ->
+                         (if equal_mtoka (toka dz_Termo) LPA
+                           then binda (mfodl_dec_Term c_2)
+                                  (fun dz_Termp ->
+                                    (match c_3
+                                      with Leafa dz_Termq ->
+(if equal_mtoka (toka dz_Termq) RPA then Some dz_Termp else None)
+                                      | Nodea (_, _) -> None))
+                           else None)
+                       | Nodea (_, _) -> None)
                    | Some a -> Some a)
                | [c_1; c_2; c_3; c_4] ->
                  binda (mfodl_dec_Fun c_1)
@@ -12046,43 +12035,42 @@ let rec mfodl_dec_RBound
                | [c_1; c_2] ->
                  (match
                    binda (mfodl_dec_Units c_1)
-                     (fun dz_RBound ->
-                       (match c_2
-                         with Leafa dz_RBounda ->
-                           (if equal_mtoka (toka dz_RBounda) RPA
-                             then Some (OBnd dz_RBound) else None)
-                         | Nodea (_, _) -> None))
-                   with None ->
-                     (match
-                       binda (mfodl_dec_Units c_1)
-                         (fun dz_RBoundb ->
+                     (fun a ->
+                       (match
+                         (match c_2
+                           with Leafa dz_RBounda ->
+                             (if equal_mtoka (toka dz_RBounda) RPA
+                               then Some (OBnd a) else None)
+                           | Nodea (_, _) -> None)
+                         with None ->
                            (match c_2
                              with Leafa dz_RBoundc ->
                                (if equal_mtoka (toka dz_RBoundc) RSB
-                                 then Some (CBnd dz_RBoundb) else None)
-                             | Nodea (_, _) -> None))
-                       with None ->
-                         (match
-                           (match c_1
-                             with Leafa dz_RBoundd ->
-                               (if equal_mtoka (toka dz_RBoundd) STAR
-                                 then (match c_2
-with Leafa dz_RBounde ->
-  (if equal_mtoka (toka dz_RBounde) RPA then Some BInf else None)
-| Nodea (_, _) -> None)
-                                 else None)
+                                 then Some (CBnd a) else None)
                              | Nodea (_, _) -> None)
-                           with None ->
-                             (match c_1
-                               with Leafa dz_RBoundf ->
-                                 (if equal_mtoka (toka dz_RBoundf) STAR
-                                   then (match c_2
-  with Leafa dz_RBoundg ->
-    (if equal_mtoka (toka dz_RBoundg) RSB then Some BInf else None)
-  | Nodea (_, _) -> None)
-                                   else None)
-                               | Nodea (_, _) -> None)
-                           | Some a -> Some a)
+                         | Some aa -> Some aa))
+                   with None ->
+                     (match
+                       (match c_1
+                         with Leafa dz_RBoundd ->
+                           (if equal_mtoka (toka dz_RBoundd) STAR
+                             then (match c_2
+                                    with Leafa dz_RBounde ->
+                                      (if equal_mtoka (toka dz_RBounde) RPA
+then Some BInf else None)
+                                    | Nodea (_, _) -> None)
+                             else None)
+                         | Nodea (_, _) -> None)
+                       with None ->
+                         (match c_1
+                           with Leafa dz_RBoundf ->
+                             (if equal_mtoka (toka dz_RBoundf) STAR
+                               then (match c_2
+                                      with Leafa dz_RBoundg ->
+(if equal_mtoka (toka dz_RBoundg) RSB then Some BInf else None)
+                                      | Nodea (_, _) -> None)
+                               else None)
+                           | Nodea (_, _) -> None)
                        | Some a -> Some a)
                    | Some a -> Some a)
                | _ :: _ :: _ :: _ -> None)
@@ -12161,88 +12149,75 @@ let rec mfodl_dec_AtomT
             ['\065'; '\116'; '\111'; '\109'; '\084']
         then (match dxs_AtomT with [] -> None | [_] -> None | [_; _] -> None
                | [c_1; c_2; c_3] ->
-                 (match
-                   binda (mfodl_dec_Term c_1)
-                     (fun dz_AtomT ->
+                 binda (mfodl_dec_Term c_1)
+                   (fun a ->
+                     (match
                        (match c_2
                          with Leafa dz_AtomTa ->
                            (if equal_mtoka (toka dz_AtomTa) EQa
                              then binda (mfodl_dec_Term c_3)
                                     (fun dz_AtomTb ->
-                                      Some (FEqual (dz_AtomT, dz_AtomTb)))
+                                      Some (FEqual (a, dz_AtomTb)))
                              else None)
-                         | Nodea (_, _) -> None))
-                   with None ->
-                     (match
-                       binda (mfodl_dec_Term c_1)
-                         (fun dz_AtomTc ->
+                         | Nodea (_, _) -> None)
+                       with None ->
+                         (match
                            (match c_2
                              with Leafa dz_AtomTd ->
                                (if equal_mtoka (toka dz_AtomTd) LESSEQ
                                  then binda (mfodl_dec_Term c_3)
-(fun dz_AtomTe -> Some (FLessEq (dz_AtomTc, dz_AtomTe)))
+(fun dz_AtomTe -> Some (FLessEq (a, dz_AtomTe)))
                                  else None)
-                             | Nodea (_, _) -> None))
-                       with None ->
-                         (match
-                           binda (mfodl_dec_Term c_1)
-                             (fun dz_AtomTf ->
+                             | Nodea (_, _) -> None)
+                           with None ->
+                             (match
                                (match c_2
                                  with Leafa dz_AtomTg ->
                                    (if equal_mtoka (toka dz_AtomTg) LESS
                                      then binda (mfodl_dec_Term c_3)
-    (fun dz_AtomTh -> Some (FLess (dz_AtomTf, dz_AtomTh)))
+    (fun dz_AtomTh -> Some (FLess (a, dz_AtomTh)))
                                      else None)
-                                 | Nodea (_, _) -> None))
-                           with None ->
-                             (match
-                               binda (mfodl_dec_Term c_1)
-                                 (fun dz_AtomTi ->
+                                 | Nodea (_, _) -> None)
+                               with None ->
+                                 (match
                                    (match c_2
                                      with Leafa dz_AtomTj ->
                                        (if equal_mtoka (toka dz_AtomTj) GTR
- then binda (mfodl_dec_Term c_3)
-        (fun dz_AtomTk -> Some (FLess (dz_AtomTk, dz_AtomTi)))
+ then binda (mfodl_dec_Term c_3) (fun dz_AtomTk -> Some (FLess (dz_AtomTk, a)))
  else None)
-                                     | Nodea (_, _) -> None))
-                               with None ->
-                                 (match
-                                   binda (mfodl_dec_Term c_1)
-                                     (fun dz_AtomTl ->
+                                     | Nodea (_, _) -> None)
+                                   with None ->
+                                     (match
                                        (match c_2
  with Leafa dz_AtomTm ->
    (if equal_mtoka (toka dz_AtomTm) GTREQ
      then binda (mfodl_dec_Term c_3)
-            (fun dz_AtomTn -> Some (FLessEq (dz_AtomTn, dz_AtomTl)))
+            (fun dz_AtomTn -> Some (FLessEq (dz_AtomTn, a)))
      else None)
- | Nodea (_, _) -> None))
-                                   with None ->
-                                     (match
-                                       binda (mfodl_dec_Term c_1)
- (fun dz_AtomTo ->
+ | Nodea (_, _) -> None)
+                                       with None ->
+ (match
    (match c_2
      with Leafa dz_AtomTp ->
        (if equal_mtoka (toka dz_AtomTp) SUBSTRING
          then binda (mfodl_dec_Term c_3)
-                (fun dz_AtomTq -> Some (FSubstring (dz_AtomTo, dz_AtomTq)))
+                (fun dz_AtomTq -> Some (FSubstring (a, dz_AtomTq)))
          else None)
-     | Nodea (_, _) -> None))
-                                       with None ->
- binda (mfodl_dec_Term c_1)
-   (fun dz_AtomTr ->
+     | Nodea (_, _) -> None)
+   with None ->
      (match c_2
        with Leafa dz_AtomTs ->
          (if equal_mtoka (toka dz_AtomTs) MATCHES
            then binda (mfodl_dec_Term c_3)
-                  (fun dz_AtomTt -> Some (FMatches (dz_AtomTr, dz_AtomTt, [])))
+                  (fun dz_AtomTt -> Some (FMatches (a, dz_AtomTt, [])))
            else None)
-       | Nodea (_, _) -> None))
-                                       | Some a -> Some a)
-                                   | Some a -> Some a)
-                               | Some a -> Some a)
-                           | Some a -> Some a)
-                       | Some a -> Some a)
-                   | Some a -> Some a)
+       | Nodea (_, _) -> None)
+   | Some aa -> Some aa)
+                                       | Some aa -> Some aa)
+                                   | Some aa -> Some aa)
+                               | Some aa -> Some aa)
+                           | Some aa -> Some aa)
+                       | Some aa -> Some aa))
                | _ :: _ :: _ :: _ :: _ -> None)
         else None)
     | Leafa dwild_AtomT -> None;;
@@ -12441,68 +12416,60 @@ let rec mfodl_dec_Formula
                | [c_1; c_2; c_3] ->
                  (match
                    binda (mfodl_dec_Formula c_1)
-                     (fun dz_Formula ->
-                       binda (mfodl_dec_BOp c_2)
-                         (fun dz_Formulaa ->
-                           binda (mfodl_dec_Formula c_3)
-                             (fun dz_Formulab ->
-                               Some (dz_Formulaa dfintv dz_Formula
-                                      dz_Formulab))))
-                   with None ->
-                     (match
-                       binda (mfodl_dec_Formula c_1)
-                         (fun dz_Formulac ->
-                           (match c_2
-                             with Leafa dz_Formulad ->
-                               (if equal_mtoka (toka dz_Formulad) EQUIV
-                                 then binda (mfodl_dec_Formula c_3)
-(fun dz_Formulae -> Some (FEquiv (dz_Formulac, dz_Formulae)))
-                                 else None)
-                             | Nodea (_, _) -> None))
-                       with None ->
-                         (match
-                           binda (mfodl_dec_Formula c_1)
-                             (fun dz_Formulaf ->
-                               (match c_2
-                                 with Leafa dz_Formulag ->
-                                   (if equal_mtoka (toka dz_Formulag) IMPL
-                                     then binda (mfodl_dec_Formula c_3)
-    (fun dz_Formulah -> Some (FImplies (dz_Formulaf, dz_Formulah)))
-                                     else None)
-                                 | Nodea (_, _) -> None))
-                           with None ->
-                             (match
-                               binda (mfodl_dec_Formula c_1)
-                                 (fun dz_Formulai ->
-                                   (match c_2
-                                     with Leafa dz_Formulaj ->
-                                       (if equal_mtoka (toka dz_Formulaj) OR
- then binda (mfodl_dec_Formula c_3)
-        (fun dz_Formulak -> Some (FOr (dz_Formulai, dz_Formulak)))
- else None)
-                                     | Nodea (_, _) -> None))
-                               with None ->
-                                 (match
-                                   binda (mfodl_dec_Formula c_1)
-                                     (fun dz_Formulal ->
+                     (fun a ->
+                       (match
+                         binda (mfodl_dec_BOp c_2)
+                           (fun dz_Formulaa ->
+                             binda (mfodl_dec_Formula c_3)
+                               (fun dz_Formulab ->
+                                 Some (dz_Formulaa dfintv a dz_Formulab)))
+                         with None ->
+                           (match
+                             (match c_2
+                               with Leafa dz_Formulad ->
+                                 (if equal_mtoka (toka dz_Formulad) EQUIV
+                                   then binda (mfodl_dec_Formula c_3)
+  (fun dz_Formulae -> Some (FEquiv (a, dz_Formulae)))
+                                   else None)
+                               | Nodea (_, _) -> None)
+                             with None ->
+                               (match
+                                 (match c_2
+                                   with Leafa dz_Formulag ->
+                                     (if equal_mtoka (toka dz_Formulag) IMPL
+                                       then binda (mfodl_dec_Formula c_3)
+      (fun dz_Formulah -> Some (FImplies (a, dz_Formulah)))
+                                       else None)
+                                   | Nodea (_, _) -> None)
+                                 with None ->
+                                   (match
+                                     (match c_2
+                                       with Leafa dz_Formulaj ->
+ (if equal_mtoka (toka dz_Formulaj) OR
+   then binda (mfodl_dec_Formula c_3)
+          (fun dz_Formulak -> Some (FOr (a, dz_Formulak)))
+   else None)
+                                       | Nodea (_, _) -> None)
+                                     with None ->
                                        (match c_2
  with Leafa dz_Formulam ->
    (if equal_mtoka (toka dz_Formulam) AND
      then binda (mfodl_dec_Formula c_3)
-            (fun dz_Formulan -> Some (FAnd (dz_Formulal, dz_Formulan)))
+            (fun dz_Formulan -> Some (FAnd (a, dz_Formulan)))
      else None)
- | Nodea (_, _) -> None))
-                                   with None ->
-                                     binda (mfodl_dec_UOp c_1)
-                                       (fun dz_Formulao ->
- binda (mfodl_dec_Intv c_2)
-   (fun dz_Formulap ->
-     binda (mfodl_dec_Formula c_3)
-       (fun dz_Formulaq -> Some (dz_Formulao dz_Formulap dz_Formulaq))))
-                                   | Some a -> Some a)
-                               | Some a -> Some a)
-                           | Some a -> Some a)
-                       | Some a -> Some a)
+ | Nodea (_, _) -> None)
+                                     | Some aa -> Some aa)
+                                 | Some aa -> Some aa)
+                             | Some aa -> Some aa)
+                         | Some aa -> Some aa))
+                   with None ->
+                     binda (mfodl_dec_UOp c_1)
+                       (fun dz_Formulao ->
+                         binda (mfodl_dec_Intv c_2)
+                           (fun dz_Formulap ->
+                             binda (mfodl_dec_Formula c_3)
+                               (fun dz_Formulaq ->
+                                 Some (dz_Formulao dz_Formulap dz_Formulaq))))
                    | Some a -> Some a)
                | [c_1; c_2; c_3; c_4] ->
                  (match
@@ -12841,30 +12808,26 @@ and mfodl_dec_Regex
                | [c_1; c_2] ->
                  (match
                    binda (mfodl_dec_Regex c_1)
-                     (fun dz_Regex ->
-                       binda (mfodl_dec_Regex c_2)
-                         (fun dz_Regexa ->
-                           Some (fun d -> RConcat (dz_Regex d, dz_Regexa d))))
-                   with None ->
-                     (match
-                       binda (mfodl_dec_Regex c_1)
-                         (fun dz_Regexb ->
+                     (fun a ->
+                       (match
+                         binda (mfodl_dec_Regex c_2)
+                           (fun dz_Regexa ->
+                             Some (fun d -> RConcat (a d, dz_Regexa d)))
+                         with None ->
                            (match c_2
                              with Leafa dz_Regexc ->
                                (if equal_mtoka (toka dz_Regexc) STAR
-                                 then Some (fun d -> RStar (dz_Regexb d))
-                                 else None)
-                             | Nodea (_, _) -> None))
-                       with None ->
-                         binda (mfodl_dec_RTestF c_1)
-                           (fun dz_Regexd ->
-                             (match c_2
-                               with Leafa dz_Regexe ->
-                                 (if equal_mtoka (toka dz_Regexe) QM
-                                   then Some (fun _ -> RTest dz_Regexd)
-                                   else None)
-                               | Nodea (_, _) -> None))
-                       | Some a -> Some a)
+                                 then Some (fun d -> RStar (a d)) else None)
+                             | Nodea (_, _) -> None)
+                         | Some aa -> Some aa))
+                   with None ->
+                     binda (mfodl_dec_RTestF c_1)
+                       (fun dz_Regexd ->
+                         (match c_2
+                           with Leafa dz_Regexe ->
+                             (if equal_mtoka (toka dz_Regexe) QM
+                               then Some (fun _ -> RTest dz_Regexd) else None)
+                           | Nodea (_, _) -> None))
                    | Some a -> Some a)
                | [c_1; c_2; c_3] ->
                  (match
