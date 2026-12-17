@@ -1021,7 +1021,10 @@ lemma trig_ff_cases:
   using assms by (simp add: trig_ff_def Let_def)
 
 text \<open>The rules propagate range restrictions (Mueller's thesis, Sect. 5.3.4), freezing instead of
-copying a conjunct. Unlike @{method auto}, @{method safe} scales to the many sequential equations.\<close>
+copying a conjunct. Where the conjunct @{text \<alpha>} holds at the current time point, the body of the
+freeze has the frozen atom in its place, which holds there exactly where @{text \<alpha>} does; so
+@{text \<alpha>} occurs once in the result, and nested freezes do not double its size. Unlike
+@{method auto}, @{method safe} scales to the many sequential equations.\<close>
 
 function (sequential) rewrite :: "'a formula \<Rightarrow> argpos \<Rightarrow> 'a formula"
   where
@@ -1033,14 +1036,14 @@ function (sequential) rewrite :: "'a formula \<Rightarrow> argpos \<Rightarrow> 
 | "rewrite (And \<alpha> (Release \<beta> I \<gamma>)) t =
       (if prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>
        then let \<alpha>' = rewrite \<alpha> Same; q = frz_name [\<alpha>, \<beta>, \<gamma>]; q\<alpha> = frz_atom q (nfv \<alpha>) in
-         Frz q \<alpha>' (And \<alpha>' (Release (rewrite (And q\<alpha> \<beta>) Same) I (rewrite (And q\<alpha> \<gamma>) Same)))
+         Frz q \<alpha>' (And q\<alpha> (Release (rewrite (And q\<alpha> \<beta>) Same) I (rewrite (And q\<alpha> \<gamma>) Same)))
        else let \<alpha>' = rewrite \<alpha> Same; \<beta>' = rewrite \<beta> Same;  \<gamma>' = rewrite \<gamma> Same in
          if \<not> mem I 0 \<and> is_FF \<beta> then rel_ff \<alpha>' \<beta>' I \<gamma>' else And \<alpha>' (Release \<beta>' I \<gamma>'))"
 
 | "rewrite (And \<alpha> (Trigger \<beta> I \<gamma>)) t =
       (if prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>
        then let \<alpha>' = rewrite \<alpha> Same; q = frz_name [\<alpha>, \<beta>, \<gamma>]; q\<alpha> = frz_atom q (nfv \<alpha>) in
-         Frz q \<alpha>' (And \<alpha>' (trig0 (rewrite (And q\<alpha> \<beta>) Same) I (rewrite (And q\<alpha> \<gamma>) Same)))
+         Frz q \<alpha>' (And q\<alpha> (trig0 (rewrite (And q\<alpha> \<beta>) Same) I (rewrite (And q\<alpha> \<gamma>) Same)))
        else let \<alpha>' = rewrite \<alpha> Same; \<beta>' = rewrite \<beta> Same;  \<gamma>' = rewrite \<gamma> Same in
          if \<not> mem I 0 \<and> is_FF \<beta> then trig_ff \<alpha>' \<beta>' I \<gamma>'
          else if mem I 0 \<and> \<not> safe_formula (project \<alpha>') then And (trig0 \<beta>' I \<gamma>') \<alpha>'
@@ -1059,43 +1062,43 @@ function (sequential) rewrite :: "'a formula \<Rightarrow> argpos \<Rightarrow> 
 | "rewrite (And \<alpha> (Since \<beta> I \<gamma>)) t =
       (if prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>
        then let \<alpha>' = rewrite \<alpha> Same; q = frz_name [\<alpha>, \<beta>, \<gamma>]; q\<alpha> = frz_atom q (nfv \<alpha>) in
-         Frz q \<alpha>' (And \<alpha>' (Since (rewrite (And q\<alpha> \<beta>) Same) I (rewrite \<gamma> Same)))
+         Frz q \<alpha>' (And q\<alpha> (Since (rewrite (And q\<alpha> \<beta>) Same) I (rewrite \<gamma> Same)))
        else if prop_cond \<alpha> \<gamma> \<and> frz_ok \<alpha>
        then let \<alpha>' = rewrite \<alpha> Same; q = frz_name [\<alpha>, \<beta>, \<gamma>]; q\<alpha> = frz_atom q (nfv \<alpha>) in
-         Frz q \<alpha>' (And \<alpha>' (Since (rewrite \<beta> Same) I (rewrite (And q\<alpha> \<gamma>) Same)))
+         Frz q \<alpha>' (And q\<alpha> (Since (rewrite \<beta> Same) I (rewrite (And q\<alpha> \<gamma>) Same)))
        else let \<alpha>' = rewrite \<alpha> Same; \<beta>' = rewrite \<beta> Same;  \<gamma>' = rewrite \<gamma> Same in And \<alpha>' (Since \<beta>' I \<gamma>'))"
 
 | "rewrite (And \<alpha> (Until \<beta> I \<gamma>)) t =
       (if prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>
        then let \<alpha>' = rewrite \<alpha> Same; q = frz_name [\<alpha>, \<beta>, \<gamma>]; q\<alpha> = frz_atom q (nfv \<alpha>) in
-         Frz q \<alpha>' (And \<alpha>' (Until (rewrite (And q\<alpha> \<beta>) Same) I (rewrite \<gamma> Same)))
+         Frz q \<alpha>' (And q\<alpha> (Until (rewrite (And q\<alpha> \<beta>) Same) I (rewrite \<gamma> Same)))
        else if prop_cond \<alpha> \<gamma> \<and> frz_ok \<alpha>
        then let \<alpha>' = rewrite \<alpha> Same; q = frz_name [\<alpha>, \<beta>, \<gamma>]; q\<alpha> = frz_atom q (nfv \<alpha>) in
-         Frz q \<alpha>' (And \<alpha>' (Until (rewrite \<beta> Same) I (rewrite (And q\<alpha> \<gamma>) Same)))
+         Frz q \<alpha>' (And q\<alpha> (Until (rewrite \<beta> Same) I (rewrite (And q\<alpha> \<gamma>) Same)))
        else let \<alpha>' = rewrite \<alpha> Same; \<beta>' = rewrite \<beta> Same;  \<gamma>' = rewrite \<gamma> Same in And \<alpha>' (Until \<beta>' I \<gamma>'))"
 
 | "rewrite (And \<alpha> (Once I \<beta>)) t =
       (if prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>
        then let \<alpha>' = rewrite \<alpha> Same; q = frz_name [\<alpha>, \<beta>]; q\<alpha> = frz_atom q (nfv \<alpha>) in
-         Frz q \<alpha>' (And \<alpha>' (Once I (rewrite (And q\<alpha> \<beta>) Same)))
+         Frz q \<alpha>' (And q\<alpha> (Once I (rewrite (And q\<alpha> \<beta>) Same)))
        else let \<alpha>' = rewrite \<alpha> Same; \<beta>' = rewrite \<beta> Same in And \<alpha>' (Once I \<beta>'))"
 
 | "rewrite (And \<alpha> (Eventually I \<beta>)) t =
       (if prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>
        then let \<alpha>' = rewrite \<alpha> Same; q = frz_name [\<alpha>, \<beta>]; q\<alpha> = frz_atom q (nfv \<alpha>) in
-         Frz q \<alpha>' (And \<alpha>' (Eventually I (rewrite (And q\<alpha> \<beta>) Same)))
+         Frz q \<alpha>' (And q\<alpha> (Eventually I (rewrite (And q\<alpha> \<beta>) Same)))
        else let \<alpha>' = rewrite \<alpha> Same; \<beta>' = rewrite \<beta> Same in And \<alpha>' (Eventually I \<beta>'))"
 
 | "rewrite (And \<alpha> (Historically I \<beta>)) t =
       (if prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>
        then let \<alpha>' = rewrite \<alpha> Same; q = frz_name [\<alpha>, \<beta>]; q\<alpha> = frz_atom q (nfv \<alpha>) in
-         Frz q \<alpha>' (And \<alpha>' (Historically I (rewrite (And q\<alpha> \<beta>) Same)))
+         Frz q \<alpha>' (And q\<alpha> (Historically I (rewrite (And q\<alpha> \<beta>) Same)))
        else let \<alpha>' = rewrite \<alpha> Same; \<beta>' = rewrite \<beta> Same in And \<alpha>' (Historically I \<beta>'))"
 
 | "rewrite (And \<alpha> (Always I \<beta>)) t =
       (if prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>
        then let \<alpha>' = rewrite \<alpha> Same; q = frz_name [\<alpha>, \<beta>]; q\<alpha> = frz_atom q (nfv \<alpha>) in
-         Frz q \<alpha>' (And \<alpha>' (Always I (rewrite (And q\<alpha> \<beta>) Same)))
+         Frz q \<alpha>' (And q\<alpha> (Always I (rewrite (And q\<alpha> \<beta>) Same)))
        else let \<alpha>' = rewrite \<alpha> Same; \<beta>' = rewrite \<beta> Same in And \<alpha>' (Always I \<beta>'))"
 
 | "rewrite (And \<alpha> (Prev I \<beta>)) t =

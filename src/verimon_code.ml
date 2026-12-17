@@ -62429,7 +62429,7 @@ let rec rewrite
                 let q = frz_name [alpha; beta; gamma] in
                 let q_alpha = frz_atom q (nfva alpha) in
                  Frza (q, alphaa,
-                        Anda (alphaa,
+                        Anda (q_alpha,
                                Releasea
                                  (rewrite sh (Anda (q_alpha, beta)) Same, i,
                                    rewrite sh (Anda (q_alpha, gamma)) Same))))
@@ -62445,7 +62445,7 @@ let rec rewrite
                 let q = frz_name [alpha; beta; gamma] in
                 let q_alpha = frz_atom q (nfva alpha) in
                  Frza (q, alphaa,
-                        Anda (alphaa,
+                        Anda (q_alpha,
                                trig0 sh (rewrite sh (Anda (q_alpha, beta)) Same)
                                  i (rewrite sh (Anda (q_alpha, gamma)) Same))))
           else (let alphaa = rewrite sh alpha Same in
@@ -62477,7 +62477,7 @@ let rec rewrite
                 let q = frz_name [alpha; beta; gamma] in
                 let q_alpha = frz_atom q (nfva alpha) in
                  Frza (q, alphaa,
-                        Anda (alphaa,
+                        Anda (q_alpha,
                                Sincea
                                  (rewrite sh (Anda (q_alpha, beta)) Same, i,
                                    rewrite sh gamma Same))))
@@ -62486,7 +62486,7 @@ let rec rewrite
                        let q = frz_name [alpha; beta; gamma] in
                        let q_alpha = frz_atom q (nfva alpha) in
                         Frza (q, alphaa,
-                               Anda (alphaa,
+                               Anda (q_alpha,
                                       Sincea
 (rewrite sh beta Same, i, rewrite sh (Anda (q_alpha, gamma)) Same))))
                  else (let alphaa = rewrite sh alpha Same in
@@ -62499,7 +62499,7 @@ let rec rewrite
                 let q = frz_name [alpha; beta; gamma] in
                 let q_alpha = frz_atom q (nfva alpha) in
                  Frza (q, alphaa,
-                        Anda (alphaa,
+                        Anda (q_alpha,
                                Untila
                                  (rewrite sh (Anda (q_alpha, beta)) Same, i,
                                    rewrite sh gamma Same))))
@@ -62508,7 +62508,7 @@ let rec rewrite
                        let q = frz_name [alpha; beta; gamma] in
                        let q_alpha = frz_atom q (nfva alpha) in
                         Frza (q, alphaa,
-                               Anda (alphaa,
+                               Anda (q_alpha,
                                       Untila
 (rewrite sh beta Same, i, rewrite sh (Anda (q_alpha, gamma)) Same))))
                  else (let alphaa = rewrite sh alpha Same in
@@ -62521,7 +62521,7 @@ let rec rewrite
                 let q = frz_name [alpha; beta] in
                 let q_alpha = frz_atom q (nfva alpha) in
                  Frza (q, alphaa,
-                        Anda (alphaa,
+                        Anda (q_alpha,
                                Once (i, rewrite sh (Anda (q_alpha, beta))
   Same))))
           else (let alphaa = rewrite sh alpha Same in
@@ -62533,7 +62533,7 @@ let rec rewrite
                 let q = frz_name [alpha; beta] in
                 let q_alpha = frz_atom q (nfva alpha) in
                  Frza (q, alphaa,
-                        Anda (alphaa,
+                        Anda (q_alpha,
                                Eventually
                                  (i, rewrite sh (Anda (q_alpha, beta)) Same))))
           else (let alphaa = rewrite sh alpha Same in
@@ -62545,7 +62545,7 @@ let rec rewrite
                 let q = frz_name [alpha; beta] in
                 let q_alpha = frz_atom q (nfva alpha) in
                  Frza (q, alphaa,
-                        Anda (alphaa,
+                        Anda (q_alpha,
                                Historically
                                  (i, rewrite sh (Anda (q_alpha, beta)) Same))))
           else (let alphaa = rewrite sh alpha Same in
@@ -62557,7 +62557,7 @@ let rec rewrite
                 let q = frz_name [alpha; beta] in
                 let q_alpha = frz_atom q (nfva alpha) in
                  Frza (q, alphaa,
-                        Anda (alphaa,
+                        Anda (q_alpha,
                                Always
                                  (i, rewrite sh (Anda (q_alpha, beta)) Same))))
           else (let alphaa = rewrite sh alpha Same in
