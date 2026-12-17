@@ -150,7 +150,15 @@ whose interval contains 0 and whose left operand is neither monitorable nor the 
 monitorable formula gets the left operand `psi AND phi` (the conjuncts of `phi` nested to the
 left), as a release with 0 in its interval has it, so that `(x > 5) TRIGGER[0,3] P(x)` is
 monitorable; in a conjunction, a trigger with 0 in its interval comes before a conjunct that is not monitorable,
-as in `x < 8 AND ((x > 5) TRIGGER[0,3] P(x))` (`trig0` in `MFODL_Logic/Rewriting`). If none of them is monitorable, it tries the three again with the conjuncts of each
+as in `x < 8 AND ((x > 5) TRIGGER[0,3] P(x))` (`trig0` in `MFODL_Logic/Rewriting`). These two
+rewrites copy `psi` into the left operand; the copy is shared: `psi` is bound once with `LET` to a
+fresh predicate `q` (a name `q`, `qq`, ... that occurs in no operand), and `q(x0, ..., xk)` takes
+its place in both operands, so that `(x > 5) TRIGGER[0,3] psi` becomes `LET q(x) = psi IN (q(x)
+AND x > 5) TRIGGER[0,3] q(x)` and a trigger nested in the right operand of another one no longer
+doubles the formula (`trig0`, `rel_ff` and `trig_ff`). `psi` is copied instead if it is an atom or if its free
+variables are not all the variables below the largest one, which the `LET` needs to be
+monitorable; and if the rewritten formula is not monitorable, the rewriting that copies `psi`
+everywhere is tried as well, so the sharing makes no formula unmonitorable. If none of them is monitorable, it tries them again with the conjuncts of each
 conjunction put in an order that binds every variable before it is used (`x = y + 1 AND R(y)`
 becomes `R(y) AND x = y + 1`), and reports that the formula is not monitorable if that does not
 help either.

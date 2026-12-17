@@ -968,8 +968,57 @@ fun conj_left :: "'a formula \<Rightarrow> 'a formula \<Rightarrow> 'a formula" 
   "conj_left \<gamma> (And \<beta>1 \<beta>2) = And (conj_left \<gamma> \<beta>1) \<beta>2"
 | "conj_left \<gamma> \<beta> = And \<gamma> \<beta>"
 
+text \<open>Both rewrites copy the right operand @{text \<gamma>} into the left one. With @{text sh} set, the
+copy is shared: @{text \<gamma>} is bound once with @{const Let} to a fresh predicate, and an atom of
+that predicate takes its place in both operands. The atom is applied to the variables
+@{term "[0..<nfv \<gamma>]"}, so the definition must have them all free, as @{const Formula.Let} needs to
+be safe; an atom is not shared. Otherwise @{text \<gamma>} is copied. Without @{text sh}, the rewriting
+copies always, which the preparation tries if the shared form is not monitorable.\<close>
+
+definition shareable :: "'a formula \<Rightarrow> bool" where
+  "shareable \<gamma> = ({0..<nfv \<gamma>} \<subseteq> fvi 0 \<gamma> \<and> \<not> is_Pred \<gamma>)"
+
+context
+  fixes sh :: bool
+begin
+
 definition trig0 :: "'a formula \<Rightarrow> \<I> \<Rightarrow> 'a formula \<Rightarrow> 'a formula" where
-  "trig0 \<beta> I \<gamma> = (if mem I 0 \<and> \<not> safe_left \<beta> then Trigger (conj_left \<gamma> \<beta>) I \<gamma> else Trigger \<beta> I \<gamma>)"
+  "trig0 \<beta> I \<gamma> = (if mem I 0 \<and> \<not> safe_left \<beta> then
+     (if sh \<and> shareable \<gamma> then let q = frz_name [\<beta>, \<gamma>]; g = frz_atom q (nfv \<gamma>) in
+        Let q \<gamma> (Trigger (conj_left g \<beta>) I g)
+      else Trigger (conj_left \<gamma> \<beta>) I \<gamma>)
+   else Trigger \<beta> I \<gamma>)"
+
+definition rel_ff :: "'a formula \<Rightarrow> 'a formula \<Rightarrow> \<I> \<Rightarrow> 'a formula \<Rightarrow> 'a formula" where
+  "rel_ff \<alpha> \<beta> I \<gamma> = (if sh \<and> shareable \<gamma> then let q = frz_name [\<alpha>, \<beta>, \<gamma>]; g = frz_atom q (nfv \<gamma>) in
+     Let q \<gamma> (And \<alpha> (Release (And g \<beta>) I g))
+   else And \<alpha> (Release (And \<gamma> \<beta>) I \<gamma>))"
+
+definition trig_ff :: "'a formula \<Rightarrow> 'a formula \<Rightarrow> \<I> \<Rightarrow> 'a formula \<Rightarrow> 'a formula" where
+  "trig_ff \<alpha> \<beta> I \<gamma> = (if sh \<and> shareable \<gamma> then let q = frz_name [\<alpha>, \<beta>, \<gamma>]; g = frz_atom q (nfv \<gamma>) in
+     Let q \<gamma> (And \<alpha> (Trigger (And g \<beta>) I g))
+   else And \<alpha> (Trigger (And \<gamma> \<beta>) I \<gamma>))"
+
+lemma trig0_cases:
+  assumes "P (Let (frz_name [\<beta>, \<gamma>]) \<gamma> (Trigger (conj_left (frz_atom (frz_name [\<beta>, \<gamma>]) (nfv \<gamma>)) \<beta>) I
+      (frz_atom (frz_name [\<beta>, \<gamma>]) (nfv \<gamma>))))"
+    and "P (Trigger (conj_left \<gamma> \<beta>) I \<gamma>)" and "P (Trigger \<beta> I \<gamma>)"
+  shows "P (trig0 \<beta> I \<gamma>)"
+  using assms by (simp add: trig0_def Let_def)
+
+lemma rel_ff_cases:
+  assumes "P (Let (frz_name [\<alpha>, \<beta>, \<gamma>]) \<gamma> (And \<alpha> (Release (And (frz_atom (frz_name [\<alpha>, \<beta>, \<gamma>]) (nfv \<gamma>)) \<beta>) I
+      (frz_atom (frz_name [\<alpha>, \<beta>, \<gamma>]) (nfv \<gamma>)))))"
+    and "P (And \<alpha> (Release (And \<gamma> \<beta>) I \<gamma>))"
+  shows "P (rel_ff \<alpha> \<beta> I \<gamma>)"
+  using assms by (simp add: rel_ff_def Let_def)
+
+lemma trig_ff_cases:
+  assumes "P (Let (frz_name [\<alpha>, \<beta>, \<gamma>]) \<gamma> (And \<alpha> (Trigger (And (frz_atom (frz_name [\<alpha>, \<beta>, \<gamma>]) (nfv \<gamma>)) \<beta>) I
+      (frz_atom (frz_name [\<alpha>, \<beta>, \<gamma>]) (nfv \<gamma>)))))"
+    and "P (And \<alpha> (Trigger (And \<gamma> \<beta>) I \<gamma>))"
+  shows "P (trig_ff \<alpha> \<beta> I \<gamma>)"
+  using assms by (simp add: trig_ff_def Let_def)
 
 text \<open>The rules propagate range restrictions (Mueller's thesis, Sect. 5.3.4), freezing instead of
 copying a conjunct. Unlike @{method auto}, @{method safe} scales to the many sequential equations.\<close>
@@ -986,14 +1035,14 @@ function (sequential) rewrite :: "'a formula \<Rightarrow> argpos \<Rightarrow> 
        then let \<alpha>' = rewrite \<alpha> Same; q = frz_name [\<alpha>, \<beta>, \<gamma>]; q\<alpha> = frz_atom q (nfv \<alpha>) in
          Frz q \<alpha>' (And \<alpha>' (Release (rewrite (And q\<alpha> \<beta>) Same) I (rewrite (And q\<alpha> \<gamma>) Same)))
        else let \<alpha>' = rewrite \<alpha> Same; \<beta>' = rewrite \<beta> Same;  \<gamma>' = rewrite \<gamma> Same in
-         if \<not> mem I 0 \<and> is_FF \<beta> then And \<alpha>' (Release (And \<gamma>' \<beta>') I \<gamma>') else And \<alpha>' (Release \<beta>' I \<gamma>'))"
+         if \<not> mem I 0 \<and> is_FF \<beta> then rel_ff \<alpha>' \<beta>' I \<gamma>' else And \<alpha>' (Release \<beta>' I \<gamma>'))"
 
 | "rewrite (And \<alpha> (Trigger \<beta> I \<gamma>)) t =
       (if prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>
        then let \<alpha>' = rewrite \<alpha> Same; q = frz_name [\<alpha>, \<beta>, \<gamma>]; q\<alpha> = frz_atom q (nfv \<alpha>) in
          Frz q \<alpha>' (And \<alpha>' (trig0 (rewrite (And q\<alpha> \<beta>) Same) I (rewrite (And q\<alpha> \<gamma>) Same)))
        else let \<alpha>' = rewrite \<alpha> Same; \<beta>' = rewrite \<beta> Same;  \<gamma>' = rewrite \<gamma> Same in
-         if \<not> mem I 0 \<and> is_FF \<beta> then And \<alpha>' (Trigger (And \<gamma>' \<beta>') I \<gamma>')
+         if \<not> mem I 0 \<and> is_FF \<beta> then trig_ff \<alpha>' \<beta>' I \<gamma>'
          else if mem I 0 \<and> \<not> safe_formula (project \<alpha>') then And (trig0 \<beta>' I \<gamma>') \<alpha>'
          else And \<alpha>' (trig0 \<beta>' I \<gamma>'))"
 
@@ -1156,9 +1205,25 @@ lemma fvi_conj_left[simp]: "Formula.fvi b (project (conj_left \<gamma> \<beta>))
     Formula.fvi b (project \<gamma>) \<union> Formula.fvi b (project \<beta>)"
   by (induction \<gamma> \<beta> rule: conj_left.induct) auto
 
+lemma shareable_fvi: "shareable \<gamma> \<Longrightarrow> fvi 0 \<gamma> = {0..<nfv \<gamma>}"
+  using fvi_less_nfv_r[of _ \<gamma>] by (auto simp: shareable_def)
+
+lemma fvi_share_atom: "shareable \<gamma> \<Longrightarrow>
+    Formula.fvi b (project (frz_atom q (nfv \<gamma>))) = Formula.fvi b (project \<gamma>)"
+  by (auto simp: frz_atom_def Formula.fvi_iff_fv[of _ b "project \<gamma>"] fv_project shareable_fvi image_iff
+    intro!: bexI[of _ "_ + b"])
+
 lemma fvi_trig0[simp]:
   "Formula.fvi b (project (trig0 \<beta> I \<gamma>)) = Formula.fvi b (project \<beta>) \<union> Formula.fvi b (project \<gamma>)"
-  by (auto simp: trig0_def)
+  by (auto simp: trig0_def Let_def fvi_share_atom split: if_splits)
+
+lemma fvi_rel_ff[simp]: "Formula.fvi b (project (rel_ff \<alpha> \<beta> I \<gamma>)) =
+    Formula.fvi b (project \<alpha>) \<union> Formula.fvi b (project \<beta>) \<union> Formula.fvi b (project \<gamma>)"
+  by (auto simp: rel_ff_def Let_def fvi_share_atom split: if_splits)
+
+lemma fvi_trig_ff[simp]: "Formula.fvi b (project (trig_ff \<alpha> \<beta> I \<gamma>)) =
+    Formula.fvi b (project \<alpha>) \<union> Formula.fvi b (project \<beta>) \<union> Formula.fvi b (project \<gamma>)"
+  by (auto simp: trig_ff_def Let_def fvi_share_atom split: if_splits)
 
 lemma rewrite_fv': "Formula.fvi b (project (rewrite \<alpha> t)) = Formula.fvi b (project \<alpha>)"
 proof(induction \<alpha> t arbitrary:b rule:rewrite.induct)
@@ -1409,7 +1474,32 @@ lemma preds_conj_left[simp]: "preds (project (conj_left \<gamma> \<beta>)) = pre
   by (induction \<gamma> \<beta> rule: conj_left.induct) auto
 
 lemma preds_trig0[simp]: "preds (project (trig0 \<beta> I \<gamma>)) = preds (project \<beta>) \<union> preds (project \<gamma>)"
-  by (auto simp: trig0_def)
+proof -
+  have "(frz_name [\<beta>, \<gamma>], nfv \<gamma>) \<notin> preds (project \<beta>)"
+    by (simp add: frz_name_fresh)
+  then show ?thesis
+    by (auto simp: trig0_def Let_def nfv_project)
+qed
+
+lemma preds_rel_ff[simp]: "preds (project (rel_ff \<alpha> \<beta> I \<gamma>)) =
+    preds (project \<alpha>) \<union> preds (project \<beta>) \<union> preds (project \<gamma>)"
+proof -
+  have "(frz_name [\<alpha>, \<beta>, \<gamma>], nfv \<gamma>) \<notin> preds (project \<alpha>)"
+    "(frz_name [\<alpha>, \<beta>, \<gamma>], nfv \<gamma>) \<notin> preds (project \<beta>)"
+    by (simp_all add: frz_name_fresh)
+  then show ?thesis
+    by (auto simp: rel_ff_def Let_def nfv_project)
+qed
+
+lemma preds_trig_ff[simp]: "preds (project (trig_ff \<alpha> \<beta> I \<gamma>)) =
+    preds (project \<alpha>) \<union> preds (project \<beta>) \<union> preds (project \<gamma>)"
+proof -
+  have "(frz_name [\<alpha>, \<beta>, \<gamma>], nfv \<gamma>) \<notin> preds (project \<alpha>)"
+    "(frz_name [\<alpha>, \<beta>, \<gamma>], nfv \<gamma>) \<notin> preds (project \<beta>)"
+    by (simp_all add: frz_name_fresh)
+  then show ?thesis
+    by (auto simp: trig_ff_def Let_def nfv_project)
+qed
 
 lemma preds_rewrite[simp]: "preds (project (rewrite \<phi> t)) = preds (project \<phi>)"
 proof (induction \<phi> t rule: rewrite.induct)
@@ -1444,20 +1534,77 @@ lemma sat_is_FF: "is_FF \<phi> \<Longrightarrow> \<not> sat \<sigma> V v i \<phi
 lemma sat_conj_left[simp]: "sat \<sigma> V v i (conj_left \<gamma> \<beta>) = (sat \<sigma> V v i \<gamma> \<and> sat \<sigma> V v i \<beta>)"
   by (induction \<gamma> \<beta> rule: conj_left.induct) auto
 
+lemma sat_let_atom[simp]: "nfv \<alpha> = n \<Longrightarrow>
+  sat \<sigma> (V((q, n) \<mapsto> \<lambda>w j. sat \<sigma> V w j \<alpha>)) v k (frz_atom q n) = sat \<sigma> V v k \<alpha>"
+  unfolding sat_project[symmetric]
+  by (auto simp: frz_atom_def fv_project comp_def dest!: fvi_less_nfv_r intro!: Formula.sat_fv_cong)
+
 lemma sat_trig0[simp]: "sat \<sigma> V v i (trig0 \<beta> I \<gamma>) = sat \<sigma> V v i (Trigger \<beta> I \<gamma>)"
 proof (cases "mem I 0 \<and> \<not> safe_left \<beta>")
   case True
+  let ?q = "frz_name [\<beta>, \<gamma>]"
+  let ?g = "frz_atom ?q (nfv \<gamma>)"
+  have "(?q, nfv \<gamma>) \<notin> preds (project \<beta>)"
+    by (simp add: frz_name_fresh)
+  then have shared: "sat \<sigma> V v i (Let ?q \<gamma> (Trigger (conj_left ?g \<beta>) I ?g)) =
+    sat \<sigma> V v i (Trigger (conj_left \<gamma> \<beta>) I \<gamma>)"
+    by simp
   have "sat \<sigma> V v i (Trigger (conj_left \<gamma> \<beta>) I \<gamma>) = sat \<sigma> V v i (Trigger (And \<gamma> \<beta>) I \<gamma>)"
     by simp
   also have "\<dots> = sat \<sigma> V v i (Trigger \<beta> I \<gamma>)"
     using sat_trigger_conj_0[of I \<sigma> V v i "project \<gamma>" "project \<beta>"] True
     unfolding sat_project[symmetric] by simp
-  finally show ?thesis
-    using True by (simp only: trig0_def simp_thms if_True)
+  finally have copy: "sat \<sigma> V v i (Trigger (conj_left \<gamma> \<beta>) I \<gamma>) = sat \<sigma> V v i (Trigger \<beta> I \<gamma>)" .
+  show ?thesis
+  proof (cases "sh \<and> shareable \<gamma>")
+    assume s: "sh \<and> shareable \<gamma>"
+    have "trig0 \<beta> I \<gamma> = Let ?q \<gamma> (Trigger (conj_left ?g \<beta>) I ?g)"
+      unfolding trig0_def using True s by (simp add: Let_def)
+    then show ?thesis
+      by (simp only: shared copy)
+  next
+    assume s: "\<not> (sh \<and> shareable \<gamma>)"
+    have "trig0 \<beta> I \<gamma> = Trigger (conj_left \<gamma> \<beta>) I \<gamma>"
+      using True s by (simp only: trig0_def simp_thms if_True if_not_P[OF s] if_False)
+    then show ?thesis
+      by (simp only: copy)
+  qed
 next
   case False
   show ?thesis
-    by (simp only: trig0_def if_not_P[OF False])
+    by (simp only: trig0_def if_not_P[OF False] if_False)
+qed
+
+lemma sat_rel_ff[simp]: "sat \<sigma> V v i (rel_ff \<alpha> \<beta> I \<gamma>) = sat \<sigma> V v i (And \<alpha> (Release (And \<gamma> \<beta>) I \<gamma>))"
+proof (cases "sh \<and> shareable \<gamma>")
+  case True
+  let ?q = "frz_name [\<alpha>, \<beta>, \<gamma>]"
+  have fresh: "(?q, nfv \<gamma>) \<notin> preds (project \<alpha>)" "(?q, nfv \<gamma>) \<notin> preds (project \<beta>)"
+    by (simp_all add: frz_name_fresh)
+  have "rel_ff \<alpha> \<beta> I \<gamma> = Let ?q \<gamma> (And \<alpha> (Release (And (frz_atom ?q (nfv \<gamma>)) \<beta>) I (frz_atom ?q (nfv \<gamma>))))"
+    unfolding rel_ff_def using True by (simp add: Let_def)
+  then show ?thesis
+    using fresh by simp
+next
+  case False
+  then show ?thesis
+    by (simp only: rel_ff_def if_not_P[OF False] if_False)
+qed
+
+lemma sat_trig_ff[simp]: "sat \<sigma> V v i (trig_ff \<alpha> \<beta> I \<gamma>) = sat \<sigma> V v i (And \<alpha> (Trigger (And \<gamma> \<beta>) I \<gamma>))"
+proof (cases "sh \<and> shareable \<gamma>")
+  case True
+  let ?q = "frz_name [\<alpha>, \<beta>, \<gamma>]"
+  have fresh: "(?q, nfv \<gamma>) \<notin> preds (project \<alpha>)" "(?q, nfv \<gamma>) \<notin> preds (project \<beta>)"
+    by (simp_all add: frz_name_fresh)
+  have "trig_ff \<alpha> \<beta> I \<gamma> = Let ?q \<gamma> (And \<alpha> (Trigger (And (frz_atom ?q (nfv \<gamma>)) \<beta>) I (frz_atom ?q (nfv \<gamma>))))"
+    unfolding trig_ff_def using True by (simp add: Let_def)
+  then show ?thesis
+    using fresh by simp
+next
+  case False
+  then show ?thesis
+    by (simp only: trig_ff_def if_not_P[OF False] if_False)
 qed
 
 lemma sat_rewrite: "sat \<sigma> V v i (rewrite r t) = sat \<sigma> V v i (fix_r r t)"
@@ -1616,6 +1763,8 @@ lemma rrewrite_fvi:
 lemma rrewrite_nfv:
   "Formula.nfv (rrewrite \<phi>) = Formula.nfv \<phi>"
   unfolding Formula.nfv_def rrewrite_fvi ..
+
+end
 
 
 subsection \<open>Simplification of terms\<close>
