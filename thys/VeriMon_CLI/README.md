@@ -118,7 +118,7 @@ constructor applications (`natlit`), which OCaml compiles into static data.
 
 Measured on the performance suite (`evaluation/perf`: 285 formulas on synthetic
 logs of about 47 MB, best of 3, 5-second timeout); `evaluation/perf/README.md`
-has the details. Against MonPoly's own algorithm, on the latest run (8 workers),
+has the details. Against MonPoly's own algorithm, on the run of VeriMon 2.0 (8 workers),
 and against VeriMon 1 (`monpoly -verified`, as built from the branch
 `refine-parser`), on an earlier, noisier run (2 workers on a 4-core machine):
 

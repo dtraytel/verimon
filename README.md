@@ -433,10 +433,15 @@ time point, for 400 time points, 0.29 s (0.91 s).
 Performance
 -----------
 
-`evaluation/perf` is a suite of 327 formulas in 34 groups on synthetic logs, each chosen to
+`evaluation/perf` is a suite of 336 formulas in 35 groups on synthetic logs, each chosen to
 exercise one operator or one shape of formula. It times VeriMon, and, for comparison, an
-installed MonPoly (`--monpoly`), and compares their verdicts; see `evaluation/perf/README.md`.
-On its latest recorded run against MonPoly, with the 285 formulas the suite had then, VeriMon
+installed MonPoly (`--monpoly`) or another build of VeriMon (`--bins`), and compares their
+verdicts; see `evaluation/perf/README.md`. On its latest recorded run, against VeriMon 2.0, the
+current version takes 0.85 of the CPU time (geometric mean over the 308 formulas both finish;
+none more than 1.2x slower; 0.10 on `andrelease`, 0.34 on `ceq`), and finishes the 28 formulas
+VeriMon 2.0 does not (LETREC, four timeouts of a release, two then unmonitorable), with the same
+verdicts except at the last time point of three releases, which only the current version
+outputs. On the recorded run against MonPoly, with the 285 formulas the suite had then, VeriMon
 2.0 took 0.81 times the time of MonPoly's own algorithm (geometric mean over the 264 formulas
 both finish; faster on 236, none more than 2x slower), with the same verdicts everywhere; the
 other 21 formulas are ones MonPoly does not monitor. Against VeriMon 1 (`monpoly -verified`)
