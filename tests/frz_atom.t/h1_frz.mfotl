@@ -1,0 +1,1 @@
+FRZ r(x,y) = P(x) AND ONCE[1,2] (Q(y) AND x = y) IN r(x,y) AND ONCE[1,2] (r(x,y) AND NOT Q(x))

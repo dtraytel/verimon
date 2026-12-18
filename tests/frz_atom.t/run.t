@@ -162,3 +162,35 @@ monitorable as they are.
   @5 (time point 5): (6) (7)
   @10 (time point 7): (6) (8)
   @11 (time point 8): (9)
+
+In (alpha AND gamma) SINCE[1,2] beta, the conjunct alpha frozen into beta also holds in the left
+operand at the earlier time points, where the frozen atom does not stand for it.  alpha is bound
+once with LET to a fresh predicate, whose atom is both the frozen formula and the conjunct in the
+left operand: ((P(x) AND R(x,x)) AND S(x)) SINCE[1,2] NOT Q(x) becomes LET qq(x) = P(x) AND R(x,x)
+IN FRZ q(x) = qq(x) IN (qq(x) AND S(x)) SINCE[1,2] (q(x) AND NOT Q(x)).  s7.mfotl nests this since
+seven times in alpha; s7_frz.mfotl is the same nesting written with LET and FRZ, monitorable as it
+is.  Both give the verdicts of the depth-1 formula s1.mfotl.
+
+  $ timeout 20 verimon -sig cov.sig -formula s7.mfotl -check
+  The sequence of free variables is: (x)
+  The analyzed formula is monitorable.
+  $ for f in s1 s7; do verimon -sig cov.sig -formula $f.mfotl -log h.log > $f.out; done
+  $ verimon -no_rw -sig cov.sig -formula s7_frz.mfotl -log h.log > s7_frz.out
+  $ cmp s1.out s7.out && cmp s1.out s7_frz.out && cat s7.out
+  @2 (time point 2): (1)
+  @3 (time point 3): (1)
+
+The sharing next to the shared right operand of a trigger (h2.mfotl: LET q(x) = P(x) AND S(x) IN
+(q(x) AND x > 5) TRIGGER[0,3] q(x)), and a frozen conjunct that itself contains a freeze
+(h1.mfotl): when the inner freeze becomes a LET, the atom is hoisted out of the ONCE into the
+conjunction that already has it as its left operand, and it is kept once there.  Both give the
+verdicts of their hand-written forms, monitorable as they are.
+
+  $ for f in h1 h2; do
+  >   verimon -sig cov.sig -formula $f.mfotl -log h.log > $f.out
+  >   verimon -no_rw -sig cov.sig -formula ${f}_frz.mfotl -log h.log > ${f}_frz.out
+  >   cmp $f.out ${f}_frz.out && cat $f.out
+  > done
+  @2 (time point 2): (1,1)
+  @1 (time point 1): (1) (2)
+  @2 (time point 2): (1)
