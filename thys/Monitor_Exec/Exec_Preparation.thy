@@ -8,6 +8,32 @@ begin
 
 section \<open>Preparation of the formula\<close>
 
+subsection \<open>Safety check\<close>
+
+text \<open>The preparation checks the safety of its intermediate formulas. In
+  @{const Formula.Ands}, a conjunct that is not safe and not a negation makes the conjunction not
+  safe; the code equation says so without checking that conjunct a second time, which would take
+  time exponential in the nesting depth of such conjunctions.\<close>
+
+lemma safe_formula_remove_neg_unsafe: "\<not> safe_formula \<phi> \<Longrightarrow>
+  safe_formula (remove_neg \<phi>) = (case \<phi> of Formula.Neg \<phi>' \<Rightarrow> safe_formula \<phi>' | _ \<Rightarrow> False)"
+  by (cases \<phi>) simp_all
+
+lemma safe_formula_Ands_code:
+  "safe_formula (Formula.Ands l) = (let (pos, neg) = partition safe_formula l in pos \<noteq> [] \<and>
+     list_all (\<lambda>\<phi>. case \<phi> of Formula.Neg \<phi>' \<Rightarrow> safe_formula \<phi>' | _ \<Rightarrow> False) neg \<and>
+     \<Union>(set (map Formula.fv neg)) \<subseteq> \<Union>(set (map Formula.fv pos)))"
+proof -
+  have "list_all safe_formula (map remove_neg (filter (Not \<circ> safe_formula) l)) =
+    list_all (\<lambda>\<phi>. case \<phi> of Formula.Neg \<phi>' \<Rightarrow> safe_formula \<phi>' | _ \<Rightarrow> False) (filter (Not \<circ> safe_formula) l)"
+    by (auto simp: list_all_iff safe_formula_remove_neg_unsafe)
+  then show ?thesis
+    by simp
+qed
+
+declare [[code drop: safe_formula]]
+lemmas safe_formula_code[code] = safe_formula.simps(1-10) safe_formula_Ands_code safe_formula.simps(12-)
+
 subsection \<open>Quantifiers and comparisons moved inward\<close>
 
 text \<open>@{text "\<exists>y. ONCE[I] \<phi>"} equals @{text "ONCE[I] (\<exists>y. \<phi>)"}, and likewise for

@@ -102,6 +102,28 @@ fun efail_nodes :: "eformula \<Rightarrow> nat" where
      efail_nodes \<alpha> + efail_nodes \<phi> + efail_nodes \<psi>"
 | "efail_nodes \<phi> = 0"
 
+text \<open>A freeze node starts with several copies of its body's initial state, and the initial state
+  of a freeze nested in the body has copies of its own. Shared, the copies take memory linear in the
+  nesting depth; traversed one by one, they take time exponential in it. @{term "reuse_at f x"}
+  is @{term f}; its trusted OCaml printing computes @{term "f x"} once and returns it for every
+  argument that is physically equal to @{term x}, which, as the generated code has no side effects,
+  is @{term "f x"} again. The traversals of the initial state (@{const efail_nodes} here, the
+  compiler @{text eof}) apply it to a freeze node's copies.\<close>
+
+definition reuse_at :: "('a \<Rightarrow> 'b) \<Rightarrow> 'a \<Rightarrow> 'a \<Rightarrow> 'b" where
+  "reuse_at f x = f"
+
+code_printing constant reuse_at \<rightharpoonup> (OCaml)
+  "(fun f x -> let a = f x in fun y -> if y == x then a else f y)"
+
+lemma efail_nodes_EFrz_code:
+  "efail_nodes (EFrz p m \<phi> \<psi> jfrz jpsi0 jphi \<alpha>s \<rho> w pR tq rb d po ng lv \<rho>L sx cS \<rho>S \<rho>E) =
+     (let e = reuse_at efail_nodes \<psi> in efail_nodes \<phi> + e \<psi> + e \<rho>)"
+  by (simp add: reuse_at_def)
+
+declare [[code drop: efail_nodes]]
+lemmas efail_nodes_code[code] = efail_nodes.simps(1-14) efail_nodes_EFrz_code efail_nodes.simps(16-)
+
 subsubsection \<open>Evaluation\<close>
 
 function (sequential) eeval :: "nat \<Rightarrow> ts list \<Rightarrow> database \<Rightarrow> eformula \<Rightarrow>

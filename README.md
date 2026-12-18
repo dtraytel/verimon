@@ -193,6 +193,18 @@ evaluates as one node (`MAndRelease`). The executable monitor evaluates this nod
 sliding windows over the pending time points, one over the left tables before the oldest
 point's interval and one over the summaries in it (`EAndRelease`, `Monitor_Exec/And_Release_Window`).
 
+A freeze node starts with several copies of the initial state of its body, and a freeze nested in
+the body has copies of its own. The initial state holds one value for the copies of a node, and
+the compiler and the check for uncovered nodes treat that value once (`minit0_Frz_code` and
+`eof_MFrz_code` in `Monitor_Exec/Exec_Compiler`, `efail_nodes_EFrz_code` in
+`Monitor_Exec/Exec_Eval`). They use `reuse_at f x`, which is `f`; its trusted OCaml printing
+computes `f x` once and returns it for every argument that is physically equal to `x`. The safety
+check of a multiway conjunction checks each conjunct once (`safe_formula_Ands_code` in
+`Monitor_Exec/Exec_Preparation`). So the preparation and the initialization take time polynomial
+in the nesting depth of freezes: forty nested sinces of `tests/frz_atom.t` are checked in under a
+second. The evaluation still advances the copies separately, and with each nested freeze its time
+per time point grows by a constant factor (about 3.5 for `(alpha AND S(x)) SINCE[1,2] NOT Q(x)`).
+
 `thys/MFODL_Parser/README.md` and `thys/VeriMon_CLI/README.md` list where VeriMon's reading of
 the inputs differs from MonPoly's.
 

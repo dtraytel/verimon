@@ -221,6 +221,33 @@ termination eof
   by (relation "measure (\<lambda>(n, ks, cs, \<phi>). size \<phi>)")
     (auto simp: termination_simp dest!: set_zip_rightD)
 
+text \<open>The initial state of a freeze node holds one value for all copies of its body's initial
+  state, and the compiler compiles that value once (@{const reuse_at}).\<close>
+
+lemma minit0_Frz_code:
+  "minit0 n (Formula.Frz p \<phi> \<psi>) = (let m\<psi> = minit0 n \<psi> in
+     MFrz p (Formula.nfv \<phi>) (Formula.fv_list \<phi>) (minit0 (Formula.nfv \<phi>) \<phi>) m\<psi> 0 0 0 []
+       m\<psi> 0 0 [] [] (past_reach \<psi>) (safe_letrec (p, Formula.nfv \<phi>) \<psi> \<le> RNonFutu)
+       (neg_pred (p, Formula.nfv \<phi>) \<psi>) None m\<psi>
+       (frz_sep_init (p, Formula.nfv \<phi>) \<psi>) (Formula.fv_list \<psi>) m\<psi> m\<psi>)"
+  by (simp add: Let_def)
+
+declare [[code drop: minit0]]
+lemmas minit0_code[code] = default_maux.minit0.simps(1-4) minit0_Frz_code default_maux.minit0.simps(6-)
+
+lemma eof_MFrz_code:
+  "eof n ks cs (MFrz p m kks \<phi> \<psi> jfrz jpsi0 jphi \<alpha>s \<rho> w pR tq rb d po ng lv \<rho>L sx cS \<rho>S \<rho>E) =
+     (if ecols kks = [0..<m] \<and> \<alpha>s = [] \<and> rb = [] \<and> cS = ks \<and>
+         (case sx of FSSep _ _ _ _ _ _ _ _ \<Rightarrow> False | _ \<Rightarrow> True)
+      then (let e = reuse_at (eof n ks cs) \<psi> in
+        EFrz p m (eof m kks [0..<m] \<phi>) (e \<psi>) jfrz jpsi0 jphi []
+          (e \<rho>) w pR tq [] d po ng lv (e \<rho>L) sx cs (e \<rho>S) (e \<rho>E))
+      else EFail)"
+  by (simp only: eof.simps(16) reuse_at_def Let_def)
+
+declare [[code drop: eof]]
+lemmas eof_code[code] = eof.simps(1-15) eof_MFrz_code eof.simps(17-)
+
 lemma Rep_mbuf_t_empty[simp]: "Rep_mbuf_t mbuf_t_empty = []"
   by (rule mbuf_t_empty.rep_eq)
 

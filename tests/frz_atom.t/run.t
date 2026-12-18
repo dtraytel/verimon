@@ -194,3 +194,18 @@ verdicts of their hand-written forms, monitorable as they are.
   @2 (time point 2): (1,1)
   @1 (time point 1): (1) (2)
   @2 (time point 2): (1)
+
+Nested sinces whose left operands are conjunctions give freezes nested in the bodies of freezes.
+A freeze node starts with several copies of its body's initial state; the initial state holds one
+value for them, which the compiler and the check for uncovered nodes treat once, and the safety
+check of a conjunction checks each conjunct once.  Forty levels of the three shapes
+((alpha AND R(x,x)) AND S(x), alpha AND S(x), S(x) AND (alpha AND R(x,x)), each the left operand
+of SINCE[1,2] NOT Q(x)) are checked at once.
+
+  $ for f in a40 b40 c40; do timeout 20 verimon -sig cov.sig -formula $f.mfotl -check; done
+  The sequence of free variables is: (x)
+  The analyzed formula is monitorable.
+  The sequence of free variables is: (x)
+  The analyzed formula is monitorable.
+  The sequence of free variables is: (x)
+  The analyzed formula is monitorable.

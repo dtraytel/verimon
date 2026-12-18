@@ -57209,31 +57209,6 @@ let rec is_Var = function Var x1 -> true
                  | F2i x9 -> false
                  | I2f x10 -> false;;
 
-let rec remove_neg = function Neg phi -> phi
-                     | Pred (v, va) -> Pred (v, va)
-                     | Let (v, va, vb) -> Let (v, va, vb)
-                     | Frz (v, va, vb) -> Frz (v, va, vb)
-                     | LetPast (v, va, vb) -> LetPast (v, va, vb)
-                     | Eq (v, va) -> Eq (v, va)
-                     | Less (v, va) -> Less (v, va)
-                     | LessEq (v, va) -> LessEq (v, va)
-                     | Or (v, va) -> Or (v, va)
-                     | And (v, va) -> And (v, va)
-                     | Ands v -> Ands v
-                     | Exists (v, va) -> Exists (v, va)
-                     | Agg (v, va, vb, vc, vd) -> Agg (v, va, vb, vc, vd)
-                     | Prev (v, va) -> Prev (v, va)
-                     | Next (v, va) -> Next (v, va)
-                     | Since (v, va, vb) -> Since (v, va, vb)
-                     | Until (v, va, vb) -> Until (v, va, vb)
-                     | Trigger (v, va, vb) -> Trigger (v, va, vb)
-                     | Release (v, va, vb) -> Release (v, va, vb)
-                     | MatchF (v, va) -> MatchF (v, va)
-                     | MatchP (v, va) -> MatchP (v, va)
-                     | TP v -> TP v
-                     | TS v -> TS v
-                     | LetRec (v, va, vb) -> LetRec (v, va, vb);;
-
 let rec safe_dual
   conjoined safety_pred phi i psi =
     (if memL i zero_nata && memR i zero_nata
@@ -57436,7 +57411,20 @@ let rec safe_formula
     | Ands l ->
         (let (pos, neg) = partition safe_formula l in
           not (null pos) &&
-            (list_all safe_formula (mapa remove_neg neg) &&
+            (list_all
+               (fun a ->
+                 (match a with Pred (_, _) -> false | Let (_, _, _) -> false
+                   | Frz (_, _, _) -> false | LetPast (_, _, _) -> false
+                   | Eq (_, _) -> false | Less (_, _) -> false
+                   | LessEq (_, _) -> false | Neg aa -> safe_formula aa
+                   | Or (_, _) -> false | And (_, _) -> false | Ands _ -> false
+                   | Exists (_, _) -> false | Agg (_, _, _, _, _) -> false
+                   | Prev (_, _) -> false | Next (_, _) -> false
+                   | Since (_, _, _) -> false | Until (_, _, _) -> false
+                   | Trigger (_, _, _) -> false | Release (_, _, _) -> false
+                   | MatchF (_, _) -> false | MatchP (_, _) -> false
+                   | TP _ -> false | TS _ -> false | LetRec (_, _, _) -> false))
+               neg &&
               nat_subset
                 (sup_setb
                   (finite_UNIV_nat, cenum_nat, ceq_nat, cproper_interval_nat,
@@ -58232,6 +58220,31 @@ let rec mtrm_of_trm = function Var x -> MVar x
                       | F2i v -> failwith "undefined"
                       | I2f v -> failwith "undefined";;
 
+let rec remove_neg = function Neg phi -> phi
+                     | Pred (v, va) -> Pred (v, va)
+                     | Let (v, va, vb) -> Let (v, va, vb)
+                     | Frz (v, va, vb) -> Frz (v, va, vb)
+                     | LetPast (v, va, vb) -> LetPast (v, va, vb)
+                     | Eq (v, va) -> Eq (v, va)
+                     | Less (v, va) -> Less (v, va)
+                     | LessEq (v, va) -> LessEq (v, va)
+                     | Or (v, va) -> Or (v, va)
+                     | And (v, va) -> And (v, va)
+                     | Ands v -> Ands v
+                     | Exists (v, va) -> Exists (v, va)
+                     | Agg (v, va, vb, vc, vd) -> Agg (v, va, vb, vc, vd)
+                     | Prev (v, va) -> Prev (v, va)
+                     | Next (v, va) -> Next (v, va)
+                     | Since (v, va, vb) -> Since (v, va, vb)
+                     | Until (v, va, vb) -> Until (v, va, vb)
+                     | Trigger (v, va, vb) -> Trigger (v, va, vb)
+                     | Release (v, va, vb) -> Release (v, va, vb)
+                     | MatchF (v, va) -> MatchF (v, va)
+                     | MatchP (v, va) -> MatchP (v, va)
+                     | TP v -> TP v
+                     | TS v -> TS v
+                     | LetRec (v, va, vb) -> LetRec (v, va, vb);;
+
 let rec to_mregex_exec
   x0 xs = match x0, xs with Skip n, xs -> (MSkip n, xs)
     | Test phi, xs ->
@@ -58469,16 +58482,17 @@ let rec minit0
         MLet (p, nfv phi, fvi_list zero_nata phi, minit0 (nfv phi) phi,
                minit0 n psi)
     | n, Frz (p, phi, psi) ->
-        MFrz (p, nfv phi, fvi_list zero_nata phi, minit0 (nfv phi) phi,
-               minit0 n psi, zero_nata, zero_nata, zero_nata, [], minit0 n psi,
-               zero_nata, zero_nata, [], [], past_reach psi,
-               less_eq_rec_mode (safe_letrec (p, nfv phi) psi) RNonFutu,
-               neg_pred (p, nfv phi) psi, None, minit0 n psi,
-               frz_sep_init
-                 ((ceq_list ceq_event_data),
-                   (ccompare_list ccompare_event_data), set_impl_list)
-                 (p, nfv phi) psi,
-               fvi_list zero_nata psi, minit0 n psi, minit0 n psi)
+        (let m_psi = minit0 n psi in
+          MFrz (p, nfv phi, fvi_list zero_nata phi, minit0 (nfv phi) phi, m_psi,
+                 zero_nata, zero_nata, zero_nata, [], m_psi, zero_nata,
+                 zero_nata, [], [], past_reach psi,
+                 less_eq_rec_mode (safe_letrec (p, nfv phi) psi) RNonFutu,
+                 neg_pred (p, nfv phi) psi, None, m_psi,
+                 frz_sep_init
+                   ((ceq_list ceq_event_data),
+                     (ccompare_list ccompare_event_data), set_impl_list)
+                   (p, nfv phi) psi,
+                 fvi_list zero_nata psi, m_psi, m_psi))
     | n, LetPast (p, phi, psi) ->
         MLetPast
           (p, nfv phi, fvi_list zero_nata phi, minit0 (nfv phi) phi,
@@ -58600,8 +58614,8 @@ false, fvi_list zero_nata psia, minit0 n psia, ([], []))
               mapa (fvi_list zero_nata) phi_s, mr,
               mregex_sorted_list_of_set (lPDs mr), mapa (minit0 n) phi_s,
               replicate (size_lista phi_s) [], [], zero_nata, []))
-    | n, TP t -> MTP (mtrm_of_trm t, zero_nata)
-    | n, TS t -> MTS (mtrm_of_trm t)
+    | n, TP ta -> MTP (mtrm_of_trm ta, zero_nata)
+    | n, TS ta -> MTS (mtrm_of_trm ta)
     | n, LetRec (p, phi, psi) ->
         MLetRec
           (p, nfv phi, fvi_list zero_nata phi, letrec_linear (p, nfv phi) phi,
@@ -59890,8 +59904,11 @@ let rec efail_nodes
     | ELet (p, m, phi, psi) -> plus_nata (efail_nodes phi) (efail_nodes psi)
     | EFrz (p, m, phi, psi, jfrz, jpsi0, jphi, alpha_s, rho, w, pR, tq, rb, d,
              po, ng, lv, rho_L, sx, cS, rho_S, rho_E)
-        -> plus_nata (plus_nata (efail_nodes phi) (efail_nodes psi))
-             (efail_nodes rho)
+        -> (let e =
+              (fun f x -> let a = f x in fun y -> if y == x then a else f y)
+                efail_nodes psi
+              in
+             plus_nata (plus_nata (efail_nodes phi) (e psi)) (e rho))
     | ELetPast (p, m, phi, psi, i, buf) ->
         plus_nata (efail_nodes phi) (efail_nodes psi)
     | ETrigger (dags, pl, phi, psi, dbuf, nts, daux) ->
@@ -60356,10 +60373,13 @@ nat_subset (fvi_trm zero_nata (aggargs_f ag))
                        (match sx with FSOff -> true
                          | FSStock (_, _, _, _, _, _, _, _) -> true
                          | FSSep (_, _, _, _, _, _, _, _) -> false))))
-             then EFrz (p, m, eof m kks (upt zero_nata m) phi, eof n ks cs psi,
-                         jfrz, jpsi0, jphi, [], eof n ks cs rho, w, pR, tq, [],
-                         d, po, ng, lv, eof n ks cs rho_L, sx, cs,
-                         eof n ks cs rho_S, eof n ks cs rho_E)
+             then (let e =
+                     (fun f x -> let a = f x in fun y -> if y == x then a else f y)
+                       (eof n ks cs) psi
+                     in
+                    EFrz (p, m, eof m kks (upt zero_nata m) phi, e psi, jfrz,
+                           jpsi0, jphi, [], e rho, w, pR, tq, [], d, po, ng, lv,
+                           e rho_L, sx, cs, e rho_S, e rho_E))
              else EFail)
     | n, ks, cs, MLetPast (p, m, kks, phi, psi, i, buf) ->
         (if equal_lista equal_nat (ecols kks) (upt zero_nata m) && is_none buf
