@@ -3,6 +3,7 @@
 run, a few interleaved repetitions, and a wall-clock budget for the whole suite.
 
   python3 run_suite.py [--systems monpoly,verimon] [--bin ../../_build/default/src/verimon.exe]
+                       [--bins TAG=PATH,...]
                        [--monpoly PATH] [--reps 3] [--timeout 5] [--jobs 2] [--budget 1800]
                        [--families once,since] [--names a,b] [--out results]
 
@@ -11,8 +12,10 @@ external MonPoly (https://bitbucket.org/jshs/monpoly), which is not part of this
 --monpoly names its binary (default: $MONPOLY, else `monpoly` on the PATH); monpoly runs it
 without flags (MonPoly's own algorithm), monpoly-verified with -verified (the VeriMon 1 that
 MonPoly ships).  A system NAME:ARGS runs NAME with the extra arguments ARGS, so that one binary
-can be compared under different flags: --systems 'verimon,verimon:-index all'.  The first
-system is the reference of the report's ratios; --systems verimon runs VeriMon alone.
+can be compared under different flags: --systems 'verimon,verimon:-index all'.  A system
+NAME/TAG (also NAME/TAG:ARGS) runs the binary that --bins TAG=PATH names instead, so that two
+builds can be compared in one interleaved run: --systems verimon/old,verimon --bins old=PATH.
+The first system is the reference of the report's ratios; --systems verimon runs VeriMon alone.
 
 Each run records its wall time, the child's CPU time (user+sys, from wait4) and, for VeriMon, its
 peak RSS (VmHWM, which VeriMon prints with -mem).
@@ -183,13 +186,27 @@ def floor_entries(suite, args):
 
 def base_of(system):
     """A system is NAME or NAME:ARGS, e.g. 'verimon:-index all': NAME's program with the extra
-    arguments ARGS (split as by a shell)."""
-    return system.split(":", 1)[0]
+    arguments ARGS (split as by a shell); NAME may carry a tag, NAME/TAG, which runs the binary
+    --bins gives for TAG."""
+    return system.split(":", 1)[0].split("/", 1)[0]
+
+
+def tag_of(system):
+    head = system.split(":", 1)[0]
+    return head.split("/", 1)[1] if "/" in head else None
+
+
+def binary_for(system, args):
+    t = tag_of(system)
+    if t is not None:
+        return args.bins[t]
+    return args.bin if base_of(system) == "verimon" else args.monpoly
 
 
 def flags_for(system, entry):
     """MonPoly's filter of empty time points rejects FRZ, so a formula with FRZ runs without it."""
-    name, _, extra = system.partition(":")
+    _, _, extra = system.partition(":")
+    name = base_of(system)
     flags = list(SYSTEMS[name]) + shlex.split(extra)
     if name == "verimon":
         flags.append("-mem")
@@ -212,7 +229,7 @@ def run_formula(entry, args, systems, reps_for):
             if base_of(s).startswith("monpoly") and "LETREC" in entry["formula"]:
                 res[s]["status"] = "unmonitorable"  # not in MonPoly's grammar
                 continue
-            binary = args.bin if base_of(s) == "verimon" else args.monpoly
+            binary = binary_for(s, args)
             st, dt, h, cpu, rss = run_once(binary, flags_for(s, entry), sig, formula, log, args.timeout)
             if st == "ok":
                 res[s]["times"].append(dt)
@@ -239,6 +256,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--bin", default=os.path.join(HERE, "..", "..", "_build", "default", "src", "verimon.exe"),
                     help="the verimon binary")
+    ap.add_argument("--bins", default="",
+                    help="TAG=PATH,...: the binary of the systems NAME/TAG (e.g. verimon/old)")
     ap.add_argument("--monpoly", default=os.environ.get("MONPOLY") or shutil.which("monpoly"),
                     help="an external MonPoly binary, for the systems monpoly and monpoly-verified")
     ap.add_argument("--logs", default=os.path.join(HERE, "logs"))
@@ -255,14 +274,18 @@ def main():
     args = ap.parse_args()
     args.reps = max(1, min(3, args.reps))
     systems = args.systems.split(",")
+    args.bins = dict(b.split("=", 1) for b in args.bins.split(",") if b)
     for s in systems:
         if base_of(s) not in SYSTEMS:
-            sys.exit("unknown system %s (known: %s, each optionally with :ARGS)" % (s, ", ".join(SYSTEMS)))
+            sys.exit("unknown system %s (known: %s, each optionally with /TAG and :ARGS)" % (s, ", ".join(SYSTEMS)))
+        t = tag_of(s)
+        if t is not None and not (t in args.bins and os.path.exists(args.bins[t])):
+            sys.exit("system %s: no binary for the tag %s (pass --bins %s=PATH)" % (s, t, t))
     if len(set(systems)) < len(systems):
         sys.exit("a system is listed twice")
     if not os.path.exists(args.bin):
         sys.exit("no verimon binary at %s: run `dune build` first, or pass --bin" % args.bin)
-    if any(base_of(s).startswith("monpoly") for s in systems) and not (args.monpoly and os.path.exists(args.monpoly)):
+    if any(base_of(s).startswith("monpoly") and tag_of(s) is None for s in systems) and not (args.monpoly and os.path.exists(args.monpoly)):
         sys.exit("no MonPoly binary: install MonPoly (https://bitbucket.org/jshs/monpoly) and pass "
                  "--monpoly PATH or set $MONPOLY, or run --systems verimon")
     suite = read_suite(args.suite)

@@ -1021,7 +1021,14 @@ lemma trig_ff_cases:
   using assms by (simp add: trig_ff_def Let_def)
 
 text \<open>The rules propagate range restrictions (Mueller's thesis, Sect. 5.3.4), freezing instead of
-copying a conjunct. Unlike @{method auto}, @{method safe} scales to the many sequential equations.\<close>
+copying a conjunct. Where the conjunct @{text \<alpha>} holds at the current time point, the body of the
+freeze has the frozen atom in its place, which holds there exactly where @{text \<alpha>} does; so
+@{text \<alpha>} occurs once in the result, and nested freezes do not double its size. In
+@{text "(\<alpha> \<and> \<gamma>) S I \<beta>"}, the conjunct frozen into @{text \<beta>} also holds in the left operand
+at earlier time points, where the frozen atom does not stand for it. With @{text sh}, it is bound
+once with @{const Let} to a fresh predicate, as in @{const trig0}, and that predicate's atom is both
+the frozen formula and the conjunct in the left operand; otherwise it is copied. Unlike
+@{method auto}, @{method safe} scales to the many sequential equations.\<close>
 
 function (sequential) rewrite :: "'a formula \<Rightarrow> argpos \<Rightarrow> 'a formula"
   where
@@ -1033,14 +1040,14 @@ function (sequential) rewrite :: "'a formula \<Rightarrow> argpos \<Rightarrow> 
 | "rewrite (And \<alpha> (Release \<beta> I \<gamma>)) t =
       (if prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>
        then let \<alpha>' = rewrite \<alpha> Same; q = frz_name [\<alpha>, \<beta>, \<gamma>]; q\<alpha> = frz_atom q (nfv \<alpha>) in
-         Frz q \<alpha>' (And \<alpha>' (Release (rewrite (And q\<alpha> \<beta>) Same) I (rewrite (And q\<alpha> \<gamma>) Same)))
+         Frz q \<alpha>' (And q\<alpha> (Release (rewrite (And q\<alpha> \<beta>) Same) I (rewrite (And q\<alpha> \<gamma>) Same)))
        else let \<alpha>' = rewrite \<alpha> Same; \<beta>' = rewrite \<beta> Same;  \<gamma>' = rewrite \<gamma> Same in
          if \<not> mem I 0 \<and> is_FF \<beta> then rel_ff \<alpha>' \<beta>' I \<gamma>' else And \<alpha>' (Release \<beta>' I \<gamma>'))"
 
 | "rewrite (And \<alpha> (Trigger \<beta> I \<gamma>)) t =
       (if prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>
        then let \<alpha>' = rewrite \<alpha> Same; q = frz_name [\<alpha>, \<beta>, \<gamma>]; q\<alpha> = frz_atom q (nfv \<alpha>) in
-         Frz q \<alpha>' (And \<alpha>' (trig0 (rewrite (And q\<alpha> \<beta>) Same) I (rewrite (And q\<alpha> \<gamma>) Same)))
+         Frz q \<alpha>' (And q\<alpha> (trig0 (rewrite (And q\<alpha> \<beta>) Same) I (rewrite (And q\<alpha> \<gamma>) Same)))
        else let \<alpha>' = rewrite \<alpha> Same; \<beta>' = rewrite \<beta> Same;  \<gamma>' = rewrite \<gamma> Same in
          if \<not> mem I 0 \<and> is_FF \<beta> then trig_ff \<alpha>' \<beta>' I \<gamma>'
          else if mem I 0 \<and> \<not> safe_formula (project \<alpha>') then And (trig0 \<beta>' I \<gamma>') \<alpha>'
@@ -1059,43 +1066,43 @@ function (sequential) rewrite :: "'a formula \<Rightarrow> argpos \<Rightarrow> 
 | "rewrite (And \<alpha> (Since \<beta> I \<gamma>)) t =
       (if prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>
        then let \<alpha>' = rewrite \<alpha> Same; q = frz_name [\<alpha>, \<beta>, \<gamma>]; q\<alpha> = frz_atom q (nfv \<alpha>) in
-         Frz q \<alpha>' (And \<alpha>' (Since (rewrite (And q\<alpha> \<beta>) Same) I (rewrite \<gamma> Same)))
+         Frz q \<alpha>' (And q\<alpha> (Since (rewrite (And q\<alpha> \<beta>) Same) I (rewrite \<gamma> Same)))
        else if prop_cond \<alpha> \<gamma> \<and> frz_ok \<alpha>
        then let \<alpha>' = rewrite \<alpha> Same; q = frz_name [\<alpha>, \<beta>, \<gamma>]; q\<alpha> = frz_atom q (nfv \<alpha>) in
-         Frz q \<alpha>' (And \<alpha>' (Since (rewrite \<beta> Same) I (rewrite (And q\<alpha> \<gamma>) Same)))
+         Frz q \<alpha>' (And q\<alpha> (Since (rewrite \<beta> Same) I (rewrite (And q\<alpha> \<gamma>) Same)))
        else let \<alpha>' = rewrite \<alpha> Same; \<beta>' = rewrite \<beta> Same;  \<gamma>' = rewrite \<gamma> Same in And \<alpha>' (Since \<beta>' I \<gamma>'))"
 
 | "rewrite (And \<alpha> (Until \<beta> I \<gamma>)) t =
       (if prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>
        then let \<alpha>' = rewrite \<alpha> Same; q = frz_name [\<alpha>, \<beta>, \<gamma>]; q\<alpha> = frz_atom q (nfv \<alpha>) in
-         Frz q \<alpha>' (And \<alpha>' (Until (rewrite (And q\<alpha> \<beta>) Same) I (rewrite \<gamma> Same)))
+         Frz q \<alpha>' (And q\<alpha> (Until (rewrite (And q\<alpha> \<beta>) Same) I (rewrite \<gamma> Same)))
        else if prop_cond \<alpha> \<gamma> \<and> frz_ok \<alpha>
        then let \<alpha>' = rewrite \<alpha> Same; q = frz_name [\<alpha>, \<beta>, \<gamma>]; q\<alpha> = frz_atom q (nfv \<alpha>) in
-         Frz q \<alpha>' (And \<alpha>' (Until (rewrite \<beta> Same) I (rewrite (And q\<alpha> \<gamma>) Same)))
+         Frz q \<alpha>' (And q\<alpha> (Until (rewrite \<beta> Same) I (rewrite (And q\<alpha> \<gamma>) Same)))
        else let \<alpha>' = rewrite \<alpha> Same; \<beta>' = rewrite \<beta> Same;  \<gamma>' = rewrite \<gamma> Same in And \<alpha>' (Until \<beta>' I \<gamma>'))"
 
 | "rewrite (And \<alpha> (Once I \<beta>)) t =
       (if prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>
        then let \<alpha>' = rewrite \<alpha> Same; q = frz_name [\<alpha>, \<beta>]; q\<alpha> = frz_atom q (nfv \<alpha>) in
-         Frz q \<alpha>' (And \<alpha>' (Once I (rewrite (And q\<alpha> \<beta>) Same)))
+         Frz q \<alpha>' (And q\<alpha> (Once I (rewrite (And q\<alpha> \<beta>) Same)))
        else let \<alpha>' = rewrite \<alpha> Same; \<beta>' = rewrite \<beta> Same in And \<alpha>' (Once I \<beta>'))"
 
 | "rewrite (And \<alpha> (Eventually I \<beta>)) t =
       (if prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>
        then let \<alpha>' = rewrite \<alpha> Same; q = frz_name [\<alpha>, \<beta>]; q\<alpha> = frz_atom q (nfv \<alpha>) in
-         Frz q \<alpha>' (And \<alpha>' (Eventually I (rewrite (And q\<alpha> \<beta>) Same)))
+         Frz q \<alpha>' (And q\<alpha> (Eventually I (rewrite (And q\<alpha> \<beta>) Same)))
        else let \<alpha>' = rewrite \<alpha> Same; \<beta>' = rewrite \<beta> Same in And \<alpha>' (Eventually I \<beta>'))"
 
 | "rewrite (And \<alpha> (Historically I \<beta>)) t =
       (if prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>
        then let \<alpha>' = rewrite \<alpha> Same; q = frz_name [\<alpha>, \<beta>]; q\<alpha> = frz_atom q (nfv \<alpha>) in
-         Frz q \<alpha>' (And \<alpha>' (Historically I (rewrite (And q\<alpha> \<beta>) Same)))
+         Frz q \<alpha>' (And q\<alpha> (Historically I (rewrite (And q\<alpha> \<beta>) Same)))
        else let \<alpha>' = rewrite \<alpha> Same; \<beta>' = rewrite \<beta> Same in And \<alpha>' (Historically I \<beta>'))"
 
 | "rewrite (And \<alpha> (Always I \<beta>)) t =
       (if prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>
        then let \<alpha>' = rewrite \<alpha> Same; q = frz_name [\<alpha>, \<beta>]; q\<alpha> = frz_atom q (nfv \<alpha>) in
-         Frz q \<alpha>' (And \<alpha>' (Always I (rewrite (And q\<alpha> \<beta>) Same)))
+         Frz q \<alpha>' (And q\<alpha> (Always I (rewrite (And q\<alpha> \<beta>) Same)))
        else let \<alpha>' = rewrite \<alpha> Same; \<beta>' = rewrite \<beta> Same in And \<alpha>' (Always I \<beta>'))"
 
 | "rewrite (And \<alpha> (Prev I \<beta>)) t =
@@ -1110,14 +1117,20 @@ function (sequential) rewrite :: "'a formula \<Rightarrow> argpos \<Rightarrow> 
 
 (* the Swapped cases only for intervals containing 0, so as not to delay the monitor *)
 | "rewrite (Since (And \<alpha> \<gamma>) I \<beta>) t =
-             (let l = rewrite (And \<alpha> \<gamma>) Same in
-              if t=Same \<and> \<not> mem I 0 \<and> prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>
-              then let q = frz_name [\<alpha>, \<gamma>, \<beta>]; q\<alpha> = frz_atom q (nfv \<alpha>) in
-                Frz q (rewrite \<alpha> Same) (Since l I (rewrite (And q\<alpha> \<beta>) Same))
+             (if t=Same \<and> \<not> mem I 0 \<and> prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>
+              then let \<alpha>' = rewrite \<alpha> Same; q = frz_name [\<alpha>, \<gamma>, \<beta>]; q\<alpha> = frz_atom q (nfv \<alpha>);
+                  r = rewrite (And q\<alpha> \<beta>) Same in
+                if sh \<and> shareable \<alpha>' then let p = frz_name [q\<alpha>, \<alpha>, \<gamma>, \<beta>]; p\<alpha> = frz_atom p (nfv \<alpha>) in
+                  Let p \<alpha>' (Frz q p\<alpha> (Since (rewrite (And p\<alpha> \<gamma>) Same) I r))
+                else Frz q \<alpha>' (Since (rewrite (And \<alpha> \<gamma>) Same) I r)
               else if t=Same \<and> \<not> mem I 0 \<and> prop_cond \<gamma> \<beta> \<and> frz_ok \<gamma>
-              then let q = frz_name [\<alpha>, \<gamma>, \<beta>]; q\<gamma> = frz_atom q (nfv \<gamma>) in
-                Frz q (rewrite \<gamma> Same) (Since l I (rewrite (And q\<gamma> \<beta>) Same))
-              else let r = if t=Swapped \<and> mem I 0 \<and> bounded I \<and> prop_cond \<alpha> \<beta> then rewrite (And (Once (init_ivl I) \<alpha>) \<beta>) Same
+              then let \<gamma>' = rewrite \<gamma> Same; q = frz_name [\<alpha>, \<gamma>, \<beta>]; q\<gamma> = frz_atom q (nfv \<gamma>);
+                  r = rewrite (And q\<gamma> \<beta>) Same in
+                if sh \<and> shareable \<gamma>' then let p = frz_name [q\<gamma>, \<alpha>, \<gamma>, \<beta>]; p\<gamma> = frz_atom p (nfv \<gamma>) in
+                  Let p \<gamma>' (Frz q p\<gamma> (Since (rewrite (And \<alpha> p\<gamma>) Same) I r))
+                else Frz q \<gamma>' (Since (rewrite (And \<alpha> \<gamma>) Same) I r)
+              else let l = rewrite (And \<alpha> \<gamma>) Same;
+                  r = if t=Swapped \<and> mem I 0 \<and> bounded I \<and> prop_cond \<alpha> \<beta> then rewrite (And (Once (init_ivl I) \<alpha>) \<beta>) Same
                       else if t=Swapped \<and> mem I 0 \<and> bounded I \<and> prop_cond \<gamma> \<beta> then rewrite (And (Once (init_ivl I) \<gamma>) \<beta>) Same
                       else rewrite \<beta> Same
               in fix_r (Since l I r) t)"
@@ -1183,6 +1196,53 @@ termination
     (auto simp add:  shift_size not_zero ands_size map_cong termination_simp
       elim!: not_swapped)
 
+text \<open>The five outcomes of the rule for a since whose left operand is a conjunction.\<close>
+
+lemma rewrite_Since_frz_sh:
+  fixes \<gamma> :: "'a formula"
+  assumes "t = Same \<and> \<not> mem I 0 \<and> prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>" "sh \<and> shareable (rewrite \<alpha> Same)"
+  defines "q \<equiv> frz_name [\<alpha>, \<gamma>, \<beta>]"
+  defines "p \<equiv> frz_name [frz_atom q (nfv \<alpha>), \<alpha>, \<gamma>, \<beta>]"
+  shows "rewrite (Since (And \<alpha> \<gamma>) I \<beta>) t = Let p (rewrite \<alpha> Same) (Frz q (frz_atom p (nfv \<alpha>))
+    (Since (rewrite (And (frz_atom p (nfv \<alpha>)) \<gamma>) Same) I (rewrite (And (frz_atom q (nfv \<alpha>)) \<beta>) Same)))"
+  unfolding q_def p_def by (simp only: rewrite.simps(14) Let_def if_P[OF assms(1)] if_P[OF assms(2)])
+
+lemma rewrite_Since_frz:
+  fixes \<gamma> :: "'a formula"
+  assumes "t = Same \<and> \<not> mem I 0 \<and> prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>" "\<not> (sh \<and> shareable (rewrite \<alpha> Same))"
+  defines "q \<equiv> frz_name [\<alpha>, \<gamma>, \<beta>]"
+  shows "rewrite (Since (And \<alpha> \<gamma>) I \<beta>) t = Frz q (rewrite \<alpha> Same)
+    (Since (rewrite (And \<alpha> \<gamma>) Same) I (rewrite (And (frz_atom q (nfv \<alpha>)) \<beta>) Same))"
+  unfolding q_def by (simp only: rewrite.simps(14) Let_def if_P[OF assms(1)] if_not_P[OF assms(2)])
+
+lemma rewrite_Since_frz2_sh:
+  assumes "\<not> (t = Same \<and> \<not> mem I 0 \<and> prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>)"
+    "t = Same \<and> \<not> mem I 0 \<and> prop_cond \<gamma> \<beta> \<and> frz_ok \<gamma>" "sh \<and> shareable (rewrite \<gamma> Same)"
+  defines "q \<equiv> frz_name [\<alpha>, \<gamma>, \<beta>]"
+  defines "p \<equiv> frz_name [frz_atom q (nfv \<gamma>), \<alpha>, \<gamma>, \<beta>]"
+  shows "rewrite (Since (And \<alpha> \<gamma>) I \<beta>) t = Let p (rewrite \<gamma> Same) (Frz q (frz_atom p (nfv \<gamma>))
+    (Since (rewrite (And \<alpha> (frz_atom p (nfv \<gamma>))) Same) I (rewrite (And (frz_atom q (nfv \<gamma>)) \<beta>) Same)))"
+  unfolding q_def p_def
+  by (simp only: rewrite.simps(14) Let_def if_not_P[OF assms(1)] if_P[OF assms(2)] if_P[OF assms(3)])
+
+lemma rewrite_Since_frz2:
+  assumes "\<not> (t = Same \<and> \<not> mem I 0 \<and> prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>)"
+    "t = Same \<and> \<not> mem I 0 \<and> prop_cond \<gamma> \<beta> \<and> frz_ok \<gamma>" "\<not> (sh \<and> shareable (rewrite \<gamma> Same))"
+  defines "q \<equiv> frz_name [\<alpha>, \<gamma>, \<beta>]"
+  shows "rewrite (Since (And \<alpha> \<gamma>) I \<beta>) t = Frz q (rewrite \<gamma> Same)
+    (Since (rewrite (And \<alpha> \<gamma>) Same) I (rewrite (And (frz_atom q (nfv \<gamma>)) \<beta>) Same))"
+  unfolding q_def
+  by (simp only: rewrite.simps(14) Let_def if_not_P[OF assms(1)] if_P[OF assms(2)] if_not_P[OF assms(3)])
+
+lemma rewrite_Since_nofrz:
+  assumes "\<not> (t = Same \<and> \<not> mem I 0 \<and> prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>)"
+    "\<not> (t = Same \<and> \<not> mem I 0 \<and> prop_cond \<gamma> \<beta> \<and> frz_ok \<gamma>)"
+  shows "rewrite (Since (And \<alpha> \<gamma>) I \<beta>) t = fix_r (Since (rewrite (And \<alpha> \<gamma>) Same) I
+    (if t=Swapped \<and> mem I 0 \<and> bounded I \<and> prop_cond \<alpha> \<beta> then rewrite (And (Once (init_ivl I) \<alpha>) \<beta>) Same
+     else if t=Swapped \<and> mem I 0 \<and> bounded I \<and> prop_cond \<gamma> \<beta> then rewrite (And (Once (init_ivl I) \<gamma>) \<beta>) Same
+     else rewrite \<beta> Same)) t"
+  by (simp only: rewrite.simps(14) Let_def if_not_P[OF assms(1)] if_not_P[OF assms(2)])
+
 
 subsection \<open>Correctness of rewriting\<close>
 
@@ -1200,6 +1260,17 @@ lemma fvi_frz_atom: "frz_ok \<alpha> \<Longrightarrow> Formula.fvi b (project (f
 
 lemma preds_frz_atom[simp]: "preds (project (frz_atom q n)) = {(q, n)}"
   by (simp add: frz_atom_def)
+
+lemma nfv_frz_atom[simp]: "nfv (frz_atom q n) = n"
+proof -
+  have "fvi 0 (frz_atom q n) = {0..<n}"
+    by (auto simp: frz_atom_def fvi_iff_fv fv_project[symmetric])
+  then show ?thesis
+    by (cases n) (auto simp: nfv_def intro!: Max_eqI)
+qed
+
+lemma frz_name_atom_neq: "frz_name (frz_atom q n # \<phi>s) \<noteq> q"
+  using frz_name_fresh[of "frz_atom q n" "frz_atom q n # \<phi>s" n] by auto
 
 lemma fvi_conj_left[simp]: "Formula.fvi b (project (conj_left \<gamma> \<beta>)) =
     Formula.fvi b (project \<gamma>) \<union> Formula.fvi b (project \<beta>)"
@@ -1504,8 +1575,89 @@ qed
 lemma preds_rewrite[simp]: "preds (project (rewrite \<phi> t)) = preds (project \<phi>)"
 proof (induction \<phi> t rule: rewrite.induct)
   case (14 \<alpha> \<gamma> I \<beta> t)
+  let ?q = "frz_name [\<alpha>, \<gamma>, \<beta>]"
+  consider (a) "t = Same \<and> \<not> mem I 0 \<and> prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>"
+    | (b) "\<not> (t = Same \<and> \<not> mem I 0 \<and> prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>)"
+      "t = Same \<and> \<not> mem I 0 \<and> prop_cond \<gamma> \<beta> \<and> frz_ok \<gamma>"
+    | (c) "\<not> (t = Same \<and> \<not> mem I 0 \<and> prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>)"
+      "\<not> (t = Same \<and> \<not> mem I 0 \<and> prop_cond \<gamma> \<beta> \<and> frz_ok \<gamma>)"
+    by blast
   then show ?case
-    by (cases t) (simp_all add: Let_def once_def nfv_project frz_name_fresh Un_Diff Un_ac split: if_splits)
+  proof cases
+    case a
+    let ?qa = "frz_atom ?q (nfv \<alpha>)"
+    let ?p = "frz_name [?qa, \<alpha>, \<gamma>, \<beta>]"
+    let ?pa = "frz_atom ?p (nfv \<alpha>)"
+    have fr: "(?q, nfv \<alpha>) \<notin> preds (project \<beta>)" "(?q, nfv \<alpha>) \<notin> preds (project \<gamma>)"
+      "(?p, nfv \<alpha>) \<notin> preds (project \<beta>)" "(?p, nfv \<alpha>) \<notin> preds (project \<gamma>)"
+      by (simp_all add: frz_name_fresh)
+    have pq: "?p \<noteq> ?q"
+      by (rule frz_name_atom_neq)
+    have r: "preds (project (rewrite (And ?qa \<beta>) Same)) = insert (?q, nfv \<alpha>) (preds (project \<beta>))"
+      using "14.IH"(2)[OF a refl refl refl] by simp
+    have h\<alpha>: "preds (project (rewrite \<alpha> Same)) = preds (project \<alpha>)"
+      using "14.IH"(1)[OF a] by simp
+    show ?thesis
+    proof (cases "sh \<and> shareable (rewrite \<alpha> Same)")
+      case True
+      have eq: "rewrite (Since (And \<alpha> \<gamma>) I \<beta>) t = Let ?p (rewrite \<alpha> Same)
+        (Frz ?q ?pa (Since (rewrite (And ?pa \<gamma>) Same) I (rewrite (And ?qa \<beta>) Same)))"
+        by (rule rewrite_Since_frz_sh[OF a True])
+      have l: "preds (project (rewrite (And ?pa \<gamma>) Same)) = insert (?p, nfv \<alpha>) (preds (project \<gamma>))"
+        using "14.IH"(3)[OF a refl refl refl refl True refl refl] by simp
+      show ?thesis
+        unfolding eq using a r l h\<alpha> fr pq by (auto simp: nfv_project)
+    next
+      case False
+      have eq: "rewrite (Since (And \<alpha> \<gamma>) I \<beta>) t =
+        Frz ?q (rewrite \<alpha> Same) (Since (rewrite (And \<alpha> \<gamma>) Same) I (rewrite (And ?qa \<beta>) Same))"
+        by (rule rewrite_Since_frz[OF a False])
+      have l: "preds (project (rewrite (And \<alpha> \<gamma>) Same)) = preds (project \<alpha>) \<union> preds (project \<gamma>)"
+        using "14.IH"(4)[OF a refl refl refl refl False] by simp
+      show ?thesis
+        unfolding eq using a r l h\<alpha> fr by (auto simp: nfv_project frz_name_fresh)
+    qed
+  next
+    case b
+    let ?qg = "frz_atom ?q (nfv \<gamma>)"
+    let ?p = "frz_name [?qg, \<alpha>, \<gamma>, \<beta>]"
+    let ?pg = "frz_atom ?p (nfv \<gamma>)"
+    have fr: "(?q, nfv \<gamma>) \<notin> preds (project \<beta>)" "(?q, nfv \<gamma>) \<notin> preds (project \<alpha>)"
+      "(?p, nfv \<gamma>) \<notin> preds (project \<beta>)" "(?p, nfv \<gamma>) \<notin> preds (project \<alpha>)"
+      by (simp_all add: frz_name_fresh)
+    have pq: "?p \<noteq> ?q"
+      by (rule frz_name_atom_neq)
+    have r: "preds (project (rewrite (And ?qg \<beta>) Same)) = insert (?q, nfv \<gamma>) (preds (project \<beta>))"
+      using "14.IH"(6)[OF b refl refl refl] by simp
+    have h\<gamma>: "preds (project (rewrite \<gamma> Same)) = preds (project \<gamma>)"
+      using "14.IH"(5)[OF b] by simp
+    show ?thesis
+    proof (cases "sh \<and> shareable (rewrite \<gamma> Same)")
+      case True
+      have eq: "rewrite (Since (And \<alpha> \<gamma>) I \<beta>) t = Let ?p (rewrite \<gamma> Same)
+        (Frz ?q ?pg (Since (rewrite (And \<alpha> ?pg) Same) I (rewrite (And ?qg \<beta>) Same)))"
+        by (rule rewrite_Since_frz2_sh[OF b True])
+      have l: "preds (project (rewrite (And \<alpha> ?pg) Same)) = insert (?p, nfv \<gamma>) (preds (project \<alpha>))"
+        using "14.IH"(7)[OF b refl refl refl refl True refl refl] by simp
+      show ?thesis
+        unfolding eq using b r l h\<gamma> fr pq by (auto simp: nfv_project)
+    next
+      case False
+      have eq: "rewrite (Since (And \<alpha> \<gamma>) I \<beta>) t =
+        Frz ?q (rewrite \<gamma> Same) (Since (rewrite (And \<alpha> \<gamma>) Same) I (rewrite (And ?qg \<beta>) Same))"
+        by (rule rewrite_Since_frz2[OF b False])
+      have l: "preds (project (rewrite (And \<alpha> \<gamma>) Same)) = preds (project \<alpha>) \<union> preds (project \<gamma>)"
+        using "14.IH"(8)[OF b refl refl refl refl False] by simp
+      show ?thesis
+        unfolding eq using b r l h\<gamma> fr by (auto simp: nfv_project frz_name_fresh)
+    qed
+  next
+    case c
+    show ?thesis
+      unfolding rewrite_Since_nofrz[OF c]
+      using "14.IH"(9)[OF c] "14.IH"(10-12)[OF c refl]
+      by (cases t) (simp_all add: once_def Un_ac)
+  qed
 next
   case (15 \<alpha> \<gamma> I \<beta> t)
   then show ?case
@@ -1674,16 +1826,100 @@ next
   case (14 \<alpha> \<gamma> I \<beta> t)
   have mem0: "\<not> mem I 0 \<Longrightarrow> mem I (\<tau> \<sigma> i - \<tau> \<sigma> j) \<Longrightarrow> j \<le> i \<Longrightarrow> i \<in> {j<..i}" for j
     by (cases "j = i") auto
-  show ?case
-  proof (cases t)
-    case Same
-    with 14 mem0 show ?thesis
-      by (auto simp: Let_def frz_name_fresh; blast)
+  let ?q = "frz_name [\<alpha>, \<gamma>, \<beta>]"
+  consider (a) "t = Same \<and> \<not> mem I 0 \<and> prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>"
+    | (b) "\<not> (t = Same \<and> \<not> mem I 0 \<and> prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>)"
+      "t = Same \<and> \<not> mem I 0 \<and> prop_cond \<gamma> \<beta> \<and> frz_ok \<gamma>"
+    | (c) "\<not> (t = Same \<and> \<not> mem I 0 \<and> prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>)"
+      "\<not> (t = Same \<and> \<not> mem I 0 \<and> prop_cond \<gamma> \<beta> \<and> frz_ok \<gamma>)"
+    by blast
+  then show ?case
+  proof cases
+    case a
+    let ?qa = "frz_atom ?q (nfv \<alpha>)"
+    have h\<alpha>: "sat \<sigma> V' w j (rewrite \<alpha> Same) = sat \<sigma> V' w j \<alpha>" for V' w j
+      using "14.IH"(1)[OF a] by simp
+    have X: "sat \<sigma> V v i (rewrite (Since (And \<alpha> \<gamma>) I \<beta>) t) = (\<exists>j\<le>i. mem I (\<tau> \<sigma> i - \<tau> \<sigma> j) \<and>
+      (sat \<sigma> V v i \<alpha> \<and> sat \<sigma> V v j \<beta>) \<and> (\<forall>k \<in> {j<..i}. sat \<sigma> V v k \<alpha> \<and> sat \<sigma> V v k \<gamma>))"
+    proof (cases "sh \<and> shareable (rewrite \<alpha> Same)")
+      case True
+      let ?p = "frz_name [?qa, \<alpha>, \<gamma>, \<beta>]"
+      let ?pa = "frz_atom ?p (nfv \<alpha>)"
+      let ?V'' = "V((?p, nfv \<alpha>) \<mapsto> \<lambda>w j. sat \<sigma> V w j \<alpha>, (?q, nfv \<alpha>) \<mapsto> \<lambda>w j. sat \<sigma> V w i \<alpha>)"
+      have pq: "(?p, nfv \<alpha>) \<noteq> (?q, nfv \<alpha>)"
+        using frz_name_atom_neq by simp
+      have l: "sat \<sigma> ?V'' w j (rewrite (And ?pa \<gamma>) Same) = (sat \<sigma> V w j \<alpha> \<and> sat \<sigma> V w j \<gamma>)" for w j
+        using "14.IH"(3)[OF a refl refl refl refl True refl refl] pq by (simp add: frz_name_fresh)
+      have V'': "?V'' = V((?q, nfv \<alpha>) \<mapsto> \<lambda>w j. sat \<sigma> V w i \<alpha>, (?p, nfv \<alpha>) \<mapsto> \<lambda>w j. sat \<sigma> V w j \<alpha>)"
+        using pq by (rule fun_upd_twist)
+      have r: "sat \<sigma> ?V'' w j (rewrite (And ?qa \<beta>) Same) = (sat \<sigma> V w i \<alpha> \<and> sat \<sigma> V w j \<beta>)" for w j
+        using "14.IH"(2)[OF a refl refl refl] pq unfolding V'' by (simp add: frz_name_fresh)
+      show ?thesis
+        unfolding rewrite_Since_frz_sh[OF a True] using h\<alpha> by (simp add: l r)
+    next
+      case False
+      let ?V' = "V((?q, nfv \<alpha>) \<mapsto> \<lambda>w j. sat \<sigma> V w i \<alpha>)"
+      have l: "sat \<sigma> ?V' w j (rewrite (And \<alpha> \<gamma>) Same) = (sat \<sigma> V w j \<alpha> \<and> sat \<sigma> V w j \<gamma>)" for w j
+        using "14.IH"(4)[OF a refl refl refl refl False] by (simp add: frz_name_fresh)
+      have r: "sat \<sigma> ?V' w j (rewrite (And ?qa \<beta>) Same) = (sat \<sigma> V w i \<alpha> \<and> sat \<sigma> V w j \<beta>)" for w j
+        using "14.IH"(2)[OF a refl refl refl] sat_frz_atom[of \<alpha> "nfv \<alpha>" \<sigma> V ?q i w j]
+        by (simp add: frz_name_fresh)
+      show ?thesis
+        unfolding rewrite_Since_frz[OF a False] by (simp add: h\<alpha> l r)
+    qed
+    show ?thesis
+      unfolding X using a mem0 by (auto; blast)
   next
-    case Swapped
-    with 14 show ?thesis
-      using sat_main_8[of \<sigma> V v i \<beta> I \<alpha> \<gamma>] sat_main_8[of \<sigma> V v i \<beta> I \<gamma> \<alpha>]
-      by (auto simp: Let_def)
+    case b
+    let ?qg = "frz_atom ?q (nfv \<gamma>)"
+    have h\<gamma>: "sat \<sigma> V' w j (rewrite \<gamma> Same) = sat \<sigma> V' w j \<gamma>" for V' w j
+      using "14.IH"(5)[OF b] by simp
+    have X: "sat \<sigma> V v i (rewrite (Since (And \<alpha> \<gamma>) I \<beta>) t) = (\<exists>j\<le>i. mem I (\<tau> \<sigma> i - \<tau> \<sigma> j) \<and>
+      (sat \<sigma> V v i \<gamma> \<and> sat \<sigma> V v j \<beta>) \<and> (\<forall>k \<in> {j<..i}. sat \<sigma> V v k \<alpha> \<and> sat \<sigma> V v k \<gamma>))"
+    proof (cases "sh \<and> shareable (rewrite \<gamma> Same)")
+      case True
+      let ?p = "frz_name [?qg, \<alpha>, \<gamma>, \<beta>]"
+      let ?pg = "frz_atom ?p (nfv \<gamma>)"
+      let ?V'' = "V((?p, nfv \<gamma>) \<mapsto> \<lambda>w j. sat \<sigma> V w j \<gamma>, (?q, nfv \<gamma>) \<mapsto> \<lambda>w j. sat \<sigma> V w i \<gamma>)"
+      have pq: "(?p, nfv \<gamma>) \<noteq> (?q, nfv \<gamma>)"
+        using frz_name_atom_neq by simp
+      have l: "sat \<sigma> ?V'' w j (rewrite (And \<alpha> ?pg) Same) = (sat \<sigma> V w j \<alpha> \<and> sat \<sigma> V w j \<gamma>)" for w j
+        using "14.IH"(7)[OF b refl refl refl refl True refl refl] pq by (simp add: frz_name_fresh)
+      have V'': "?V'' = V((?q, nfv \<gamma>) \<mapsto> \<lambda>w j. sat \<sigma> V w i \<gamma>, (?p, nfv \<gamma>) \<mapsto> \<lambda>w j. sat \<sigma> V w j \<gamma>)"
+        using pq by (rule fun_upd_twist)
+      have r: "sat \<sigma> ?V'' w j (rewrite (And ?qg \<beta>) Same) = (sat \<sigma> V w i \<gamma> \<and> sat \<sigma> V w j \<beta>)" for w j
+        using "14.IH"(6)[OF b refl refl refl] pq unfolding V'' by (simp add: frz_name_fresh)
+      show ?thesis
+        unfolding rewrite_Since_frz2_sh[OF b True] using h\<gamma> by (simp add: l r)
+    next
+      case False
+      let ?V' = "V((?q, nfv \<gamma>) \<mapsto> \<lambda>w j. sat \<sigma> V w i \<gamma>)"
+      have l: "sat \<sigma> ?V' w j (rewrite (And \<alpha> \<gamma>) Same) = (sat \<sigma> V w j \<alpha> \<and> sat \<sigma> V w j \<gamma>)" for w j
+        using "14.IH"(8)[OF b refl refl refl refl False] by (simp add: frz_name_fresh)
+      have r: "sat \<sigma> ?V' w j (rewrite (And ?qg \<beta>) Same) = (sat \<sigma> V w i \<gamma> \<and> sat \<sigma> V w j \<beta>)" for w j
+        using "14.IH"(6)[OF b refl refl refl] sat_frz_atom[of \<gamma> "nfv \<gamma>" \<sigma> V ?q i w j]
+        by (simp add: frz_name_fresh)
+      show ?thesis
+        unfolding rewrite_Since_frz2[OF b False] by (simp add: h\<gamma> l r)
+    qed
+    show ?thesis
+      unfolding X using b mem0 by (auto; blast)
+  next
+    case c
+    show ?thesis
+    proof (cases t)
+      case Same
+      with c show ?thesis
+        unfolding rewrite_Since_nofrz[OF c]
+        using "14.IH"(9)[OF c] "14.IH"(12)[OF c refl] by simp
+    next
+      case Swapped
+      with c show ?thesis
+        unfolding rewrite_Since_nofrz[OF c]
+        using "14.IH"(9)[OF c] "14.IH"(10-12)[OF c refl]
+          sat_main_8[of \<sigma> V v i \<beta> I \<alpha> \<gamma>] sat_main_8[of \<sigma> V v i \<beta> I \<gamma> \<alpha>]
+        by (auto simp: Let_def)
+    qed
   qed
 next
   case (15 \<alpha> \<gamma> I \<beta> t)

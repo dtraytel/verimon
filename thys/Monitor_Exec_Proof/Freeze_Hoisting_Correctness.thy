@@ -145,6 +145,19 @@ qed (auto split: if_splits)
 
 subsection \<open>Hoisting the frozen predicate\<close>
 
+lemma fvi_conj_dedup[simp]: "Formula.fvi b (conj_dedup \<phi> \<psi>) = Formula.fvi b (Formula.And \<phi> \<psi>)"
+  by (induct \<phi> \<psi> rule: conj_dedup.induct) auto
+
+lemma sat_conj_dedup[simp]: "Formula.sat \<sigma> V v i (conj_dedup \<phi> \<psi>) = Formula.sat \<sigma> V v i (Formula.And \<phi> \<psi>)"
+  by (induct \<phi> \<psi> rule: conj_dedup.induct) auto
+
+lemma progress_conj_dedup[simp]:
+  "progress \<sigma> P (conj_dedup \<phi> \<psi>) j = progress \<sigma> P (Formula.And \<phi> \<psi>) j"
+  by (induct \<phi> \<psi> rule: conj_dedup.induct) (auto simp: min.assoc)
+
+lemma wty_conj_dedup: "S, E \<turnstile> Formula.And \<phi> \<psi> \<Longrightarrow> S, E \<turnstile> conj_dedup \<phi> \<psi>"
+  by (induct \<phi> \<psi> rule: conj_dedup.induct) (auto elim: wty_formula.cases)
+
 lemma hoist_Exists_cases:
   obtains (None) "frz_split pn (Formula.Exists t (hoist fl pn \<phi>)) = None"
     "hoist fl pn (Formula.Exists t \<phi>) = Formula.Exists t (hoist fl pn \<phi>)"
@@ -225,6 +238,10 @@ next
   then show ?case
     by (auto split: option.splits simp: Let_def intro: wty_formula.Next
       intro!: wty_frz_split_And dest: frz_split_wty)
+next
+  case (5 fl pn \<phi> \<psi>)
+  then show ?case
+    by (auto intro!: wty_conj_dedup wty_formula.And dest: wty_formulaD)
 next
   case (7 fl pn l)
   show ?case
@@ -711,7 +728,7 @@ proof (induct B \<phi> arbitrary: V v i rule: frz_rw.induct)
     using sat_Frz_now_only[of p ?\<phi>' ?\<psi>'] that by simp
   ultimately show ?case
     by (simp add: Let_def)
-qed (auto split: nat.splits)
+qed (auto simp: Let_def split: nat.splits)
 
 definition full_env :: "(Formula.name \<times> nat) list \<Rightarrow> (Formula.name \<times> nat \<rightharpoonup> nat) \<Rightarrow> nat \<Rightarrow> bool" where
   "full_env B P j \<longleftrightarrow> (\<forall>pn. pn \<notin> set B \<longrightarrow> P pn = None \<or> P pn = Some j)"
@@ -786,12 +803,28 @@ proof (induct B \<phi> arbitrary: P rule: frz_rw.induct)
     by (simp add: Let_def)
 next
   case (2 B p \<phi> \<psi>)
+  let ?\<phi>' = "frz_rw B \<phi>"
+  let ?B = "if full_now B ?\<phi>' then B else (p, Formula.nfv \<phi>) # B"
+  have \<phi>: "progress \<sigma> P ?\<phi>' j = progress \<sigma> P \<phi> j"
+    by (rule 2(1)[OF 2(3,4)])
   have "progress \<sigma> P \<phi> j \<le> j"
     by (rule progress_le_gen[OF 2(3)])
   then have pm: "pred_mapping (\<lambda>x. x \<le> j) (P((p, Formula.nfv \<phi>) \<mapsto> progress \<sigma> P \<phi> j))"
     using 2(3) by simp
+  have env: "full_env ?B (P((p, Formula.nfv \<phi>) \<mapsto> progress \<sigma> P \<phi> j)) j"
+  proof (cases "full_now B ?\<phi>'")
+    case True
+    then have "progress \<sigma> P \<phi> j = j"
+      using progress_full_now[OF 2(3,4) True, of \<sigma>] \<phi> by simp
+    with True 2(4) show ?thesis
+      by (auto simp: full_env_def)
+  next
+    case False
+    then show ?thesis
+      using full_env_Cons_upd[OF 2(4)] by simp
+  qed
   show ?case
-    using 2(1)[OF 2(3,4)] 2(2)[OF pm full_env_Cons_upd[OF 2(4)]] by (simp add: fun_upd_def)
+    using \<phi> 2(2)[OF refl pm env] by (simp add: Let_def fun_upd_def)
 qed (auto simp: o_def cong: map_cong)
 
 lemma wty_frz_rw: "S, E \<turnstile> \<phi> \<Longrightarrow> S, E \<turnstile> frz_rw B \<phi>"
@@ -812,7 +845,7 @@ next
   from 2(3) obtain E' where \<phi>: "S, E' \<turnstile> \<phi>" and \<psi>: "S((p, Formula.nfv \<phi>) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>)), E \<turnstile> \<psi>"
     by (cases rule: wty_formula.cases) auto
   show ?case
-    using wty_formula.Let[OF 2(1)[OF \<phi>]] 2(2)[OF \<psi>] by (simp add: fun_upd_def)
+    using wty_formula.Let[OF 2(1)[OF \<phi>]] 2(2)[OF refl \<psi>] by (simp add: Let_def fun_upd_def)
 next
   case (6 B l)
   show ?case

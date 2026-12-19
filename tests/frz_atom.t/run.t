@@ -1,0 +1,211 @@
+A conjunct alpha that binds the free variables of an operand of a temporal operator is frozen
+into it (rewrite in Rewriting.thy): alpha AND ONCE[1,2] NOT Q(x) becomes
+FRZ q(x) = alpha IN q(x) AND ONCE[1,2] (q(x) AND NOT Q(x)).  The atom q(x) takes the place of alpha
+also outside the operator, where it holds exactly where alpha does, so that alpha occurs once in
+the result.  Each formula below is rewritten by one of the freeze rules (ONCE, EVENTUALLY, SINCE
+and UNTIL with the conjunct frozen into either operand, RELEASE, TRIGGER, and frozen conjuncts that
+contain PAST_ALWAYS and ALWAYS, which the front end turns into a TRIGGER and a RELEASE); it comes
+with the hand-written frozen form, which is monitorable without the rewriting, and both give the
+same verdicts, with the default flags and with -nonewlastts.
+
+  $ while IFS= read -r phi && IFS= read -r psi; do
+  >   printf '%s\n' "$phi" > f.mfotl
+  >   printf '%s\n' "$psi" > g.mfotl
+  >   echo "=== $phi"
+  >   verimon -sig cov.sig -formula f.mfotl -log cov.log > f.out 2>&1
+  >   verimon -sig cov.sig -formula g.mfotl -log cov.log > g.out 2>&1
+  >   verimon -nonewlastts -sig cov.sig -formula f.mfotl -log cov.log > f2.out 2>&1
+  >   verimon -nonewlastts -sig cov.sig -formula g.mfotl -log cov.log > g2.out 2>&1
+  >   cat f.out
+  >   cmp -s f.out g.out && cmp -s f2.out g2.out && echo "same as $psi"
+  > done < pairs.txt
+  === P(x) AND ONCE[1,2] NOT Q(x)
+  @1 (time point 1): (6) (7)
+  @1 (time point 2): (7)
+  @2 (time point 3): (2) (6)
+  @4 (time point 4): (6) (8)
+  @5 (time point 5): (6) (7)
+  @10 (time point 7): (6) (8)
+  @11 (time point 8): (9)
+  same as FRZ q(x) = P(x) IN q(x) AND ONCE[1,2] (q(x) AND NOT Q(x))
+  === P(x) AND ONCE[0,2] (x > 5)
+  @0 (time point 0): (6)
+  @1 (time point 1): (6) (7)
+  @1 (time point 2): (7)
+  @2 (time point 3): (6)
+  @4 (time point 4): (6) (8)
+  @5 (time point 5): (6) (7)
+  @9 (time point 6): (8) (9)
+  @10 (time point 7): (6) (8)
+  @11 (time point 8): (9)
+  same as FRZ q(x) = P(x) IN q(x) AND ONCE[0,2] (q(x) AND x > 5)
+  === P(x) AND EVENTUALLY[1,2] NOT Q(x)
+  @0 (time point 0): (1) (6)
+  @1 (time point 1): (6)
+  @2 (time point 3): (2) (6)
+  @4 (time point 4): (6) (8)
+  @9 (time point 6): (8) (9)
+  @10 (time point 7): (8)
+  same as FRZ q(x) = P(x) IN q(x) AND EVENTUALLY[1,2] (q(x) AND NOT Q(x))
+  === P(x) AND ((x > 5) SINCE[0,3] S(x))
+  @0 (time point 0): (6)
+  @1 (time point 1): (6)
+  @2 (time point 3): (6)
+  @5 (time point 5): (6) (7)
+  @9 (time point 6): (8)
+  @10 (time point 7): (6) (8)
+  @11 (time point 8): (9)
+  same as FRZ q(x) = P(x) IN q(x) AND ((q(x) AND x > 5) SINCE[0,3] S(x))
+  === P(x) AND (S(x) SINCE[0,3] (x > 5))
+  @0 (time point 0): (6)
+  @1 (time point 1): (6) (7)
+  @1 (time point 2): (7)
+  @2 (time point 3): (6)
+  @4 (time point 4): (6) (8)
+  @5 (time point 5): (6) (7)
+  @9 (time point 6): (8) (9)
+  @10 (time point 7): (6) (8)
+  @11 (time point 8): (9)
+  same as FRZ q(x) = P(x) IN q(x) AND (S(x) SINCE[0,3] (q(x) AND x > 5))
+  === P(x) AND ((x > 5) UNTIL[0,3] S(x))
+  @0 (time point 0): (6)
+  @1 (time point 1): (7)
+  @1 (time point 2): (7)
+  @2 (time point 3): (6)
+  @4 (time point 4): (6)
+  @5 (time point 5): (6)
+  @9 (time point 6): (8) (9)
+  @10 (time point 7): (6)
+  @11 (time point 8): (9)
+  same as FRZ q(x) = P(x) IN q(x) AND ((q(x) AND x > 5) UNTIL[0,3] S(x))
+  === P(x) AND (S(x) UNTIL[1,3] (x > 5))
+  @0 (time point 0): (6)
+  @9 (time point 6): (8)
+  @10 (time point 7): (6)
+  same as FRZ q(x) = P(x) IN q(x) AND (S(x) UNTIL[1,3] (q(x) AND x > 5))
+  === P(x) AND ((x > 5) RELEASE[1,3] S(x))
+  @0 (time point 0): (6)
+  @1 (time point 1): (6) (7)
+  @1 (time point 2): (7)
+  @2 (time point 3): (6)
+  @4 (time point 4): (6) (8)
+  @5 (time point 5): (6) (7)
+  @9 (time point 6): (8) (9)
+  @10 (time point 7): (6) (8)
+  @11 (time point 8): (9)
+  same as FRZ q(x) = P(x) IN q(x) AND ((q(x) AND x > 5) RELEASE[1,3] (q(x) AND S(x)))
+  === P(x) AND ((x > 5) TRIGGER[0,3] S(x))
+  @0 (time point 0): (6)
+  @5 (time point 5): (6)
+  @9 (time point 6): (8)
+  @10 (time point 7): (6)
+  @11 (time point 8): (9)
+  same as FRZ q(x) = P(x) IN q(x) AND ((q(x) AND x > 5) TRIGGER[0,3] (q(x) AND S(x)))
+  === P(x) AND ((x > 5) TRIGGER[1,3] S(x))
+  @0 (time point 0): (1) (6)
+  @1 (time point 1): (6) (7)
+  @1 (time point 2): (7)
+  @2 (time point 3): (6)
+  @4 (time point 4): (6) (8)
+  @5 (time point 5): (6) (7)
+  @9 (time point 6): (8) (9)
+  @10 (time point 7): (6) (8)
+  @11 (time point 8): (9)
+  same as FRZ q(x) = P(x) IN q(x) AND ((q(x) AND x > 5) TRIGGER[1,3] (q(x) AND S(x)))
+  === (P(x) AND PAST_ALWAYS[0,1] P(x)) AND ONCE[1,2] NOT Q(x)
+  @1 (time point 1): (6)
+  @4 (time point 4): (6) (8)
+  @5 (time point 5): (6)
+  @10 (time point 7): (8)
+  same as FRZ q(x) = P(x) AND PAST_ALWAYS[0,1] P(x) IN q(x) AND ONCE[1,2] (q(x) AND NOT Q(x))
+  === (P(x) AND ALWAYS[0,1] P(x)) AND ONCE[1,2] NOT Q(x)
+  @2 (time point 3): (2) (6)
+  @4 (time point 4): (6)
+  @5 (time point 5): (6) (7)
+  @11 (time point 8): (9)
+  same as FRZ q(x) = P(x) AND ALWAYS[0,1] P(x) IN q(x) AND ONCE[1,2] (q(x) AND NOT Q(x))
+  === R(x,y) AND ONCE[1,2] NOT Q(y)
+  @1 (time point 1): (3,3)
+  @1 (time point 2): (2,2) (5,4)
+  @2 (time point 3): (3,3) (4,5)
+  @4 (time point 4): (2,2) (5,4)
+  @5 (time point 5): (4,5) (6,6)
+  @10 (time point 7): (6,6) (7,8)
+  @11 (time point 8): (7,8)
+  same as FRZ q(x,y) = R(x,y) IN q(x,y) AND ONCE[1,2] (q(x,y) AND NOT Q(y))
+  === (P(x) AND ONCE[1,2] NOT Q(x)) AND ONCE[1,2] NOT Q(x)
+  @1 (time point 1): (6) (7)
+  @1 (time point 2): (7)
+  @2 (time point 3): (2) (6)
+  @4 (time point 4): (6) (8)
+  @5 (time point 5): (6) (7)
+  @10 (time point 7): (6) (8)
+  @11 (time point 8): (9)
+  same as FRZ q(x) = (FRZ q(x) = P(x) IN q(x) AND ONCE[1,2] (q(x) AND NOT Q(x))) IN q(x) AND ONCE[1,2] (q(x) AND NOT Q(x))
+
+A freeze nested in the frozen conjunct: alpha is frozen once per level, and the result grows
+linearly with the depth.  At depth 9 the check and the monitor take less than a second; the
+formula is equivalent to the one of depth 1 and to the hand-written nested freezes, which are
+monitorable as they are.
+
+  $ timeout 20 verimon -sig cov.sig -formula d9.mfotl -check
+  The sequence of free variables is: (x)
+  The analyzed formula is monitorable.
+  $ timeout 20 verimon -sig cov.sig -formula d9.mfotl -log cov.log > d9.out
+  $ verimon -sig cov.sig -formula d1.mfotl -log cov.log > d1.out
+  $ verimon -no_rw -sig cov.sig -formula d9_frz.mfotl -log cov.log > d9_frz.out
+  $ cmp d1.out d9.out && cmp d1.out d9_frz.out && cat d9.out
+  @1 (time point 1): (6) (7)
+  @1 (time point 2): (7)
+  @2 (time point 3): (2) (6)
+  @4 (time point 4): (6) (8)
+  @5 (time point 5): (6) (7)
+  @10 (time point 7): (6) (8)
+  @11 (time point 8): (9)
+
+In (alpha AND gamma) SINCE[1,2] beta, the conjunct alpha frozen into beta also holds in the left
+operand at the earlier time points, where the frozen atom does not stand for it.  alpha is bound
+once with LET to a fresh predicate, whose atom is both the frozen formula and the conjunct in the
+left operand: ((P(x) AND R(x,x)) AND S(x)) SINCE[1,2] NOT Q(x) becomes LET qq(x) = P(x) AND R(x,x)
+IN FRZ q(x) = qq(x) IN (qq(x) AND S(x)) SINCE[1,2] (q(x) AND NOT Q(x)).  s7.mfotl nests this since
+seven times in alpha; s7_frz.mfotl is the same nesting written with LET and FRZ, monitorable as it
+is.  Both give the verdicts of the depth-1 formula s1.mfotl.
+
+  $ timeout 20 verimon -sig cov.sig -formula s7.mfotl -check
+  The sequence of free variables is: (x)
+  The analyzed formula is monitorable.
+  $ for f in s1 s7; do verimon -sig cov.sig -formula $f.mfotl -log h.log > $f.out; done
+  $ verimon -no_rw -sig cov.sig -formula s7_frz.mfotl -log h.log > s7_frz.out
+  $ cmp s1.out s7.out && cmp s1.out s7_frz.out && cat s7.out
+  @2 (time point 2): (1)
+  @3 (time point 3): (1)
+
+The sharing next to the shared right operand of a trigger (h2.mfotl: LET q(x) = P(x) AND S(x) IN
+(q(x) AND x > 5) TRIGGER[0,3] q(x)), and a frozen conjunct that itself contains a freeze
+(h1.mfotl): when the inner freeze becomes a LET, the atom is hoisted out of the ONCE into the
+conjunction that already has it as its left operand, and it is kept once there.  Both give the
+verdicts of their hand-written forms, monitorable as they are.
+
+  $ for f in h1 h2; do
+  >   verimon -sig cov.sig -formula $f.mfotl -log h.log > $f.out
+  >   verimon -no_rw -sig cov.sig -formula ${f}_frz.mfotl -log h.log > ${f}_frz.out
+  >   cmp $f.out ${f}_frz.out && cat $f.out
+  > done
+  @2 (time point 2): (1,1)
+  @1 (time point 1): (1) (2)
+  @2 (time point 2): (1)
+
+Nested sinces whose left operands are conjunctions give freezes nested in the bodies of freezes.
+A freeze node starts with several copies of its body's initial state; the initial state holds one
+value for them, which the compiler and the check for uncovered nodes treat once, and the safety
+check of a conjunction checks each conjunct once.  Forty levels of the three shapes
+((alpha AND R(x,x)) AND S(x), alpha AND S(x), S(x) AND (alpha AND R(x,x)), each the left operand
+of SINCE[1,2] NOT Q(x)) are checked at once.
+
+  $ for f in a40 b40 c40; do timeout 20 verimon -sig cov.sig -formula $f.mfotl -check; done
+  The sequence of free variables is: (x)
+  The analyzed formula is monitorable.
+  The sequence of free variables is: (x)
+  The analyzed formula is monitorable.
+  The sequence of free variables is: (x)
+  The analyzed formula is monitorable.

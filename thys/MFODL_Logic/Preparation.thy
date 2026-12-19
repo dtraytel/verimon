@@ -300,8 +300,9 @@ subsection \<open>Preparation function\<close>
 
 text \<open>If a type-checked formula is not monitorable and @{text rw} holds, its normalization is tried,
 then the duals and the rewriting of the normalization. The duals come first, as the rewriting would
-freeze needlessly. The rewriting shares the right operands it copies; if the result is not
-monitorable, the rewriting that copies them is tried, so that the sharing loses no formula. If none
+freeze needlessly. The rewriting shares the formulas it would copy (right operands of triggers and
+releases, the conjunct frozen into a since); if the result is not monitorable, the rewriting that
+copies them is tried, so that the sharing loses no formula. If none
 is monitorable, they are tried again with the conjuncts of the normalization in order, so that a formula that is monitorable
 without it keeps its conjuncts as they are written.\<close>
 
@@ -738,12 +739,12 @@ lemma wty_frz_atom: "S (q, n) = Some (tabulate E 0 n) \<Longrightarrow> S, E \<t
   by (auto simp: frz_atom_def tabulate_alt list.rel_map intro!: wty_formula.Pred wty_trm.Var list.rel_refl)
 
 lemma wty_frz_and:
-  assumes "S, E \<turnstile> project \<alpha>'" "(q, nfv \<alpha>') \<notin> preds (project \<alpha>')"
+  assumes "S, E \<turnstile> project \<alpha>'"
     and "S((q, nfv \<alpha>') \<mapsto> tabulate E 0 (nfv \<alpha>')), E \<turnstile> project \<psi>"
-  shows "S, E \<turnstile> project (Frz q \<alpha>' (And \<alpha>' \<psi>))"
+  shows "S, E \<turnstile> project (Frz q \<alpha>' (And (frz_atom q (nfv \<alpha>')) \<psi>))"
   unfolding project.simps
   by (rule wty_formula.Frz[where E'=E, OF assms(1)], rule wty_formula.And)
-    (use assms in \<open>simp_all add: nfv_project wty_formula_fun_upd_fresh\<close>)
+    (use assms in \<open>simp_all add: nfv_project wty_frz_atom\<close>)
 
 lemma wty_frz_atom_and:
   assumes "S, E \<turnstile> project \<beta>" "(q, n) \<notin> preds (project \<beta>)"
@@ -757,9 +758,9 @@ lemma wty_fresh_rewrite:
   by (simp add: wty_formula_fun_upd_fresh)
 
 lemma wty_frz_conj_rw:
-  assumes "S, E \<turnstile> project (rewrite sh \<alpha> Same)" "(q, nfv \<alpha>) \<notin> preds (project \<alpha>)"
+  assumes "S, E \<turnstile> project (rewrite sh \<alpha> Same)"
     "S((q, nfv \<alpha>) \<mapsto> tabulate E 0 (nfv \<alpha>)), E \<turnstile> project X"
-  shows "S, E \<turnstile> project (Frz q (rewrite sh \<alpha> Same) (And (rewrite sh \<alpha> Same) X))"
+  shows "S, E \<turnstile> project (Frz q (rewrite sh \<alpha> Same) (And (frz_atom q (nfv \<alpha>)) X))"
   using wty_frz_and[of S E "rewrite sh \<alpha> Same" q X] assms by simp
 
 lemma wty_conj_left: "S, E \<turnstile> project \<gamma> \<Longrightarrow> S, E \<turnstile> project \<beta> \<Longrightarrow> S, E \<turnstile> project (conj_left \<gamma> \<beta>)"
@@ -853,11 +854,11 @@ next
     from w1 w2 have body: "?S, E \<turnstile> project (Release (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same) I
       (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same))"
       by (auto intro!: wty_formula.intros)
-    have eq: "rewrite sh (And \<alpha> (Release \<beta> I \<gamma>)) t = Frz ?q (rewrite sh \<alpha> Same) (And (rewrite sh \<alpha> Same) (Release (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same) I
+    have eq: "rewrite sh (And \<alpha> (Release \<beta> I \<gamma>)) t = Frz ?q (rewrite sh \<alpha> Same) (And (frz_atom ?q (nfv \<alpha>)) (Release (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same) I
       (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same)))"
       using True by (simp add: Let_def)
     show ?thesis
-      unfolding eq by (rule wty_frz_conj_rw[OF "2.IH"(1)[OF True w\<alpha>] _ body]) (simp add: frz_name_fresh)
+      unfolding eq by (rule wty_frz_conj_rw[OF "2.IH"(1)[OF True w\<alpha>] body])
   next
     case False
     with 2 w\<alpha> w\<beta> w\<gamma> show ?thesis
@@ -880,11 +881,11 @@ next
     from w1 w2 have body: "?S, E \<turnstile> project (trig0 sh (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same) I
       (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same))"
       by (rule wty_trig0)
-    have eq: "rewrite sh (And \<alpha> (Trigger \<beta> I \<gamma>)) t = Frz ?q (rewrite sh \<alpha> Same) (And (rewrite sh \<alpha> Same) (trig0 sh (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same) I
+    have eq: "rewrite sh (And \<alpha> (Trigger \<beta> I \<gamma>)) t = Frz ?q (rewrite sh \<alpha> Same) (And (frz_atom ?q (nfv \<alpha>)) (trig0 sh (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same) I
       (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same)))"
       using True by (simp add: Let_def)
     show ?thesis
-      unfolding eq by (rule wty_frz_conj_rw[OF "3.IH"(1)[OF True w\<alpha>] _ body]) (simp add: frz_name_fresh)
+      unfolding eq by (rule wty_frz_conj_rw[OF "3.IH"(1)[OF True w\<alpha>] body])
   next
     case False
     with 3 w\<alpha> w\<beta> w\<gamma> show ?thesis
@@ -917,10 +918,10 @@ next
       by (rule wty_fresh_rewrite[OF "6.IH"(3)[OF a refl refl refl w\<gamma>]]) (simp add: frz_name_fresh)
     from w1 w2 have body: "?S, E \<turnstile> project (Since (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same) I (rewrite sh \<gamma> Same))"
       by (auto intro!: wty_formula.intros)
-    have eq: "rewrite sh (And \<alpha> (Since \<beta> I \<gamma>)) t = Frz ?q (rewrite sh \<alpha> Same) (And (rewrite sh \<alpha> Same) (Since (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same) I (rewrite sh \<gamma> Same)))"
+    have eq: "rewrite sh (And \<alpha> (Since \<beta> I \<gamma>)) t = Frz ?q (rewrite sh \<alpha> Same) (And (frz_atom ?q (nfv \<alpha>)) (Since (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same) I (rewrite sh \<gamma> Same)))"
       using a by (simp add: Let_def)
     show ?thesis
-      unfolding eq by (rule wty_frz_conj_rw[OF "6.IH"(1)[OF a w\<alpha>] _ body]) (simp add: frz_name_fresh)
+      unfolding eq by (rule wty_frz_conj_rw[OF "6.IH"(1)[OF a w\<alpha>] body])
   next
     case b
     have w1: "?S, E \<turnstile> project (rewrite sh \<beta> Same)"
@@ -929,10 +930,10 @@ next
       by (rule "6.IH"(6)[OF b refl refl refl wty_frz_atom_and[OF w\<gamma>]]) (simp add: frz_name_fresh)
     from w1 w2 have body: "?S, E \<turnstile> project (Since (rewrite sh \<beta> Same) I (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same))"
       by (auto intro!: wty_formula.intros)
-    have eq: "rewrite sh (And \<alpha> (Since \<beta> I \<gamma>)) t = Frz ?q (rewrite sh \<alpha> Same) (And (rewrite sh \<alpha> Same) (Since (rewrite sh \<beta> Same) I (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same)))"
+    have eq: "rewrite sh (And \<alpha> (Since \<beta> I \<gamma>)) t = Frz ?q (rewrite sh \<alpha> Same) (And (frz_atom ?q (nfv \<alpha>)) (Since (rewrite sh \<beta> Same) I (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same)))"
       using b by (simp add: Let_def)
     show ?thesis
-      unfolding eq by (rule wty_frz_conj_rw[OF "6.IH"(4)[OF b w\<alpha>] _ body]) (simp add: frz_name_fresh)
+      unfolding eq by (rule wty_frz_conj_rw[OF "6.IH"(4)[OF b w\<alpha>] body])
   next
     case c
     with 6 w\<alpha> w\<beta> w\<gamma> show ?thesis
@@ -958,10 +959,10 @@ next
       by (rule wty_fresh_rewrite[OF "7.IH"(3)[OF a refl refl refl w\<gamma>]]) (simp add: frz_name_fresh)
     from w1 w2 have body: "?S, E \<turnstile> project (Until (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same) I (rewrite sh \<gamma> Same))"
       by (auto intro!: wty_formula.intros)
-    have eq: "rewrite sh (And \<alpha> (Until \<beta> I \<gamma>)) t = Frz ?q (rewrite sh \<alpha> Same) (And (rewrite sh \<alpha> Same) (Until (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same) I (rewrite sh \<gamma> Same)))"
+    have eq: "rewrite sh (And \<alpha> (Until \<beta> I \<gamma>)) t = Frz ?q (rewrite sh \<alpha> Same) (And (frz_atom ?q (nfv \<alpha>)) (Until (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same) I (rewrite sh \<gamma> Same)))"
       using a by (simp add: Let_def)
     show ?thesis
-      unfolding eq by (rule wty_frz_conj_rw[OF "7.IH"(1)[OF a w\<alpha>] _ body]) (simp add: frz_name_fresh)
+      unfolding eq by (rule wty_frz_conj_rw[OF "7.IH"(1)[OF a w\<alpha>] body])
   next
     case b
     have w1: "?S, E \<turnstile> project (rewrite sh \<beta> Same)"
@@ -970,10 +971,10 @@ next
       by (rule "7.IH"(6)[OF b refl refl refl wty_frz_atom_and[OF w\<gamma>]]) (simp add: frz_name_fresh)
     from w1 w2 have body: "?S, E \<turnstile> project (Until (rewrite sh \<beta> Same) I (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same))"
       by (auto intro!: wty_formula.intros)
-    have eq: "rewrite sh (And \<alpha> (Until \<beta> I \<gamma>)) t = Frz ?q (rewrite sh \<alpha> Same) (And (rewrite sh \<alpha> Same) (Until (rewrite sh \<beta> Same) I (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same)))"
+    have eq: "rewrite sh (And \<alpha> (Until \<beta> I \<gamma>)) t = Frz ?q (rewrite sh \<alpha> Same) (And (frz_atom ?q (nfv \<alpha>)) (Until (rewrite sh \<beta> Same) I (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same)))"
       using b by (simp add: Let_def)
     show ?thesis
-      unfolding eq by (rule wty_frz_conj_rw[OF "7.IH"(4)[OF b w\<alpha>] _ body]) (simp add: frz_name_fresh)
+      unfolding eq by (rule wty_frz_conj_rw[OF "7.IH"(4)[OF b w\<alpha>] body])
   next
     case c
     with 7 w\<alpha> w\<beta> w\<gamma> show ?thesis
@@ -992,10 +993,10 @@ next
       by (rule "8.IH"(2)[OF True refl refl refl wty_frz_atom_and[OF w\<beta>]]) (simp add: frz_name_fresh)
     have body: "?S, E \<turnstile> project (Once I (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same))"
       using w1 by (auto simp: once_def intro!: wty_formula.intros)
-    have eq: "rewrite sh (And \<alpha> (Once I \<beta>)) t = Frz ?q (rewrite sh \<alpha> Same) (And (rewrite sh \<alpha> Same) (Once I (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same)))"
+    have eq: "rewrite sh (And \<alpha> (Once I \<beta>)) t = Frz ?q (rewrite sh \<alpha> Same) (And (frz_atom ?q (nfv \<alpha>)) (Once I (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same)))"
       using True by (simp add: Let_def)
     show ?thesis
-      unfolding eq by (rule wty_frz_conj_rw[OF "8.IH"(1)[OF True w\<alpha>] _ body]) (simp add: frz_name_fresh)
+      unfolding eq by (rule wty_frz_conj_rw[OF "8.IH"(1)[OF True w\<alpha>] body])
   next
     case False
     with 8 show ?thesis
@@ -1014,10 +1015,10 @@ next
       by (rule "9.IH"(2)[OF True refl refl refl wty_frz_atom_and[OF w\<beta>]]) (simp add: frz_name_fresh)
     have body: "?S, E \<turnstile> project (Eventually I (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same))"
       using w1 by (auto simp: eventually_def intro!: wty_formula.intros)
-    have eq: "rewrite sh (And \<alpha> (Eventually I \<beta>)) t = Frz ?q (rewrite sh \<alpha> Same) (And (rewrite sh \<alpha> Same) (Eventually I (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same)))"
+    have eq: "rewrite sh (And \<alpha> (Eventually I \<beta>)) t = Frz ?q (rewrite sh \<alpha> Same) (And (frz_atom ?q (nfv \<alpha>)) (Eventually I (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same)))"
       using True by (simp add: Let_def)
     show ?thesis
-      unfolding eq by (rule wty_frz_conj_rw[OF "9.IH"(1)[OF True w\<alpha>] _ body]) (simp add: frz_name_fresh)
+      unfolding eq by (rule wty_frz_conj_rw[OF "9.IH"(1)[OF True w\<alpha>] body])
   next
     case False
     with 9 show ?thesis
@@ -1036,10 +1037,10 @@ next
       by (rule "10.IH"(2)[OF True refl refl refl wty_frz_atom_and[OF w\<beta>]]) (simp add: frz_name_fresh)
     have body: "?S, E \<turnstile> project (Historically I (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same))"
       using w1 by (auto simp: historically_def once_def intro!: wty_formula.intros)
-    have eq: "rewrite sh (And \<alpha> (Historically I \<beta>)) t = Frz ?q (rewrite sh \<alpha> Same) (And (rewrite sh \<alpha> Same) (Historically I (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same)))"
+    have eq: "rewrite sh (And \<alpha> (Historically I \<beta>)) t = Frz ?q (rewrite sh \<alpha> Same) (And (frz_atom ?q (nfv \<alpha>)) (Historically I (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same)))"
       using True by (simp add: Let_def)
     show ?thesis
-      unfolding eq by (rule wty_frz_conj_rw[OF "10.IH"(1)[OF True w\<alpha>] _ body]) (simp add: frz_name_fresh)
+      unfolding eq by (rule wty_frz_conj_rw[OF "10.IH"(1)[OF True w\<alpha>] body])
   next
     case False
     with 10 show ?thesis
@@ -1058,10 +1059,10 @@ next
       by (rule "11.IH"(2)[OF True refl refl refl wty_frz_atom_and[OF w\<beta>]]) (simp add: frz_name_fresh)
     have body: "?S, E \<turnstile> project (Always I (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same))"
       using w1 by (auto simp: always_def eventually_def intro!: wty_formula.intros)
-    have eq: "rewrite sh (And \<alpha> (Always I \<beta>)) t = Frz ?q (rewrite sh \<alpha> Same) (And (rewrite sh \<alpha> Same) (Always I (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same)))"
+    have eq: "rewrite sh (And \<alpha> (Always I \<beta>)) t = Frz ?q (rewrite sh \<alpha> Same) (And (frz_atom ?q (nfv \<alpha>)) (Always I (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same)))"
       using True by (simp add: Let_def)
     show ?thesis
-      unfolding eq by (rule wty_frz_conj_rw[OF "11.IH"(1)[OF True w\<alpha>] _ body]) (simp add: frz_name_fresh)
+      unfolding eq by (rule wty_frz_conj_rw[OF "11.IH"(1)[OF True w\<alpha>] body])
   next
     case False
     with 11 show ?thesis
@@ -1072,8 +1073,6 @@ next
   from "14.prems" have w\<alpha>: "S, E \<turnstile> project \<alpha>" and w\<beta>: "S, E \<turnstile> project \<beta>"
     and w\<gamma>: "S, E \<turnstile> project \<gamma>"
     by auto
-  have wl: "S, E \<turnstile> project (rewrite sh (And \<alpha> \<gamma>) Same)"
-    using "14.IH"(1) w\<alpha> w\<gamma> by (auto intro!: wty_formula.intros)
   let ?q = "frz_name [\<alpha>, \<gamma>, \<beta>]"
   consider (a) "t = Same \<and> \<not> mem I 0 \<and> prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>"
     | (b) "\<not> (t = Same \<and> \<not> mem I 0 \<and> prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>)"
@@ -1084,28 +1083,94 @@ next
   then show ?case
   proof cases
     case a
+    let ?qa = "frz_atom ?q (nfv \<alpha>)"
     let ?S = "S((?q, nfv \<alpha>) \<mapsto> tabulate E 0 (nfv \<alpha>))"
-    have w1: "?S, E \<turnstile> project (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same)"
-      by (rule "14.IH"(3)[OF refl a refl refl wty_frz_atom_and[OF w\<beta>]]) (simp add: frz_name_fresh)
-    have w2: "?S, E \<turnstile> project (rewrite sh (And \<alpha> \<gamma>) Same)"
-      by (rule wty_fresh_rewrite[OF wl]) (simp add: frz_name_fresh)
-    from a w1 w2 show ?thesis
-      using "14.IH"(2)[OF refl a refl refl w\<alpha>]
-      by (auto simp: Let_def nfv_project intro!: wty_formula.Frz[where E'=E] wty_formula.Since)
+    have w\<alpha>': "S, E \<turnstile> project (rewrite sh \<alpha> Same)"
+      by (rule "14.IH"(1)[OF a w\<alpha>])
+    show ?thesis
+    proof (cases "sh \<and> shareable (rewrite sh \<alpha> Same)")
+      case True
+      let ?p = "frz_name [?qa, \<alpha>, \<gamma>, \<beta>]"
+      let ?pa = "frz_atom ?p (nfv \<alpha>)"
+      let ?S1 = "S((?p, nfv \<alpha>) \<mapsto> tabulate E 0 (nfv \<alpha>))"
+      let ?S2 = "?S1((?q, nfv \<alpha>) \<mapsto> tabulate E 0 (nfv \<alpha>))"
+      have pq: "(?p, nfv \<alpha>) \<noteq> (?q, nfv \<alpha>)"
+        using frz_name_atom_neq by simp
+      have pa: "?S2, E \<turnstile> project ?pa" "?S1, E \<turnstile> project ?pa"
+        using pq by (auto intro!: wty_frz_atom)
+      have g: "?S2, E \<turnstile> project \<gamma>"
+        by (intro wty_formula_fun_upd_fresh w\<gamma>) (simp_all add: frz_name_fresh)
+      have b: "?S1, E \<turnstile> project \<beta>"
+        by (intro wty_formula_fun_upd_fresh w\<beta>) (simp add: frz_name_fresh)
+      have w1: "?S2, E \<turnstile> project (rewrite sh (And ?pa \<gamma>) Same)"
+        by (rule "14.IH"(3)[OF a refl refl refl refl True refl refl]) (simp only: project.simps; rule wty_formula.And[OF pa(1) g])
+      have w2: "?S2, E \<turnstile> project (rewrite sh (And ?qa \<beta>) Same)"
+        by (rule "14.IH"(2)[OF a refl refl refl wty_frz_atom_and[OF b]]) (simp add: frz_name_fresh)
+      have "?S1, E \<turnstile> project (Frz ?q ?pa (Since (rewrite sh (And ?pa \<gamma>) Same) I (rewrite sh (And ?qa \<beta>) Same)))"
+        unfolding project.simps
+        by (rule wty_formula.Frz[where E'=E, OF pa(2)]) (use w1 w2 in \<open>auto simp: nfv_project intro!: wty_formula.Since\<close>)
+      then show ?thesis
+        unfolding rewrite_Since_frz_sh[OF a True] by (intro wty_share w\<alpha>') simp
+    next
+      case False
+      have w1: "?S, E \<turnstile> project (rewrite sh (And ?qa \<beta>) Same)"
+        by (rule "14.IH"(2)[OF a refl refl refl wty_frz_atom_and[OF w\<beta>]]) (simp add: frz_name_fresh)
+      have w2: "?S, E \<turnstile> project (rewrite sh (And \<alpha> \<gamma>) Same)"
+        by (rule wty_fresh_rewrite[OF "14.IH"(4)[OF a refl refl refl refl False]])
+          (auto simp: frz_name_fresh intro!: wty_formula.And w\<alpha> w\<gamma>)
+      from w1 w2 show ?thesis
+        unfolding rewrite_Since_frz[OF a False] using w\<alpha>'
+        by (auto simp: nfv_project intro!: wty_formula.Frz[where E'=E] wty_formula.Since)
+    qed
   next
     case b
+    let ?qg = "frz_atom ?q (nfv \<gamma>)"
     let ?S = "S((?q, nfv \<gamma>) \<mapsto> tabulate E 0 (nfv \<gamma>))"
-    have w1: "?S, E \<turnstile> project (rewrite sh (And (frz_atom ?q (nfv \<gamma>)) \<beta>) Same)"
-      by (rule "14.IH"(5)[OF refl b refl refl wty_frz_atom_and[OF w\<beta>]]) (simp add: frz_name_fresh)
-    have w2: "?S, E \<turnstile> project (rewrite sh (And \<alpha> \<gamma>) Same)"
-      by (rule wty_fresh_rewrite[OF wl]) (simp add: frz_name_fresh)
-    from b w1 w2 show ?thesis
-      using "14.IH"(4)[OF refl b refl refl w\<gamma>]
-      by (auto simp: Let_def nfv_project intro!: wty_formula.Frz[where E'=E] wty_formula.Since)
+    have w\<gamma>': "S, E \<turnstile> project (rewrite sh \<gamma> Same)"
+      by (rule "14.IH"(5)[OF b w\<gamma>])
+    show ?thesis
+    proof (cases "sh \<and> shareable (rewrite sh \<gamma> Same)")
+      case True
+      let ?p = "frz_name [?qg, \<alpha>, \<gamma>, \<beta>]"
+      let ?pg = "frz_atom ?p (nfv \<gamma>)"
+      let ?S1 = "S((?p, nfv \<gamma>) \<mapsto> tabulate E 0 (nfv \<gamma>))"
+      let ?S2 = "?S1((?q, nfv \<gamma>) \<mapsto> tabulate E 0 (nfv \<gamma>))"
+      have pq: "(?p, nfv \<gamma>) \<noteq> (?q, nfv \<gamma>)"
+        using frz_name_atom_neq by simp
+      have pg: "?S2, E \<turnstile> project ?pg" "?S1, E \<turnstile> project ?pg"
+        using pq by (auto intro!: wty_frz_atom)
+      have a: "?S2, E \<turnstile> project \<alpha>"
+        by (intro wty_formula_fun_upd_fresh w\<alpha>) (simp_all add: frz_name_fresh)
+      have b': "?S1, E \<turnstile> project \<beta>"
+        by (intro wty_formula_fun_upd_fresh w\<beta>) (simp add: frz_name_fresh)
+      have w1: "?S2, E \<turnstile> project (rewrite sh (And \<alpha> ?pg) Same)"
+        by (rule "14.IH"(7)[OF b refl refl refl refl True refl refl]) (simp only: project.simps; rule wty_formula.And[OF a pg(1)])
+      have w2: "?S2, E \<turnstile> project (rewrite sh (And ?qg \<beta>) Same)"
+        by (rule "14.IH"(6)[OF b refl refl refl wty_frz_atom_and[OF b']]) (simp add: frz_name_fresh)
+      have "?S1, E \<turnstile> project (Frz ?q ?pg (Since (rewrite sh (And \<alpha> ?pg) Same) I (rewrite sh (And ?qg \<beta>) Same)))"
+        unfolding project.simps
+        by (rule wty_formula.Frz[where E'=E, OF pg(2)]) (use w1 w2 in \<open>auto simp: nfv_project intro!: wty_formula.Since\<close>)
+      then show ?thesis
+        unfolding rewrite_Since_frz2_sh[OF b True] by (intro wty_share w\<gamma>') simp
+    next
+      case False
+      have w1: "?S, E \<turnstile> project (rewrite sh (And ?qg \<beta>) Same)"
+        by (rule "14.IH"(6)[OF b refl refl refl wty_frz_atom_and[OF w\<beta>]]) (simp add: frz_name_fresh)
+      have w2: "?S, E \<turnstile> project (rewrite sh (And \<alpha> \<gamma>) Same)"
+        by (rule wty_fresh_rewrite[OF "14.IH"(8)[OF b refl refl refl refl False]])
+          (auto simp: frz_name_fresh intro!: wty_formula.And w\<alpha> w\<gamma>)
+      from w1 w2 show ?thesis
+        unfolding rewrite_Since_frz2[OF b False] using w\<gamma>'
+        by (auto simp: nfv_project intro!: wty_formula.Frz[where E'=E] wty_formula.Since)
+    qed
   next
     case c
-    with 14 wl w\<alpha> w\<beta> w\<gamma> show ?thesis
-      by (cases t) (auto simp: Let_def once_def intro!: wty_formula.intros "14.IH"(6-8))
+    have wl: "S, E \<turnstile> project (rewrite sh (And \<alpha> \<gamma>) Same)"
+      using "14.IH"(9)[OF c] w\<alpha> w\<gamma> by (auto intro!: wty_formula.intros)
+    show ?thesis
+      unfolding rewrite_Since_nofrz[OF c]
+      using wl w\<alpha> w\<beta> w\<gamma>
+      by (cases t) (auto simp: once_def intro!: wty_formula.intros "14.IH"(10-12)[OF c refl])
   qed
 next
   case (5 \<alpha> \<beta> t)
@@ -1451,8 +1516,52 @@ lemma future_bounded_trig_ff[simp]: "Safety.future_bounded (project (trig_ff sh 
 lemma future_bounded_rewrite: "Safety.future_bounded (project (rewrite sh \<phi> t)) \<Longrightarrow> Safety.future_bounded (project \<phi>)"
 proof (induction \<phi> t rule: rewrite.induct[where sh=sh])
   case (14 \<alpha> \<gamma> I \<beta> t)
+  consider (a) "t = Same \<and> \<not> mem I 0 \<and> prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>"
+    | (b) "\<not> (t = Same \<and> \<not> mem I 0 \<and> prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>)"
+      "t = Same \<and> \<not> mem I 0 \<and> prop_cond \<gamma> \<beta> \<and> frz_ok \<gamma>"
+    | (c) "\<not> (t = Same \<and> \<not> mem I 0 \<and> prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>)"
+      "\<not> (t = Same \<and> \<not> mem I 0 \<and> prop_cond \<gamma> \<beta> \<and> frz_ok \<gamma>)"
+    by blast
   then show ?case
-    by (cases t) (auto simp: Let_def split: if_splits)
+  proof cases
+    case a
+    show ?thesis
+    proof (cases "sh \<and> shareable (rewrite sh \<alpha> Same)")
+      case True
+      from "14.prems" show ?thesis
+        unfolding rewrite_Since_frz_sh[OF a True]
+        using "14.IH"(1)[OF a] "14.IH"(2)[OF a refl refl refl] "14.IH"(3)[OF a refl refl refl refl True refl refl]
+        by auto
+    next
+      case False
+      from "14.prems" show ?thesis
+        unfolding rewrite_Since_frz[OF a False]
+        using "14.IH"(1)[OF a] "14.IH"(2)[OF a refl refl refl] "14.IH"(4)[OF a refl refl refl refl False]
+        by auto
+    qed
+  next
+    case b
+    show ?thesis
+    proof (cases "sh \<and> shareable (rewrite sh \<gamma> Same)")
+      case True
+      from "14.prems" show ?thesis
+        unfolding rewrite_Since_frz2_sh[OF b True]
+        using "14.IH"(5)[OF b] "14.IH"(6)[OF b refl refl refl] "14.IH"(7)[OF b refl refl refl refl True refl refl]
+        by auto
+    next
+      case False
+      from "14.prems" show ?thesis
+        unfolding rewrite_Since_frz2[OF b False]
+        using "14.IH"(5)[OF b] "14.IH"(6)[OF b refl refl refl] "14.IH"(8)[OF b refl refl refl refl False]
+        by auto
+    qed
+  next
+    case c
+    from "14.prems" show ?thesis
+      unfolding rewrite_Since_nofrz[OF c]
+      using "14.IH"(9)[OF c] "14.IH"(10-12)[OF c refl]
+      by (cases t) (auto simp: once_def split: if_splits)
+  qed
 next
   case (15 \<alpha> \<gamma> I \<beta> t)
   then show ?case

@@ -21,7 +21,7 @@ lexer specification (longest match, ties by rule order, as in flex and ocamllex)
 | `MFODL_Grammar` (`.`) | `MFODL_Grammar` | Tokens, the grammar `mfodl` and its semantic actions |
 | `MFODL_Parser` (`Parser`) | `MFODL_Lexer` | MonPoly's `src/formula_lexer.mll` as a specification of the `lexer` command, the lexer `lex` and `lex_correct` |
 | | `MFODL_Parser` | The parser `mfodl_parse`, its correctness, and `parse_formula` = lexer + parser + post-processing |
-| `MFODL_Parser_Code` (`Parser/Code`) | `MFODL_Efficient_Actions` | Faster code equations for the semantic actions |
+| `MFODL_Parser_Code` (`Parser/Code`) | `MFODL_Efficient_Actions` | Faster code equations for the semantic actions, and a preprocessing rule with which the decoders decode a child once, not once per production that starts with it (without it, a chain of `n` binary operators takes time exponential in `n`) |
 | | `MFODL_Parser_Examples` | The parser's tables in code, and examples checked by evaluation |
 
 The syntax tree (MonPoly's `MFOTL.formula` with named variables, theory `Surface_Syntax`) and

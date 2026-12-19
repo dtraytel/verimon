@@ -1,0 +1,1 @@
+(P(x) AND ONCE[1,2] (Q(y) AND x = y)) AND ONCE[1,2] NOT Q(x)
