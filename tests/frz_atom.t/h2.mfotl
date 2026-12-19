@@ -1,0 +1,1 @@
+(((P(x) AND R(x,x)) AND S(x)) SINCE[1,2] (EXISTS y. Q(y) AND x = y)) OR ((x > 5) TRIGGER[0,3] (P(x) AND S(x)))

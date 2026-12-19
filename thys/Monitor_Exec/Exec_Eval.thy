@@ -71,7 +71,10 @@ text \<open>The buffers are type parameters so that they do not count towards a 
 type_synonym eformula = "(uebuf2, uebufn, event_data table mbuf_t \<times> event_data table option mbuf_t, udsaux_x, uduaux_x, unit) geformula"
 
 text \<open>The compiler answers @{const EFail} at a node it does not cover; its caller checks with this
-  count that there is none.\<close>
+  count that there is none.  In a compiled freeze node the fields for the copies of the body
+  (\<open>\<rho>\<close>, \<open>\<rho>L\<close>, \<open>\<rho>S\<close>, \<open>\<rho>E\<close>) hold the compiled body \<open>\<psi>\<close> again, so the count
+  visits only \<open>\<psi>\<close>; visiting the copies too would take time exponential in the nesting depth of
+  freezes.\<close>
 
 fun efail_nodes :: "eformula \<Rightarrow> nat" where
   "efail_nodes EFail = 1"
@@ -89,7 +92,7 @@ fun efail_nodes :: "eformula \<Rightarrow> nat" where
 | "efail_nodes (EAndAssign p t \<phi>) = efail_nodes \<phi>"
 | "efail_nodes (ELet p m \<phi> \<psi>) = efail_nodes \<phi> + efail_nodes \<psi>"
 | "efail_nodes (EFrz p m \<phi> \<psi> jfrz jpsi0 jphi \<alpha>s \<rho> w pR tq rb d po ng lv \<rho>L sx cS \<rho>S \<rho>E) =
-    efail_nodes \<phi> + efail_nodes \<psi> + efail_nodes \<rho>"
+    efail_nodes \<phi> + efail_nodes \<psi>"
 | "efail_nodes (ELetPast p m \<phi> \<psi> i buf) = efail_nodes \<phi> + efail_nodes \<psi>"
 | "efail_nodes (ETrigger dags pl \<phi> \<psi> dbuf nts daux) = efail_nodes \<phi> + efail_nodes \<psi>"
 | "efail_nodes (ERelease dags msk \<phi> \<psi> dbuf nts t daux) = efail_nodes \<phi> + efail_nodes \<psi>"

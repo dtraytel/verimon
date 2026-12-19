@@ -152,7 +152,7 @@ function (sequential) eof ::
      (if ecols kks = [0..<m] \<and> \<alpha>s = [] \<and> rb = [] \<and> cS = ks \<and>
          (case sx of FSSep _ _ _ _ _ _ _ _ \<Rightarrow> False | _ \<Rightarrow> True)
       then EFrz p m (eof m kks [0..<m] \<phi>) (eof n ks cs \<psi>) jfrz jpsi0 jphi []
-        (eof n ks cs \<rho>) w pR tq [] d po ng lv (eof n ks cs \<rho>L) sx cs (eof n ks cs \<rho>S) (eof n ks cs \<rho>E)
+        (eof n ks cs \<psi>) w pR tq [] d po ng lv (eof n ks cs \<psi>) sx cs (eof n ks cs \<psi>) (eof n ks cs \<psi>)
       else EFail)"
 | "eof n ks cs (MLetPast p m kks \<phi> \<psi> i buf) =
      (if ecols kks = [0..<m] \<and> buf = None
@@ -220,6 +220,37 @@ function (sequential) eof ::
 termination eof
   by (relation "measure (\<lambda>(n, ks, cs, \<phi>). size \<phi>)")
     (auto simp: termination_simp dest!: set_zip_rightD)
+
+text \<open>In the initial state of a freeze node, the fields for the copies of the body's state
+  (\<open>\<rho>\<close>, \<open>\<rho>L\<close>, \<open>\<rho>S\<close>, \<open>\<rho>E\<close>) equal the body's state \<open>\<psi>\<close>.  The code computes that
+  state once and puts the one value in all five fields, and the compiler compiles \<open>\<psi>\<close> once
+  and puts the result in all five fields of @{const EFrz}; the correctness of the compiler
+  (@{text esim_dof_minit0}) is about initial states.  Compiling the copies one by one would take
+  time exponential in the nesting depth of freezes, as each copy has the copies of the freezes in
+  the body.\<close>
+
+lemma minit0_Frz_code:
+  "minit0 n (Formula.Frz p \<phi> \<psi>) = (let m\<psi> = minit0 n \<psi> in
+     MFrz p (Formula.nfv \<phi>) (Formula.fv_list \<phi>) (minit0 (Formula.nfv \<phi>) \<phi>) m\<psi> 0 0 0 []
+       m\<psi> 0 0 [] [] (past_reach \<psi>) (safe_letrec (p, Formula.nfv \<phi>) \<psi> \<le> RNonFutu)
+       (neg_pred (p, Formula.nfv \<phi>) \<psi>) None m\<psi>
+       (frz_sep_init (p, Formula.nfv \<phi>) \<psi>) (Formula.fv_list \<psi>) m\<psi> m\<psi>)"
+  by (simp add: Let_def)
+
+declare [[code drop: minit0]]
+lemmas minit0_code[code] = default_maux.minit0.simps(1-4) minit0_Frz_code default_maux.minit0.simps(6-)
+
+lemma eof_MFrz_code:
+  "eof n ks cs (MFrz p m kks \<phi> \<psi> jfrz jpsi0 jphi \<alpha>s \<rho> w pR tq rb d po ng lv \<rho>L sx cS \<rho>S \<rho>E) =
+     (if ecols kks = [0..<m] \<and> \<alpha>s = [] \<and> rb = [] \<and> cS = ks \<and>
+         (case sx of FSSep _ _ _ _ _ _ _ _ \<Rightarrow> False | _ \<Rightarrow> True)
+      then (let e = eof n ks cs \<psi> in
+        EFrz p m (eof m kks [0..<m] \<phi>) e jfrz jpsi0 jphi [] e w pR tq [] d po ng lv e sx cs e e)
+      else EFail)"
+  by (simp only: eof.simps(16) Let_def)
+
+declare [[code drop: eof]]
+lemmas eof_code[code] = eof.simps(1-15) eof_MFrz_code eof.simps(17-)
 
 lemma Rep_mbuf_t_empty[simp]: "Rep_mbuf_t mbuf_t_empty = []"
   by (rule mbuf_t_empty.rep_eq)

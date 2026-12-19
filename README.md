@@ -142,7 +142,18 @@ formula (negations pushed inwards, conjunctions nested to the left), the normali
 with the temporal operators that have a negated operand replaced by their duals, and the
 normalized formula with the conjuncts that bind variables propagated into temporal operators,
 disjunctions, negations and quantifiers, also inside the definition and the body of a LET, LETPAST, LETREC
-or FRZ; in the last, a conjunct `ALWAYS[a,b] psi` or `PAST_ALWAYS[a,b] psi` whose interval does
+or FRZ. A conjunct `alpha` of `alpha AND op(...)`, with `op` one of `ONCE`, `EVENTUALLY`,
+`SINCE`, `UNTIL`, `TRIGGER` and `RELEASE`, is frozen at the current time point:
+`P(x) AND ONCE[1,2] NOT Q(x)` becomes `FRZ q(x) = P(x) IN q(x) AND ONCE[1,2] (q(x) AND NOT Q(x))`,
+where the atom `q(x)` takes the place of `alpha` also outside the operator, so that `alpha`
+occurs once and a freeze nested in `alpha` does not double the formula (`rewrite` in
+`MFODL_Logic/Rewriting`). In `(alpha AND gamma) SINCE[a,b] beta` with `a > 0`, the conjunct
+`alpha` (or `gamma`) frozen into `beta` also holds in the left operand at earlier time points,
+where the frozen atom does not stand for it; it is bound once with `LET` to a fresh predicate,
+whose atom is both the frozen formula and the conjunct in the left operand:
+`((P(x) AND R(x,x)) AND S(x)) SINCE[1,2] NOT Q(x)` becomes `LET qq(x) = P(x) AND R(x,x) IN FRZ
+q(x) = qq(x) IN (qq(x) AND S(x)) SINCE[1,2] (q(x) AND NOT Q(x))`, so that `alpha` occurs once
+here as well. In the third formula, a conjunct `ALWAYS[a,b] psi` or `PAST_ALWAYS[a,b] psi` whose interval does
 not contain 0 (a release or trigger with the left operand `FALSE`) gets the left operand
 `psi AND FALSE`, so that `alpha AND ALWAYS[a,b] psi` is monitorable when `alpha` binds the
 variables of `psi` (`is_FF` in `MFODL_Logic/Rewriting`), and a trigger `phi TRIGGER I psi`
@@ -155,17 +166,19 @@ rewrites copy `psi` into the left operand; the copy is shared: `psi` is bound on
 fresh predicate `q` (a name `q`, `qq`, ... that occurs in no operand), and `q(x0, ..., xk)` takes
 its place in both operands, so that `(x > 5) TRIGGER[0,3] psi` becomes `LET q(x) = psi IN (q(x)
 AND x > 5) TRIGGER[0,3] q(x)` and a trigger nested in the right operand of another one no longer
-doubles the formula (`trig0`, `rel_ff` and `trig_ff`). `psi` is copied instead if it is an atom or if its free
-variables are not all the variables below the largest one, which the `LET` needs to be
-monitorable; and if the rewritten formula is not monitorable, the rewriting that copies `psi`
-everywhere is tried as well, so the sharing makes no formula unmonitorable. If none of them is monitorable, it tries them again with the conjuncts of each
+doubles the formula (`trig0`, `rel_ff` and `trig_ff`). `psi`, and `alpha` in the since, is copied
+instead if it is an atom or if its free variables are not all the variables below the largest
+one, which the `LET` needs to be monitorable; and if the rewritten formula is not monitorable,
+the rewriting that copies everywhere is tried as well, so the sharing makes no formula unmonitorable. If none of them is monitorable, it tries them again with the conjuncts of each
 conjunction put in an order that binds every variable before it is used (`x = y + 1 AND R(y)`
 becomes `R(y) AND x = y + 1`), and reports that the formula is not monitorable if that does not
 help either.
 
 The monitor then starts on the formula prepared for evaluation (`eprep` in
 `Monitor_Exec/Exec_Preparation`): a transitive closure written by squaring is evaluated as the
-linear one (`sq_opt`), frozen predicates are hoisted (`frz_opt`), quantifiers and equalities with
+linear one (`sq_opt`), frozen predicates are hoisted (`frz_opt`; a hoisted atom that is already
+the left operand of the conjunction it lands in is not repeated, and a predicate bound by `LET`
+to a formula that never lags counts as not lagging), quantifiers and equalities with
 constants are moved inward (`push_ex`), and the right operands of releases are shared
 (`share_opt`). With `-no_rw`, VeriMon rewrites nothing: not the front end's elimination of
 syntactic sugar and folding of ground terms, not the rewrites into a monitorable formula, and
@@ -179,6 +192,19 @@ nonzero lower bound, the release is the right operand of a conjunction, which `m
 evaluates as one node (`MAndRelease`). The executable monitor evaluates this node with two
 sliding windows over the pending time points, one over the left tables before the oldest
 point's interval and one over the summaries in it (`EAndRelease`, `Monitor_Exec/And_Release_Window`).
+
+A freeze node starts with several copies of the initial state of its body, and a freeze nested in
+the body has copies of its own. The initial state holds one value for the copies of a node
+(`minit0_Frz_code` in `Monitor_Exec/Exec_Compiler`). The compiler `eof` compiles a freeze node's
+body once and puts the result in the fields of all its copies (`eof_MFrz_code` binds it with
+`let`), and the check for uncovered nodes (`efail_nodes` in `Monitor_Exec/Exec_Eval`) visits the
+compiled body once. The compiler's correctness proof covers this: it is about initial states,
+where the copies equal the body's state. The safety
+check of a multiway conjunction checks each conjunct once (`safe_formula_Ands_code` in
+`Monitor_Exec/Exec_Preparation`). So the preparation and the initialization take time polynomial
+in the nesting depth of freezes: forty nested sinces of `tests/frz_atom.t` are checked in under a
+second. The evaluation still advances the copies separately, and with each nested freeze its time
+per time point grows by a constant factor (about 3.5 for `(alpha AND S(x)) SINCE[1,2] NOT Q(x)`).
 
 `thys/MFODL_Parser/README.md` and `thys/VeriMon_CLI/README.md` list where VeriMon's reading of
 the inputs differs from MonPoly's.
@@ -408,10 +434,15 @@ time point, for 400 time points, 0.29 s (0.91 s).
 Performance
 -----------
 
-`evaluation/perf` is a suite of 327 formulas in 34 groups on synthetic logs, each chosen to
+`evaluation/perf` is a suite of 336 formulas in 35 groups on synthetic logs, each chosen to
 exercise one operator or one shape of formula. It times VeriMon, and, for comparison, an
-installed MonPoly (`--monpoly`), and compares their verdicts; see `evaluation/perf/README.md`.
-On its latest recorded run against MonPoly, with the 285 formulas the suite had then, VeriMon
+installed MonPoly (`--monpoly`) or another build of VeriMon (`--bins`), and compares their
+verdicts; see `evaluation/perf/README.md`. On its latest recorded run, against VeriMon 2.0, the
+current version takes 0.85 of the CPU time (geometric mean over the 308 formulas both finish;
+none more than 1.2x slower; 0.10 on `andrelease`, 0.34 on `ceq`), and finishes the 28 formulas
+VeriMon 2.0 does not (LETREC, four timeouts of a release, two then unmonitorable), with the same
+verdicts except at the last time point of three releases, which only the current version
+outputs. On the recorded run against MonPoly, with the 285 formulas the suite had then, VeriMon
 2.0 took 0.81 times the time of MonPoly's own algorithm (geometric mean over the 264 formulas
 both finish; faster on 236, none more than 2x slower), with the same verdicts everywhere; the
 other 21 formulas are ones MonPoly does not monitor. Against VeriMon 1 (`monpoly -verified`)

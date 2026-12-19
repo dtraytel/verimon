@@ -50,6 +50,16 @@ fun frz_split :: "Formula.name \<times> nat \<Rightarrow> 't Formula.formula \<R
    | _ \<Rightarrow> None)"
 | "frz_split pn _ = None"
 
+text \<open>Hoisting a frozen atom @{text q} out of the right operand of @{text "q \<and> \<phi>"} gives
+  @{text "q \<and> (q \<and> \<phi>')"}, a join of the atom with itself; @{text conj_dedup} keeps the
+  atom once.\<close>
+
+fun conj_dedup :: "'t Formula.formula \<Rightarrow> 't Formula.formula \<Rightarrow> 't Formula.formula" where
+  "conj_dedup (Formula.Pred e ts) (Formula.And (Formula.Pred e' ts') \<psi>) =
+     (if e = e' \<and> ts = ts' then Formula.And (Formula.Pred e' ts') \<psi>
+      else Formula.And (Formula.Pred e ts) (Formula.And (Formula.Pred e' ts') \<psi>))"
+| "conj_dedup \<phi> \<psi> = Formula.And \<phi> \<psi>"
+
 subsection \<open>Rewrite\<close>
 
 text \<open>If the frozen formula never lags (@{text fl}), the conjunct is also taken out of Prev and
@@ -69,7 +79,7 @@ fun hoist :: "bool \<Rightarrow> Formula.name \<times> nat \<Rightarrow> 't Form
        Some (q, \<alpha>) \<Rightarrow> Formula.And q (Formula.Next I \<alpha>)
      | None \<Rightarrow> Formula.Next I \<psi>')"
 | "hoist fl pn (Formula.Neg \<phi>) = Formula.Neg (hoist fl pn \<phi>)"
-| "hoist fl pn (Formula.And \<phi> \<psi>) = Formula.And (hoist fl pn \<phi>) (hoist fl pn \<psi>)"
+| "hoist fl pn (Formula.And \<phi> \<psi>) = conj_dedup (hoist fl pn \<phi>) (hoist fl pn \<psi>)"
 | "hoist fl pn (Formula.Or \<phi> \<psi>) = Formula.Or (hoist fl pn \<phi>) (hoist fl pn \<psi>)"
 | "hoist fl pn (Formula.Ands l) = Formula.Ands (map (hoist fl pn) l)"
 | "hoist fl pn (Formula.Exists t \<phi>) = (let \<phi>' = hoist fl pn \<phi> in
@@ -98,7 +108,9 @@ fun now_only :: "Formula.name \<times> nat \<Rightarrow> 't Formula.formula \<Ri
 | "now_only pn \<phi> = (\<not> contains_pred pn \<phi>)"
 
 text \<open>A formula that never lags: past operators over predicates not bound by an enclosing
-  @{const Formula.Let} or @{const Formula.Frz} (the list @{text B}).\<close>
+  @{const Formula.Frz} or by an enclosing @{const Formula.Let} whose definition may lag (the list
+  @{text B}). A predicate bound by @{const Formula.Let} to a formula that never lags does not lag
+  either, as when the rewriter shares a conjunct frozen into a since.\<close>
 
 fun full_now :: "(Formula.name \<times> nat) list \<Rightarrow> 't Formula.formula \<Rightarrow> bool" where
   "full_now B (Formula.Pred e ts) = ((e, length ts) \<notin> set B)"
@@ -119,8 +131,8 @@ fun frz_rw :: "(Formula.name \<times> nat) list \<Rightarrow> 't Formula.formula
   "frz_rw B (Formula.Frz p \<phi> \<psi>) = (let pn = (p, Formula.nfv \<phi>); \<phi>' = frz_rw B \<phi>;
        \<psi>' = hoist (full_now B \<phi>') pn (frz_rw (pn # B) \<psi>) in
      if now_only pn \<psi>' then Formula.Let p \<phi>' \<psi>' else Formula.Frz p \<phi>' \<psi>')"
-| "frz_rw B (Formula.Let p \<phi> \<psi>) =
-     Formula.Let p (frz_rw B \<phi>) (frz_rw ((p, Formula.nfv \<phi>) # B) \<psi>)"
+| "frz_rw B (Formula.Let p \<phi> \<psi>) = (let \<phi>' = frz_rw B \<phi> in
+     Formula.Let p \<phi>' (frz_rw (if full_now B \<phi>' then B else (p, Formula.nfv \<phi>) # B) \<psi>))"
 | "frz_rw B (Formula.Neg \<phi>) = Formula.Neg (frz_rw B \<phi>)"
 | "frz_rw B (Formula.And \<phi> \<psi>) = Formula.And (frz_rw B \<phi>) (frz_rw B \<psi>)"
 | "frz_rw B (Formula.Or \<phi> \<psi>) = Formula.Or (frz_rw B \<phi>) (frz_rw B \<psi>)"
