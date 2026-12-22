@@ -4,9 +4,11 @@ FRZ q(x) = alpha IN q(x) AND ONCE[1,2] (q(x) AND NOT Q(x)).  The atom q(x) takes
 also outside the operator, where it holds exactly where alpha does, so that alpha occurs once in
 the result.  Each formula below is rewritten by one of the freeze rules (ONCE, EVENTUALLY, SINCE
 and UNTIL with the conjunct frozen into either operand, RELEASE, TRIGGER, and frozen conjuncts that
-contain PAST_ALWAYS and ALWAYS, which the front end turns into a TRIGGER and a RELEASE); it comes
-with the hand-written frozen form, which is monitorable without the rewriting, and both give the
-same verdicts, with the default flags and with -nonewlastts.
+contain PAST_ALWAYS and ALWAYS, which the front end turns into a TRIGGER and a RELEASE).  In the
+last six, the operand of the SINCE or UNTIL into which nothing is frozen contains a temporal
+operator, and it (or the formula under its negation) is bound with LET outside the freeze.  Each
+formula comes with the hand-written frozen form, which is monitorable without the rewriting, and
+both give the same verdicts, with the default flags and with -nonewlastts.
 
   $ while IFS= read -r phi && IFS= read -r psi; do
   >   printf '%s\n' "$phi" > f.mfotl
@@ -142,6 +144,48 @@ same verdicts, with the default flags and with -nonewlastts.
   @10 (time point 7): (6) (8)
   @11 (time point 8): (9)
   same as FRZ q(x) = (FRZ q(x) = P(x) IN q(x) AND ONCE[1,2] (q(x) AND NOT Q(x))) IN q(x) AND ONCE[1,2] (q(x) AND NOT Q(x))
+  === P(x) AND ((x > 5) SINCE[0,3] (ONCE[1,2] S(x)))
+  @1 (time point 1): (6)
+  @2 (time point 3): (6)
+  @4 (time point 4): (6)
+  @5 (time point 5): (6) (7)
+  @10 (time point 7): (8)
+  same as LET qq(x) = ONCE[1,2] S(x) IN FRZ q(x) = P(x) IN q(x) AND ((q(x) AND x > 5) SINCE[0,3] qq(x))
+  === P(x) AND ((ONCE[0,5] S(x)) SINCE[1,3] NOT Q(x))
+  @1 (time point 1): (6)
+  @2 (time point 3): (6)
+  @4 (time point 4): (6)
+  @5 (time point 5): (6) (7)
+  @10 (time point 7): (6) (8)
+  @11 (time point 8): (9)
+  same as LET qq(x) = ONCE[0,5] S(x) IN FRZ q(x) = P(x) IN q(x) AND (qq(x) SINCE[1,3] (q(x) AND NOT Q(x)))
+  === P(x) AND ((x > 5) UNTIL[0,3] (ONCE[1,2] S(x)))
+  @0 (time point 0): (6)
+  @1 (time point 1): (6) (7)
+  @1 (time point 2): (7)
+  @2 (time point 3): (6)
+  @9 (time point 6): (8)
+  @10 (time point 7): (6) (8)
+  same as LET qq(x) = ONCE[1,2] S(x) IN FRZ q(x) = P(x) IN q(x) AND ((q(x) AND x > 5) UNTIL[0,3] qq(x))
+  === P(x) AND ((ONCE[0,5] S(x)) UNTIL[1,3] NOT Q(x))
+  @0 (time point 0): (6)
+  @1 (time point 1): (6)
+  @2 (time point 3): (6)
+  @4 (time point 4): (6)
+  @9 (time point 6): (8)
+  @10 (time point 7): (8)
+  same as LET qq(x) = ONCE[0,5] S(x) IN FRZ q(x) = P(x) IN q(x) AND (qq(x) UNTIL[1,3] (q(x) AND NOT Q(x)))
+  === P(x) AND ((NOT (EXISTS y. ONCE[1,1] S(y))) SINCE[1,3] NOT Q(x))
+  @4 (time point 4): (6) (8)
+  @5 (time point 5): (6) (7)
+  same as LET qq() = EXISTS y. ONCE[1,1] S(y) IN FRZ q(x) = P(x) IN q(x) AND ((NOT qq()) SINCE[1,3] (q(x) AND NOT Q(x)))
+  === (P(x) AND ONCE[0,9] S(x)) SINCE[1,2] NOT Q(x)
+  @1 (time point 1): (6)
+  @4 (time point 4): (6)
+  @5 (time point 5): (6) (7)
+  @10 (time point 7): (6) (8)
+  @11 (time point 8): (9)
+  same as LET qq(x) = P(x) AND ONCE[0,9] S(x) IN FRZ q(x) = P(x) IN qq(x) SINCE[1,2] (q(x) AND NOT Q(x))
 
 A freeze nested in the frozen conjunct: alpha is frozen once per level, and the result grows
 linearly with the depth.  At depth 9 the check and the monitor take less than a second; the
@@ -209,3 +253,47 @@ of SINCE[1,2] NOT Q(x)) are checked at once.
   The analyzed formula is monitorable.
   The sequence of free variables is: (x)
   The analyzed formula is monitorable.
+
+The operand that contains the inner freeze does not mention the outer frozen atom, so it is bound
+with LET outside the outer freeze, and the evaluation time per time point grows linearly with the
+depth, not by a constant factor per level.  Sixteen levels of five shapes run over a log at once:
+the three above, S(x) AND (alpha SINCE[1,2] NOT Q(x)) and (alpha AND S(x)) UNTIL[1,2] NOT Q(x).
+They give the verdicts of the nests written with LET, which are monitorable as they are.
+
+  $ nest () {
+  >   phi='P(x)'
+  >   for i in $(seq 16); do phi="($1$phi$2)"; done
+  >   printf '%s\n' "$phi"
+  > }
+  $ while IFS='|' read -r a b c d; do
+  >   echo "=== $a alpha $b"
+  >   nest "$a" "$b" > f.mfotl
+  >   nest "$c" "$d" > g.mfotl
+  >   timeout 20 verimon -sig cov.sig -formula f.mfotl -log cov.log > f.out
+  >   timeout 20 verimon -no_rw -sig cov.sig -formula g.mfotl -log cov.log > g.out
+  >   cat f.out
+  >   cmp f.out g.out
+  > done <<'EOF'
+  > ((| AND R(x,x)) AND S(x)) SINCE[1,2] NOT Q(x)|LET qq(x) = | AND R(x,x) IN FRZ q(x) = qq(x) IN (qq(x) AND S(x)) SINCE[1,2] (q(x) AND NOT Q(x))
+  > (| AND S(x)) SINCE[1,2] NOT Q(x)|LET qq(x) = | AND S(x) IN FRZ q(x) = S(x) IN qq(x) SINCE[1,2] (q(x) AND NOT Q(x))
+  > (S(x) AND (| AND R(x,x))) SINCE[1,2] NOT Q(x)|LET qq(x) = | AND R(x,x) IN FRZ q(x) = S(x) IN (S(x) AND qq(x)) SINCE[1,2] (q(x) AND NOT Q(x))
+  > S(x) AND (| SINCE[1,2] NOT Q(x))|LET qq(x) = | IN FRZ q(x) = S(x) IN q(x) AND (qq(x) SINCE[1,2] (q(x) AND NOT Q(x)))
+  > (| AND S(x)) UNTIL[1,2] NOT Q(x)|LET qq(x) = | AND S(x) IN qq(x) UNTIL[1,2] ((ONCE[1,2] S(x)) AND NOT Q(x))
+  > EOF
+  === (( alpha  AND R(x,x)) AND S(x)) SINCE[1,2] NOT Q(x)
+  @5 (time point 5): (6)
+  @10 (time point 7): (6)
+  === ( alpha  AND S(x)) SINCE[1,2] NOT Q(x)
+  @5 (time point 5): (6)
+  @10 (time point 7): (6)
+  @11 (time point 8): (9)
+  === (S(x) AND ( alpha  AND R(x,x))) SINCE[1,2] NOT Q(x)
+  @5 (time point 5): (6)
+  @10 (time point 7): (6)
+  === S(x) AND ( alpha  SINCE[1,2] NOT Q(x))
+  @5 (time point 5): (6)
+  @10 (time point 7): (6)
+  @11 (time point 8): (9)
+  === ( alpha  AND S(x)) UNTIL[1,2] NOT Q(x)
+  @0 (time point 0): (6)
+  @9 (time point 6): (8)
