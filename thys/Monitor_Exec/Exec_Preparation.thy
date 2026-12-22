@@ -1,6 +1,6 @@
 (*<*)
 theory Exec_Preparation
-  imports Exec_Compiler Freeze_Hoisting Release_Sharing Closure_Linearization "MFODL_Logic.Preparation"
+  imports Exec_Compiler Freeze_Hoisting Freeze_Floating Release_Sharing Closure_Linearization "MFODL_Logic.Preparation"
 begin
 (*>*)
 
@@ -179,11 +179,14 @@ subsection \<open>Prepared formula and initial state\<close>
 
 text \<open>With rewriting on, the monitor starts on @{term "eprep True \<phi>"}, which evaluates a
   transitive closure written by squaring as the linear one, hoists frozen predicates, moves
-  quantifiers and equalities with constants inward and shares the right operands of releases.
+  quantifiers and equalities with constants inward, floats subformulas out of the freezes on which
+  they do not depend and shares the right operands of releases.  Floating comes after
+  @{const frz_opt}, which turns some freezes into definitions, and after @{const push_ex}, whose
+  targets a definition would hide.
   With rewriting off (option @{text "-no_rw"}), @{term "eprep False \<phi>"} is @{text \<phi>} itself.\<close>
 
 definition eprep :: "bool \<Rightarrow> ty Formula.formula \<Rightarrow> ty Formula.formula" where
-  "eprep rw \<phi> = (if rw then share_opt (push_ex (frz_opt (sq_opt \<phi>))) else \<phi>)"
+  "eprep rw \<phi> = (if rw then share_opt (float_opt (push_ex (frz_opt (sq_opt \<phi>)))) else \<phi>)"
 
 definition eminit_push :: "bool \<Rightarrow> ty Formula.formula \<Rightarrow> emstate" where
   "eminit_push rw \<phi> = eminit_safe (eprep rw \<phi>)"

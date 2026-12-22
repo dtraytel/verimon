@@ -153,16 +153,7 @@ where the frozen atom does not stand for it; it is bound once with `LET` to a fr
 whose atom is both the frozen formula and the conjunct in the left operand:
 `((P(x) AND R(x,x)) AND S(x)) SINCE[1,2] NOT Q(x)` becomes `LET qq(x) = P(x) AND R(x,x) IN FRZ
 q(x) = qq(x) IN (qq(x) AND S(x)) SINCE[1,2] (q(x) AND NOT Q(x))`, so that `alpha` occurs once
-here as well. The operand of the `SINCE` or `UNTIL` into which nothing is frozen does not mention
-the frozen atom. If it contains a temporal operator, `FRZ`, `LETPAST` or `LETREC`, it is bound with
-`LET` outside the freeze (`bind_out`): `S(x) AND ((ONCE[0,5] P(x)) SINCE[1,2] NOT Q(x))` becomes `LET qq(x) = ONCE[0,5] P(x)
-IN FRZ q(x) = S(x) IN q(x) AND (qq(x) SINCE[1,2] (q(x) AND NOT Q(x)))`, so that the freeze, which
-evaluates several copies of its body, does not evaluate the operand once per copy, and a freeze
-nested in the operand is not in the body of another one. Of a negated operand, the formula under
-the negation is bound. An operand without any of these stays where it is, as looking up its
-result costs about as much as computing it; so does one that is not monitorable on its own or
-whose free variables are not all the variables below the largest one. So this binding makes no
-formula unmonitorable. In the third formula, a conjunct `ALWAYS[a,b] psi` or
+here as well. In the third formula, a conjunct `ALWAYS[a,b] psi` or
 `PAST_ALWAYS[a,b] psi` whose interval does not contain 0 (a release or trigger with the left
 operand `FALSE`) gets the left operand
 `psi AND FALSE`, so that `alpha AND ALWAYS[a,b] psi` is monitorable when `alpha` binds the
@@ -186,22 +177,22 @@ help either.
 
 The monitor then starts on the formula prepared for evaluation (`eprep` in
 `Monitor_Exec/Exec_Preparation`): a transitive closure written by squaring is evaluated as the
-linear one (`sq_opt`), frozen predicates are hoisted (`frz_opt`; a hoisted atom that is already
-the left operand of the conjunction it lands in is not repeated, and a predicate bound by `LET`
-to a formula that never lags counts as not lagging), quantifiers and equalities with
-constants are moved inward (`push_ex`), and the right operands of releases are shared
-(`share_opt`). With `-no_rw`, VeriMon rewrites nothing: not the front end's elimination of
-syntactic sugar and folding of ground terms, not the rewrites into a monitorable formula, and
-not these; the monitor runs on the formula as given, after the multiway conversion of
-conjunctions unless `-no_mw` is given (`eminit_verimon_no_rw` and `prepare_verimon_no_rw` in
-`Monitor_Exec/Exec_Preparation`). What remains is the translation of the surface syntax into the
-core language (`IMPLIES`, `FORALL`, `ONCE`, ... in terms of the core operators) and the
-algorithm's own evaluation of `RELEASE`: with 0 in the interval, the multiway conversion and
-the monitor's initialization (`minit0`) conjoin the left operand with the right one; with a
-nonzero lower bound, the release is the right operand of a conjunction, which `minit0`
-evaluates as one node (`MAndRelease`). The executable monitor evaluates this node with two
-sliding windows over the pending time points, one over the left tables before the oldest
-point's interval and one over the summaries in it (`EAndRelease`, `Monitor_Exec/And_Release_Window`).
+linear one (`sq_opt`), frozen predicates are hoisted (`frz_opt`; a hoisted atom that is already the
+left operand of the conjunction it lands in is not repeated, and a predicate bound by `LET` to a
+formula that never lags counts as not lagging), quantifiers and equalities with constants are moved
+inward (`push_ex`), subformulas are floated out of freezes (`float_opt`, below), and the right
+operands of releases are shared (`share_opt`). With `-no_rw`, VeriMon rewrites nothing: not the
+front end's elimination of syntactic sugar and folding of ground terms, not the rewrites into a
+monitorable formula, and not these; the monitor runs on the formula as given, after the multiway
+conversion of conjunctions unless `-no_mw` is given (`eminit_verimon_no_rw` and
+`prepare_verimon_no_rw` in `Monitor_Exec/Exec_Preparation`). What remains is the translation of the
+surface syntax into the core language (`IMPLIES`, `FORALL`, `ONCE`, ... in terms of the core
+operators) and the algorithm's own evaluation of `RELEASE`: with 0 in the interval, the multiway
+conversion and the monitor's initialization (`minit0`) conjoin the left operand with the right one;
+with a nonzero lower bound, the release is the right operand of a conjunction, which `minit0`
+evaluates as one node (`MAndRelease`). The executable monitor evaluates this node with two sliding
+windows over the pending time points, one over the left tables before the oldest point's interval
+and one over the summaries in it (`EAndRelease`, `Monitor_Exec/And_Release_Window`).
 
 A freeze node starts with several copies of the initial state of its body, and a freeze nested in
 the body has copies of its own. The initial state holds one value for the copies of a node
@@ -213,15 +204,28 @@ where the copies equal the body's state. The safety
 check of a multiway conjunction checks each conjunct once (`safe_formula_Ands_code` in
 `Monitor_Exec/Exec_Preparation`). So the preparation and the initialization take time polynomial
 in the nesting depth of freezes: forty nested sinces of `tests/frz_atom.t` are checked in under a
-second. The evaluation still advances the copies separately, so a freeze in the body of another one
-multiplies its time per time point by a constant factor (about 3.5). The freezes that the
-rewriting introduces for nested `SINCE` and `UNTIL` are not nested in this way if the operand that
-contains the inner freeze is bound outside the outer one (`bind_out`): the time per time point of
-`(alpha AND S(x)) SINCE[1,2] NOT Q(x)`, nested in `alpha`, grows linearly with the depth. The factor
-per level remains if the operand with the inner freeze is the one that the outer conjunct is frozen
-into, as in `S(x) AND ONCE[1,2] (NOT Q(x) OR alpha)` or `ONCE[0,3] ((alpha AND S(x)) SINCE[1,2]
-NOT Q(x))` nested in `alpha`, if the operand has gaps in its free variables, and for nested `FRZ`
-that the formula itself contains.
+second. The evaluation advances the copies separately, so a freeze in the body of another one
+multiplies its time per time point by a constant factor.
+
+`float_opt` (`Monitor_Exec/Freeze_Floating`) avoids this where the body does not need it. A
+subformula of the body of `FRZ p(xs) = phi IN psi` that does not depend on `p` has the same value in
+every copy, so it is bound with `LET` outside the freeze: `FRZ q(x) = S(x) IN ONCE[1,2] ((NOT q(x))
+AND (ONCE[0,5] P(x)))` is evaluated as `LET r(x) = ONCE[0,5] P(x) IN FRZ q(x) = S(x) IN ONCE[1,2]
+(r(x) AND NOT q(x))`. This applies to every freeze, whether it comes from the formula or from the
+rewriting, below all operators, and moves each subformula past all the freezes on which it does not
+depend, together with the `LET` definitions that it mentions. The largest such subformulas are
+bound. A subformula is bound if it contains a temporal operator, `FRZ`, `LETPAST` or `LETREC`
+(looking up the result of any other costs about as much as computing it) and is monitorable by
+itself, after its free variables are renumbered; the smaller ones inside one that is not are tried
+instead. If the result were not monitorable, the formula would be kept as it is. The names of the
+definitions are longer than all names in the formula. So the time per time point of `(alpha AND
+S(x)) SINCE[1,2] NOT Q(x)`, of `S(x) AND ONCE[1,2] (NOT Q(x) OR alpha)` or of `FRZ q(x) = S(x) IN
+ONCE[0,2] (q(x) AND alpha)`, nested in `alpha`, grows linearly with the depth. The factor per level
+remains if the inner freezes depend on the predicates that the outer ones freeze, and with `-no_rw`.
+A factor of about 2 per level remains for a `RELEASE` with 0 in its interval below a freeze: the
+multiway conversion copies its right operand, and `share_opt` does not look into freezes. What does
+not depend on the predicate of a `LETPAST` or `LETREC` stays in the definition's body, and equal
+definitions are not merged.
 
 `thys/MFODL_Parser/README.md` and `thys/VeriMon_CLI/README.md` list where VeriMon's reading of
 the inputs differs from MonPoly's.

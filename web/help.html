@@ -271,12 +271,7 @@
       <code>AND</code> <i class="m">&gamma;</i>) <code>SINCE</code> <i class="m">I</i> <i class="m">&beta;</i>
       with 0 &notin; <i class="m">I</i>, the conjunct frozen into <i class="m">&beta;</i> also holds in the
       left operand at earlier time points, so it is bound once with <code>LET</code> to a fresh
-      predicate, whose atom is both the frozen formula and the conjunct in the left operand; the
-      operand of a <code>SINCE</code> or <code>UNTIL</code> into which nothing is frozen is bound with
-      <code>LET</code> outside the <code>FRZ</code> if it contains a temporal operator,
-      <code>FRZ</code>, <code>LETPAST</code> or <code>LETREC</code>, is in
-      <span class="mv" style="font-style:normal">ℳ</span> and its free variables are all the variables
-      below the largest one), disjunctions, negations and quantifiers, also inside the definitions and bodies of
+      predicate, whose atom is both the frozen formula and the conjunct in the left operand), disjunctions, negations and quantifiers, also inside the definitions and bodies of
       <code>LET</code>, <code>LETPAST</code>, <code>LETREC</code> and <code>FRZ</code>. A conjunct
       <code>ALWAYS</code> <i class="m">I</i> <i class="m">&beta;</i> or <code>PAST_ALWAYS</code>
       <i class="m">I</i> <i class="m">&beta;</i> with 0 &notin; <i class="m">I</i> (a <code>RELEASE</code>

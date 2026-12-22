@@ -5,10 +5,11 @@ also outside the operator, where it holds exactly where alpha does, so that alph
 the result.  Each formula below is rewritten by one of the freeze rules (ONCE, EVENTUALLY, SINCE
 and UNTIL with the conjunct frozen into either operand, RELEASE, TRIGGER, and frozen conjuncts that
 contain PAST_ALWAYS and ALWAYS, which the front end turns into a TRIGGER and a RELEASE).  In the
-last six, the operand of the SINCE or UNTIL into which nothing is frozen contains a temporal
-operator, and it (or the formula under its negation) is bound with LET outside the freeze.  Each
-formula comes with the hand-written frozen form, which is monitorable without the rewriting, and
-both give the same verdicts, with the default flags and with -nonewlastts.
+last six, the body of the freeze contains a subformula with a temporal operator that does not
+depend on the frozen predicate, which is bound with LET outside the freeze (float_opt in
+Freeze_Floating.thy). Each formula comes with the hand-written frozen form, which is monitorable
+without the rewriting, and both give the same verdicts, with the default flags and with
+-nonewlastts.
 
   $ while IFS= read -r phi && IFS= read -r psi; do
   >   printf '%s\n' "$phi" > f.mfotl
@@ -254,11 +255,11 @@ of SINCE[1,2] NOT Q(x)) are checked at once.
   The sequence of free variables is: (x)
   The analyzed formula is monitorable.
 
-The operand that contains the inner freeze does not mention the outer frozen atom, so it is bound
-with LET outside the outer freeze, and the evaluation time per time point grows linearly with the
-depth, not by a constant factor per level.  Sixteen levels of five shapes run over a log at once:
-the three above, S(x) AND (alpha SINCE[1,2] NOT Q(x)) and (alpha AND S(x)) UNTIL[1,2] NOT Q(x).
-They give the verdicts of the nests written with LET, which are monitorable as they are.
+The inner freeze does not depend on the outer frozen predicate, so the subformula that contains it
+is bound with LET outside the outer freeze, and the evaluation time per time point grows linearly
+with the depth, not by a constant factor per level. Sixteen levels of five shapes run over a log at
+once: the three above, S(x) AND (alpha SINCE[1,2] NOT Q(x)) and (alpha AND S(x)) UNTIL[1,2] NOT
+Q(x). They give the verdicts of the nests written with LET, which are monitorable as they are.
 
   $ nest () {
   >   phi='P(x)'
@@ -297,3 +298,74 @@ They give the verdicts of the nests written with LET, which are monitorable as t
   === ( alpha  AND S(x)) UNTIL[1,2] NOT Q(x)
   @0 (time point 0): (6)
   @9 (time point 6): (8)
+
+The same holds for an inner freeze in the operand into which the outer conjunct is frozen, in the
+body of a further temporal operator, and for freezes that the formula itself contains.  Sixteen
+levels of each run over the log at once.  The second form of each line does not nest its freezes,
+or has none.
+
+  $ while IFS='|' read -r a b c d; do
+  >   echo "=== $a alpha $b"
+  >   nest "$a" "$b" > f.mfotl
+  >   nest "$c" "$d" > g.mfotl
+  >   timeout 20 verimon -sig cov.sig -formula f.mfotl -log cov.log > f.out
+  >   timeout 20 verimon -nonewlastts -sig cov.sig -formula f.mfotl -log cov.log > f2.out
+  >   timeout 20 verimon -no_rw -sig cov.sig -formula g.mfotl -log cov.log > g.out
+  >   timeout 20 verimon -no_rw -nonewlastts -sig cov.sig -formula g.mfotl -log cov.log > g2.out
+  >   cat f.out
+  >   cmp f.out g.out && cmp f2.out g2.out
+  > done <<'EOF'
+  > ONCE[0,3] ((| AND S(x)) SINCE[1,2] NOT Q(x))|LET qq(x) = | AND S(x) IN ONCE[0,3] (FRZ q(x) = S(x) IN qq(x) SINCE[1,2] (q(x) AND NOT Q(x)))
+  > S(x) AND ONCE[1,2] (NOT Q(x) OR |)|(S(x) AND ONCE[1,2] |) OR (FRZ q(x) = S(x) IN ONCE[1,2] (q(x) AND NOT Q(x)))
+  > S(x) AND EVENTUALLY[1,2] (NOT Q(x) OR |)|(S(x) AND EVENTUALLY[1,2] |) OR (FRZ q(x) = S(x) IN EVENTUALLY[1,2] (q(x) AND NOT Q(x)))
+  > FRZ q(x) = S(x) IN ONCE[0,2] (q(x) AND (FRZ q(x) = P(x) IN ONCE[0,1] (q(x) OR |)))|S(x) AND ONCE[0,2] (P(x) OR ONCE[0,1] |)
+  > EOF
+  === ONCE[0,3] (( alpha  AND S(x)) SINCE[1,2] NOT Q(x))
+  @5 (time point 5): (6)
+  @10 (time point 7): (6)
+  @11 (time point 8): (6) (9)
+  === S(x) AND ONCE[1,2] (NOT Q(x) OR  alpha )
+  @2 (time point 3): (7)
+  @5 (time point 5): (6)
+  @10 (time point 7): (6)
+  @11 (time point 8): (9)
+  === S(x) AND EVENTUALLY[1,2] (NOT Q(x) OR  alpha )
+  @0 (time point 0): (6)
+  @1 (time point 1): (1)
+  @2 (time point 3): (7)
+  @9 (time point 6): (8)
+  === FRZ q(x) = S(x) IN ONCE[0,2] (q(x) AND (FRZ q(x) = P(x) IN ONCE[0,1] (q(x) OR  alpha )))
+  @0 (time point 0): (6)
+  @1 (time point 1): (1)
+  @2 (time point 3): (7)
+  @5 (time point 5): (6)
+  @9 (time point 6): (8)
+  @10 (time point 7): (6)
+  @11 (time point 8): (9)
+
+A subformula that is floated out has its free variables renumbered (y is the second variable here),
+and the names of the definitions differ from all names in the formula.  With -no_rw, nothing is
+floated; the verdicts are the same.
+
+  $ while IFS= read -r phi; do
+  >   printf '%s\n' "$phi" > f.mfotl
+  >   echo "=== $phi"
+  >   verimon -sig cov.sig -formula f.mfotl -log cov.log > f.out 2>&1
+  >   verimon -no_rw -sig cov.sig -formula f.mfotl -log cov.log > g.out 2>&1
+  >   cat f.out
+  >   cmp -s f.out g.out && echo "same as -no_rw"
+  > done << 'EOF'
+  > FRZ q(x) = P(x) IN ONCE[0,2] ((q(x) AND R(x,y)) AND ONCE[0,3] Q(y))
+  > FRZ _0(x) = P(x) IN ONCE[0,2] ((_0(x) AND R(x,y)) AND ONCE[0,3] Q(y))
+  > LET __0(y) = ONCE[0,3] Q(y) IN FRZ _0(x) = P(x) IN ONCE[0,2] ((_0(x) AND R(x,y)) AND ONCE[0,1] __0(y))
+  > EOF
+  === FRZ q(x) = P(x) IN ONCE[0,2] ((q(x) AND R(x,y)) AND ONCE[0,3] Q(y))
+  @0 (time point 0): (1,1)
+  same as -no_rw
+  === FRZ _0(x) = P(x) IN ONCE[0,2] ((_0(x) AND R(x,y)) AND ONCE[0,3] Q(y))
+  @0 (time point 0): (1,1)
+  same as -no_rw
+  === LET __0(y) = ONCE[0,3] Q(y) IN FRZ _0(x) = P(x) IN ONCE[0,2] ((_0(x) AND R(x,y)) AND ONCE[0,1] __0(y))
+  @0 (time point 0): (1,1)
+  @5 (time point 5): (6,6)
+  same as -no_rw
