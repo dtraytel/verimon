@@ -1,6 +1,6 @@
 (*<*)
 theory Exec_Preparation_Correctness
-  imports "Monitor_Exec.Exec_Preparation" Exec_Compiler_Correctness Freeze_Hoisting_Correctness Release_Sharing_Correctness Closure_Linearization_Correctness "Monitor_Algorithm_Proof.Correct_Preparation" "Monitor_Impl_Proof.Monitor_Instance_Valid"
+  imports "Monitor_Exec.Exec_Preparation" Exec_Compiler_Correctness Freeze_Hoisting_Correctness Freeze_Floating_Correctness Release_Sharing_Correctness Closure_Linearization_Correctness "Monitor_Algorithm_Proof.Correct_Preparation" "Monitor_Impl_Proof.Monitor_Instance_Valid"
 begin
 (*>*)
 
@@ -865,10 +865,10 @@ lemma pprogress_eprep[simp]: "pprogress (eprep rw \<phi>) = pprogress \<phi>"
   by (simp add: pprogress_def fun_eq_iff eprep_def)
 
 lemma wty_eprep: "S, E \<turnstile> \<phi> \<Longrightarrow> S, E \<turnstile> eprep rw \<phi>"
-  by (simp add: eprep_def wty_share_opt wty_push_ex wty_frz_opt wty_sq_opt)
+  by (simp add: eprep_def wty_share_opt wty_float_opt wty_push_ex wty_frz_opt wty_sq_opt)
 
 lemma mmonitorable_eprep: "mmonitorable \<phi> \<Longrightarrow> mmonitorable (eprep rw \<phi>)"
-  by (simp add: eprep_def mmonitorable_share_opt mmonitorable_frz_opt mmonitorable_sq_opt)
+  by (simp add: eprep_def mmonitorable_share_opt mmonitorable_float_opt mmonitorable_frz_opt mmonitorable_sq_opt)
 
 subsection \<open>Verdicts up to column order\<close>
 

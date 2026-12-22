@@ -353,35 +353,8 @@ proof (rule trig_ff_cases[where P="\<lambda>x. progress \<sigma> P (project x) j
     by (simp add: nfv_project progress_share_atom)
 qed simp
 
-text \<open>An operand bound outside a freeze (@{const bind_out}) has the progress of the operand under every
-progress of the frozen predicate, and the rest of the body does not mention the bound predicate.\<close>
-
-lemma progress_bind_out:
-  assumes P: "pred_mapping (\<lambda>x. x \<le> j) P"
-    and F: "\<And>P' y. pred_mapping (\<lambda>x. x \<le> j) P' \<Longrightarrow>
-      (\<And>z. progress \<sigma> (P'((q, m) \<mapsto> z)) (project y) j = progress \<sigma> (P((q, m) \<mapsto> z)) (project \<chi>) j) \<Longrightarrow>
-      (\<And>\<phi>. (\<And>n. (frz_name \<phi>s, n) \<notin> preds (project \<phi>)) \<Longrightarrow>
-        progress \<sigma> P' (project \<phi>) j = progress \<sigma> P (project \<phi>) j) \<Longrightarrow>
-      progress \<sigma> P' (project (F y)) j = S"
-    and \<chi>: "(q, m) \<notin> preds (project \<chi>)" and neq: "frz_name \<phi>s \<noteq> q"
-  shows "progress \<sigma> P (project (bind_out \<phi>s \<chi> F)) j = S"
-proof (rule bind_out_cases)
-  let ?p = "(frz_name \<phi>s, nfv (op_def \<chi>))"
-  let ?a = "op_use \<chi> (frz_atom (frz_name \<phi>s) (nfv (op_def \<chi>)))"
-  let ?P = "P(?p \<mapsto> progress \<sigma> P (project (op_def \<chi>)) j)"
-  have a: "progress \<sigma> ?P (project ?a) j = progress \<sigma> P (project \<chi>) j"
-    by (cases \<chi> rule: op_cases) (simp_all add: frz_atom_def)
-  have q: "(q, m) \<notin> preds (project ?a)"
-    using neq by (cases \<chi> rule: op_cases) simp_all
-  have "progress \<sigma> ?P (project (F ?a)) j = S"
-    by (rule F) (use P progress_le_gen[OF P] in \<open>simp_all add: a \<chi> q\<close>)
-  then show "progress \<sigma> P (project (Let (frz_name \<phi>s) (op_def \<chi>) (F ?a))) j = S"
-    by (simp add: nfv_project)
-qed (rule F; simp add: P)
-
 lemma progress_rewrite:
-  fixes \<phi> :: "'b formula"
-  shows "pred_mapping (\<lambda>x. x \<le> j) P \<Longrightarrow>
+  "pred_mapping (\<lambda>x. x \<le> j) P \<Longrightarrow>
    progress \<sigma> P (project (rewrite sh \<phi> t)) j = progress \<sigma> P (project (fix_r \<phi> t)) j"
 proof (induction \<phi> t arbitrary: P rule: rewrite.induct[where sh=sh])
   case (2 \<alpha> \<beta> I \<gamma> t)
@@ -457,6 +430,7 @@ next
   case (6 \<alpha> \<beta> I \<gamma> t)
   note P = "6.prems"
   let ?q = "frz_name [\<alpha>, \<beta>, \<gamma>]"
+  let ?P = "P((?q, nfv \<alpha>) \<mapsto> j)"
   consider (a) "prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>"
     | (b) "\<not> (prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>)" "prop_cond \<alpha> \<gamma> \<and> frz_ok \<alpha>"
     | (c) "\<not> (prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>)" "\<not> (prop_cond \<alpha> \<gamma> \<and> frz_ok \<alpha>)"
@@ -464,67 +438,41 @@ next
   then show ?case
   proof cases
     case a
-    show ?thesis
-      unfolding rewrite_And_Since_frz[OF a]
-    proof (rule progress_bind_out[OF P, where q="?q" and m="nfv \<alpha>"])
-      fix P' and y :: "'b formula"
-      assume P': "pred_mapping (\<lambda>x. x \<le> j) P'"
-        and y: "\<And>z. progress \<sigma> (P'((?q, nfv \<alpha>) \<mapsto> z)) (project y) j =
-          progress \<sigma> (P((?q, nfv \<alpha>) \<mapsto> z)) (project (rewrite sh \<gamma> Same)) j"
-        and fr: "\<And>\<phi> :: 'b formula. (\<And>n. (frz_name [frz_atom ?q (nfv \<alpha>), \<alpha>, \<beta>, \<gamma>], n) \<notin> preds (project \<phi>)) \<Longrightarrow>
-          progress \<sigma> P' (project \<phi>) j = progress \<sigma> P (project \<phi>) j"
-      let ?P = "P'((?q, nfv \<alpha>) \<mapsto> j)"
-      have h1: "progress \<sigma> ?P (project (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same)) j = progress \<sigma> P (project \<beta>) j"
-      proof -
-        have "?thesis \<longleftrightarrow> progress \<sigma> P' (project \<beta>) j = progress \<sigma> P (project \<beta>) j"
-          by (subst progress_frz_ih[OF P' _ "6.IH"(2)[OF a refl refl refl]]) (simp_all add: frz_name_fresh)
-        moreover have "progress \<sigma> P' (project \<beta>) j = progress \<sigma> P (project \<beta>) j"
-          by (rule fr) (simp add: frz_name_fresh)
-        ultimately show ?thesis
-          by (simp add: frz_name_fresh)
-      qed
-      have h2: "progress \<sigma> ?P (project y) j = progress \<sigma> P (project \<gamma>) j"
-        unfolding y using "6.IH"(3)[OF a refl refl refl refl P] by (simp add: frz_name_fresh)
-      have h3: "progress \<sigma> P' (project (rewrite sh \<alpha> Same)) j = progress \<sigma> P (project \<alpha>) j"
-        by (subst fr) (use "6.IH"(1)[OF a P] in \<open>simp_all add: frz_name_fresh\<close>)
-      show "progress \<sigma> P' (project (Frz ?q (rewrite sh \<alpha> Same) (And (frz_atom ?q (nfv \<alpha>)) (Since (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same) I y)))) j =
-          progress \<sigma> P (project (fix_r (And \<alpha> (Since \<beta> I \<gamma>)) t)) j"
-        by (subst progress_frz_and_rw[OF P']) (simp add: h1 h2 h3)
-    qed (simp_all add: frz_name_fresh frz_name_atom_neq)
+    have h1: "progress \<sigma> ?P (project (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same)) j = progress \<sigma> P (project \<beta>) j"
+      by (rule progress_frz_ih[OF P _ "6.IH"(2)[OF a refl refl refl]]) (simp add: frz_name_fresh)
+    have h2: "progress \<sigma> ?P (project (rewrite sh \<gamma> Same)) j = progress \<sigma> P (project \<gamma>) j"
+      using "6.IH"(3)[OF a refl refl refl P] by (simp add: frz_name_fresh)
+    have eq: "rewrite sh (And \<alpha> (Since \<beta> I \<gamma>)) t = Frz ?q (rewrite sh \<alpha> Same) (And (frz_atom ?q (nfv \<alpha>))
+      (Since (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same) I (rewrite sh \<gamma> Same)))"
+      using a by (simp add: Let_def)
+    have "progress \<sigma> P (project (rewrite sh (And \<alpha> (Since \<beta> I \<gamma>)) t)) j =
+      min (progress \<sigma> P (project (rewrite sh \<alpha> Same)) j) (progress \<sigma> ?P (Formula.Since
+        (project (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same)) I (project (rewrite sh \<gamma> Same))) j)"
+      unfolding eq by (subst progress_frz_and_rw[OF P]) (simp_all add: frz_name_fresh)
+    also have "\<dots> = progress \<sigma> P (project (fix_r (And \<alpha> (Since \<beta> I \<gamma>)) t)) j"
+      using h1 h2 "6.IH"(1)[OF a P] by simp
+    finally show ?thesis .
   next
     case b
-    show ?thesis
-      unfolding rewrite_And_Since_frz2[OF b]
-    proof (rule progress_bind_out[OF P, where q="?q" and m="nfv \<alpha>"])
-      fix P' and y :: "'b formula"
-      assume P': "pred_mapping (\<lambda>x. x \<le> j) P'"
-        and y: "\<And>z. progress \<sigma> (P'((?q, nfv \<alpha>) \<mapsto> z)) (project y) j =
-          progress \<sigma> (P((?q, nfv \<alpha>) \<mapsto> z)) (project (rewrite sh \<beta> Same)) j"
-        and fr: "\<And>\<phi> :: 'b formula. (\<And>n. (frz_name [frz_atom ?q (nfv \<alpha>), \<alpha>, \<beta>, \<gamma>], n) \<notin> preds (project \<phi>)) \<Longrightarrow>
-          progress \<sigma> P' (project \<phi>) j = progress \<sigma> P (project \<phi>) j"
-      let ?P = "P'((?q, nfv \<alpha>) \<mapsto> j)"
-      have h1: "progress \<sigma> ?P (project (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same)) j = progress \<sigma> P (project \<gamma>) j"
-      proof -
-        have "?thesis \<longleftrightarrow> progress \<sigma> P' (project \<gamma>) j = progress \<sigma> P (project \<gamma>) j"
-          by (subst progress_frz_ih[OF P' _ "6.IH"(6)[OF b refl refl refl refl]]) (simp_all add: frz_name_fresh)
-        moreover have "progress \<sigma> P' (project \<gamma>) j = progress \<sigma> P (project \<gamma>) j"
-          by (rule fr) (simp add: frz_name_fresh)
-        ultimately show ?thesis
-          by (simp add: frz_name_fresh)
-      qed
-      have h2: "progress \<sigma> ?P (project y) j = progress \<sigma> P (project \<beta>) j"
-        unfolding y using "6.IH"(5)[OF b refl refl refl P] by (simp add: frz_name_fresh)
-      have h3: "progress \<sigma> P' (project (rewrite sh \<alpha> Same)) j = progress \<sigma> P (project \<alpha>) j"
-        by (subst fr) (use "6.IH"(4)[OF b P] in \<open>simp_all add: frz_name_fresh\<close>)
-      show "progress \<sigma> P' (project (Frz ?q (rewrite sh \<alpha> Same) (And (frz_atom ?q (nfv \<alpha>)) (Since y I (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same))))) j =
-          progress \<sigma> P (project (fix_r (And \<alpha> (Since \<beta> I \<gamma>)) t)) j"
-        by (subst progress_frz_and_rw[OF P']) (simp add: h1 h2 h3)
-    qed (simp_all add: frz_name_fresh frz_name_atom_neq)
+    have h1: "progress \<sigma> ?P (project (rewrite sh \<beta> Same)) j = progress \<sigma> P (project \<beta>) j"
+      using "6.IH"(5)[OF b refl refl refl P] by (simp add: frz_name_fresh)
+    have h2: "progress \<sigma> ?P (project (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same)) j = progress \<sigma> P (project \<gamma>) j"
+      by (rule progress_frz_ih[OF P _ "6.IH"(6)[OF b refl refl refl]]) (simp add: frz_name_fresh)
+    have eq: "rewrite sh (And \<alpha> (Since \<beta> I \<gamma>)) t = Frz ?q (rewrite sh \<alpha> Same) (And (frz_atom ?q (nfv \<alpha>))
+      (Since (rewrite sh \<beta> Same) I (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same)))"
+      using b by (simp add: Let_def)
+    have "progress \<sigma> P (project (rewrite sh (And \<alpha> (Since \<beta> I \<gamma>)) t)) j =
+      min (progress \<sigma> P (project (rewrite sh \<alpha> Same)) j) (progress \<sigma> ?P (Formula.Since
+        (project (rewrite sh \<beta> Same)) I (project (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same))) j)"
+      unfolding eq by (subst progress_frz_and_rw[OF P]) (simp_all add: frz_name_fresh)
+    also have "\<dots> = progress \<sigma> P (project (fix_r (And \<alpha> (Since \<beta> I \<gamma>)) t)) j"
+      using h1 h2 "6.IH"(4)[OF b P] by simp
+    finally show ?thesis .
   next
     case c
-    have eq: "rewrite sh (And \<alpha> (Since \<beta> I \<gamma>)) t =
+    then have eq: "rewrite sh (And \<alpha> (Since \<beta> I \<gamma>)) t =
       And (rewrite sh \<alpha> Same) (Since (rewrite sh \<beta> Same) I (rewrite sh \<gamma> Same))"
-      unfolding rewrite.simps if_not_P[OF c(1)] if_not_P[OF c(2)] Let_def ..
+      by (simp add: Let_def)
     show ?thesis
       unfolding eq using "6.IH"(7)[OF c P] "6.IH"(8)[OF c refl P] "6.IH"(9)[OF c refl refl P]
       by simp
@@ -533,6 +481,7 @@ next
   case (7 \<alpha> \<beta> I \<gamma> t)
   note P = "7.prems"
   let ?q = "frz_name [\<alpha>, \<beta>, \<gamma>]"
+  let ?P = "P((?q, nfv \<alpha>) \<mapsto> j)"
   consider (a) "prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>"
     | (b) "\<not> (prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>)" "prop_cond \<alpha> \<gamma> \<and> frz_ok \<alpha>"
     | (c) "\<not> (prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>)" "\<not> (prop_cond \<alpha> \<gamma> \<and> frz_ok \<alpha>)"
@@ -540,67 +489,41 @@ next
   then show ?case
   proof cases
     case a
-    show ?thesis
-      unfolding rewrite_And_Until_frz[OF a]
-    proof (rule progress_bind_out[OF P, where q="?q" and m="nfv \<alpha>"])
-      fix P' and y :: "'b formula"
-      assume P': "pred_mapping (\<lambda>x. x \<le> j) P'"
-        and y: "\<And>z. progress \<sigma> (P'((?q, nfv \<alpha>) \<mapsto> z)) (project y) j =
-          progress \<sigma> (P((?q, nfv \<alpha>) \<mapsto> z)) (project (rewrite sh \<gamma> Same)) j"
-        and fr: "\<And>\<phi> :: 'b formula. (\<And>n. (frz_name [frz_atom ?q (nfv \<alpha>), \<alpha>, \<beta>, \<gamma>], n) \<notin> preds (project \<phi>)) \<Longrightarrow>
-          progress \<sigma> P' (project \<phi>) j = progress \<sigma> P (project \<phi>) j"
-      let ?P = "P'((?q, nfv \<alpha>) \<mapsto> j)"
-      have h1: "progress \<sigma> ?P (project (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same)) j = progress \<sigma> P (project \<beta>) j"
-      proof -
-        have "?thesis \<longleftrightarrow> progress \<sigma> P' (project \<beta>) j = progress \<sigma> P (project \<beta>) j"
-          by (subst progress_frz_ih[OF P' _ "7.IH"(2)[OF a refl refl refl]]) (simp_all add: frz_name_fresh)
-        moreover have "progress \<sigma> P' (project \<beta>) j = progress \<sigma> P (project \<beta>) j"
-          by (rule fr) (simp add: frz_name_fresh)
-        ultimately show ?thesis
-          by (simp add: frz_name_fresh)
-      qed
-      have h2: "progress \<sigma> ?P (project y) j = progress \<sigma> P (project \<gamma>) j"
-        unfolding y using "7.IH"(3)[OF a refl refl refl refl P] by (simp add: frz_name_fresh)
-      have h3: "progress \<sigma> P' (project (rewrite sh \<alpha> Same)) j = progress \<sigma> P (project \<alpha>) j"
-        by (subst fr) (use "7.IH"(1)[OF a P] in \<open>simp_all add: frz_name_fresh\<close>)
-      show "progress \<sigma> P' (project (Frz ?q (rewrite sh \<alpha> Same) (And (frz_atom ?q (nfv \<alpha>)) (Until (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same) I y)))) j =
-          progress \<sigma> P (project (fix_r (And \<alpha> (Until \<beta> I \<gamma>)) t)) j"
-        by (subst progress_frz_and_rw[OF P']) (simp add: h1 h2 h3)
-    qed (simp_all add: frz_name_fresh frz_name_atom_neq)
+    have h1: "progress \<sigma> ?P (project (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same)) j = progress \<sigma> P (project \<beta>) j"
+      by (rule progress_frz_ih[OF P _ "7.IH"(2)[OF a refl refl refl]]) (simp add: frz_name_fresh)
+    have h2: "progress \<sigma> ?P (project (rewrite sh \<gamma> Same)) j = progress \<sigma> P (project \<gamma>) j"
+      using "7.IH"(3)[OF a refl refl refl P] by (simp add: frz_name_fresh)
+    have eq: "rewrite sh (And \<alpha> (Until \<beta> I \<gamma>)) t = Frz ?q (rewrite sh \<alpha> Same) (And (frz_atom ?q (nfv \<alpha>))
+      (Until (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same) I (rewrite sh \<gamma> Same)))"
+      using a by (simp add: Let_def)
+    have "progress \<sigma> P (project (rewrite sh (And \<alpha> (Until \<beta> I \<gamma>)) t)) j =
+      min (progress \<sigma> P (project (rewrite sh \<alpha> Same)) j) (progress \<sigma> ?P (Formula.Until
+        (project (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same)) I (project (rewrite sh \<gamma> Same))) j)"
+      unfolding eq by (subst progress_frz_and_rw[OF P]) (simp_all add: frz_name_fresh)
+    also have "\<dots> = progress \<sigma> P (project (fix_r (And \<alpha> (Until \<beta> I \<gamma>)) t)) j"
+      using h1 h2 "7.IH"(1)[OF a P] by simp
+    finally show ?thesis .
   next
     case b
-    show ?thesis
-      unfolding rewrite_And_Until_frz2[OF b]
-    proof (rule progress_bind_out[OF P, where q="?q" and m="nfv \<alpha>"])
-      fix P' and y :: "'b formula"
-      assume P': "pred_mapping (\<lambda>x. x \<le> j) P'"
-        and y: "\<And>z. progress \<sigma> (P'((?q, nfv \<alpha>) \<mapsto> z)) (project y) j =
-          progress \<sigma> (P((?q, nfv \<alpha>) \<mapsto> z)) (project (rewrite sh \<beta> Same)) j"
-        and fr: "\<And>\<phi> :: 'b formula. (\<And>n. (frz_name [frz_atom ?q (nfv \<alpha>), \<alpha>, \<beta>, \<gamma>], n) \<notin> preds (project \<phi>)) \<Longrightarrow>
-          progress \<sigma> P' (project \<phi>) j = progress \<sigma> P (project \<phi>) j"
-      let ?P = "P'((?q, nfv \<alpha>) \<mapsto> j)"
-      have h1: "progress \<sigma> ?P (project (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same)) j = progress \<sigma> P (project \<gamma>) j"
-      proof -
-        have "?thesis \<longleftrightarrow> progress \<sigma> P' (project \<gamma>) j = progress \<sigma> P (project \<gamma>) j"
-          by (subst progress_frz_ih[OF P' _ "7.IH"(6)[OF b refl refl refl refl]]) (simp_all add: frz_name_fresh)
-        moreover have "progress \<sigma> P' (project \<gamma>) j = progress \<sigma> P (project \<gamma>) j"
-          by (rule fr) (simp add: frz_name_fresh)
-        ultimately show ?thesis
-          by (simp add: frz_name_fresh)
-      qed
-      have h2: "progress \<sigma> ?P (project y) j = progress \<sigma> P (project \<beta>) j"
-        unfolding y using "7.IH"(5)[OF b refl refl refl P] by (simp add: frz_name_fresh)
-      have h3: "progress \<sigma> P' (project (rewrite sh \<alpha> Same)) j = progress \<sigma> P (project \<alpha>) j"
-        by (subst fr) (use "7.IH"(4)[OF b P] in \<open>simp_all add: frz_name_fresh\<close>)
-      show "progress \<sigma> P' (project (Frz ?q (rewrite sh \<alpha> Same) (And (frz_atom ?q (nfv \<alpha>)) (Until y I (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same))))) j =
-          progress \<sigma> P (project (fix_r (And \<alpha> (Until \<beta> I \<gamma>)) t)) j"
-        by (subst progress_frz_and_rw[OF P']) (simp add: h1 h2 h3)
-    qed (simp_all add: frz_name_fresh frz_name_atom_neq)
+    have h1: "progress \<sigma> ?P (project (rewrite sh \<beta> Same)) j = progress \<sigma> P (project \<beta>) j"
+      using "7.IH"(5)[OF b refl refl refl P] by (simp add: frz_name_fresh)
+    have h2: "progress \<sigma> ?P (project (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same)) j = progress \<sigma> P (project \<gamma>) j"
+      by (rule progress_frz_ih[OF P _ "7.IH"(6)[OF b refl refl refl]]) (simp add: frz_name_fresh)
+    have eq: "rewrite sh (And \<alpha> (Until \<beta> I \<gamma>)) t = Frz ?q (rewrite sh \<alpha> Same) (And (frz_atom ?q (nfv \<alpha>))
+      (Until (rewrite sh \<beta> Same) I (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same)))"
+      using b by (simp add: Let_def)
+    have "progress \<sigma> P (project (rewrite sh (And \<alpha> (Until \<beta> I \<gamma>)) t)) j =
+      min (progress \<sigma> P (project (rewrite sh \<alpha> Same)) j) (progress \<sigma> ?P (Formula.Until
+        (project (rewrite sh \<beta> Same)) I (project (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same))) j)"
+      unfolding eq by (subst progress_frz_and_rw[OF P]) (simp_all add: frz_name_fresh)
+    also have "\<dots> = progress \<sigma> P (project (fix_r (And \<alpha> (Until \<beta> I \<gamma>)) t)) j"
+      using h1 h2 "7.IH"(4)[OF b P] by simp
+    finally show ?thesis .
   next
     case c
-    have eq: "rewrite sh (And \<alpha> (Until \<beta> I \<gamma>)) t =
+    then have eq: "rewrite sh (And \<alpha> (Until \<beta> I \<gamma>)) t =
       And (rewrite sh \<alpha> Same) (Until (rewrite sh \<beta> Same) I (rewrite sh \<gamma> Same))"
-      unfolding rewrite.simps if_not_P[OF c(1)] if_not_P[OF c(2)] Let_def ..
+      by (simp add: Let_def)
     show ?thesis
       unfolding eq using "7.IH"(7)[OF c P] "7.IH"(8)[OF c refl P] "7.IH"(9)[OF c refl refl P]
       by simp
@@ -749,94 +672,52 @@ next
       case True
       let ?p = "frz_name [?qa, \<alpha>, \<gamma>, \<beta>]"
       let ?pa = "frz_atom ?p (nfv \<alpha>)"
-      let ?s = "[?qa, ?pa, \<alpha>, \<gamma>, \<beta>]"
       let ?P1 = "P((?p, nfv \<alpha>) \<mapsto> progress \<sigma> P (project \<alpha>) j)"
-      have pq: "?p \<noteq> ?q" "frz_name ?s \<noteq> ?q" "frz_name ?s \<noteq> ?p"
-        using frz_name_atom_neq frz_name_fresh[of ?pa ?s "nfv \<alpha>"] by simp_all
+      have pq: "(?p, nfv \<alpha>) \<noteq> (?q, nfv \<alpha>)"
+        using frz_name_atom_neq by simp
       have P1: "pred_mapping (\<lambda>x. x \<le> j) ?P1"
         using P le by simp
-      have l: "progress \<sigma> ?P1 (project (rewrite sh (And ?pa \<gamma>) Same)) j =
-        min (progress \<sigma> P (project \<alpha>) j) (progress \<sigma> P (project \<gamma>) j)"
+      have pa: "progress \<sigma> (?P1((?q, nfv \<alpha>) \<mapsto> x)) (project ?pa) j = progress \<sigma> P (project \<alpha>) j"
+        "progress \<sigma> ?P1 (project ?pa) j = progress \<sigma> P (project \<alpha>) j" for x
+        using pq by (simp_all add: frz_atom_def)
+      have l: "progress \<sigma> (?P1((?q, nfv \<alpha>) \<mapsto> x)) (project (rewrite sh (And ?pa \<gamma>) Same)) j =
+        min (progress \<sigma> P (project \<alpha>) j) (progress \<sigma> P (project \<gamma>) j)" if "x \<le> j" for x
       proof -
         have "progress \<sigma> ?P1 (project (rewrite sh (And ?pa \<gamma>) Same)) j = progress \<sigma> ?P1 (project (fix_r (And ?pa \<gamma>) Same)) j"
           by (rule "14.IH"(3)[OF a refl refl refl refl True refl refl]) (use P1 in \<open>simp only: fun_upd_def\<close>)
         then show ?thesis
-          by (simp add: frz_name_fresh frz_atom_def)
+          using pq pq[symmetric] by (simp add: frz_name_fresh frz_atom_def)
       qed
-      have "progress \<sigma> ?P1 (project (bind_out ?s (rewrite sh (And ?pa \<gamma>) Same)
-          (\<lambda>l. Frz ?q ?pa (Since l I (rewrite sh (And ?qa \<beta>) Same))))) j =
-        progress \<sigma> P (project (fix_r (Since (And \<alpha> \<gamma>) I \<beta>) t)) j"
-      proof (rule progress_bind_out[OF P1, where q="?q" and m="nfv \<alpha>"])
-        fix P' and y :: "'b formula"
-        assume P': "pred_mapping (\<lambda>x. x \<le> j) P'"
-          and y: "\<And>z. progress \<sigma> (P'((?q, nfv \<alpha>) \<mapsto> z)) (project y) j =
-            progress \<sigma> (?P1((?q, nfv \<alpha>) \<mapsto> z)) (project (rewrite sh (And ?pa \<gamma>) Same)) j"
-          and fr: "\<And>\<phi> :: 'b formula. (\<And>n. (frz_name ?s, n) \<notin> preds (project \<phi>)) \<Longrightarrow>
-            progress \<sigma> P' (project \<phi>) j = progress \<sigma> ?P1 (project \<phi>) j"
-        have y': "progress \<sigma> (P'((?q, nfv \<alpha>) \<mapsto> z)) (project y) j =
-          min (progress \<sigma> P (project \<alpha>) j) (progress \<sigma> P (project \<gamma>) j)" for z
-          unfolding y using pq pq(1)[symmetric] by (simp add: l frz_name_fresh)
-        have p: "progress \<sigma> P' (project (?pa :: 'b formula)) j = progress \<sigma> P (project \<alpha>) j"
-          by (subst fr) (use pq in \<open>simp_all add: frz_atom_def\<close>)
-        have r: "progress \<sigma> (P'((?q, nfv \<alpha>) \<mapsto> j)) (project (rewrite sh (And ?qa \<beta>) Same)) j = progress \<sigma> P (project \<beta>) j"
-        proof -
-          have "?thesis \<longleftrightarrow> progress \<sigma> P' (project \<beta>) j = progress \<sigma> P (project \<beta>) j"
-            by (subst progress_frz_ih[OF P' _ "14.IH"(2)[OF a refl refl refl]]) (simp_all add: frz_name_fresh)
-          moreover have "progress \<sigma> P' (project \<beta>) j = progress \<sigma> ?P1 (project \<beta>) j"
-            by (rule fr) (simp add: frz_name_fresh)
-          ultimately show ?thesis
-            by (simp add: frz_name_fresh)
-        qed
-        have "progress \<sigma> P' (project (Frz ?q ?pa (Since y I (rewrite sh (And ?qa \<beta>) Same)))) j =
-          progress \<sigma> (P'((?q, nfv \<alpha>) \<mapsto> j)) (project (Since y I (rewrite sh (And ?qa \<beta>) Same))) j"
-          unfolding project.simps
-          by (rule progress_Frz_eq_le[OF P', where \<alpha>="project ?pa", unfolded nfv_project nfv_frz_atom])
-            (simp_all add: y' p)
-        also have "\<dots> = progress \<sigma> P (project (fix_r (Since (And \<alpha> \<gamma>) I \<beta>) t)) j"
-          using a by (simp add: y' r)
-        finally show "progress \<sigma> P' (project (Frz ?q ?pa (Since y I (rewrite sh (And ?qa \<beta>) Same)))) j =
-          progress \<sigma> P (project (fix_r (Since (And \<alpha> \<gamma>) I \<beta>) t)) j" .
-      qed (use pq in \<open>simp_all add: frz_name_fresh\<close>)
-      then show ?thesis
+      have r: "progress \<sigma> (?P1((?q, nfv \<alpha>) \<mapsto> j)) (project (rewrite sh (And ?qa \<beta>) Same)) j = progress \<sigma> ?P1 (project \<beta>) j"
+        by (rule progress_frz_ih[OF P1 _ "14.IH"(2)[OF a refl refl refl]]) (simp add: frz_name_fresh)
+      have "progress \<sigma> P (project (rewrite sh (Since (And \<alpha> \<gamma>) I \<beta>) t)) j =
+        progress \<sigma> ?P1 (Formula.Frz ?q (project ?pa) (Formula.Since (project (rewrite sh (And ?pa \<gamma>) Same)) I
+          (project (rewrite sh (And ?qa \<beta>) Same)))) j"
         unfolding rewrite_Since_frz_sh[OF a True] by (simp add: h\<alpha> nfv_project)
+      also have "\<dots> = progress \<sigma> (?P1((?q, nfv \<alpha>) \<mapsto> j)) (Formula.Since (project (rewrite sh (And ?pa \<gamma>) Same)) I
+          (project (rewrite sh (And ?qa \<beta>) Same))) j"
+        by (rule progress_Frz_eq_le[OF P1, where \<alpha>="project ?pa", unfolded nfv_project nfv_frz_atom])
+          (simp_all add: l r pa frz_name_fresh)
+      also have "\<dots> = progress \<sigma> P (project (fix_r (Since (And \<alpha> \<gamma>) I \<beta>) t)) j"
+        using a l r by (simp add: frz_name_fresh min.assoc)
+      finally show ?thesis .
     next
       case False
-      have l: "progress \<sigma> P (project (rewrite sh (And \<alpha> \<gamma>) Same)) j =
-        min (progress \<sigma> P (project \<alpha>) j) (progress \<sigma> P (project \<gamma>) j)"
-        using "14.IH"(4)[OF a refl refl refl refl False P] by simp
-      show ?thesis
-        unfolding rewrite_Since_frz[OF a False]
-      proof (rule progress_bind_out[OF P, where q="?q" and m="nfv \<alpha>"])
-        fix P' and y :: "'b formula"
-        assume P': "pred_mapping (\<lambda>x. x \<le> j) P'"
-          and y: "\<And>z. progress \<sigma> (P'((?q, nfv \<alpha>) \<mapsto> z)) (project y) j =
-            progress \<sigma> (P((?q, nfv \<alpha>) \<mapsto> z)) (project (rewrite sh (And \<alpha> \<gamma>) Same)) j"
-          and fr: "\<And>\<phi> :: 'b formula. (\<And>n. (frz_name [?qa, \<alpha>, \<gamma>, \<beta>], n) \<notin> preds (project \<phi>)) \<Longrightarrow>
-            progress \<sigma> P' (project \<phi>) j = progress \<sigma> P (project \<phi>) j"
-        have y': "progress \<sigma> (P'((?q, nfv \<alpha>) \<mapsto> z)) (project y) j =
-          min (progress \<sigma> P (project \<alpha>) j) (progress \<sigma> P (project \<gamma>) j)" for z
-          unfolding y by (simp add: l frz_name_fresh)
-        have p: "progress \<sigma> P' (project (rewrite sh \<alpha> Same)) j = progress \<sigma> P (project \<alpha>) j"
-          by (subst fr) (simp_all add: frz_name_fresh h\<alpha>)
-        have r: "progress \<sigma> (P'((?q, nfv \<alpha>) \<mapsto> j)) (project (rewrite sh (And ?qa \<beta>) Same)) j = progress \<sigma> P (project \<beta>) j"
-        proof -
-          have "?thesis \<longleftrightarrow> progress \<sigma> P' (project \<beta>) j = progress \<sigma> P (project \<beta>) j"
-            by (subst progress_frz_ih[OF P' _ "14.IH"(2)[OF a refl refl refl]]) (simp_all add: frz_name_fresh)
-          moreover have "progress \<sigma> P' (project \<beta>) j = progress \<sigma> P (project \<beta>) j"
-            by (rule fr) (simp add: frz_name_fresh)
-          ultimately show ?thesis
-            by (simp add: frz_name_fresh)
-        qed
-        have "progress \<sigma> P' (project (Frz ?q (rewrite sh \<alpha> Same) (Since y I (rewrite sh (And ?qa \<beta>) Same)))) j =
-          progress \<sigma> (P'((?q, nfv \<alpha>) \<mapsto> j)) (project (Since y I (rewrite sh (And ?qa \<beta>) Same))) j"
-          unfolding project.simps
-          by (rule progress_Frz_eq_le[OF P', where \<alpha>="project (rewrite sh \<alpha> Same)", unfolded nfv_project nfv_rewrite])
-            (simp_all add: y' p)
-        also have "\<dots> = progress \<sigma> P (project (fix_r (Since (And \<alpha> \<gamma>) I \<beta>) t)) j"
-          using a by (simp add: y' r)
-        finally show "progress \<sigma> P' (project (Frz ?q (rewrite sh \<alpha> Same) (Since y I (rewrite sh (And ?qa \<beta>) Same)))) j =
-          progress \<sigma> P (project (fix_r (Since (And \<alpha> \<gamma>) I \<beta>) t)) j" .
-      qed (simp_all add: frz_name_fresh frz_name_atom_neq)
+      let ?P = "P((?q, nfv \<alpha>) \<mapsto> j)"
+      have L: "progress \<sigma> (P((?q, n) \<mapsto> x)) (project (rewrite sh (And \<alpha> \<gamma>) Same)) j =
+        min (progress \<sigma> P (project \<alpha>) j) (progress \<sigma> P (project \<gamma>) j)" if "x \<le> j" for n x
+        using "14.IH"(4)[OF a refl refl refl refl False] P that by (simp add: frz_name_fresh)
+      have h1: "progress \<sigma> ?P (project (rewrite sh (And ?qa \<beta>) Same)) j = progress \<sigma> P (project \<beta>) j"
+        by (rule progress_frz_ih[OF P _ "14.IH"(2)[OF a refl refl refl]]) (simp add: frz_name_fresh)
+      have "progress \<sigma> P (project (rewrite sh (Since (And \<alpha> \<gamma>) I \<beta>) t)) j =
+        progress \<sigma> ?P (Formula.Since (project (rewrite sh (And \<alpha> \<gamma>) Same)) I
+          (project (rewrite sh (And ?qa \<beta>) Same))) j"
+        unfolding rewrite_Since_frz[OF a False] project.simps
+        by (rule progress_Frz_eq_le[OF P, where \<alpha>="project (rewrite sh \<alpha> Same)", unfolded nfv_project nfv_rewrite])
+          (simp_all add: L h\<alpha>)
+      also have "\<dots> = progress \<sigma> P (project (fix_r (Since (And \<alpha> \<gamma>) I \<beta>) t)) j"
+        using a L h1 by simp
+      finally show ?thesis .
     qed
   next
     case b
@@ -850,94 +731,52 @@ next
       case True
       let ?p = "frz_name [?qg, \<alpha>, \<gamma>, \<beta>]"
       let ?pg = "frz_atom ?p (nfv \<gamma>)"
-      let ?s = "[?qg, ?pg, \<alpha>, \<gamma>, \<beta>]"
       let ?P1 = "P((?p, nfv \<gamma>) \<mapsto> progress \<sigma> P (project \<gamma>) j)"
-      have pq: "?p \<noteq> ?q" "frz_name ?s \<noteq> ?q" "frz_name ?s \<noteq> ?p"
-        using frz_name_atom_neq frz_name_fresh[of ?pg ?s "nfv \<gamma>"] by simp_all
+      have pq: "(?p, nfv \<gamma>) \<noteq> (?q, nfv \<gamma>)"
+        using frz_name_atom_neq by simp
       have P1: "pred_mapping (\<lambda>x. x \<le> j) ?P1"
         using P le by simp
-      have l: "progress \<sigma> ?P1 (project (rewrite sh (And \<alpha> ?pg) Same)) j =
-        min (progress \<sigma> P (project \<alpha>) j) (progress \<sigma> P (project \<gamma>) j)"
+      have pg: "progress \<sigma> (?P1((?q, nfv \<gamma>) \<mapsto> x)) (project ?pg) j = progress \<sigma> P (project \<gamma>) j"
+        "progress \<sigma> ?P1 (project ?pg) j = progress \<sigma> P (project \<gamma>) j" for x
+        using pq by (simp_all add: frz_atom_def)
+      have l: "progress \<sigma> (?P1((?q, nfv \<gamma>) \<mapsto> x)) (project (rewrite sh (And \<alpha> ?pg) Same)) j =
+        min (progress \<sigma> P (project \<alpha>) j) (progress \<sigma> P (project \<gamma>) j)" if "x \<le> j" for x
       proof -
         have "progress \<sigma> ?P1 (project (rewrite sh (And \<alpha> ?pg) Same)) j = progress \<sigma> ?P1 (project (fix_r (And \<alpha> ?pg) Same)) j"
           by (rule "14.IH"(7)[OF b refl refl refl refl True refl refl]) (use P1 in \<open>simp only: fun_upd_def\<close>)
         then show ?thesis
-          by (simp add: frz_name_fresh frz_atom_def)
+          using pq pq[symmetric] by (simp add: frz_name_fresh frz_atom_def)
       qed
-      have "progress \<sigma> ?P1 (project (bind_out ?s (rewrite sh (And \<alpha> ?pg) Same)
-          (\<lambda>l. Frz ?q ?pg (Since l I (rewrite sh (And ?qg \<beta>) Same))))) j =
-        progress \<sigma> P (project (fix_r (Since (And \<alpha> \<gamma>) I \<beta>) t)) j"
-      proof (rule progress_bind_out[OF P1, where q="?q" and m="nfv \<gamma>"])
-        fix P' and y :: "'b formula"
-        assume P': "pred_mapping (\<lambda>x. x \<le> j) P'"
-          and y: "\<And>z. progress \<sigma> (P'((?q, nfv \<gamma>) \<mapsto> z)) (project y) j =
-            progress \<sigma> (?P1((?q, nfv \<gamma>) \<mapsto> z)) (project (rewrite sh (And \<alpha> ?pg) Same)) j"
-          and fr: "\<And>\<phi> :: 'b formula. (\<And>n. (frz_name ?s, n) \<notin> preds (project \<phi>)) \<Longrightarrow>
-            progress \<sigma> P' (project \<phi>) j = progress \<sigma> ?P1 (project \<phi>) j"
-        have y': "progress \<sigma> (P'((?q, nfv \<gamma>) \<mapsto> z)) (project y) j =
-          min (progress \<sigma> P (project \<alpha>) j) (progress \<sigma> P (project \<gamma>) j)" for z
-          unfolding y using pq pq(1)[symmetric] by (simp add: l frz_name_fresh)
-        have p: "progress \<sigma> P' (project (?pg :: 'b formula)) j = progress \<sigma> P (project \<gamma>) j"
-          by (subst fr) (use pq in \<open>simp_all add: frz_atom_def\<close>)
-        have r: "progress \<sigma> (P'((?q, nfv \<gamma>) \<mapsto> j)) (project (rewrite sh (And ?qg \<beta>) Same)) j = progress \<sigma> P (project \<beta>) j"
-        proof -
-          have "?thesis \<longleftrightarrow> progress \<sigma> P' (project \<beta>) j = progress \<sigma> P (project \<beta>) j"
-            by (subst progress_frz_ih[OF P' _ "14.IH"(6)[OF b refl refl refl]]) (simp_all add: frz_name_fresh)
-          moreover have "progress \<sigma> P' (project \<beta>) j = progress \<sigma> ?P1 (project \<beta>) j"
-            by (rule fr) (simp add: frz_name_fresh)
-          ultimately show ?thesis
-            by (simp add: frz_name_fresh)
-        qed
-        have "progress \<sigma> P' (project (Frz ?q ?pg (Since y I (rewrite sh (And ?qg \<beta>) Same)))) j =
-          progress \<sigma> (P'((?q, nfv \<gamma>) \<mapsto> j)) (project (Since y I (rewrite sh (And ?qg \<beta>) Same))) j"
-          unfolding project.simps
-          by (rule progress_Frz_eq_le[OF P', where \<alpha>="project ?pg", unfolded nfv_project nfv_frz_atom])
-            (simp_all add: y' p)
-        also have "\<dots> = progress \<sigma> P (project (fix_r (Since (And \<alpha> \<gamma>) I \<beta>) t)) j"
-          using b by (simp add: y' r)
-        finally show "progress \<sigma> P' (project (Frz ?q ?pg (Since y I (rewrite sh (And ?qg \<beta>) Same)))) j =
-          progress \<sigma> P (project (fix_r (Since (And \<alpha> \<gamma>) I \<beta>) t)) j" .
-      qed (use pq in \<open>simp_all add: frz_name_fresh\<close>)
-      then show ?thesis
+      have r: "progress \<sigma> (?P1((?q, nfv \<gamma>) \<mapsto> j)) (project (rewrite sh (And ?qg \<beta>) Same)) j = progress \<sigma> ?P1 (project \<beta>) j"
+        by (rule progress_frz_ih[OF P1 _ "14.IH"(6)[OF b refl refl refl]]) (simp add: frz_name_fresh)
+      have "progress \<sigma> P (project (rewrite sh (Since (And \<alpha> \<gamma>) I \<beta>) t)) j =
+        progress \<sigma> ?P1 (Formula.Frz ?q (project ?pg) (Formula.Since (project (rewrite sh (And \<alpha> ?pg) Same)) I
+          (project (rewrite sh (And ?qg \<beta>) Same)))) j"
         unfolding rewrite_Since_frz2_sh[OF b True] by (simp add: h\<gamma> nfv_project)
+      also have "\<dots> = progress \<sigma> (?P1((?q, nfv \<gamma>) \<mapsto> j)) (Formula.Since (project (rewrite sh (And \<alpha> ?pg) Same)) I
+          (project (rewrite sh (And ?qg \<beta>) Same))) j"
+        by (rule progress_Frz_eq_le[OF P1, where \<alpha>="project ?pg", unfolded nfv_project nfv_frz_atom])
+          (simp_all add: l r pg frz_name_fresh)
+      also have "\<dots> = progress \<sigma> P (project (fix_r (Since (And \<alpha> \<gamma>) I \<beta>) t)) j"
+        using b l r by (simp add: frz_name_fresh min.assoc)
+      finally show ?thesis .
     next
       case False
-      have l: "progress \<sigma> P (project (rewrite sh (And \<alpha> \<gamma>) Same)) j =
-        min (progress \<sigma> P (project \<alpha>) j) (progress \<sigma> P (project \<gamma>) j)"
-        using "14.IH"(8)[OF b refl refl refl refl False P] by simp
-      show ?thesis
-        unfolding rewrite_Since_frz2[OF b False]
-      proof (rule progress_bind_out[OF P, where q="?q" and m="nfv \<gamma>"])
-        fix P' and y :: "'b formula"
-        assume P': "pred_mapping (\<lambda>x. x \<le> j) P'"
-          and y: "\<And>z. progress \<sigma> (P'((?q, nfv \<gamma>) \<mapsto> z)) (project y) j =
-            progress \<sigma> (P((?q, nfv \<gamma>) \<mapsto> z)) (project (rewrite sh (And \<alpha> \<gamma>) Same)) j"
-          and fr: "\<And>\<phi> :: 'b formula. (\<And>n. (frz_name [?qg, \<alpha>, \<gamma>, \<beta>], n) \<notin> preds (project \<phi>)) \<Longrightarrow>
-            progress \<sigma> P' (project \<phi>) j = progress \<sigma> P (project \<phi>) j"
-        have y': "progress \<sigma> (P'((?q, nfv \<gamma>) \<mapsto> z)) (project y) j =
-          min (progress \<sigma> P (project \<alpha>) j) (progress \<sigma> P (project \<gamma>) j)" for z
-          unfolding y by (simp add: l frz_name_fresh)
-        have p: "progress \<sigma> P' (project (rewrite sh \<gamma> Same)) j = progress \<sigma> P (project \<gamma>) j"
-          by (subst fr) (simp_all add: frz_name_fresh h\<gamma>)
-        have r: "progress \<sigma> (P'((?q, nfv \<gamma>) \<mapsto> j)) (project (rewrite sh (And ?qg \<beta>) Same)) j = progress \<sigma> P (project \<beta>) j"
-        proof -
-          have "?thesis \<longleftrightarrow> progress \<sigma> P' (project \<beta>) j = progress \<sigma> P (project \<beta>) j"
-            by (subst progress_frz_ih[OF P' _ "14.IH"(6)[OF b refl refl refl]]) (simp_all add: frz_name_fresh)
-          moreover have "progress \<sigma> P' (project \<beta>) j = progress \<sigma> P (project \<beta>) j"
-            by (rule fr) (simp add: frz_name_fresh)
-          ultimately show ?thesis
-            by (simp add: frz_name_fresh)
-        qed
-        have "progress \<sigma> P' (project (Frz ?q (rewrite sh \<gamma> Same) (Since y I (rewrite sh (And ?qg \<beta>) Same)))) j =
-          progress \<sigma> (P'((?q, nfv \<gamma>) \<mapsto> j)) (project (Since y I (rewrite sh (And ?qg \<beta>) Same))) j"
-          unfolding project.simps
-          by (rule progress_Frz_eq_le[OF P', where \<alpha>="project (rewrite sh \<gamma> Same)", unfolded nfv_project nfv_rewrite])
-            (simp_all add: y' p)
-        also have "\<dots> = progress \<sigma> P (project (fix_r (Since (And \<alpha> \<gamma>) I \<beta>) t)) j"
-          using b by (simp add: y' r)
-        finally show "progress \<sigma> P' (project (Frz ?q (rewrite sh \<gamma> Same) (Since y I (rewrite sh (And ?qg \<beta>) Same)))) j =
-          progress \<sigma> P (project (fix_r (Since (And \<alpha> \<gamma>) I \<beta>) t)) j" .
-      qed (simp_all add: frz_name_fresh frz_name_atom_neq)
+      let ?P = "P((?q, nfv \<gamma>) \<mapsto> j)"
+      have L: "progress \<sigma> (P((?q, n) \<mapsto> x)) (project (rewrite sh (And \<alpha> \<gamma>) Same)) j =
+        min (progress \<sigma> P (project \<alpha>) j) (progress \<sigma> P (project \<gamma>) j)" if "x \<le> j" for n x
+        using "14.IH"(8)[OF b refl refl refl refl False] P that by (simp add: frz_name_fresh)
+      have h1: "progress \<sigma> ?P (project (rewrite sh (And ?qg \<beta>) Same)) j = progress \<sigma> P (project \<beta>) j"
+        by (rule progress_frz_ih[OF P _ "14.IH"(6)[OF b refl refl refl]]) (simp add: frz_name_fresh)
+      have "progress \<sigma> P (project (rewrite sh (Since (And \<alpha> \<gamma>) I \<beta>) t)) j =
+        progress \<sigma> ?P (Formula.Since (project (rewrite sh (And \<alpha> \<gamma>) Same)) I
+          (project (rewrite sh (And ?qg \<beta>) Same))) j"
+        unfolding rewrite_Since_frz2[OF b False] project.simps
+        by (rule progress_Frz_eq_le[OF P, where \<alpha>="project (rewrite sh \<gamma> Same)", unfolded nfv_project nfv_rewrite])
+          (simp_all add: L h\<gamma>)
+      also have "\<dots> = progress \<sigma> P (project (fix_r (Since (And \<alpha> \<gamma>) I \<beta>) t)) j"
+        using b L h1 by simp
+      finally show ?thesis .
     qed
   next
     case c
