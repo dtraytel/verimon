@@ -153,8 +153,18 @@ where the frozen atom does not stand for it; it is bound once with `LET` to a fr
 whose atom is both the frozen formula and the conjunct in the left operand:
 `((P(x) AND R(x,x)) AND S(x)) SINCE[1,2] NOT Q(x)` becomes `LET qq(x) = P(x) AND R(x,x) IN FRZ
 q(x) = qq(x) IN (qq(x) AND S(x)) SINCE[1,2] (q(x) AND NOT Q(x))`, so that `alpha` occurs once
-here as well. In the third formula, a conjunct `ALWAYS[a,b] psi` or `PAST_ALWAYS[a,b] psi` whose interval does
-not contain 0 (a release or trigger with the left operand `FALSE`) gets the left operand
+here as well. The operand of the `SINCE` or `UNTIL` into which nothing is frozen does not mention
+the frozen atom. If it contains a temporal operator, `FRZ`, `LETPAST` or `LETREC`, it is bound with
+`LET` outside the freeze (`bind_out`): `S(x) AND ((ONCE[0,5] P(x)) SINCE[1,2] NOT Q(x))` becomes `LET qq(x) = ONCE[0,5] P(x)
+IN FRZ q(x) = S(x) IN q(x) AND (qq(x) SINCE[1,2] (q(x) AND NOT Q(x)))`, so that the freeze, which
+evaluates several copies of its body, does not evaluate the operand once per copy, and a freeze
+nested in the operand is not in the body of another one. Of a negated operand, the formula under
+the negation is bound. An operand without any of these stays where it is, as looking up its
+result costs about as much as computing it; so does one that is not monitorable on its own or
+whose free variables are not all the variables below the largest one. So this binding makes no
+formula unmonitorable. In the third formula, a conjunct `ALWAYS[a,b] psi` or
+`PAST_ALWAYS[a,b] psi` whose interval does not contain 0 (a release or trigger with the left
+operand `FALSE`) gets the left operand
 `psi AND FALSE`, so that `alpha AND ALWAYS[a,b] psi` is monitorable when `alpha` binds the
 variables of `psi` (`is_FF` in `MFODL_Logic/Rewriting`), and a trigger `phi TRIGGER I psi`
 whose interval contains 0 and whose left operand is neither monitorable nor the negation of a
@@ -203,8 +213,15 @@ where the copies equal the body's state. The safety
 check of a multiway conjunction checks each conjunct once (`safe_formula_Ands_code` in
 `Monitor_Exec/Exec_Preparation`). So the preparation and the initialization take time polynomial
 in the nesting depth of freezes: forty nested sinces of `tests/frz_atom.t` are checked in under a
-second. The evaluation still advances the copies separately, and with each nested freeze its time
-per time point grows by a constant factor (about 3.5 for `(alpha AND S(x)) SINCE[1,2] NOT Q(x)`).
+second. The evaluation still advances the copies separately, so a freeze in the body of another one
+multiplies its time per time point by a constant factor (about 3.5). The freezes that the
+rewriting introduces for nested `SINCE` and `UNTIL` are not nested in this way if the operand that
+contains the inner freeze is bound outside the outer one (`bind_out`): the time per time point of
+`(alpha AND S(x)) SINCE[1,2] NOT Q(x)`, nested in `alpha`, grows linearly with the depth. The factor
+per level remains if the operand with the inner freeze is the one that the outer conjunct is frozen
+into, as in `S(x) AND ONCE[1,2] (NOT Q(x) OR alpha)` or `ONCE[0,3] ((alpha AND S(x)) SINCE[1,2]
+NOT Q(x))` nested in `alpha`, if the operand has gaps in its free variables, and for nested `FRZ`
+that the formula itself contains.
 
 `thys/MFODL_Parser/README.md` and `thys/VeriMon_CLI/README.md` list where VeriMon's reading of
 the inputs differs from MonPoly's.

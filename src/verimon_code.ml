@@ -62295,6 +62295,105 @@ let rec frz_name
 
 let rec frz_atom q n = Preda (q, mapa (fun a -> Var a) (upt zero_nata n));;
 
+let rec has_temporal
+  = function Preda (e, ts) -> false
+    | Eqb (t1, t2) -> false
+    | Lessa (t1, t2) -> false
+    | LessEqa (t1, t2) -> false
+    | TPa t -> false
+    | TSa t -> false
+    | Leta (p, phi, psi) -> has_temporal phi || has_temporal psi
+    | Nega phi -> has_temporal phi
+    | Ora (phi, psi) -> has_temporal phi || has_temporal psi
+    | Anda (phi, psi) -> has_temporal phi || has_temporal psi
+    | Andsa phi_s -> list_ex has_temporal phi_s
+    | Existsa (t, phi) -> has_temporal phi
+    | Agga (y, omega, tys, f, phi) -> has_temporal phi
+    | Frza (v, va, vb) -> true
+    | LetPasta (v, va, vb) -> true
+    | Preva (v, va) -> true
+    | Nexta (v, va) -> true
+    | Once (v, va) -> true
+    | Eventually (v, va) -> true
+    | Historically (v, va) -> true
+    | Always (v, va) -> true
+    | Sincea (v, va, vb) -> true
+    | Untila (v, va, vb) -> true
+    | Triggera (v, va, vb) -> true
+    | Releasea (v, va, vb) -> true
+    | MatchFa (v, va) -> true
+    | MatchPa (v, va) -> true
+    | LetReca (v, va, vb) -> true;;
+
+let rec bindable
+  chi = has_temporal chi && (shareable chi && safe_formula (project chi));;
+
+let rec op_use x0 psi = match x0, psi with Nega phi, psi -> Nega psi
+                 | Preda (v, va), psi -> psi
+                 | Leta (v, va, vb), psi -> psi
+                 | Frza (v, va, vb), psi -> psi
+                 | LetPasta (v, va, vb), psi -> psi
+                 | Eqb (v, va), psi -> psi
+                 | Lessa (v, va), psi -> psi
+                 | LessEqa (v, va), psi -> psi
+                 | Ora (v, va), psi -> psi
+                 | Anda (v, va), psi -> psi
+                 | Andsa v, psi -> psi
+                 | Existsa (v, va), psi -> psi
+                 | Agga (v, va, vb, vc, vd), psi -> psi
+                 | Preva (v, va), psi -> psi
+                 | Nexta (v, va), psi -> psi
+                 | Once (v, va), psi -> psi
+                 | Eventually (v, va), psi -> psi
+                 | Historically (v, va), psi -> psi
+                 | Always (v, va), psi -> psi
+                 | Sincea (v, va, vb), psi -> psi
+                 | Untila (v, va, vb), psi -> psi
+                 | Triggera (v, va, vb), psi -> psi
+                 | Releasea (v, va, vb), psi -> psi
+                 | MatchFa (v, va), psi -> psi
+                 | MatchPa (v, va), psi -> psi
+                 | LetReca (v, va, vb), psi -> psi
+                 | TPa v, psi -> psi
+                 | TSa v, psi -> psi;;
+
+let rec op_def = function Nega phi -> phi
+                 | Preda (v, va) -> Preda (v, va)
+                 | Leta (v, va, vb) -> Leta (v, va, vb)
+                 | Frza (v, va, vb) -> Frza (v, va, vb)
+                 | LetPasta (v, va, vb) -> LetPasta (v, va, vb)
+                 | Eqb (v, va) -> Eqb (v, va)
+                 | Lessa (v, va) -> Lessa (v, va)
+                 | LessEqa (v, va) -> LessEqa (v, va)
+                 | Ora (v, va) -> Ora (v, va)
+                 | Anda (v, va) -> Anda (v, va)
+                 | Andsa v -> Andsa v
+                 | Existsa (v, va) -> Existsa (v, va)
+                 | Agga (v, va, vb, vc, vd) -> Agga (v, va, vb, vc, vd)
+                 | Preva (v, va) -> Preva (v, va)
+                 | Nexta (v, va) -> Nexta (v, va)
+                 | Once (v, va) -> Once (v, va)
+                 | Eventually (v, va) -> Eventually (v, va)
+                 | Historically (v, va) -> Historically (v, va)
+                 | Always (v, va) -> Always (v, va)
+                 | Sincea (v, va, vb) -> Sincea (v, va, vb)
+                 | Untila (v, va, vb) -> Untila (v, va, vb)
+                 | Triggera (v, va, vb) -> Triggera (v, va, vb)
+                 | Releasea (v, va, vb) -> Releasea (v, va, vb)
+                 | MatchFa (v, va) -> MatchFa (v, va)
+                 | MatchPa (v, va) -> MatchPa (v, va)
+                 | LetReca (v, va, vb) -> LetReca (v, va, vb)
+                 | TPa v -> TPa v
+                 | TSa v -> TSa v;;
+
+let rec bind_out
+  phi_s chi f =
+    (if bindable (op_def chi)
+      then (let p = frz_name phi_s in
+             Leta (p, op_def chi,
+                    f (op_use chi (frz_atom p (nfva (op_def chi))))))
+      else f chi);;
+
 let rec trig_ff
   sh alpha beta i gamma =
     (if sh && shareable gamma
@@ -62537,19 +62636,21 @@ let rec rewrite
           then (let alphaa = rewrite sh alpha Same in
                 let q = frz_name [alpha; beta; gamma] in
                 let q_alpha = frz_atom q (nfva alpha) in
-                 Frza (q, alphaa,
-                        Anda (q_alpha,
-                               Sincea
-                                 (rewrite sh (Anda (q_alpha, beta)) Same, i,
-                                   rewrite sh gamma Same))))
+                let l = rewrite sh (Anda (q_alpha, beta)) Same in
+                let r = rewrite sh gamma Same in
+                 bind_out [q_alpha; alpha; beta; gamma] r
+                   (fun ra ->
+                     Frza (q, alphaa, Anda (q_alpha, Sincea (l, i, ra)))))
           else (if prop_cond alpha gamma && frz_ok alpha
                  then (let alphaa = rewrite sh alpha Same in
                        let q = frz_name [alpha; beta; gamma] in
                        let q_alpha = frz_atom q (nfva alpha) in
-                        Frza (q, alphaa,
-                               Anda (q_alpha,
-                                      Sincea
-(rewrite sh beta Same, i, rewrite sh (Anda (q_alpha, gamma)) Same))))
+                       let l = rewrite sh beta Same in
+                       let r = rewrite sh (Anda (q_alpha, gamma)) Same in
+                        bind_out [q_alpha; alpha; beta; gamma] l
+                          (fun la ->
+                            Frza (q, alphaa,
+                                   Anda (q_alpha, Sincea (la, i, r)))))
                  else (let alphaa = rewrite sh alpha Same in
                        let betaa = rewrite sh beta Same in
                        let gammaa = rewrite sh gamma Same in
@@ -62559,19 +62660,21 @@ let rec rewrite
           then (let alphaa = rewrite sh alpha Same in
                 let q = frz_name [alpha; beta; gamma] in
                 let q_alpha = frz_atom q (nfva alpha) in
-                 Frza (q, alphaa,
-                        Anda (q_alpha,
-                               Untila
-                                 (rewrite sh (Anda (q_alpha, beta)) Same, i,
-                                   rewrite sh gamma Same))))
+                let l = rewrite sh (Anda (q_alpha, beta)) Same in
+                let r = rewrite sh gamma Same in
+                 bind_out [q_alpha; alpha; beta; gamma] r
+                   (fun ra ->
+                     Frza (q, alphaa, Anda (q_alpha, Untila (l, i, ra)))))
           else (if prop_cond alpha gamma && frz_ok alpha
                  then (let alphaa = rewrite sh alpha Same in
                        let q = frz_name [alpha; beta; gamma] in
                        let q_alpha = frz_atom q (nfva alpha) in
-                        Frza (q, alphaa,
-                               Anda (q_alpha,
-                                      Untila
-(rewrite sh beta Same, i, rewrite sh (Anda (q_alpha, gamma)) Same))))
+                       let l = rewrite sh beta Same in
+                       let r = rewrite sh (Anda (q_alpha, gamma)) Same in
+                        bind_out [q_alpha; alpha; beta; gamma] l
+                          (fun la ->
+                            Frza (q, alphaa,
+                                   Anda (q_alpha, Untila (la, i, r)))))
                  else (let alphaa = rewrite sh alpha Same in
                        let betaa = rewrite sh beta Same in
                        let gammaa = rewrite sh gamma Same in
@@ -62651,13 +62754,14 @@ let rec rewrite
                  (if sh && shareable alphaa
                    then (let p = frz_name [q_alpha; alpha; gamma; beta] in
                          let p_alpha = frz_atom p (nfva alpha) in
+                         let l = rewrite sh (Anda (p_alpha, gamma)) Same in
                           Leta (p, alphaa,
-                                 Frza (q, p_alpha,
-Sincea (rewrite sh (Anda (p_alpha, gamma)) Same, i, r))))
-                   else Frza (q, alphaa,
-                               Sincea
-                                 (rewrite sh (Anda (alpha, gamma)) Same, i,
-                                   r))))
+                                 bind_out [q_alpha; p_alpha; alpha; gamma; beta]
+                                   l (fun la ->
+                                       Frza (q, p_alpha, Sincea (la, i, r)))))
+                   else (let l = rewrite sh (Anda (alpha, gamma)) Same in
+                          bind_out [q_alpha; alpha; gamma; beta] l
+                            (fun la -> Frza (q, alphaa, Sincea (la, i, r))))))
           else (if equal_argpos t Same &&
                      (not (memL i zero_nata && memR i zero_nata) &&
                        (prop_cond gamma beta && frz_ok gamma))
@@ -62669,11 +62773,15 @@ Sincea (rewrite sh (Anda (p_alpha, gamma)) Same, i, r))))
                           then (let p = frz_name [q_gamma; alpha; gamma; beta]
                                   in
                                 let p_gamma = frz_atom p (nfva gamma) in
+                                let l = rewrite sh (Anda (alpha, p_gamma)) Same
+                                  in
                                  Leta (p, gammaa,
-Frza (q, p_gamma, Sincea (rewrite sh (Anda (alpha, p_gamma)) Same, i, r))))
-                          else Frza (q, gammaa,
-                                      Sincea
-(rewrite sh (Anda (alpha, gamma)) Same, i, r))))
+bind_out [q_gamma; p_gamma; alpha; gamma; beta] l
+  (fun la -> Frza (q, p_gamma, Sincea (la, i, r)))))
+                          else (let l = rewrite sh (Anda (alpha, gamma)) Same in
+                                 bind_out [q_gamma; alpha; gamma; beta] l
+                                   (fun la ->
+                                     Frza (q, gammaa, Sincea (la, i, r))))))
                  else (let l = rewrite sh (Anda (alpha, gamma)) Same in
                        let r =
                          (if equal_argpos t Swapped &&
