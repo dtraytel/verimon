@@ -129,62 +129,105 @@ report 163 is published 6 days after its approval, and report 187 on the day of 
 Since the formula uses days as a time unit, timestamps are seconds (Unix time). Errors and
 other messages are written to standard error.
 
-Formulas are written in MonPoly's syntax: predicates over variables and constants, equalities
-and comparisons of terms with arithmetic, the Boolean connectives, `EXISTS` and `FORALL`, the
-past and future temporal operators with intervals (`PREV`, `NEXT`, `ONCE`, `EVENTUALLY`,
-`PAST_ALWAYS`, `ALWAYS`, `SINCE`, `UNTIL`, `TRIGGER`, `RELEASE`; future intervals must be
-bounded), the regular expressions of `MATCHF` and `MATCHP`, aggregations (`CNT`, `SUM`, `AVG`,
-`MIN`, `MAX`, `MED`), and `LET`, `LETPAST` and `LETREC` definitions (the last is VeriMon's own,
-see "Recursive definitions" below). A formula is monitorable if VeriMon
-can compute its finite set of satisfying valuations at each time point. Otherwise VeriMon tries
-equivalent formulas in turn (`prepare_verimon` in `MFODL_Logic/Preparation`): the normalized
-formula (negations pushed inwards, conjunctions nested to the left), the normalized formula
-with the temporal operators that have a negated operand replaced by their duals, and the
-normalized formula with the conjuncts that bind variables propagated into temporal operators,
-disjunctions, negations and quantifiers, also inside the definition and the body of a LET, LETPAST, LETREC
-or FRZ. A conjunct `alpha` of `alpha AND op(...)`, with `op` one of `ONCE`, `EVENTUALLY`,
+Formulas are written in MonPoly's syntax: predicates over variables and constants, equalities and
+comparisons of terms with arithmetic, the Boolean connectives, `EXISTS` and `FORALL`, the past and
+future temporal operators with intervals (`PREV`, `NEXT`, `ONCE`, `EVENTUALLY`, `PAST_ALWAYS`,
+`ALWAYS`, `SINCE`, `UNTIL`, `TRIGGER`, `RELEASE`; future intervals must be bounded), the regular
+expressions of `MATCHF` and `MATCHP`, aggregations (`CNT`, `SUM`, `AVG`, `MIN`, `MAX`, `MED`), and
+`LET`, `LETPAST` and `LETREC` definitions (the last is VeriMon's own, see "Recursive definitions"
+below). A formula is monitorable if VeriMon can compute its finite set of satisfying valuations at
+each time point. Otherwise VeriMon tries equivalent formulas in turn (`prepare_verimon` in
+`MFODL_Logic/Preparation`): the normalized formula (negations pushed inwards, conjunctions nested
+to the left), the normalized formula with the temporal operators that have a negated right operand
+and 0 in their interval replaced by their duals (if the left operand has no further variables and
+the right one is not a negated constraint; from the inside out, so that `ONCE[0,2] (P(x) SINCE[0,3]
+NOT Q(x))` becomes the negation of `PAST_ALWAYS[0,2] ((NOT P(x)) TRIGGER[0,3] Q(x))`), and the
+latter with the conjuncts that bind variables propagated into temporal operators, disjunctions,
+negations and quantifiers, also inside the definition and the body of a LET, LETPAST, LETREC or
+FRZ. If none of them is monitorable, they are tried again with the conjuncts reordered: first those
+that are monitorable, then those that bind their variables after rewriting, then the others.
+
+A conjunct `alpha` of `alpha AND op(...)`, with `op` one of `ONCE`, `EVENTUALLY`,
 `SINCE`, `UNTIL`, `TRIGGER` and `RELEASE`, is frozen at the current time point:
 `P(x) AND ONCE[1,2] NOT Q(x)` becomes `FRZ q(x) = P(x) IN q(x) AND ONCE[1,2] (q(x) AND NOT Q(x))`,
 where the atom `q(x)` takes the place of `alpha` also outside the operator, so that `alpha`
 occurs once and a freeze nested in `alpha` does not double the formula (`rewrite` in
-`MFODL_Logic/Rewriting`). In `(alpha AND gamma) SINCE[a,b] beta` with `a > 0`, the conjunct
-`alpha` (or `gamma`) frozen into `beta` also holds in the left operand at earlier time points,
-where the frozen atom does not stand for it; it is bound once with `LET` to a fresh predicate,
-whose atom is both the frozen formula and the conjunct in the left operand:
-`((P(x) AND R(x,x)) AND S(x)) SINCE[1,2] NOT Q(x)` becomes `LET qq(x) = P(x) AND R(x,x) IN FRZ
-q(x) = qq(x) IN (qq(x) AND S(x)) SINCE[1,2] (q(x) AND NOT Q(x))`, so that `alpha` occurs once
-here as well. In the third formula, a conjunct `ALWAYS[a,b] psi` or
-`PAST_ALWAYS[a,b] psi` whose interval does not contain 0 (a release or trigger with the left
-operand `FALSE`) gets the left operand
-`psi AND FALSE`, so that `alpha AND ALWAYS[a,b] psi` is monitorable when `alpha` binds the
-variables of `psi` (`is_FF` in `MFODL_Logic/Rewriting`), and a trigger `phi TRIGGER I psi`
-whose interval contains 0 and whose left operand is neither monitorable nor the negation of a
-monitorable formula gets the left operand `psi AND phi` (the conjuncts of `phi` nested to the
-left), as a release with 0 in its interval has it, so that `(x > 5) TRIGGER[0,3] P(x)` is
-monitorable; in a conjunction, a trigger with 0 in its interval comes before a conjunct that is not monitorable,
-as in `x < 8 AND ((x > 5) TRIGGER[0,3] P(x))` (`trig0` in `MFODL_Logic/Rewriting`). These two
-rewrites copy `psi` into the left operand; the copy is shared: `psi` is bound once with `LET` to a
-fresh predicate `q` (a name `q`, `qq`, ... that occurs in no operand), and `q(x0, ..., xk)` takes
-its place in both operands, so that `(x > 5) TRIGGER[0,3] psi` becomes `LET q(x) = psi IN (q(x)
-AND x > 5) TRIGGER[0,3] q(x)` and a trigger nested in the right operand of another one no longer
-doubles the formula (`trig0`, `rel_ff` and `trig_ff`). `psi`, and `alpha` in the since, is copied
-instead if it is an atom or if its free variables are not all the variables below the largest
-one, which the `LET` needs to be monitorable; and if the rewritten formula is not monitorable,
-the rewriting that copies everywhere is tried as well, so the sharing makes no formula unmonitorable. If none of them is monitorable, it tries them again with the conjuncts of each
-conjunction put in an order that binds every variable before it is used (`x = y + 1 AND R(y)`
-becomes `R(y) AND x = y + 1`), and reports that the formula is not monitorable if that does not
-help either.
+`MFODL_Logic/Rewriting`). It is frozen into both operands of a trigger or release, and into the
+right operand of a since or until and the left one if that misses the variables, too. A freeze
+replays the operand's window at every time point, which mostly costs more than restricting the
+operand to the values of the conjunct saves. So a conjunct is propagated only if it binds a variable
+that the operand does not bind after its own rewriting, and frozen only if the operator is not
+monitorable without it. The exception is a since with a large left operand (below).
+
+A since or until whose interval does not contain 0 needs no conjunct from outside and no freeze:
+its left operand holds at the time point next to the one where the right operand is needed. So
+`(P(x) AND S(x)) SINCE[1,30] NOT Q(x)` becomes `LET q(x) = P(x) AND S(x) IN q(x) SINCE[1,30] ((NEXT
+q(x)) AND NOT Q(x))`, and `(P(x) AND S(x)) UNTIL[1,30] NOT Q(x)` becomes `LET q(x) = P(x) AND S(x) IN
+q(x) UNTIL[1,30] ((PREVIOUS q(x)) AND NOT Q(x))`. No verdict comes later for it (`progress_rewrite`
+in `Monitor_Algorithm_Proof/Progress_Rewriting`). In a since whose interval contains 0, the right
+operand restricts the left one: `(x > 5) SINCE[0,3] P(x)` becomes `((ONCE[0,3] P(x)) AND x > 5)
+SINCE[0,3] P(x)`. With these rules, `P(x) SINCE[1,30] NOT Q(x)` is monitorable by itself, and in `S(x)
+AND ONCE[0,3] (P(x) SINCE[1,2] NOT Q(x))`, `S(x)` is not frozen into the `ONCE`.
+
+If the interval contains 0, `phi SINCE psi` holds if `psi` holds now or if the since has an earlier
+witness, and only the first case needs the conjunct from outside. The second case restricts `psi`
+as above; as `NEXT phi` would delay the verdict if the witness could be the current time point, the
+since is split at the distance 0, where the earlier witness has the same timestamp
+(`strict_since`). So with `q(x) = P(x) AND S(x)`, `T(x) AND ((P(x) AND S(x)) SINCE[0,30] x > 5)` becomes
+`(T(x) AND x > 5) OR (T(x) AND ((q(x) AND PREVIOUS[0,0] (q(x) SINCE[0,0] rho)) OR (q(x) SINCE[1,30]
+rho)))` with `rho = (NEXT q(x)) AND x > 5`. An until is not split at 0: `phi UNTIL psi` becomes `psi OR
+(phi UNTIL ((PREVIOUS phi) AND psi))`. Below an operator, as in `T(x) AND ONCE[0,2] (...)`, only
+`T(x) AND x > 5` then depends on the frozen conjunct, and the rest is floated out of the freeze
+(below). The rule applies if `phi` binds its own variables, all of those up to the largest one, and
+those that `psi` misses, and if `psi`, which occurs twice in the result, is built from atoms with
+`AND`, `OR` and `NOT` (`split_0`). Otherwise the conjunct is frozen into the operands.
+
+In both cases the whole relation of the left operand is joined with the right one at every time
+point. That is cheap for the events of one time point, but not for a state that grows, as in `P(x)
+AND ((ONCE S(x)) SINCE[1,2] NOT Q(x))`, where the freeze only looks at the values of `P(x)`. So if
+the left operand of a since is large and the conjunct binds all variables of the operand, the
+conjunct is frozen (`prop_cond`). The left operand is small if one of its atoms binds all its
+variables and the operators above that atom do not look much further than the interval of the since
+(`small`); `ONCE S(x)` and `P(x) AND S(y)` are large there. The sizes of the relations are not
+known: with a small left operand and a rare conjunct directly outside the operator, the freeze
+would take about half the time, and with a frequent conjunct or a large window many times as much.
+
+In `alpha AND NOT beta` and `alpha AND (beta OR gamma)`, `alpha` moves into `beta` and `gamma` if they
+need it. In each of the cases above in which a formula occurs twice, it is bound once with `LET` to a
+fresh predicate, as below.
+
+A conjunct `ALWAYS[a,b] psi` or `PAST_ALWAYS[a,b] psi` whose interval does not contain 0 (a release
+or trigger with the left operand `FALSE`) gets the left operand `psi AND FALSE`, so that `alpha AND
+ALWAYS[a,b] psi` is monitorable when `alpha` binds the variables of `psi` (`is_FF` in
+`MFODL_Logic/Rewriting`), and a trigger `phi TRIGGER I psi` whose interval contains 0 and whose
+left operand is neither monitorable nor the negation of a monitorable formula gets the left operand
+`psi AND phi` (the conjuncts of `phi` nested to the left), as a release with 0 in its interval has
+it, so that `(x > 5) TRIGGER[0,3] P(x)` is monitorable; a conjunct that is not monitorable, such as
+a constraint, comes after one that is, as in `x < 8 AND ((x > 5) TRIGGER[0,3] P(x))` (`trig0` and
+`conj_ord` in `MFODL_Logic/Rewriting`). The rewrites of the left operand copy `psi` into it; the
+copy is shared: `psi` is bound once with `LET` to a fresh predicate `q` (a name `qq...q` longer
+than all names in the operands), and `q(x0, ..., xk)` takes its place in both operands, so that `(x
+> 5) TRIGGER[0,3] psi` becomes `LET q(x) = psi IN (q(x) AND x > 5) TRIGGER[0,3] q(x)` and a trigger
+nested in the right operand of another one no longer doubles the formula (`trig0`, `rel_ff` and
+`trig_ff`). `psi`, and each formula above that is bound with `LET`, is copied instead if it is an
+atom or if its free variables are not all the variables below the largest one, which the `LET`
+needs to be monitorable (for a since or until, only a conjunct that binds the missing variables, if
+there is one, `guard`); and if the rewritten formula is not monitorable, the rewriting that copies
+everywhere, and freezes unless the operand binds the variables as it is written, is tried as well.
+If none of them is monitorable, it tries them again with the conjuncts of each conjunction put in
+an order that binds every variable before it is used (`x = y + 1 AND R(y)` becomes `R(y) AND x = y
++ 1`), and reports that the formula is not monitorable if that does not help either.
 
 The monitor then starts on the formula prepared for evaluation (`eprep` in
 `Monitor_Exec/Exec_Preparation`): a transitive closure written by squaring is evaluated as the
 linear one (`sq_opt`), frozen predicates are hoisted (`frz_opt`; a hoisted atom that is already the
 left operand of the conjunction it lands in is not repeated, and a predicate bound by `LET` to a
 formula that never lags counts as not lagging), quantifiers and equalities with constants are moved
-inward (`push_ex`), subformulas are floated out of freezes (`float_opt`, below), and the right
-operands of releases are shared (`share_opt`). With `-no_rw`, VeriMon rewrites nothing: not the
-front end's elimination of syntactic sugar and folding of ground terms, not the rewrites into a
-monitorable formula, and not these; the monitor runs on the formula as given, after the multiway
-conversion of conjunctions unless `-no_mw` is given (`eminit_verimon_no_rw` and
+inward (`push_ex`), and subformulas are floated out of freezes (`float_opt`, below). Before the
+multiway conversion, the right operands of releases are shared (`share_opt`, below). With `-no_rw`,
+VeriMon rewrites nothing: not the front end's elimination of syntactic sugar and folding of ground
+terms, not the rewrites into a monitorable formula, and not these; the monitor runs on the formula
+as given, after the multiway conversion of conjunctions unless `-no_mw` is given (`eminit_verimon_no_rw` and
 `prepare_verimon_no_rw` in `Monitor_Exec/Exec_Preparation`). What remains is the translation of the
 surface syntax into the core language (`IMPLIES`, `FORALL`, `ONCE`, ... in terms of the core
 operators) and the algorithm's own evaluation of `RELEASE`: with 0 in the interval, the multiway
@@ -202,7 +245,9 @@ body once and puts the result in the fields of all its copies (`eof_MFrz_code` b
 compiled body once. The compiler's correctness proof covers this: it is about initial states,
 where the copies equal the body's state. The safety
 check of a multiway conjunction checks each conjunct once (`safe_formula_Ands_code` in
-`Monitor_Exec/Exec_Preparation`). So the preparation and the initialization take time polynomial
+`Monitor_Exec/Exec_Preparation`), and the free variables of a formula, which every step of the
+preparation asks for, are collected in a list and not from sets of sets (`fvi_code` in
+`Monitor_Impl/Monitor_Instance`). So the preparation and the initialization take time polynomial
 in the nesting depth of freezes: forty nested sinces of `tests/frz_atom.t` are checked in under a
 second. The evaluation advances the copies separately, so a freeze in the body of another one
 multiplies its time per time point by a constant factor.
@@ -217,15 +262,27 @@ depend, together with the `LET` definitions that it mentions. The largest such s
 bound. A subformula is bound if it contains a temporal operator, `FRZ`, `LETPAST` or `LETREC`
 (looking up the result of any other costs about as much as computing it) and is monitorable by
 itself, after its free variables are renumbered; the smaller ones inside one that is not are tried
-instead. If the result were not monitorable, the formula would be kept as it is. The names of the
+instead. If the result is not monitorable, the formula is kept as it is. This can happen in the
+definition of a `LETREC`: an aggregation may produce a column of the recursive predicate `p` only if it
+refers to `p` at earlier time points alone, and `PREVIOUS p(y)` no longer counts as such a
+reference once it is a definition of its own (`tests/float_fallback.t`). The names of the
 definitions are longer than all names in the formula. So the time per time point of `(alpha AND
 S(x)) SINCE[1,2] NOT Q(x)`, of `S(x) AND ONCE[1,2] (NOT Q(x) OR alpha)` or of `FRZ q(x) = S(x) IN
 ONCE[0,2] (q(x) AND alpha)`, nested in `alpha`, grows linearly with the depth. The factor per level
 remains if the inner freezes depend on the predicates that the outer ones freeze, and with `-no_rw`.
-A factor of about 2 per level remains for a `RELEASE` with 0 in its interval below a freeze: the
-multiway conversion copies its right operand, and `share_opt` does not look into freezes. What does
-not depend on the predicate of a `LETPAST` or `LETREC` stays in the definition's body, and equal
-definitions are not merged.
+What does not depend on the predicate of a `LETPAST` or `LETREC` stays in the definition's body, and
+equal definitions are not merged.
+
+`share_opt` (`Monitor_Exec/Release_Sharing`) does the same for the copy that the multiway conversion
+makes of the right operand of a release with 0 in its interval: `psi RELEASE[0,2] phi` becomes `LET
+q(x) = phi IN psi RELEASE[0,2] q(x)`, with a name `qq...q` longer than all names in `psi`,
+and only the atom is copied. It applies below every operator, also in freezes, in the definitions of
+`LETPAST` and `LETREC` and in regular expressions, unless `phi` is an atom, and keeps the formula as
+it is if the result were not monitorable. `float_opt` then moves the definition out of the freezes on
+which it does not depend. The safety check of a release checks each operand once
+(`safe_formula_Release_code`). So releases nested in each other's right operands, with or without
+freezes between them, take time linear in the depth per time point (`tests/release_share.t`), except
+with `-no_rw`, where each level doubles it.
 
 `thys/MFODL_Parser/README.md` and `thys/VeriMon_CLI/README.md` list where VeriMon's reading of
 the inputs differs from MonPoly's.
@@ -455,13 +512,13 @@ time point, for 400 time points, 0.29 s (0.91 s).
 Performance
 -----------
 
-`evaluation/perf` is a suite of 336 formulas in 35 groups on synthetic logs, each chosen to
+`evaluation/perf` is a suite of 349 formulas in 36 groups on synthetic logs, each chosen to
 exercise one operator or one shape of formula. It times VeriMon, and, for comparison, an
 installed MonPoly (`--monpoly`) or another build of VeriMon (`--bins`), and compares their
 verdicts; see `evaluation/perf/README.md`. On its latest recorded run, against VeriMon 2.0, the
-current version takes 0.85 of the CPU time (geometric mean over the 308 formulas both finish;
-none more than 1.2x slower; 0.10 on `andrelease`, 0.34 on `ceq`), and finishes the 28 formulas
-VeriMon 2.0 does not (LETREC, four timeouts of a release, two then unmonitorable), with the same
+current version takes 0.80 of the CPU time (geometric mean over the 320 formulas both finish;
+none more than 1.03x slower; 0.12 on `andrelease`, 0.19 on `restrict`, 0.32 on `ceq`), and finishes
+the 29 formulas VeriMon 2.0 does not (LETREC, five timeouts, two then unmonitorable), with the same
 verdicts except at the last time point of three releases, which only the current version
 outputs. On the recorded run against MonPoly, with the 285 formulas the suite had then, VeriMon
 2.0 took 0.81 times the time of MonPoly's own algorithm (geometric mean over the 264 formulas

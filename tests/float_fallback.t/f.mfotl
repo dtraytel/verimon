@@ -1,0 +1,1 @@
+LETREC p(x) = P(x) OR (FRZ q(y) = Q(y) IN ((q(x) AND p(x)) OR (x <- CNT y; (q(y) AND (PREVIOUS p(y)))))) IN p(x)

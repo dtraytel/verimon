@@ -9379,7 +9379,7 @@ let rec rBT_Impl_rbt_all
     | p, Branch (c, l, k, v, r) ->
         p k v && (rBT_Impl_rbt_all p l && rBT_Impl_rbt_all p r);;
 
-let rec all _A xb xc = rBT_Impl_rbt_all xb (impl_ofa _A xc);;
+let rec alla _A xb xc = rBT_Impl_rbt_all xb (impl_ofa _A xc);;
 
 let rec ball (_A1, _A2)
   x0 p = match x0, p with
@@ -9388,7 +9388,7 @@ let rec ball (_A1, _A2)
         with None ->
           failwith "Ball RBT_set: ccompare = None"
             (fun _ -> ball (_A1, _A2) (RBT_set rbt) p)
-        | Some _ -> all _A2 (fun k _ -> p k) rbt)
+        | Some _ -> alla _A2 (fun k _ -> p k) rbt)
     | DList_set dxs, p ->
         (match ceq _A1
           with None ->
@@ -9860,80 +9860,62 @@ let rec max_sls _A
 let rec nat_Max
   a = set_fold1 (ceq_nat, ccompare_nat, lattice_nat) (max_sls linorder_nat) a;;
 
-let rec comp_fun_idem_apply (Abs_comp_fun_idem x) = x;;
+let rec membera _A x0 y = match x0, y with [], y -> false
+                     | x :: xs, y -> eq _A x y || membera _A xs y;;
 
-let rec set_fold_cfi (_A1, _A2)
-  f b x2 = match f, b, x2 with
-    f, b, RBT_set rbt ->
-      (match ccompare _A2
-        with None ->
-          failwith "set_fold_cfi RBT_set: ccompare = None"
-            (fun _ -> set_fold_cfi (_A1, _A2) f b (RBT_set rbt))
-        | Some _ -> foldb _A2 (comp_fun_idem_apply f) rbt b)
-    | f, b, DList_set dxs ->
-        (match ceq _A1
-          with None ->
-            failwith "set_fold_cfi DList_set: ceq = None"
-              (fun _ -> set_fold_cfi (_A1, _A2) f b (DList_set dxs))
-          | Some _ -> foldc _A1 (comp_fun_idem_apply f) dxs b)
-    | f, b, Set_Monad xs -> fold (comp_fun_idem_apply f) xs b
-    | f, b, Collect_set p ->
-        failwith "set_fold_cfi not supported on Collect_set"
-          (fun _ -> set_fold_cfi (_A1, _A2) f b (Collect_set p))
-    | f, b, Complement a ->
-        failwith "set_fold_cfi not supported on Complement"
-          (fun _ -> set_fold_cfi (_A1, _A2) f b (Complement a));;
+let rec cols_union
+  xs ys = xs @ filtera (fun y -> not (membera equal_nat xs y)) ys;;
 
-let rec sup_cfi _A
-  = Abs_comp_fun_idem (sup _A.semilattice_sup_lattice.sup_semilattice_sup);;
+let rec fv_regex_list
+  f x1 = match f, x1 with f, Skip n -> []
+    | f, Test phi -> f phi
+    | f, Plusa (r, s) -> cols_union (fv_regex_list f r) (fv_regex_list f s)
+    | f, Times (r, s) -> cols_union (fv_regex_list f r) (fv_regex_list f s)
+    | f, Star r -> fv_regex_list f r;;
 
-let rec sup_setb (_A1, _A2, _A3, _A4, _A5)
-  a = (if finite
-            ((finite_UNIV_set _A1),
-              (ceq_set (_A2, _A3, _A4.ccompare_cproper_interval)),
-              (ccompare_set (_A1, _A3, _A4, _A5)))
-            a
-        then set_fold_cfi
-               ((ceq_set (_A2, _A3, _A4.ccompare_cproper_interval)),
-                 (ccompare_set (_A1, _A3, _A4, _A5)))
-               (sup_cfi (lattice_set (_A2, _A3, _A4.ccompare_cproper_interval)))
-               (bot_set (_A3, _A4.ccompare_cproper_interval, _A5)) a
-        else failwith "Sup: infinite"
-               (fun _ -> sup_setb (_A1, _A2, _A3, _A4, _A5) a));;
-
-let rec fvi_trm
+let rec fvi_trm_list
   b x1 = match b, x1 with
-    b, Var x ->
-      (if less_eq_nat b x
-        then insert (ceq_nat, ccompare_nat) (minus_nata x b)
-               (set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata))
-        else set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata))
-    | b, Const uu ->
-        set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-    | b, Plus (x, y) ->
-        sup_seta (ceq_nat, ccompare_nat) (fvi_trm b x) (fvi_trm b y)
-    | b, Minus (x, y) ->
-        sup_seta (ceq_nat, ccompare_nat) (fvi_trm b x) (fvi_trm b y)
-    | b, UMinus x -> fvi_trm b x
-    | b, Mult (x, y) ->
-        sup_seta (ceq_nat, ccompare_nat) (fvi_trm b x) (fvi_trm b y)
-    | b, Div (x, y) ->
-        sup_seta (ceq_nat, ccompare_nat) (fvi_trm b x) (fvi_trm b y)
-    | b, Mod (x, y) ->
-        sup_seta (ceq_nat, ccompare_nat) (fvi_trm b x) (fvi_trm b y)
-    | b, F2i x -> fvi_trm b x
-    | b, I2f x -> fvi_trm b x;;
+    b, Var x -> (if less_eq_nat b x then [minus_nata x b] else [])
+    | b, Const uu -> []
+    | b, Plus (x, y) -> cols_union (fvi_trm_list b x) (fvi_trm_list b y)
+    | b, Minus (x, y) -> cols_union (fvi_trm_list b x) (fvi_trm_list b y)
+    | b, UMinus x -> fvi_trm_list b x
+    | b, Mult (x, y) -> cols_union (fvi_trm_list b x) (fvi_trm_list b y)
+    | b, Div (x, y) -> cols_union (fvi_trm_list b x) (fvi_trm_list b y)
+    | b, Mod (x, y) -> cols_union (fvi_trm_list b x) (fvi_trm_list b y)
+    | b, F2i x -> fvi_trm_list b x
+    | b, I2f x -> fvi_trm_list b x;;
 
-let rec fv_regex (_B1, _B2, _B3)
-  fv x1 = match fv, x1 with fv, Skip n -> bot_set (_B1, _B2, _B3)
-    | fv, Test phi -> fv phi
-    | fv, Plusa (r, s) ->
-        sup_seta (_B1, _B2) (fv_regex (_B1, _B2, _B3) fv r)
-          (fv_regex (_B1, _B2, _B3) fv s)
-    | fv, Times (r, s) ->
-        sup_seta (_B1, _B2) (fv_regex (_B1, _B2, _B3) fv r)
-          (fv_regex (_B1, _B2, _B3) fv s)
-    | fv, Star r -> fv_regex (_B1, _B2, _B3) fv r;;
+let rec fvi_list
+  b x1 = match b, x1 with
+    b, Pred (r, ts) -> fold (fun t cs -> cols_union cs (fvi_trm_list b t)) ts []
+    | b, Let (p, phi, psi) -> fvi_list b psi
+    | b, Frz (p, phi, psi) -> fvi_list b psi
+    | b, LetPast (p, phi, psi) -> fvi_list b psi
+    | b, Eq (t1, t2) -> cols_union (fvi_trm_list b t1) (fvi_trm_list b t2)
+    | b, Less (t1, t2) -> cols_union (fvi_trm_list b t1) (fvi_trm_list b t2)
+    | b, LessEq (t1, t2) -> cols_union (fvi_trm_list b t1) (fvi_trm_list b t2)
+    | b, Neg phi -> fvi_list b phi
+    | b, Or (phi, psi) -> cols_union (fvi_list b phi) (fvi_list b psi)
+    | b, And (phi, psi) -> cols_union (fvi_list b phi) (fvi_list b psi)
+    | b, Ands phi_s ->
+        fold (fun phi cs -> cols_union cs (fvi_list b phi)) phi_s []
+    | b, Exists (t, phi) -> fvi_list (suc b) phi
+    | b, Agg (y, omega, tys, f, phi) ->
+        cols_union (if less_eq_nat b y then [minus_nata y b] else [])
+          (cols_union (fvi_list (plus_nata b (size_lista tys)) phi)
+            (fvi_trm_list (plus_nata b (size_lista tys)) f))
+    | b, Prev (i, phi) -> fvi_list b phi
+    | b, Next (i, phi) -> fvi_list b phi
+    | b, Since (phi, i, psi) -> cols_union (fvi_list b psi) (fvi_list b phi)
+    | b, Until (phi, i, psi) -> cols_union (fvi_list b psi) (fvi_list b phi)
+    | b, Trigger (phi, i, psi) -> cols_union (fvi_list b psi) (fvi_list b phi)
+    | b, Release (phi, i, psi) -> cols_union (fvi_list b psi) (fvi_list b phi)
+    | b, MatchF (i, r) -> fv_regex_list (fvi_list b) r
+    | b, MatchP (i, r) -> fv_regex_list (fvi_list b) r
+    | b, TP t -> fvi_trm_list b t
+    | b, TS t -> fvi_trm_list b t
+    | b, LetRec (p, phi, psi) -> fvi_list b psi;;
 
 let rec set_aux (_A1, _A2)
   = function Set_Monada -> (fun a -> Set_Monad a)
@@ -9952,90 +9934,7 @@ let rec set_aux (_A1, _A2)
 let rec set (_A1, _A2, _A3)
   xs = set_aux (_A1, _A2) (of_phantom (set_impl _A3)) xs;;
 
-let rec fvi
-  b x1 = match b, x1 with
-    b, Pred (r, ts) ->
-      sup_setb
-        (finite_UNIV_nat, cenum_nat, ceq_nat, cproper_interval_nat,
-          set_impl_nat)
-        (image (ceq_trm, ccompare_trm)
-          ((ceq_set
-             (cenum_nat, ceq_nat,
-               cproper_interval_nat.ccompare_cproper_interval)),
-            (ccompare_set
-              (finite_UNIV_nat, ceq_nat, cproper_interval_nat, set_impl_nat)),
-            set_impl_set)
-          (fvi_trm b) (set (ceq_trm, ccompare_trm, set_impl_trm) ts))
-    | b, Let (p, phi, psi) -> fvi b psi
-    | b, Frz (p, phi, psi) -> fvi b psi
-    | b, LetPast (p, phi, psi) -> fvi b psi
-    | b, Eq (t1, t2) ->
-        sup_seta (ceq_nat, ccompare_nat) (fvi_trm b t1) (fvi_trm b t2)
-    | b, Less (t1, t2) ->
-        sup_seta (ceq_nat, ccompare_nat) (fvi_trm b t1) (fvi_trm b t2)
-    | b, LessEq (t1, t2) ->
-        sup_seta (ceq_nat, ccompare_nat) (fvi_trm b t1) (fvi_trm b t2)
-    | b, Neg phi -> fvi b phi
-    | b, Or (phi, psi) ->
-        sup_seta (ceq_nat, ccompare_nat) (fvi b phi) (fvi b psi)
-    | b, And (phi, psi) ->
-        sup_seta (ceq_nat, ccompare_nat) (fvi b phi) (fvi b psi)
-    | b, Ands phi_s ->
-        (let xs = mapa (fvi b) phi_s in
-          sup_setb
-            (finite_UNIV_nat, cenum_nat, ceq_nat, cproper_interval_nat,
-              set_impl_nat)
-            (image
-              ((ceq_set
-                 (cenum_nat, ceq_nat,
-                   cproper_interval_nat.ccompare_cproper_interval)),
-                (ccompare_set
-                  (finite_UNIV_nat, ceq_nat, cproper_interval_nat,
-                    set_impl_nat)))
-              ((ceq_set
-                 (cenum_nat, ceq_nat,
-                   cproper_interval_nat.ccompare_cproper_interval)),
-                (ccompare_set
-                  (finite_UNIV_nat, ceq_nat, cproper_interval_nat,
-                    set_impl_nat)),
-                set_impl_set)
-              (fun x -> x)
-              (set ((ceq_set
-                      (cenum_nat, ceq_nat,
-                        cproper_interval_nat.ccompare_cproper_interval)),
-                     (ccompare_set
-                       (finite_UNIV_nat, ceq_nat, cproper_interval_nat,
-                         set_impl_nat)),
-                     set_impl_set)
-                xs)))
-    | b, Exists (t, phi) -> fvi (suc b) phi
-    | b, Agg (y, omega, tys, f, phi) ->
-        sup_seta (ceq_nat, ccompare_nat)
-          (sup_seta (ceq_nat, ccompare_nat)
-            (fvi (plus_nata b (size_lista tys)) phi)
-            (fvi_trm (plus_nata b (size_lista tys)) f))
-          (if less_eq_nat b y
-            then insert (ceq_nat, ccompare_nat) (minus_nata y b)
-                   (set_empty (ceq_nat, ccompare_nat)
-                     (of_phantom set_impl_nata))
-            else set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata))
-    | b, Prev (i, phi) -> fvi b phi
-    | b, Next (i, phi) -> fvi b phi
-    | b, Since (phi, i, psi) ->
-        sup_seta (ceq_nat, ccompare_nat) (fvi b phi) (fvi b psi)
-    | b, Until (phi, i, psi) ->
-        sup_seta (ceq_nat, ccompare_nat) (fvi b phi) (fvi b psi)
-    | b, Trigger (phi, i, psi) ->
-        sup_seta (ceq_nat, ccompare_nat) (fvi b phi) (fvi b psi)
-    | b, Release (phi, i, psi) ->
-        sup_seta (ceq_nat, ccompare_nat) (fvi b phi) (fvi b psi)
-    | b, MatchF (i, r) ->
-        fv_regex (ceq_nat, ccompare_nat, set_impl_nat) (fvi b) r
-    | b, MatchP (i, r) ->
-        fv_regex (ceq_nat, ccompare_nat, set_impl_nat) (fvi b) r
-    | b, TP t -> fvi_trm b t
-    | b, TS t -> fvi_trm b t
-    | b, LetRec (p, phi, psi) -> fvi b psi;;
+let rec fvi b phi = set (ceq_nat, ccompare_nat, set_impl_nat) (fvi_list b phi);;
 
 let rec nfv
   phi = nat_Max
@@ -10121,6 +10020,29 @@ let rec genv_ok
         (match map_of (equal_prod equal_string8 equal_nat) g q with None -> true
           | Some (d, _) -> less_eq_rec_mode (safe_letrec q chi) (lmode m d)))
       g;;
+
+let rec fvi_trm
+  b x1 = match b, x1 with
+    b, Var x ->
+      (if less_eq_nat b x
+        then insert (ceq_nat, ccompare_nat) (minus_nata x b)
+               (set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata))
+        else set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata))
+    | b, Const uu ->
+        set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+    | b, Plus (x, y) ->
+        sup_seta (ceq_nat, ccompare_nat) (fvi_trm b x) (fvi_trm b y)
+    | b, Minus (x, y) ->
+        sup_seta (ceq_nat, ccompare_nat) (fvi_trm b x) (fvi_trm b y)
+    | b, UMinus x -> fvi_trm b x
+    | b, Mult (x, y) ->
+        sup_seta (ceq_nat, ccompare_nat) (fvi_trm b x) (fvi_trm b y)
+    | b, Div (x, y) ->
+        sup_seta (ceq_nat, ccompare_nat) (fvi_trm b x) (fvi_trm b y)
+    | b, Mod (x, y) ->
+        sup_seta (ceq_nat, ccompare_nat) (fvi_trm b x) (fvi_trm b y)
+    | b, F2i x -> fvi_trm b x
+    | b, I2f x -> fvi_trm b x;;
 
 let rec tstat
   a t = (match t with Var b -> a b
@@ -10291,6 +10213,47 @@ let rec bst
     | g, TS v, x -> bleaf g (TS v) x GNone;;
 
 let rec filter (_A1, _A2) p a = inf_seta (_A1, _A2) a (Collect_set p);;
+
+let rec comp_fun_idem_apply (Abs_comp_fun_idem x) = x;;
+
+let rec set_fold_cfi (_A1, _A2)
+  f b x2 = match f, b, x2 with
+    f, b, RBT_set rbt ->
+      (match ccompare _A2
+        with None ->
+          failwith "set_fold_cfi RBT_set: ccompare = None"
+            (fun _ -> set_fold_cfi (_A1, _A2) f b (RBT_set rbt))
+        | Some _ -> foldb _A2 (comp_fun_idem_apply f) rbt b)
+    | f, b, DList_set dxs ->
+        (match ceq _A1
+          with None ->
+            failwith "set_fold_cfi DList_set: ceq = None"
+              (fun _ -> set_fold_cfi (_A1, _A2) f b (DList_set dxs))
+          | Some _ -> foldc _A1 (comp_fun_idem_apply f) dxs b)
+    | f, b, Set_Monad xs -> fold (comp_fun_idem_apply f) xs b
+    | f, b, Collect_set p ->
+        failwith "set_fold_cfi not supported on Collect_set"
+          (fun _ -> set_fold_cfi (_A1, _A2) f b (Collect_set p))
+    | f, b, Complement a ->
+        failwith "set_fold_cfi not supported on Complement"
+          (fun _ -> set_fold_cfi (_A1, _A2) f b (Complement a));;
+
+let rec sup_cfi _A
+  = Abs_comp_fun_idem (sup _A.semilattice_sup_lattice.sup_semilattice_sup);;
+
+let rec sup_setb (_A1, _A2, _A3, _A4, _A5)
+  a = (if finite
+            ((finite_UNIV_set _A1),
+              (ceq_set (_A2, _A3, _A4.ccompare_cproper_interval)),
+              (ccompare_set (_A1, _A3, _A4, _A5)))
+            a
+        then set_fold_cfi
+               ((ceq_set (_A2, _A3, _A4.ccompare_cproper_interval)),
+                 (ccompare_set (_A1, _A3, _A4, _A5)))
+               (sup_cfi (lattice_set (_A2, _A3, _A4.ccompare_cproper_interval)))
+               (bot_set (_A3, _A4.ccompare_cproper_interval, _A5)) a
+        else failwith "Sup: infinite"
+               (fun _ -> sup_setb (_A1, _A2, _A3, _A4, _A5) a));;
 
 let rec set_option (_A1, _A2, _A3)
   = function None -> bot_set (_A1, _A2, _A3)
@@ -10629,9 +10592,6 @@ let rec ty_of_sty = function SInt -> TInt
 
 let rec list_ex p x1 = match p, x1 with p, [] -> false
                   | p, x :: xs -> p x || list_ex p xs;;
-
-let rec membera _A x0 y = match x0, y with [], y -> false
-                     | x :: xs, y -> eq _A x y || membera _A xs y;;
 
 let rec lsig_of
   s phi =
@@ -57131,14 +57091,6 @@ let rec safe_assignment
       | MatchP (_, _) -> false | TP _ -> false | TS _ -> false
       | LetRec (_, _, _) -> false);;
 
-let rec letrec_bounded
-  pn phi =
-    list_all
-      (fun c ->
-        not (equal_gstat (bst [(pn, (false, replicate (snd pn) GCopy))] phi c)
-              GNone))
-      (upt zero_nata (snd pn));;
-
 let rec is_constraint = function Eq (t1, t2) -> true
                         | Less (t1, t2) -> true
                         | LessEq (t1, t2) -> true
@@ -57187,28 +57139,6 @@ let rec is_constraint = function Eq (t1, t2) -> true
                         | TS v -> false
                         | LetRec (v, va, vb) -> false;;
 
-let rec is_Const = function Var x1 -> false
-                   | Const x2 -> true
-                   | Plus (x31, x32) -> false
-                   | Minus (x41, x42) -> false
-                   | UMinus x5 -> false
-                   | Mult (x61, x62) -> false
-                   | Div (x71, x72) -> false
-                   | Mod (x81, x82) -> false
-                   | F2i x9 -> false
-                   | I2f x10 -> false;;
-
-let rec is_Var = function Var x1 -> true
-                 | Const x2 -> false
-                 | Plus (x31, x32) -> false
-                 | Minus (x41, x42) -> false
-                 | UMinus x5 -> false
-                 | Mult (x61, x62) -> false
-                 | Div (x71, x72) -> false
-                 | Mod (x81, x82) -> false
-                 | F2i x9 -> false
-                 | I2f x10 -> false;;
-
 let rec safe_dual
   conjoined safety_pred phi i psi =
     (if memL i zero_nata && memR i zero_nata
@@ -57232,6 +57162,47 @@ let rec safe_dual
                (safety_pred psi &&
                  set_eq (cenum_nat, ceq_nat, ccompare_nat) (fvi zero_nata phi)
                    (fvi zero_nata psi))));;
+
+let rec letrec_bounded
+  pn phi =
+    list_all
+      (fun c ->
+        not (equal_gstat (bst [(pn, (false, replicate (snd pn) GCopy))] phi c)
+              GNone))
+      (upt zero_nata (snd pn));;
+
+let rec is_Const = function Var x1 -> false
+                   | Const x2 -> true
+                   | Plus (x31, x32) -> false
+                   | Minus (x41, x42) -> false
+                   | UMinus x5 -> false
+                   | Mult (x61, x62) -> false
+                   | Div (x71, x72) -> false
+                   | Mod (x81, x82) -> false
+                   | F2i x9 -> false
+                   | I2f x10 -> false;;
+
+let rec is_Var = function Var x1 -> true
+                 | Const x2 -> false
+                 | Plus (x31, x32) -> false
+                 | Minus (x41, x42) -> false
+                 | UMinus x5 -> false
+                 | Mult (x61, x62) -> false
+                 | Div (x71, x72) -> false
+                 | Mod (x81, x82) -> false
+                 | F2i x9 -> false
+                 | I2f x10 -> false;;
+
+let rec fv_regex (_B1, _B2, _B3)
+  fv x1 = match fv, x1 with fv, Skip n -> bot_set (_B1, _B2, _B3)
+    | fv, Test phi -> fv phi
+    | fv, Plusa (r, s) ->
+        sup_seta (_B1, _B2) (fv_regex (_B1, _B2, _B3) fv r)
+          (fv_regex (_B1, _B2, _B3) fv s)
+    | fv, Times (r, s) ->
+        sup_seta (_B1, _B2) (fv_regex (_B1, _B2, _B3) fv r)
+          (fv_regex (_B1, _B2, _B3) fv s)
+    | fv, Star r -> fv_regex (_B1, _B2, _B3) fv r;;
 
 let rec exhaustive_above_fusion
   proper_interval g y s =
@@ -57384,30 +57355,7 @@ let rec safe_formula
           (fvi zero_nata phi) &&
           (safe_formula phi && safe_formula psi)
     | And (phi, psi) ->
-        safe_formula phi &&
-          (safe_assignment (fvi zero_nata phi) psi ||
-            (safe_formula psi ||
-              nat_subset (fvi zero_nata psi) (fvi zero_nata phi) &&
-                (is_constraint psi ||
-                  (match psi with Pred (_, _) -> false | Let (_, _, _) -> false
-                    | Frz (_, _, _) -> false | LetPast (_, _, _) -> false
-                    | Eq (_, _) -> false | Less (_, _) -> false
-                    | LessEq (_, _) -> false | Neg a -> safe_formula a
-                    | Or (_, _) -> false | And (_, _) -> false | Ands _ -> false
-                    | Exists (_, _) -> false | Agg (_, _, _, _, _) -> false
-                    | Prev (_, _) -> false | Next (_, _) -> false
-                    | Since (_, _, _) -> false | Until (_, _, _) -> false
-                    | Trigger (a, b, c) -> safe_dual true safe_formula a b c
-                    | Release (phia, i, psia) ->
-                      bounded i &&
-                        (not (memL i zero_nata && memR i zero_nata) &&
-                          (safe_formula phia &&
-                            (safe_formula psia &&
-                              set_eq (cenum_nat, ceq_nat, ccompare_nat)
-                                (fvi zero_nata phia) (fvi zero_nata psia))))
-                    | MatchF (_, _) -> false | MatchP (_, _) -> false
-                    | TP _ -> false | TS _ -> false
-                    | LetRec (_, _, _) -> false))))
+        safe_formula phi && safe_conjunct (fvi zero_nata phi) psi
     | Ands l ->
         (let (pos, neg) = partition safe_formula l in
           not (null pos) &&
@@ -57495,7 +57443,7 @@ let rec safe_formula
           (bounded i &&
             (safe_formula psi &&
               (nat_subset (fvi zero_nata phi) (fvi zero_nata psi) &&
-                safe_formula (And (psi, phi)))))
+                safe_conjunct (fvi zero_nata psi) phi)))
     | MatchP (i, r) ->
         safe_regex
           (card_UNIV_nat, cenum_nat, ceq_nat, cproper_interval_nat,
@@ -57543,7 +57491,31 @@ let rec safe_formula
           (nat_subset (unbox nat_atLeastLessThan_v zero_nata (nfv phi))
              (fvi zero_nata phi) &&
             (letrec_bounded (p, nfv phi) phi &&
-              (safe_formula phi && safe_formula psi)));;
+              (safe_formula phi && safe_formula psi)))
+and safe_conjunct
+  v psi =
+    safe_assignment v psi ||
+      (safe_formula psi ||
+        nat_subset (fvi zero_nata psi) v &&
+          (is_constraint psi ||
+            (match psi with Pred (_, _) -> false | Let (_, _, _) -> false
+              | Frz (_, _, _) -> false | LetPast (_, _, _) -> false
+              | Eq (_, _) -> false | Less (_, _) -> false
+              | LessEq (_, _) -> false | Neg a -> safe_formula a
+              | Or (_, _) -> false | And (_, _) -> false | Ands _ -> false
+              | Exists (_, _) -> false | Agg (_, _, _, _, _) -> false
+              | Prev (_, _) -> false | Next (_, _) -> false
+              | Since (_, _, _) -> false | Until (_, _, _) -> false
+              | Trigger (a, b, c) -> safe_dual true safe_formula a b c
+              | Release (phi, i, psia) ->
+                bounded i &&
+                  (not (memL i zero_nata && memR i zero_nata) &&
+                    (safe_formula phi &&
+                      (safe_formula psia &&
+                        set_eq (cenum_nat, ceq_nat, ccompare_nat)
+                          (fvi zero_nata phi) (fvi zero_nata psia))))
+              | MatchF (_, _) -> false | MatchP (_, _) -> false | TP _ -> false
+              | TS _ -> false | LetRec (_, _, _) -> false)));;
 
 let rec mmonitorable phi = future_bounded phi && safe_formula phi;;
 
@@ -57585,64 +57557,6 @@ let rec ed_init_mmtaux
                   (ed_bot, (ed_mempty_nat, (ed_bot, ed_bot))))))))));;
 
 let rec init_args i n l r pos agg = Args_ext (i, n, l, r, pos, agg, ());;
-
-let rec cols_union
-  xs ys =
-    xs @ filtera
-           (fun y ->
-             not (nat_member y (set (ceq_nat, ccompare_nat, set_impl_nat) xs)))
-           ys;;
-
-let rec fv_regex_list
-  f x1 = match f, x1 with f, Skip n -> []
-    | f, Test phi -> f phi
-    | f, Plusa (r, s) -> cols_union (fv_regex_list f r) (fv_regex_list f s)
-    | f, Times (r, s) -> cols_union (fv_regex_list f r) (fv_regex_list f s)
-    | f, Star r -> fv_regex_list f r;;
-
-let rec fvi_trm_list
-  b x1 = match b, x1 with
-    b, Var x -> (if less_eq_nat b x then [minus_nata x b] else [])
-    | b, Const uu -> []
-    | b, Plus (x, y) -> cols_union (fvi_trm_list b x) (fvi_trm_list b y)
-    | b, Minus (x, y) -> cols_union (fvi_trm_list b x) (fvi_trm_list b y)
-    | b, UMinus x -> fvi_trm_list b x
-    | b, Mult (x, y) -> cols_union (fvi_trm_list b x) (fvi_trm_list b y)
-    | b, Div (x, y) -> cols_union (fvi_trm_list b x) (fvi_trm_list b y)
-    | b, Mod (x, y) -> cols_union (fvi_trm_list b x) (fvi_trm_list b y)
-    | b, F2i x -> fvi_trm_list b x
-    | b, I2f x -> fvi_trm_list b x;;
-
-let rec fvi_list
-  b x1 = match b, x1 with
-    b, Pred (r, ts) -> fold (fun t cs -> cols_union cs (fvi_trm_list b t)) ts []
-    | b, Let (p, phi, psi) -> fvi_list b psi
-    | b, Frz (p, phi, psi) -> fvi_list b psi
-    | b, LetPast (p, phi, psi) -> fvi_list b psi
-    | b, Eq (t1, t2) -> cols_union (fvi_trm_list b t1) (fvi_trm_list b t2)
-    | b, Less (t1, t2) -> cols_union (fvi_trm_list b t1) (fvi_trm_list b t2)
-    | b, LessEq (t1, t2) -> cols_union (fvi_trm_list b t1) (fvi_trm_list b t2)
-    | b, Neg phi -> fvi_list b phi
-    | b, Or (phi, psi) -> cols_union (fvi_list b phi) (fvi_list b psi)
-    | b, And (phi, psi) -> cols_union (fvi_list b phi) (fvi_list b psi)
-    | b, Ands phi_s ->
-        fold (fun phi cs -> cols_union cs (fvi_list b phi)) phi_s []
-    | b, Exists (t, phi) -> fvi_list (suc b) phi
-    | b, Agg (y, omega, tys, f, phi) ->
-        cols_union (if less_eq_nat b y then [minus_nata y b] else [])
-          (cols_union (fvi_list (plus_nata b (size_lista tys)) phi)
-            (fvi_trm_list (plus_nata b (size_lista tys)) f))
-    | b, Prev (i, phi) -> fvi_list b phi
-    | b, Next (i, phi) -> fvi_list b phi
-    | b, Since (phi, i, psi) -> cols_union (fvi_list b psi) (fvi_list b phi)
-    | b, Until (phi, i, psi) -> cols_union (fvi_list b psi) (fvi_list b phi)
-    | b, Trigger (phi, i, psi) -> cols_union (fvi_list b psi) (fvi_list b phi)
-    | b, Release (phi, i, psi) -> cols_union (fvi_list b psi) (fvi_list b phi)
-    | b, MatchF (i, r) -> fv_regex_list (fvi_list b) r
-    | b, MatchP (i, r) -> fv_regex_list (fvi_list b) r
-    | b, TP t -> fvi_trm_list b t
-    | b, TS t -> fvi_trm_list b t
-    | b, LetRec (p, phi, psi) -> fvi_list b psi;;
 
 let rec kinit_and_trigger
   minit0 n agg phia phi i psi =
@@ -60719,131 +60633,11 @@ let rec sq_rw
 let rec sq_opt
   phi = (let phia = sq_rw phi in (if mmonitorable phia then phia else phi));;
 
-let shr : string = id "__release";;
-
-let rec shr_pred
-  psi = Pred (shr, mapa (fun a -> Var a) (upt zero_nata (nfv psi)));;
-
-let rec occurs
-  pn x1 = match pn, x1 with
-    pn, Pred (e, ts) ->
-      equal_proda equal_string8 equal_nat (e, size_lista ts) pn
-    | pn, Let (e, phi, psi) -> occurs pn phi || occurs pn psi
-    | pn, Frz (e, phi, psi) -> occurs pn phi || occurs pn psi
-    | pn, LetPast (e, phi, psi) -> occurs pn phi || occurs pn psi
-    | pn, Neg phi -> occurs pn phi
-    | pn, Or (phi, psi) -> occurs pn phi || occurs pn psi
-    | pn, And (phi, psi) -> occurs pn phi || occurs pn psi
-    | pn, Ands l -> list_ex (occurs pn) l
-    | pn, Exists (t, phi) -> occurs pn phi
-    | pn, Agg (y, omega, tys, f, phi) -> occurs pn phi
-    | pn, Prev (i, phi) -> occurs pn phi
-    | pn, Next (i, phi) -> occurs pn phi
-    | pn, Since (phi, i, psi) -> occurs pn phi || occurs pn psi
-    | pn, Until (phi, i, psi) -> occurs pn phi || occurs pn psi
-    | pn, Trigger (phi, i, psi) -> occurs pn phi || occurs pn psi
-    | pn, Release (phi, i, psi) -> occurs pn phi || occurs pn psi
-    | pn, MatchP (i, r) -> not (pred_regex (comp not (occurs pn)) r)
-    | pn, MatchF (i, r) -> not (pred_regex (comp not (occurs pn)) r)
-    | pn, LetRec (e, phi, psi) -> occurs pn phi || occurs pn psi
-    | pn, Eq (v, va) -> false
-    | pn, Less (v, va) -> false
-    | pn, LessEq (v, va) -> false
-    | pn, TP v -> false
-    | pn, TS v -> false;;
-
-let rec share_ok
-  alpha psi =
-    ball (ceq_nat, ccompare_nat)
-      (unbox nat_atLeastLessThan_v zero_nata (nfv psi))
-      (fun x -> nat_member x (fvi zero_nata psi)) &&
-      (not (occurs (shr, nfv psi) alpha) &&
-        (match psi with Pred (_, _) -> false | Let (_, _, _) -> true
-          | Frz (_, _, _) -> true | LetPast (_, _, _) -> true
-          | Eq (_, _) -> true | Less (_, _) -> true | LessEq (_, _) -> true
-          | Neg _ -> true | Or (_, _) -> true | And (_, _) -> true
-          | Ands _ -> true | Exists (_, _) -> true | Agg (_, _, _, _, _) -> true
-          | Prev (_, _) -> true | Next (_, _) -> true | Since (_, _, _) -> true
-          | Until (_, _, _) -> true | Trigger (_, _, _) -> true
-          | Release (_, _, _) -> true | MatchF (_, _) -> true
-          | MatchP (_, _) -> true | TP _ -> true | TS _ -> true
-          | LetRec (_, _, _) -> true));;
-
-let rec share_rw
-  = function
-    And (alpha, Release (phi, i, psi)) ->
-      (let alphaa = share_rw alpha in
-       let phia = share_rw phi in
-       let psia = share_rw psi in
-        (if share_ok (And (alphaa, phia)) psia
-          then Let (shr, psia, And (alphaa, Release (phia, i, shr_pred psia)))
-          else And (alphaa, Release (phia, i, psia))))
-    | Release (phi, i, psi) ->
-        (let phia = share_rw phi in
-         let psia = share_rw psi in
-          (if share_ok phia psia
-            then Let (shr, psia, Release (phia, i, shr_pred psia))
-            else Release (phia, i, psia)))
-    | Let (p, phi, psi) -> Let (p, share_rw phi, share_rw psi)
-    | Neg phi -> Neg (share_rw phi)
-    | And (phi, Pred (v, va)) -> And (share_rw phi, share_rw (Pred (v, va)))
-    | And (phi, Let (v, va, vb)) ->
-        And (share_rw phi, share_rw (Let (v, va, vb)))
-    | And (phi, Frz (v, va, vb)) ->
-        And (share_rw phi, share_rw (Frz (v, va, vb)))
-    | And (phi, LetPast (v, va, vb)) ->
-        And (share_rw phi, share_rw (LetPast (v, va, vb)))
-    | And (phi, Eq (v, va)) -> And (share_rw phi, share_rw (Eq (v, va)))
-    | And (phi, Less (v, va)) -> And (share_rw phi, share_rw (Less (v, va)))
-    | And (phi, LessEq (v, va)) -> And (share_rw phi, share_rw (LessEq (v, va)))
-    | And (phi, Neg v) -> And (share_rw phi, share_rw (Neg v))
-    | And (phi, Or (v, va)) -> And (share_rw phi, share_rw (Or (v, va)))
-    | And (phi, And (v, va)) -> And (share_rw phi, share_rw (And (v, va)))
-    | And (phi, Ands v) -> And (share_rw phi, share_rw (Ands v))
-    | And (phi, Exists (v, va)) -> And (share_rw phi, share_rw (Exists (v, va)))
-    | And (phi, Agg (v, va, vb, vc, vd)) ->
-        And (share_rw phi, share_rw (Agg (v, va, vb, vc, vd)))
-    | And (phi, Prev (v, va)) -> And (share_rw phi, share_rw (Prev (v, va)))
-    | And (phi, Next (v, va)) -> And (share_rw phi, share_rw (Next (v, va)))
-    | And (phi, Since (v, va, vb)) ->
-        And (share_rw phi, share_rw (Since (v, va, vb)))
-    | And (phi, Until (v, va, vb)) ->
-        And (share_rw phi, share_rw (Until (v, va, vb)))
-    | And (phi, Trigger (v, va, vb)) ->
-        And (share_rw phi, share_rw (Trigger (v, va, vb)))
-    | And (phi, MatchF (v, va)) -> And (share_rw phi, share_rw (MatchF (v, va)))
-    | And (phi, MatchP (v, va)) -> And (share_rw phi, share_rw (MatchP (v, va)))
-    | And (phi, TP v) -> And (share_rw phi, share_rw (TP v))
-    | And (phi, TS v) -> And (share_rw phi, share_rw (TS v))
-    | And (phi, LetRec (v, va, vb)) ->
-        And (share_rw phi, share_rw (LetRec (v, va, vb)))
-    | Or (phi, psi) -> Or (share_rw phi, share_rw psi)
-    | Ands l -> Ands (mapa share_rw l)
-    | Exists (t, phi) -> Exists (t, share_rw phi)
-    | Agg (y, omega, tys, f, phi) -> Agg (y, omega, tys, f, share_rw phi)
-    | Prev (i, phi) -> Prev (i, share_rw phi)
-    | Next (i, phi) -> Next (i, share_rw phi)
-    | Since (phi, i, psi) -> Since (share_rw phi, i, share_rw psi)
-    | Until (phi, i, psi) -> Until (share_rw phi, i, share_rw psi)
-    | Pred (v, va) -> Pred (v, va)
-    | Frz (v, va, vb) -> Frz (v, va, vb)
-    | LetPast (v, va, vb) -> LetPast (v, va, vb)
-    | Eq (v, va) -> Eq (v, va)
-    | Less (v, va) -> Less (v, va)
-    | LessEq (v, va) -> LessEq (v, va)
-    | Trigger (v, va, vb) -> Trigger (v, va, vb)
-    | MatchF (v, va) -> MatchF (v, va)
-    | MatchP (v, va) -> MatchP (v, va)
-    | TP v -> TP v
-    | TS v -> TS v
-    | LetRec (v, va, vb) -> LetRec (v, va, vb);;
-
-let rec share_opt
-  phi = (let phia = share_rw phi in (if mmonitorable phia then phia else phi));;
-
 let rec explode s = mapa char_of_integer (Str_Literal.asciis_of_literal s);;
 
 let rec name_len e = size_lista (explode ((fun x -> x) e));;
+
+let rec max_name_len ns = foldr (comp (max ord_nat) name_len) ns zero_nata;;
 
 let rec pred_names
   = function Pred (e, ts) -> [e]
@@ -61013,13 +60807,8 @@ let rec cand
                          (fvi_list zero_nata phi)
                        in
                      let chi = map_vars (var_pos vs) phi in
-                      (if safe_formula chi &&
-                            (equal_nata (nfv chi) (size_lista vs) &&
-                              nat_subset
-                                (unbox nat_atLeastLessThan_v zero_nata
-                                  (size_lista vs))
-                                (fvi zero_nata chi))
-                        then Some (m, (chi, vs)) else None)))));;
+                      (if safe_formula chi then Some (m, (chi, vs))
+                        else None)))));;
 
 let rec flt
   l n d rho phi =
@@ -61135,11 +60924,8 @@ and flt_in
     | l, n, d, rho, TS v -> (n, ([], TS v));;
 
 let rec float_rw
-  phi = snd (snd (flt (nat_Max
-                        (insert (ceq_nat, ccompare_nat) zero_nata
-                          (set (ceq_nat, ccompare_nat, set_impl_nat)
-                            (mapa name_len (pred_names phi)))))
-                   zero_nata zero_nata [] phi));;
+  phi = snd (snd (flt (max_name_len (pred_names phi)) zero_nata zero_nata []
+                   phi));;
 
 let rec float_opt
   phi = (let phia = float_rw phi in (if mmonitorable phia then phia else phi));;
@@ -61920,9 +61706,7 @@ let rec frz_opt
           (if mmonitorable phia then phia else phi));;
 
 let rec eprep
-  rw phi =
-    (if rw then share_opt (float_opt (push_ex (frz_opt (sq_opt phi))))
-      else phi);;
+  rw phi = (if rw then float_opt (push_ex (frz_opt (sq_opt phi))) else phi);;
 
 let rec eminit_push rw phi = eminit_safe (eprep rw phi);;
 
@@ -61939,21 +61723,43 @@ let rec neg_dual
           | MatchP (_, _) -> Neg phi | TP _ -> Neg phi | TS _ -> Neg phi
           | LetRec (_, _, _) -> Neg phi);;
 
+let rec dual_ok
+  phi i psi =
+    memL i zero_nata && memR i zero_nata &&
+      (nat_subset (fvi zero_nata phi) (fvi zero_nata psi) &&
+        (if is_constraint psi then safe_formula psi else true));;
+
+let rec dual_op
+  opr dual phi i psi =
+    (match psi with Pred (_, _) -> opr phi i psi
+      | Let (_, _, _) -> opr phi i psi | Frz (_, _, _) -> opr phi i psi
+      | LetPast (_, _, _) -> opr phi i psi | Eq (_, _) -> opr phi i psi
+      | Less (_, _) -> opr phi i psi | LessEq (_, _) -> opr phi i psi
+      | Neg psia ->
+        (if dual_ok phi i psia then Neg (dual (neg_dual phi) i psia)
+          else opr phi i psi)
+      | Or (_, _) -> opr phi i psi | And (_, _) -> opr phi i psi
+      | Ands _ -> opr phi i psi | Exists (_, _) -> opr phi i psi
+      | Agg (_, _, _, _, _) -> opr phi i psi | Prev (_, _) -> opr phi i psi
+      | Next (_, _) -> opr phi i psi | Since (_, _, _) -> opr phi i psi
+      | Until (_, _, _) -> opr phi i psi | Trigger (_, _, _) -> opr phi i psi
+      | Release (_, _, _) -> opr phi i psi | MatchF (_, _) -> opr phi i psi
+      | MatchP (_, _) -> opr phi i psi | TP _ -> opr phi i psi
+      | TS _ -> opr phi i psi | LetRec (_, _, _) -> opr phi i psi);;
+
 let rec dual_since
   = function
-    Since (phi, i, Neg psi) ->
-      (if memL i zero_nata && memR i zero_nata
-        then Neg (Trigger (neg_dual (dual_since phi), i, dual_since psi))
-        else Since (dual_since phi, i, Neg (dual_since psi)))
-    | Until (phi, i, Neg psi) ->
-        (if memL i zero_nata && memR i zero_nata
-          then Neg (Release (neg_dual (dual_since phi), i, dual_since psi))
-          else Until (dual_since phi, i, Neg (dual_since psi)))
+    Since (phi, i, psi) ->
+      dual_op (fun a b c -> Since (a, b, c)) (fun a b c -> Trigger (a, b, c))
+        (dual_since phi) i (dual_since psi)
+    | Until (phi, i, psi) ->
+        dual_op (fun a b c -> Until (a, b, c)) (fun a b c -> Release (a, b, c))
+          (dual_since phi) i (dual_since psi)
     | Let (p, phi, psi) -> Let (p, dual_since phi, dual_since psi)
     | Frz (p, phi, psi) -> Frz (p, dual_since phi, dual_since psi)
     | LetPast (p, phi, psi) -> LetPast (p, dual_since phi, dual_since psi)
     | LetRec (p, phi, psi) -> LetRec (p, dual_since phi, dual_since psi)
-    | Neg phi -> Neg (dual_since phi)
+    | Neg phi -> neg_dual (dual_since phi)
     | Or (phi, psi) -> Or (dual_since phi, dual_since psi)
     | And (phi, psi) -> And (dual_since phi, dual_since psi)
     | Ands l -> Ands (mapa dual_since l)
@@ -61961,92 +61767,6 @@ let rec dual_since
     | Agg (y, omega, tys, f, phi) -> Agg (y, omega, tys, f, dual_since phi)
     | Prev (i, phi) -> Prev (i, dual_since phi)
     | Next (i, phi) -> Next (i, dual_since phi)
-    | Since (phi, i, Pred (v, va)) ->
-        Since (dual_since phi, i, dual_since (Pred (v, va)))
-    | Since (phi, i, Let (v, va, vb)) ->
-        Since (dual_since phi, i, dual_since (Let (v, va, vb)))
-    | Since (phi, i, Frz (v, va, vb)) ->
-        Since (dual_since phi, i, dual_since (Frz (v, va, vb)))
-    | Since (phi, i, LetPast (v, va, vb)) ->
-        Since (dual_since phi, i, dual_since (LetPast (v, va, vb)))
-    | Since (phi, i, Eq (v, va)) ->
-        Since (dual_since phi, i, dual_since (Eq (v, va)))
-    | Since (phi, i, Less (v, va)) ->
-        Since (dual_since phi, i, dual_since (Less (v, va)))
-    | Since (phi, i, LessEq (v, va)) ->
-        Since (dual_since phi, i, dual_since (LessEq (v, va)))
-    | Since (phi, i, Or (v, va)) ->
-        Since (dual_since phi, i, dual_since (Or (v, va)))
-    | Since (phi, i, And (v, va)) ->
-        Since (dual_since phi, i, dual_since (And (v, va)))
-    | Since (phi, i, Ands v) -> Since (dual_since phi, i, dual_since (Ands v))
-    | Since (phi, i, Exists (v, va)) ->
-        Since (dual_since phi, i, dual_since (Exists (v, va)))
-    | Since (phi, i, Agg (v, va, vb, vc, vd)) ->
-        Since (dual_since phi, i, dual_since (Agg (v, va, vb, vc, vd)))
-    | Since (phi, i, Prev (v, va)) ->
-        Since (dual_since phi, i, dual_since (Prev (v, va)))
-    | Since (phi, i, Next (v, va)) ->
-        Since (dual_since phi, i, dual_since (Next (v, va)))
-    | Since (phi, i, Since (v, va, vb)) ->
-        Since (dual_since phi, i, dual_since (Since (v, va, vb)))
-    | Since (phi, i, Until (v, va, vb)) ->
-        Since (dual_since phi, i, dual_since (Until (v, va, vb)))
-    | Since (phi, i, Trigger (v, va, vb)) ->
-        Since (dual_since phi, i, dual_since (Trigger (v, va, vb)))
-    | Since (phi, i, Release (v, va, vb)) ->
-        Since (dual_since phi, i, dual_since (Release (v, va, vb)))
-    | Since (phi, i, MatchF (v, va)) ->
-        Since (dual_since phi, i, dual_since (MatchF (v, va)))
-    | Since (phi, i, MatchP (v, va)) ->
-        Since (dual_since phi, i, dual_since (MatchP (v, va)))
-    | Since (phi, i, TP v) -> Since (dual_since phi, i, dual_since (TP v))
-    | Since (phi, i, TS v) -> Since (dual_since phi, i, dual_since (TS v))
-    | Since (phi, i, LetRec (v, va, vb)) ->
-        Since (dual_since phi, i, dual_since (LetRec (v, va, vb)))
-    | Until (phi, i, Pred (v, va)) ->
-        Until (dual_since phi, i, dual_since (Pred (v, va)))
-    | Until (phi, i, Let (v, va, vb)) ->
-        Until (dual_since phi, i, dual_since (Let (v, va, vb)))
-    | Until (phi, i, Frz (v, va, vb)) ->
-        Until (dual_since phi, i, dual_since (Frz (v, va, vb)))
-    | Until (phi, i, LetPast (v, va, vb)) ->
-        Until (dual_since phi, i, dual_since (LetPast (v, va, vb)))
-    | Until (phi, i, Eq (v, va)) ->
-        Until (dual_since phi, i, dual_since (Eq (v, va)))
-    | Until (phi, i, Less (v, va)) ->
-        Until (dual_since phi, i, dual_since (Less (v, va)))
-    | Until (phi, i, LessEq (v, va)) ->
-        Until (dual_since phi, i, dual_since (LessEq (v, va)))
-    | Until (phi, i, Or (v, va)) ->
-        Until (dual_since phi, i, dual_since (Or (v, va)))
-    | Until (phi, i, And (v, va)) ->
-        Until (dual_since phi, i, dual_since (And (v, va)))
-    | Until (phi, i, Ands v) -> Until (dual_since phi, i, dual_since (Ands v))
-    | Until (phi, i, Exists (v, va)) ->
-        Until (dual_since phi, i, dual_since (Exists (v, va)))
-    | Until (phi, i, Agg (v, va, vb, vc, vd)) ->
-        Until (dual_since phi, i, dual_since (Agg (v, va, vb, vc, vd)))
-    | Until (phi, i, Prev (v, va)) ->
-        Until (dual_since phi, i, dual_since (Prev (v, va)))
-    | Until (phi, i, Next (v, va)) ->
-        Until (dual_since phi, i, dual_since (Next (v, va)))
-    | Until (phi, i, Since (v, va, vb)) ->
-        Until (dual_since phi, i, dual_since (Since (v, va, vb)))
-    | Until (phi, i, Until (v, va, vb)) ->
-        Until (dual_since phi, i, dual_since (Until (v, va, vb)))
-    | Until (phi, i, Trigger (v, va, vb)) ->
-        Until (dual_since phi, i, dual_since (Trigger (v, va, vb)))
-    | Until (phi, i, Release (v, va, vb)) ->
-        Until (dual_since phi, i, dual_since (Release (v, va, vb)))
-    | Until (phi, i, MatchF (v, va)) ->
-        Until (dual_since phi, i, dual_since (MatchF (v, va)))
-    | Until (phi, i, MatchP (v, va)) ->
-        Until (dual_since phi, i, dual_since (MatchP (v, va)))
-    | Until (phi, i, TP v) -> Until (dual_since phi, i, dual_since (TP v))
-    | Until (phi, i, TS v) -> Until (dual_since phi, i, dual_since (TS v))
-    | Until (phi, i, LetRec (v, va, vb)) ->
-        Until (dual_since phi, i, dual_since (LetRec (v, va, vb)))
     | MatchP (i, r) -> MatchP (i, map_regex dual_since r)
     | MatchF (i, r) -> MatchF (i, map_regex dual_since r)
     | Pred (v, va) -> Pred (v, va)
@@ -62058,41 +61778,282 @@ let rec dual_since
     | TP v -> TP v
     | TS v -> TS v;;
 
-let rec equal_argpos x0 x1 = match x0, x1 with Same, Swapped -> false
-                       | Swapped, Same -> false
-                       | Swapped, Swapped -> true
-                       | Same, Same -> true;;
+let rec filter_comp_minus
+  c t1 t2 =
+    filtera (fun (k, _) -> is_none (rbt_comp_lookup c t2 k)) (entries t1);;
 
-let rec repairable phi = future_bounded phi && not (safe_formula phi);;
+let rec comp_minus
+  c t1 t2 =
+    (if small_rbt t2 then folda (fun k _ -> rbt_comp_delete c k) t2 t1
+      else (if small_rbt t1 then rbtreeify (filter_comp_minus c t1 t2)
+             else (match t2 with Empty -> t1
+                    | Branch (_, l2, a, _, r2) ->
+                      (let (l1, (_, r1)) = rbt_split_comp c t1 a in
+                        rbt_join2 (comp_minus c l1 l2)
+                          (comp_minus c r1 r2)))));;
 
-let rec is_Pred = function Preda (x11, x12) -> true
-                  | Leta (x21, x22, x23) -> false
-                  | Frza (x31, x32, x33) -> false
-                  | LetPasta (x41, x42, x43) -> false
-                  | Eqb (x51, x52) -> false
-                  | Lessa (x61, x62) -> false
-                  | LessEqa (x71, x72) -> false
-                  | Nega x8 -> false
-                  | Ora (x91, x92) -> false
-                  | Anda (x101, x102) -> false
-                  | Andsa x11a -> false
-                  | Existsa (x121, x122) -> false
-                  | Agga (x131, x132, x133, x134, x135) -> false
-                  | Preva (x141, x142) -> false
-                  | Nexta (x151, x152) -> false
-                  | Once (x161, x162) -> false
-                  | Eventually (x171, x172) -> false
-                  | Historically (x181, x182) -> false
-                  | Always (x191, x192) -> false
-                  | Sincea (x201, x202, x203) -> false
-                  | Untila (x211, x212, x213) -> false
-                  | Triggera (x221, x222, x223) -> false
-                  | Releasea (x231, x232, x233) -> false
-                  | MatchFa (x241, x242) -> false
-                  | MatchPa (x251, x252) -> false
-                  | LetReca (x261, x262, x263) -> false
-                  | TPa x27 -> false
-                  | TSa x28 -> false;;
+let rec rbt_comp_minus c t1 t2 = paint B (comp_minus c t1 t2);;
+
+let rec minus _A
+  xb xc =
+    Mapping_RBTa
+      (rbt_comp_minus (the (ccompare _A)) (impl_ofa _A xb) (impl_ofa _A xc));;
+
+let rec minus_set (_A1, _A2)
+  a b = match a, b with
+    RBT_set rbt1, RBT_set rbt2 ->
+      (match ccompare _A2
+        with None ->
+          failwith "minus RBT_set RBT_set: ccompare = None"
+            (fun _ -> minus_set (_A1, _A2) (RBT_set rbt1) (RBT_set rbt2))
+        | Some _ -> RBT_set (minus _A2 rbt1 rbt2))
+    | a, b -> inf_seta (_A1, _A2) a (uminus_set b);;
+
+let rec positive
+  xa = Abs_I (let (l, (r, b)) = rep_I xa in
+               ((fun n ->
+                  l n && (if r one_nata then less_nat zero_nata n else true)),
+                 (r, b)));;
+
+let rec point xa = Abs_I (less_eq_nat xa, ((fun y -> less_eq_nat y xa), true));;
+
+let rec strict_since
+  phi i psi =
+    (let chi =
+       Anda (phi, Preva (point zero_nata, Sincea (phi, point zero_nata, psi)))
+       in
+      (if memR i one_nata then Ora (chi, Sincea (phi, positive i, psi))
+        else chi));;
+
+let rec once i phi = Since (tt, i, phi);;
+
+let rec historically i phi = Neg (once i (Neg phi));;
+
+let rec eventually i phi = Until (tt, i, phi);;
+
+let rec always i phi = Neg (eventually i (Neg phi));;
+
+let rec project
+  = function Preda (p, ts) -> Pred (p, ts)
+    | Leta (p, phi, psi) -> Let (p, project phi, project psi)
+    | Frza (p, phi, psi) -> Frz (p, project phi, project psi)
+    | LetPasta (p, phi, psi) -> LetPast (p, project phi, project psi)
+    | LetReca (p, phi, psi) -> LetRec (p, project phi, project psi)
+    | Eqb (t1, t2) -> Eq (t1, t2)
+    | LessEqa (t1, t2) -> LessEq (t1, t2)
+    | Lessa (t1, t2) -> Less (t1, t2)
+    | Nega phi -> Neg (project phi)
+    | Ora (phi, psi) -> Or (project phi, project psi)
+    | Anda (phi, psi) -> And (project phi, project psi)
+    | Andsa phi_s -> Ands (mapa project phi_s)
+    | Existsa (t, phi) -> Exists (t, project phi)
+    | Agga (y, omega, b, f, phi) -> Agg (y, omega, b, f, project phi)
+    | Preva (i, phi) -> Prev (i, project phi)
+    | Nexta (i, phi) -> Next (i, project phi)
+    | Once (i, phi) -> once i (project phi)
+    | Eventually (i, phi) -> eventually i (project phi)
+    | Historically (i, phi) -> historically i (project phi)
+    | Always (i, phi) -> always i (project phi)
+    | Sincea (phi, i, psi) -> Since (project phi, i, project psi)
+    | Untila (phi, i, psi) -> Until (project phi, i, project psi)
+    | Triggera (phi, i, psi) -> Trigger (project phi, i, project psi)
+    | Releasea (phi, i, psi) -> Release (project phi, i, project psi)
+    | MatchFa (i, r) -> MatchF (i, map_regex project r)
+    | MatchPa (i, r) -> MatchP (i, map_regex project r)
+    | TPa t -> TP t
+    | TSa t -> TS t;;
+
+let rec rr_eq
+  x t1 t2 =
+    sup_seta (ceq_nat, ccompare_nat)
+      (match t1
+        with Var xa ->
+          (if nat_subset (fvi_trm zero_nata t2) x
+            then insert (ceq_nat, ccompare_nat) xa
+                   (set_empty (ceq_nat, ccompare_nat)
+                     (of_phantom set_impl_nata))
+            else set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata))
+        | Const _ ->
+          set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+        | Plus (_, _) ->
+          set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+        | Minus (_, _) ->
+          set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+        | UMinus _ ->
+          set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+        | Mult (_, _) ->
+          set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+        | Div (_, _) ->
+          set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+        | Mod (_, _) ->
+          set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+        | F2i _ -> set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+        | I2f _ -> set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata))
+      (match t2
+        with Var xa ->
+          (if nat_subset (fvi_trm zero_nata t1) x
+            then insert (ceq_nat, ccompare_nat) xa
+                   (set_empty (ceq_nat, ccompare_nat)
+                     (of_phantom set_impl_nata))
+            else set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata))
+        | Const _ ->
+          set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+        | Plus (_, _) ->
+          set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+        | Minus (_, _) ->
+          set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+        | UMinus _ ->
+          set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+        | Mult (_, _) ->
+          set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+        | Div (_, _) ->
+          set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+        | Mod (_, _) ->
+          set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+        | F2i _ -> set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+        | I2f _ ->
+          set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata));;
+
+let rec rr_assign
+  x phi =
+    (match phi
+      with Preda (_, _) ->
+        set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+      | Leta (_, _, _) ->
+        set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+      | Frza (_, _, _) ->
+        set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+      | LetPasta (_, _, _) ->
+        set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+      | Eqb (a, b) -> rr_eq x a b
+      | Lessa (_, _) ->
+        set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+      | LessEqa (_, _) ->
+        set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+      | Nega _ -> set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+      | Ora (_, _) ->
+        set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+      | Anda (_, _) ->
+        set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+      | Andsa _ -> set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+      | Existsa (_, _) ->
+        set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+      | Agga (_, _, _, _, _) ->
+        set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+      | Preva (_, _) ->
+        set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+      | Nexta (_, _) ->
+        set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+      | Once (_, _) ->
+        set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+      | Eventually (_, _) ->
+        set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+      | Historically (_, _) ->
+        set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+      | Always (_, _) ->
+        set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+      | Sincea (_, _, _) ->
+        set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+      | Untila (_, _, _) ->
+        set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+      | Triggera (_, _, _) ->
+        set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+      | Releasea (_, _, _) ->
+        set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+      | MatchFa (_, _) ->
+        set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+      | MatchPa (_, _) ->
+        set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+      | LetReca (_, _, _) ->
+        set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+      | TPa _ -> set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+      | TSa _ -> set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata));;
+
+let rec static = function Preda (uu, uv) -> true
+                 | Eqb (uw, ux) -> true
+                 | Lessa (uy, uz) -> true
+                 | LessEqa (va, vb) -> true
+                 | Nega phi -> static phi
+                 | Anda (phi, psi) -> static phi && static psi
+                 | Ora (phi, psi) -> static phi && static psi
+                 | Leta (v, va, vb) -> false
+                 | Frza (v, va, vb) -> false
+                 | LetPasta (v, va, vb) -> false
+                 | Andsa v -> false
+                 | Existsa (v, va) -> false
+                 | Agga (v, va, vb, vd, ve) -> false
+                 | Preva (v, va) -> false
+                 | Nexta (v, va) -> false
+                 | Once (v, va) -> false
+                 | Eventually (v, va) -> false
+                 | Historically (v, va) -> false
+                 | Always (v, va) -> false
+                 | Sincea (v, va, vb) -> false
+                 | Untila (v, va, vb) -> false
+                 | Triggera (v, va, vb) -> false
+                 | Releasea (v, va, vb) -> false
+                 | MatchFa (v, va) -> false
+                 | MatchPa (v, va) -> false
+                 | LetReca (v, va, vb) -> false
+                 | TPa v -> false
+                 | TSa v -> false;;
+
+let rec beyond
+  i n = (if bounded i && memR i n
+          then beyond i (suc (times_nata (Nat (Z.of_int 2)) n)) else n);;
+
+let rec longer j i = bounded i && memR j (beyond i zero_nata);;
+
+let rec small
+  i v x2 = match i, v, x2 with
+    i, v, Preda (r, ts) ->
+      nat_subset v
+        (sup_setb
+          (finite_UNIV_nat, cenum_nat, ceq_nat, cproper_interval_nat,
+            set_impl_nat)
+          (image (ceq_trm, ccompare_trm)
+            ((ceq_set
+               (cenum_nat, ceq_nat,
+                 cproper_interval_nat.ccompare_cproper_interval)),
+              (ccompare_set
+                (finite_UNIV_nat, ceq_nat, cproper_interval_nat, set_impl_nat)),
+              set_impl_set)
+            (fvi_trm zero_nata) (set (ceq_trm, ccompare_trm, set_impl_trm) ts)))
+    | i, v, Anda (phi, psi) -> small i v phi || small i v psi
+    | i, v, Ora (phi, psi) -> small i v phi && small i v psi
+    | i, v, Existsa (t, phi) ->
+        small i
+          (image (ceq_nat, ccompare_nat) (ceq_nat, ccompare_nat, set_impl_nat)
+            suc v)
+          phi
+    | i, v, Preva (j, phi) -> small i v phi
+    | i, v, Nexta (j, phi) -> small i v phi
+    | i, v, Once (j, phi) -> not (longer j i) && small i v phi
+    | i, v, Eventually (j, phi) -> not (longer j i) && small i v phi
+    | i, v, Sincea (phi, j, psi) ->
+        not (memL j zero_nata) && small i v phi ||
+          not (longer j i) && small i v psi
+    | i, v, Untila (phi, j, psi) ->
+        not (memL j zero_nata) && small i v phi ||
+          not (longer j i) && small i v psi
+    | i, vc, Leta (v, va, vb) -> false
+    | i, vc, Frza (v, va, vb) -> false
+    | i, vc, LetPasta (v, va, vb) -> false
+    | i, vb, Eqb (v, va) -> false
+    | i, vb, Lessa (v, va) -> false
+    | i, vb, LessEqa (v, va) -> false
+    | i, va, Nega v -> false
+    | i, va, Andsa v -> false
+    | i, ve, Agga (v, va, vb, vc, vd) -> false
+    | i, vb, Historically (v, va) -> false
+    | i, vb, Always (v, va) -> false
+    | i, vc, Triggera (v, va, vb) -> false
+    | i, vc, Releasea (v, va, vb) -> false
+    | i, vb, MatchFa (v, va) -> false
+    | i, vb, MatchPa (v, va) -> false
+    | i, vc, LetReca (v, va, vb) -> false
+    | i, va, TPa v -> false
+    | i, va, TSa v -> false;;
 
 let rec fvia
   b x1 = match b, x1 with
@@ -62189,84 +62150,27 @@ let rec nfva
             (image (ceq_nat, ccompare_nat) (ceq_nat, ccompare_nat, set_impl_nat)
               suc (fvia zero_nata phi)));;
 
-let rec shareable
-  gamma =
-    nat_subset (unbox nat_atLeastLessThan_v zero_nata (nfva gamma))
-      (fvia zero_nata gamma) &&
-      not (is_Pred gamma);;
+let rec rr_right
+  sh l i phi psi x y =
+    sup_seta (ceq_nat, ccompare_nat) y
+      (if sh && (not (memL i zero_nata && memR i zero_nata) &&
+                  ((static psi ||
+                     nat_subset
+                       (unbox nat_atLeastLessThan_v zero_nata (nfva phi))
+                       (fvia zero_nata phi)) &&
+                    (l || small i (fvia zero_nata phi) phi)))
+        then x
+        else set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata));;
 
-let rec filter_comp_minus
-  c t1 t2 =
-    filtera (fun (k, _) -> is_none (rbt_comp_lookup c t2 k)) (entries t1);;
-
-let rec comp_minus
-  c t1 t2 =
-    (if small_rbt t2 then folda (fun k _ -> rbt_comp_delete c k) t2 t1
-      else (if small_rbt t1 then rbtreeify (filter_comp_minus c t1 t2)
-             else (match t2 with Empty -> t1
-                    | Branch (_, l2, a, _, r2) ->
-                      (let (l1, (_, r1)) = rbt_split_comp c t1 a in
-                        rbt_join2 (comp_minus c l1 l2)
-                          (comp_minus c r1 r2)))));;
-
-let rec rbt_comp_minus c t1 t2 = paint B (comp_minus c t1 t2);;
-
-let rec minus _A
-  xb xc =
-    Mapping_RBTa
-      (rbt_comp_minus (the (ccompare _A)) (impl_ofa _A xb) (impl_ofa _A xc));;
-
-let rec minus_set (_A1, _A2)
-  a b = match a, b with
-    RBT_set rbt1, RBT_set rbt2 ->
-      (match ccompare _A2
-        with None ->
-          failwith "minus RBT_set RBT_set: ccompare = None"
-            (fun _ -> minus_set (_A1, _A2) (RBT_set rbt1) (RBT_set rbt2))
-        | Some _ -> RBT_set (minus _A2 rbt1 rbt2))
-    | a, b -> inf_seta (_A1, _A2) a (uminus_set b);;
-
-let rec once i phi = Since (tt, i, phi);;
-
-let rec historically i phi = Neg (once i (Neg phi));;
-
-let rec eventually i phi = Until (tt, i, phi);;
-
-let rec always i phi = Neg (eventually i (Neg phi));;
-
-let rec project
-  = function Preda (p, ts) -> Pred (p, ts)
-    | Leta (p, phi, psi) -> Let (p, project phi, project psi)
-    | Frza (p, phi, psi) -> Frz (p, project phi, project psi)
-    | LetPasta (p, phi, psi) -> LetPast (p, project phi, project psi)
-    | LetReca (p, phi, psi) -> LetRec (p, project phi, project psi)
-    | Eqb (t1, t2) -> Eq (t1, t2)
-    | LessEqa (t1, t2) -> LessEq (t1, t2)
-    | Lessa (t1, t2) -> Less (t1, t2)
-    | Nega phi -> Neg (project phi)
-    | Ora (phi, psi) -> Or (project phi, project psi)
-    | Anda (phi, psi) -> And (project phi, project psi)
-    | Andsa phi_s -> Ands (mapa project phi_s)
-    | Existsa (t, phi) -> Exists (t, project phi)
-    | Agga (y, omega, b, f, phi) -> Agg (y, omega, b, f, project phi)
-    | Preva (i, phi) -> Prev (i, project phi)
-    | Nexta (i, phi) -> Next (i, project phi)
-    | Once (i, phi) -> once i (project phi)
-    | Eventually (i, phi) -> eventually i (project phi)
-    | Historically (i, phi) -> historically i (project phi)
-    | Always (i, phi) -> always i (project phi)
-    | Sincea (phi, i, psi) -> Since (project phi, i, project psi)
-    | Untila (phi, i, psi) -> Until (project phi, i, project psi)
-    | Triggera (phi, i, psi) -> Trigger (project phi, i, project psi)
-    | Releasea (phi, i, psi) -> Release (project phi, i, project psi)
-    | MatchFa (i, r) -> MatchF (i, map_regex project r)
-    | MatchPa (i, r) -> MatchP (i, map_regex project r)
-    | TPa t -> TP t
-    | TSa t -> TS t;;
+let rec unbind
+  n x = image (ceq_nat, ccompare_nat) (ceq_nat, ccompare_nat, set_impl_nat)
+          (fun xa -> minus_nata xa n)
+          (minus_set (ceq_nat, ccompare_nat) x
+            (unbox nat_atLeastLessThan_v zero_nata n));;
 
 let rec rr
-  b x1 = match b, x1 with
-    b, Preda (r, ts) ->
+  sh l x2 = match sh, l, x2 with
+    sh, l, Preda (r, ts) ->
       sup_setb
         (finite_UNIV_nat, cenum_nat, ceq_nat, cproper_interval_nat,
           set_impl_nat)
@@ -62277,159 +62181,23 @@ let rec rr
             (ccompare_set
               (finite_UNIV_nat, ceq_nat, cproper_interval_nat, set_impl_nat)),
             set_impl_set)
-          (fvi_trm b) (set (ceq_trm, ccompare_trm, set_impl_trm) ts))
-    | b, Leta (p, phi, psi) -> rr b psi
-    | b, Frza (p, phi, psi) -> rr b psi
-    | b, LetPasta (p, phi, psi) -> rr b psi
-    | b, LetReca (p, phi, psi) -> rr b psi
-    | b, Eqb (t1, t2) ->
-        (match (t1, t2)
-          with (Var _, Var _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Var x, Const _) ->
-            insert (ceq_nat, ccompare_nat) (minus_nata x b)
-              (set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata))
-          | (Var _, Plus (_, _)) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Var _, Minus (_, _)) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Var _, UMinus _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Var _, Mult (_, _)) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Var _, Div (_, _)) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Var _, Mod (_, _)) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Var _, F2i _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Var _, I2f _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Const _, Var x) ->
-            insert (ceq_nat, ccompare_nat) (minus_nata x b)
-              (set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata))
-          | (Const _, Const _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Const _, Plus (_, _)) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Const _, Minus (_, _)) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Const _, UMinus _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Const _, Mult (_, _)) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Const _, Div (_, _)) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Const _, Mod (_, _)) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Const _, F2i _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Const _, I2f _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Plus (_, _), _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Minus (_, _), _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (UMinus _, _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Mult (_, _), _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Div (_, _), _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Mod (_, _), _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (F2i _, _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (I2f _, _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata))
-    | b, Lessa (t1, t2) ->
-        (match (t1, t2)
-          with (Var _, Var _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Var x, Const _) ->
-            insert (ceq_nat, ccompare_nat) (minus_nata x b)
-              (set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata))
-          | (Var _, Plus (_, _)) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Var _, Minus (_, _)) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Var _, UMinus _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Var _, Mult (_, _)) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Var _, Div (_, _)) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Var _, Mod (_, _)) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Var _, F2i _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Var _, I2f _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Const _, _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Plus (_, _), _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Minus (_, _), _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (UMinus _, _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Mult (_, _), _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Div (_, _), _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Mod (_, _), _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (F2i _, _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (I2f _, _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata))
-    | b, LessEqa (t1, t2) ->
-        (match (t1, t2)
-          with (Var _, Var _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Var x, Const _) ->
-            insert (ceq_nat, ccompare_nat) (minus_nata x b)
-              (set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata))
-          | (Var _, Plus (_, _)) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Var _, Minus (_, _)) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Var _, UMinus _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Var _, Mult (_, _)) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Var _, Div (_, _)) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Var _, Mod (_, _)) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Var _, F2i _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Var _, I2f _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Const _, _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Plus (_, _), _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Minus (_, _), _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (UMinus _, _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Mult (_, _), _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Div (_, _), _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (Mod (_, _), _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (F2i _, _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          | (I2f _, _) ->
-            set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata))
-    | b, Ora (phi, psi) ->
-        inf_seta (ceq_nat, ccompare_nat) (rr b phi) (rr b psi)
-    | b, Anda (phi, psi) ->
-        sup_seta (ceq_nat, ccompare_nat) (rr b psi) (rr b phi)
-    | b, Andsa phi_s ->
-        (let xs = mapa (rr b) phi_s in
+          (fvi_trm zero_nata) (set (ceq_trm, ccompare_trm, set_impl_trm) ts))
+    | sh, l, Leta (p, phi, psi) -> rr sh l psi
+    | sh, l, Frza (p, phi, psi) -> rr sh l psi
+    | sh, l, LetPasta (p, phi, psi) -> rr sh l psi
+    | sh, l, LetReca (p, phi, psi) -> rr sh l psi
+    | sh, l, Eqb (t1, t2) ->
+        rr_eq (set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)) t1
+          t2
+    | sh, l, Ora (phi, psi) ->
+        inf_seta (ceq_nat, ccompare_nat) (rr sh l phi) (rr sh l psi)
+    | sh, l, Anda (phi, psi) ->
+        (let x = sup_seta (ceq_nat, ccompare_nat) (rr sh l phi) (rr sh l psi) in
+          sup_seta (ceq_nat, ccompare_nat)
+            (sup_seta (ceq_nat, ccompare_nat) x (rr_assign x phi))
+            (rr_assign x psi))
+    | sh, l, Andsa phi_s ->
+        (let xs = mapa (rr sh l) phi_s in
           sup_setb
             (finite_UNIV_nat, cenum_nat, ceq_nat, cproper_interval_nat,
               set_impl_nat)
@@ -62456,57 +62224,180 @@ let rec rr
                          set_impl_nat)),
                      set_impl_set)
                 xs)))
-    | b, Existsa (t, phi) ->
-        (if nat_member zero_nata (rr zero_nata phi) then rr (suc b) phi
+    | sh, l, Existsa (t, phi) ->
+        (let x = rr sh l phi in
+          (if nat_member zero_nata x then unbind one_nata x
+            else set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)))
+    | sh, l, Agga (y, omega, tys, f, phi) ->
+        (let x = rr sh l phi in
+          (if nat_subset
+                (unbox nat_atLeastLessThan_v zero_nata (size_lista tys)) x
+            then insert (ceq_nat, ccompare_nat) y (unbind (size_lista tys) x)
+            else set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)))
+    | sh, l, Sincea (phi, i, psi) ->
+        (let x = rr sh l phi in
+         let y = rr sh l psi in
+          (if nat_subset (fvia zero_nata phi) x ||
+                ((match phi with Preda (_, _) -> false | Leta (_, _, _) -> false
+                   | Frza (_, _, _) -> false | LetPasta (_, _, _) -> false
+                   | Eqb (_, _) -> false | Lessa (_, _) -> false
+                   | LessEqa (_, _) -> false
+                   | Nega phia ->
+                     nat_subset (fvia zero_nata phia) (rr sh l phia)
+                   | Ora (_, _) -> false | Anda (_, _) -> false
+                   | Andsa _ -> false | Existsa (_, _) -> false
+                   | Agga (_, _, _, _, _) -> false | Preva (_, _) -> false
+                   | Nexta (_, _) -> false | Once (_, _) -> false
+                   | Eventually (_, _) -> false | Historically (_, _) -> false
+                   | Always (_, _) -> false | Sincea (_, _, _) -> false
+                   | Untila (_, _, _) -> false | Triggera (_, _, _) -> false
+                   | Releasea (_, _, _) -> false | MatchFa (_, _) -> false
+                   | MatchPa (_, _) -> false | LetReca (_, _, _) -> false
+                   | TPa _ -> false | TSa _ -> false) ||
+                  memL i zero_nata && memR i zero_nata &&
+                    nat_subset (fvia zero_nata phi) y)
+            then rr_right sh l i phi psi x y
+            else set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)))
+    | sh, l, Untila (phi, i, psi) ->
+        (let x = rr sh l phi in
+         let y = rr sh l psi in
+          (if nat_subset (fvia zero_nata phi) x ||
+                (match phi with Preda (_, _) -> false | Leta (_, _, _) -> false
+                  | Frza (_, _, _) -> false | LetPasta (_, _, _) -> false
+                  | Eqb (_, _) -> false | Lessa (_, _) -> false
+                  | LessEqa (_, _) -> false
+                  | Nega phia -> nat_subset (fvia zero_nata phia) (rr sh l phia)
+                  | Ora (_, _) -> false | Anda (_, _) -> false
+                  | Andsa _ -> false | Existsa (_, _) -> false
+                  | Agga (_, _, _, _, _) -> false | Preva (_, _) -> false
+                  | Nexta (_, _) -> false | Once (_, _) -> false
+                  | Eventually (_, _) -> false | Historically (_, _) -> false
+                  | Always (_, _) -> false | Sincea (_, _, _) -> false
+                  | Untila (_, _, _) -> false | Triggera (_, _, _) -> false
+                  | Releasea (_, _, _) -> false | MatchFa (_, _) -> false
+                  | MatchPa (_, _) -> false | LetReca (_, _, _) -> false
+                  | TPa _ -> false | TSa _ -> false)
+            then rr_right sh true i phi psi x y
+            else set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)))
+    | sh, l, Releasea (phi, i, psi) ->
+        (if memL i zero_nata && memR i zero_nata then rr sh l psi
           else set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata))
-    | ba, Agga (y, omega, b, f, phi) ->
-        (if nat_subset (unbox nat_atLeastLessThan_v zero_nata (size_lista b))
-              (rr zero_nata phi)
-          then sup_seta (ceq_nat, ccompare_nat)
-                 (insert (ceq_nat, ccompare_nat) y
-                   (set_empty (ceq_nat, ccompare_nat)
-                     (of_phantom set_impl_nata)))
-                 (rr (plus_nata ba (size_lista b)) phi)
+    | sh, l, Triggera (phi, i, psi) ->
+        (if memL i zero_nata && memR i zero_nata then rr sh l psi
           else set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata))
-    | b, Preva (i, phi) -> rr b phi
-    | b, Nexta (i, phi) -> rr b phi
-    | b, Sincea (phi, i, psi) -> rr b psi
-    | b, Untila (phi, i, psi) -> rr b psi
-    | b, Releasea (phi, i, psi) ->
-        (if not (memL i zero_nata && memR i zero_nata)
-          then set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          else rr b psi)
-    | b, Triggera (phi, i, psi) ->
-        (if not (memL i zero_nata && memR i zero_nata)
-          then set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          else rr b psi)
-    | b, MatchFa (i, r) ->
+    | sh, l, Preva (i, phi) -> rr sh l phi
+    | sh, l, Nexta (i, phi) -> rr sh l phi
+    | sh, l, Eventually (i, phi) -> rr sh l phi
+    | sh, l, Once (i, phi) -> rr sh l phi
+    | sh, l, Always (i, phi) ->
+        (if memL i zero_nata && memR i zero_nata then rr sh l phi
+          else set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata))
+    | sh, l, Historically (i, phi) ->
+        (if memL i zero_nata && memR i zero_nata then rr sh l phi
+          else set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata))
+    | sh, l, TPa t -> fvi_trm zero_nata t
+    | sh, l, TSa t -> fvi_trm zero_nata t
+    | sh, l, MatchFa (i, r) ->
+        (if sh && safe_formula (project (MatchFa (i, r)))
+          then fvia zero_nata (MatchFa (i, r))
+          else set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata))
+    | sh, l, MatchPa (i, r) ->
+        (if sh && safe_formula (project (MatchPa (i, r)))
+          then fvia zero_nata (MatchPa (i, r))
+          else set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata))
+    | sh, l, Lessa (v, va) ->
         set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-    | b, MatchPa (i, r) ->
+    | sh, l, LessEqa (v, va) ->
         set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-    | b, Nega alpha ->
-        set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-    | b, Eventually (i, alpha) -> rr b alpha
-    | b, Once (i, alpha) -> rr b alpha
-    | b, Always (i, alpha) ->
-        (if not (memL i zero_nata && memR i zero_nata)
-          then set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          else rr b alpha)
-    | b, Historically (i, alpha) ->
-        (if not (memL i zero_nata && memR i zero_nata)
-          then set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
-          else rr b alpha)
-    | b, TPa t -> fvi_trm b t
-    | b, TSa t -> fvi_trm b t;;
+    | sh, l, Nega v ->
+        set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata);;
+
+let rec right_push
+  sh chi i phi psi =
+    not (memL i zero_nata && memR i zero_nata) &&
+      (not (nat_subset (rr sh true phi) (rr sh true psi)) &&
+        not (safe_formula (project chi)));;
+
+let rec repairable phi = future_bounded phi && not (safe_formula phi);;
+
+let rec my_size_regex
+  funa x1 = match funa, x1 with funa, Skip n -> zero_nata
+    | funa, Test phi -> funa phi
+    | funa, Plusa (r, s) ->
+        plus_nata (my_size_regex funa r) (my_size_regex funa s)
+    | funa, Times (r, s) ->
+        plus_nata (my_size_regex funa r) (my_size_regex funa s)
+    | funa, Star r -> my_size_regex funa r;;
+
+let rec my_size_list
+  funa x1 = match funa, x1 with
+    funa, f :: fs -> plus_nata (funa f) (my_size_list funa fs)
+    | funa, [] -> zero_nata;;
+
+let rec my_size
+  = function Preda (r, ts) -> one_nata
+    | Leta (p, phi, psi) ->
+        plus_nata (plus_nata one_nata (my_size phi)) (my_size psi)
+    | Frza (p, phi, psi) ->
+        plus_nata (plus_nata one_nata (my_size phi)) (my_size psi)
+    | LetPasta (p, phi, psi) ->
+        plus_nata (plus_nata one_nata (my_size phi)) (my_size psi)
+    | LetReca (p, phi, psi) ->
+        plus_nata (plus_nata one_nata (my_size phi)) (my_size psi)
+    | Eqb (t1, t2) -> one_nata
+    | Lessa (t1, t2) -> one_nata
+    | LessEqa (t1, t2) -> one_nata
+    | Ora (phi, psi) ->
+        plus_nata (plus_nata one_nata (my_size phi)) (my_size psi)
+    | Anda (phi, psi) ->
+        plus_nata (plus_nata one_nata (my_size phi)) (my_size psi)
+    | Andsa phi_s -> plus_nata one_nata (my_size_list my_size phi_s)
+    | Existsa (t, phi) -> plus_nata one_nata (my_size phi)
+    | Agga (y, omega, b, f, phi) -> plus_nata one_nata (my_size phi)
+    | Preva (i, phi) -> plus_nata one_nata (my_size phi)
+    | Nexta (i, phi) -> plus_nata one_nata (my_size phi)
+    | Sincea (phi, i, psi) ->
+        plus_nata (plus_nata (Nat (Z.of_int 3)) (my_size phi)) (my_size psi)
+    | Untila (phi, i, psi) ->
+        plus_nata (plus_nata (Nat (Z.of_int 3)) (my_size phi)) (my_size psi)
+    | Releasea (phi, i, psi) ->
+        plus_nata (plus_nata one_nata (my_size phi)) (my_size psi)
+    | Triggera (phi, i, psi) ->
+        plus_nata (plus_nata one_nata (my_size phi)) (my_size psi)
+    | MatchFa (i, r) -> plus_nata one_nata (my_size_regex my_size r)
+    | MatchPa (i, r) -> plus_nata one_nata (my_size_regex my_size r)
+    | Nega alpha -> plus_nata one_nata (my_size alpha)
+    | Eventually (i, alpha) -> plus_nata one_nata (my_size alpha)
+    | Once (i, alpha) -> plus_nata one_nata (my_size alpha)
+    | Always (i, alpha) -> plus_nata one_nata (my_size alpha)
+    | Historically (i, alpha) -> plus_nata one_nata (my_size alpha)
+    | TPa t -> one_nata
+    | TSa t -> one_nata;;
+
+let rec shareable
+  sh gamma =
+    sh && (nat_subset (unbox nat_atLeastLessThan_v zero_nata (nfva gamma))
+             (fvia zero_nata gamma) &&
+            less_nat one_nata (my_size gamma));;
+
+let rec needs
+  sh alpha beta =
+    not (is_empty (card_UNIV_nat, ceq_nat, cproper_interval_nat)
+          (inf_seta (ceq_nat, ccompare_nat) (rr sh true alpha)
+            (minus_set (ceq_nat, ccompare_nat) (fvia zero_nata beta)
+              (rr sh true beta))));;
 
 let rec prop_cond
-  f1 f2 =
-    (let rr1 = rr zero_nata f1 in
-     let rr2 = rr zero_nata f2 in
-     let fv2 = fvi zero_nata (project f2) in
-      not (is_empty (card_UNIV_nat, ceq_nat, cproper_interval_nat)
-            (inf_seta (ceq_nat, ccompare_nat) rr1
-              (minus_set (ceq_nat, ccompare_nat) fv2 rr2))));;
+  sh alpha beta =
+    needs sh alpha beta ||
+      nat_subset (fvia zero_nata beta) (rr sh true alpha) &&
+        not (nat_subset (fvia zero_nata beta) (rr sh false beta));;
+
+let rec left_push
+  sh phi i psi =
+    memL i zero_nata && memR i zero_nata &&
+      (prop_cond sh psi phi &&
+        not (safe_formula (project (Sincea (phi, i, psi)))));;
 
 let rec shiftTI
   k x1 = match k, x1 with
@@ -62557,66 +62448,13 @@ let rec shiftI_r
 let rec init_ivl
   xa = Abs_I (let (_, (r, n)) = rep_I xa in ((fun _ -> true), (r, n)));;
 
-let rec frz_cand k = id (implode (replicate (suc k) '\113'));;
-
 let rec fresh_name
-  ns = (match
-         find (fun c -> not (membera equal_string8 ns c))
-           (mapa frz_cand (upt zero_nata (suc (size_lista ns))))
-         with None -> frz_cand zero_nata | Some c -> c);;
+  ns = id (implode (replicate (suc (max_name_len ns)) '\113'));;
 
 let rec frz_name
   phi_s = fresh_name (maps (fun phi -> pred_names (project phi)) phi_s);;
 
 let rec frz_atom q n = Preda (q, mapa (fun a -> Var a) (upt zero_nata n));;
-
-let rec trig_ff
-  sh alpha beta i gamma =
-    (if sh && shareable gamma
-      then (let q = frz_name [alpha; beta; gamma] in
-            let g = frz_atom q (nfva gamma) in
-             Leta (q, gamma, Anda (alpha, Triggera (Anda (g, beta), i, g))))
-      else Anda (alpha, Triggera (Anda (gamma, beta), i, gamma)));;
-
-let rec rel_ff
-  sh alpha beta i gamma =
-    (if sh && shareable gamma
-      then (let q = frz_name [alpha; beta; gamma] in
-            let g = frz_atom q (nfva gamma) in
-             Leta (q, gamma, Anda (alpha, Releasea (Anda (g, beta), i, g))))
-      else Anda (alpha, Releasea (Anda (gamma, beta), i, gamma)));;
-
-let rec frz_ok
-  alpha =
-    nat_subset (unbox nat_atLeastLessThan_v zero_nata (nfva alpha))
-      (fvia zero_nata alpha) &&
-      (match alpha with Preda (_, _) -> true | Leta (_, _, _) -> true
-        | Frza (_, _, _) -> true | LetPasta (_, _, _) -> true
-        | Eqb (_, _) -> safe_formula (project alpha) | Lessa (_, _) -> false
-        | LessEqa (_, _) -> false | Nega _ -> true | Ora (_, _) -> true
-        | Anda (_, _) -> true | Andsa _ -> true | Existsa (_, _) -> true
-        | Agga (_, _, _, _, _) -> true | Preva (_, _) -> true
-        | Nexta (_, _) -> true | Once (_, _) -> true | Eventually (_, _) -> true
-        | Historically (_, _) -> true | Always (_, _) -> true
-        | Sincea (_, _, _) -> true | Untila (_, _, _) -> true
-        | Triggera (_, _, _) -> true | Releasea (_, _, _) -> true
-        | MatchFa (_, _) -> true | MatchPa (_, _) -> true
-        | LetReca (_, _, _) -> true | TPa _ -> true | TSa _ -> true);;
-
-let rec safe_left
-  beta =
-    safe_formula (project beta) ||
-      (match project beta with Pred (_, _) -> false | Let (_, _, _) -> false
-        | Frz (_, _, _) -> false | LetPast (_, _, _) -> false
-        | Eq (_, _) -> false | Less (_, _) -> false | LessEq (_, _) -> false
-        | Neg a -> safe_formula a | Or (_, _) -> false | And (_, _) -> false
-        | Ands _ -> false | Exists (_, _) -> false
-        | Agg (_, _, _, _, _) -> false | Prev (_, _) -> false
-        | Next (_, _) -> false | Since (_, _, _) -> false
-        | Until (_, _, _) -> false | Trigger (_, _, _) -> false
-        | Release (_, _, _) -> false | MatchF (_, _) -> false
-        | MatchP (_, _) -> false | TP _ -> false | TS _ -> false
-        | LetRec (_, _, _) -> false);;
 
 let rec conj_left
   gamma x1 = match gamma, x1 with
@@ -62649,10 +62487,66 @@ let rec conj_left
     | gamma, TPa v -> Anda (gamma, TPa v)
     | gamma, TSa v -> Anda (gamma, TSa v);;
 
+let rec conj_ord
+  alpha phi =
+    (if equal_boola (safe_formula (project alpha)) (safe_formula (project phi))
+      then Anda (alpha, phi)
+      else (if safe_formula (project alpha) then conj_left alpha phi
+             else conj_left phi alpha));;
+
+let rec trig_ff
+  sh alpha beta i gamma =
+    (if shareable sh gamma
+      then (let q = frz_name [alpha; beta; gamma] in
+            let g = frz_atom q (nfva gamma) in
+             Leta (q, gamma, Anda (alpha, Triggera (Anda (g, beta), i, g))))
+      else Anda (alpha, Triggera (Anda (gamma, beta), i, gamma)));;
+
+let rec split_0
+  sh l phi i psi =
+    sh && (memL i zero_nata && memR i zero_nata &&
+            (static psi &&
+              (nat_subset (unbox nat_atLeastLessThan_v zero_nata (nfva phi))
+                 (fvia zero_nata phi) &&
+                ((l || small i (fvia zero_nata phi) phi) &&
+                  (nat_subset (fvia zero_nata phi) (rr sh true phi) &&
+                    nat_subset (fvia zero_nata psi)
+                      (sup_seta (ceq_nat, ccompare_nat) (rr sh true phi)
+                        (rr sh true psi)))))));;
+
+let rec rel_ff
+  sh alpha beta i gamma =
+    (if shareable sh gamma
+      then (let q = frz_name [alpha; beta; gamma] in
+            let g = frz_atom q (nfva gamma) in
+             Leta (q, gamma, Anda (alpha, Releasea (Anda (g, beta), i, g))))
+      else Anda (alpha, Releasea (Anda (gamma, beta), i, gamma)));;
+
+let rec frz_ok
+  sh alpha phi =
+    nat_subset (unbox nat_atLeastLessThan_v zero_nata (nfva alpha))
+      (fvia zero_nata alpha) &&
+      not (sh && safe_formula (project phi));;
+
+let rec safe_left
+  beta =
+    safe_formula (project beta) ||
+      (match project beta with Pred (_, _) -> false | Let (_, _, _) -> false
+        | Frz (_, _, _) -> false | LetPast (_, _, _) -> false
+        | Eq (_, _) -> false | Less (_, _) -> false | LessEq (_, _) -> false
+        | Neg a -> safe_formula a | Or (_, _) -> false | And (_, _) -> false
+        | Ands _ -> false | Exists (_, _) -> false
+        | Agg (_, _, _, _, _) -> false | Prev (_, _) -> false
+        | Next (_, _) -> false | Since (_, _, _) -> false
+        | Until (_, _, _) -> false | Trigger (_, _, _) -> false
+        | Release (_, _, _) -> false | MatchF (_, _) -> false
+        | MatchP (_, _) -> false | TP _ -> false | TS _ -> false
+        | LetRec (_, _, _) -> false);;
+
 let rec trig0
   sh beta i gamma =
     (if memL i zero_nata && memR i zero_nata && not (safe_left beta)
-      then (if sh && shareable gamma
+      then (if shareable sh gamma
              then (let q = frz_name [beta; gamma] in
                    let g = frz_atom q (nfva gamma) in
                     Leta (q, gamma, Triggera (conj_left g beta, i, g)))
@@ -62717,50 +62611,61 @@ let rec is_FF
           | MatchPa (_, _) -> false | LetReca (_, _, _) -> false
           | TPa _ -> false | TSa _ -> false);;
 
-let rec fix_r
-  r uu = match r, uu with Sincea (l, i, r), Swapped -> Sincea (r, i, l)
-    | Untila (l, i, r), Swapped -> Untila (r, i, l)
-    | Preda (v, va), uu -> Preda (v, va)
-    | Leta (v, va, vb), uu -> Leta (v, va, vb)
-    | Frza (v, va, vb), uu -> Frza (v, va, vb)
-    | LetPasta (v, va, vb), uu -> LetPasta (v, va, vb)
-    | Eqb (v, va), uu -> Eqb (v, va)
-    | Lessa (v, va), uu -> Lessa (v, va)
-    | LessEqa (v, va), uu -> LessEqa (v, va)
-    | Nega v, uu -> Nega v
-    | Ora (v, va), uu -> Ora (v, va)
-    | Anda (v, va), uu -> Anda (v, va)
-    | Andsa v, uu -> Andsa v
-    | Existsa (v, va), uu -> Existsa (v, va)
-    | Agga (v, va, vb, vc, vd), uu -> Agga (v, va, vb, vc, vd)
-    | Preva (v, va), uu -> Preva (v, va)
-    | Nexta (v, va), uu -> Nexta (v, va)
-    | Once (v, va), uu -> Once (v, va)
-    | Eventually (v, va), uu -> Eventually (v, va)
-    | Historically (v, va), uu -> Historically (v, va)
-    | Always (v, va), uu -> Always (v, va)
-    | Untila (v, va, vb), Same -> Untila (v, va, vb)
-    | Triggera (v, va, vb), uu -> Triggera (v, va, vb)
-    | Releasea (v, va, vb), uu -> Releasea (v, va, vb)
-    | MatchFa (v, va), uu -> MatchFa (v, va)
-    | MatchPa (v, va), uu -> MatchPa (v, va)
-    | LetReca (v, va, vb), uu -> LetReca (v, va, vb)
-    | TPa v, uu -> TPa v
-    | TSa v, uu -> TSa v
-    | r, Same -> r;;
+let rec guard
+  sh v x2 = match sh, v, x2 with
+    sh, v, Anda (alpha, gamma) ->
+      (if nat_subset v (rr sh true alpha) then guard sh v alpha
+        else (if nat_subset v (rr sh true gamma) then guard sh v gamma
+               else Anda (alpha, gamma)))
+    | sh, vb, Preda (v, va) -> Preda (v, va)
+    | sh, vc, Leta (v, va, vb) -> Leta (v, va, vb)
+    | sh, vc, Frza (v, va, vb) -> Frza (v, va, vb)
+    | sh, vc, LetPasta (v, va, vb) -> LetPasta (v, va, vb)
+    | sh, vb, Eqb (v, va) -> Eqb (v, va)
+    | sh, vb, Lessa (v, va) -> Lessa (v, va)
+    | sh, vb, LessEqa (v, va) -> LessEqa (v, va)
+    | sh, va, Nega v -> Nega v
+    | sh, vb, Ora (v, va) -> Ora (v, va)
+    | sh, va, Andsa v -> Andsa v
+    | sh, vb, Existsa (v, va) -> Existsa (v, va)
+    | sh, ve, Agga (v, va, vb, vc, vd) -> Agga (v, va, vb, vc, vd)
+    | sh, vb, Preva (v, va) -> Preva (v, va)
+    | sh, vb, Nexta (v, va) -> Nexta (v, va)
+    | sh, vb, Once (v, va) -> Once (v, va)
+    | sh, vb, Eventually (v, va) -> Eventually (v, va)
+    | sh, vb, Historically (v, va) -> Historically (v, va)
+    | sh, vb, Always (v, va) -> Always (v, va)
+    | sh, vc, Sincea (v, va, vb) -> Sincea (v, va, vb)
+    | sh, vc, Untila (v, va, vb) -> Untila (v, va, vb)
+    | sh, vc, Triggera (v, va, vb) -> Triggera (v, va, vb)
+    | sh, vc, Releasea (v, va, vb) -> Releasea (v, va, vb)
+    | sh, vb, MatchFa (v, va) -> MatchFa (v, va)
+    | sh, vb, MatchPa (v, va) -> MatchPa (v, va)
+    | sh, vc, LetReca (v, va, vb) -> LetReca (v, va, vb)
+    | sh, va, TPa v -> TPa v
+    | sh, va, TSa v -> TSa v;;
+
+let all : i = Abs_I ((fun _ -> true), ((fun _ -> true), false));;
 
 let rec rewrite
   sh x1 t = match sh, x1, t with
     sh, Anda (alpha, Ora (beta, gamma)), t ->
-      (if prop_cond alpha beta || prop_cond alpha gamma
-        then Ora (rewrite sh (Anda (alpha, beta)) Same,
-                   rewrite sh (Anda (alpha, gamma)) Same)
+      (if prop_cond sh alpha (Ora (beta, gamma))
+        then (if shareable sh alpha
+               then (let q = frz_name [alpha; beta; gamma] in
+                     let q_alpha = frz_atom q (nfva alpha) in
+                      Leta (q, rewrite sh alpha Same,
+                             Ora (rewrite sh (Anda (q_alpha, beta)) Same,
+                                   rewrite sh (Anda (q_alpha, gamma)) Same)))
+               else Ora (rewrite sh (Anda (alpha, beta)) Same,
+                          rewrite sh (Anda (alpha, gamma)) Same))
         else (let alphaa = rewrite sh alpha Same in
               let betaa = rewrite sh beta Same in
               let gammaa = rewrite sh gamma Same in
-               Anda (alphaa, Ora (betaa, gammaa))))
+               conj_ord alphaa (Ora (betaa, gammaa))))
     | sh, Anda (alpha, Releasea (beta, i, gamma)), t ->
-        (if prop_cond alpha beta && frz_ok alpha
+        (if (prop_cond sh alpha beta || prop_cond sh alpha gamma) &&
+              frz_ok sh alpha (Releasea (beta, i, gamma))
           then (let alphaa = rewrite sh alpha Same in
                 let q = frz_name [alpha; beta; gamma] in
                 let q_alpha = frz_atom q (nfva alpha) in
@@ -62774,9 +62679,10 @@ let rec rewrite
                 let gammaa = rewrite sh gamma Same in
                  (if not (memL i zero_nata && memR i zero_nata) && is_FF beta
                    then rel_ff sh alphaa betaa i gammaa
-                   else Anda (alphaa, Releasea (betaa, i, gammaa)))))
+                   else conj_ord alphaa (Releasea (betaa, i, gammaa)))))
     | sh, Anda (alpha, Triggera (beta, i, gamma)), t ->
-        (if prop_cond alpha beta && frz_ok alpha
+        (if (prop_cond sh alpha beta || prop_cond sh alpha gamma) &&
+              frz_ok sh alpha (trig0 sh beta i gamma)
           then (let alphaa = rewrite sh alpha Same in
                 let q = frz_name [alpha; beta; gamma] in
                 let q_alpha = frz_atom q (nfva alpha) in
@@ -62789,70 +62695,77 @@ let rec rewrite
                 let gammaa = rewrite sh gamma Same in
                  (if not (memL i zero_nata && memR i zero_nata) && is_FF beta
                    then trig_ff sh alphaa betaa i gammaa
-                   else (if memL i zero_nata && memR i zero_nata &&
-                              not (safe_formula (project alphaa))
-                          then Anda (trig0 sh betaa i gammaa, alphaa)
-                          else Anda (alphaa, trig0 sh betaa i gammaa)))))
+                   else conj_ord alphaa (trig0 sh betaa i gammaa))))
     | sh, Anda (alpha, Existsa (k, beta)), t ->
-        (if prop_cond alpha beta
+        (if prop_cond sh alpha beta
           then Existsa
                  (k, rewrite sh (Anda (shiftI_r zero_nata alpha, beta)) Same)
           else (let alphaa = rewrite sh alpha Same in
                 let betaa = rewrite sh beta Same in
-                 Anda (alphaa, Existsa (k, betaa))))
+                 conj_ord alphaa (Existsa (k, betaa))))
     | sh, Anda (alpha, Nega beta), t ->
-        (if prop_cond alpha beta
-          then Anda (rewrite sh alpha Same,
-                      Nega (rewrite sh (Anda (alpha, beta)) Same))
+        (if prop_cond sh alpha beta
+          then (if shareable sh alpha
+                 then (let q = frz_name [alpha; beta] in
+                       let q_alpha = frz_atom q (nfva alpha) in
+                        Leta (q, rewrite sh alpha Same,
+                               Anda (q_alpha,
+                                      Nega
+(rewrite sh (Anda (q_alpha, beta)) Same))))
+                 else Anda (rewrite sh alpha Same,
+                             Nega (rewrite sh (Anda (alpha, beta)) Same)))
           else (let alphaa = rewrite sh alpha Same in
                 let betaa = rewrite sh beta Same in
                  Anda (alphaa, Nega betaa)))
     | sh, Anda (alpha, Sincea (beta, i, gamma)), t ->
-        (if prop_cond alpha beta && frz_ok alpha
+        (if prop_cond sh alpha (Sincea (beta, i, gamma)) &&
+              frz_ok sh alpha (Sincea (beta, i, gamma))
           then (let alphaa = rewrite sh alpha Same in
                 let q = frz_name [alpha; beta; gamma] in
                 let q_alpha = frz_atom q (nfva alpha) in
-                 Frza (q, alphaa,
-                        Anda (q_alpha,
-                               Sincea
-                                 (rewrite sh (Anda (q_alpha, beta)) Same, i,
-                                   rewrite sh gamma Same))))
-          else (if prop_cond alpha gamma && frz_ok alpha
-                 then (let alphaa = rewrite sh alpha Same in
-                       let q = frz_name [alpha; beta; gamma] in
-                       let q_alpha = frz_atom q (nfva alpha) in
-                        Frza (q, alphaa,
+                 (if split_0 sh false beta i gamma
+                   then (let qa = frz_name [q_alpha; beta; gamma] in
+                         let q_beta = frz_atom qa (nfva beta) in
+                          Leta (q, alphaa,
+                                 Leta (qa, rewrite sh beta Same,
+Ora (rewrite sh (Anda (q_alpha, gamma)) Same,
+      Anda (q_alpha,
+             strict_since q_beta i
+               (rewrite sh (Anda (Nexta (all, q_beta), gamma)) Same))))))
+                   else Frza (q, alphaa,
                                Anda (q_alpha,
                                       Sincea
-(rewrite sh beta Same, i, rewrite sh (Anda (q_alpha, gamma)) Same))))
-                 else (let alphaa = rewrite sh alpha Same in
-                       let betaa = rewrite sh beta Same in
-                       let gammaa = rewrite sh gamma Same in
-                        Anda (alphaa, Sincea (betaa, i, gammaa)))))
+((if needs sh alpha beta then rewrite sh (Anda (q_alpha, beta)) Same
+   else rewrite sh beta Same),
+  i, rewrite sh (Anda (q_alpha, gamma)) Same)))))
+          else conj_ord (rewrite sh alpha Same)
+                 (rewrite sh (Sincea (beta, i, gamma)) Same))
     | sh, Anda (alpha, Untila (beta, i, gamma)), t ->
-        (if prop_cond alpha beta && frz_ok alpha
+        (if prop_cond sh alpha (Untila (beta, i, gamma)) &&
+              frz_ok sh alpha (Untila (beta, i, gamma))
           then (let alphaa = rewrite sh alpha Same in
                 let q = frz_name [alpha; beta; gamma] in
                 let q_alpha = frz_atom q (nfva alpha) in
-                 Frza (q, alphaa,
-                        Anda (q_alpha,
-                               Untila
-                                 (rewrite sh (Anda (q_alpha, beta)) Same, i,
-                                   rewrite sh gamma Same))))
-          else (if prop_cond alpha gamma && frz_ok alpha
-                 then (let alphaa = rewrite sh alpha Same in
-                       let q = frz_name [alpha; beta; gamma] in
-                       let q_alpha = frz_atom q (nfva alpha) in
-                        Frza (q, alphaa,
+                 (if split_0 sh true beta i gamma
+                   then (let qa = frz_name [q_alpha; beta; gamma] in
+                         let q_beta = frz_atom qa (nfva beta) in
+                          Leta (q, alphaa,
+                                 Leta (qa, rewrite sh beta Same,
+Ora (rewrite sh (Anda (q_alpha, gamma)) Same,
+      Anda (q_alpha,
+             Untila
+               (q_beta, i,
+                 rewrite sh (Anda (Preva (all, q_beta), gamma)) Same))))))
+                   else Frza (q, alphaa,
                                Anda (q_alpha,
                                       Untila
-(rewrite sh beta Same, i, rewrite sh (Anda (q_alpha, gamma)) Same))))
-                 else (let alphaa = rewrite sh alpha Same in
-                       let betaa = rewrite sh beta Same in
-                       let gammaa = rewrite sh gamma Same in
-                        Anda (alphaa, Untila (betaa, i, gammaa)))))
+((if needs sh alpha beta then rewrite sh (Anda (q_alpha, beta)) Same
+   else rewrite sh beta Same),
+  i, rewrite sh (Anda (q_alpha, gamma)) Same)))))
+          else conj_ord (rewrite sh alpha Same)
+                 (rewrite sh (Untila (beta, i, gamma)) Same))
     | sh, Anda (alpha, Once (i, beta)), t ->
-        (if prop_cond alpha beta && frz_ok alpha
+        (if prop_cond sh alpha beta && frz_ok sh alpha (Once (i, beta))
           then (let alphaa = rewrite sh alpha Same in
                 let q = frz_name [alpha; beta] in
                 let q_alpha = frz_atom q (nfva alpha) in
@@ -62862,9 +62775,9 @@ let rec rewrite
   Same))))
           else (let alphaa = rewrite sh alpha Same in
                 let betaa = rewrite sh beta Same in
-                 Anda (alphaa, Once (i, betaa))))
+                 conj_ord alphaa (Once (i, betaa))))
     | sh, Anda (alpha, Eventually (i, beta)), t ->
-        (if prop_cond alpha beta && frz_ok alpha
+        (if prop_cond sh alpha beta && frz_ok sh alpha (Eventually (i, beta))
           then (let alphaa = rewrite sh alpha Same in
                 let q = frz_name [alpha; beta] in
                 let q_alpha = frz_atom q (nfva alpha) in
@@ -62874,9 +62787,9 @@ let rec rewrite
                                  (i, rewrite sh (Anda (q_alpha, beta)) Same))))
           else (let alphaa = rewrite sh alpha Same in
                 let betaa = rewrite sh beta Same in
-                 Anda (alphaa, Eventually (i, betaa))))
+                 conj_ord alphaa (Eventually (i, betaa))))
     | sh, Anda (alpha, Historically (i, beta)), t ->
-        (if prop_cond alpha beta && frz_ok alpha
+        (if prop_cond sh alpha beta && frz_ok sh alpha (Historically (i, beta))
           then (let alphaa = rewrite sh alpha Same in
                 let q = frz_name [alpha; beta] in
                 let q_alpha = frz_atom q (nfva alpha) in
@@ -62886,9 +62799,9 @@ let rec rewrite
                                  (i, rewrite sh (Anda (q_alpha, beta)) Same))))
           else (let alphaa = rewrite sh alpha Same in
                 let betaa = rewrite sh beta Same in
-                 Anda (alphaa, Historically (i, betaa))))
+                 conj_ord alphaa (Historically (i, betaa))))
     | sh, Anda (alpha, Always (i, beta)), t ->
-        (if prop_cond alpha beta && frz_ok alpha
+        (if prop_cond sh alpha beta && frz_ok sh alpha (Always (i, beta))
           then (let alphaa = rewrite sh alpha Same in
                 let q = frz_name [alpha; beta] in
                 let q_alpha = frz_atom q (nfva alpha) in
@@ -62898,199 +62811,82 @@ let rec rewrite
                                  (i, rewrite sh (Anda (q_alpha, beta)) Same))))
           else (let alphaa = rewrite sh alpha Same in
                 let betaa = rewrite sh beta Same in
-                 Anda (alphaa, Always (i, betaa))))
+                 conj_ord alphaa (Always (i, betaa))))
     | sh, Anda (alpha, Preva (i, beta)), t ->
-        (if prop_cond alpha beta
+        (if prop_cond sh alpha beta
           then Anda (rewrite sh alpha Same,
                       Preva (i, Anda (Nexta (i, rewrite sh alpha Same),
                                        rewrite sh beta Same)))
           else (let alphaa = rewrite sh alpha Same in
                 let betaa = rewrite sh beta Same in
-                 Anda (alphaa, Preva (i, betaa))))
+                 conj_ord alphaa (Preva (i, betaa))))
     | sh, Anda (alpha, Nexta (i, beta)), t ->
-        (if prop_cond alpha beta
+        (if prop_cond sh alpha beta
           then Anda (rewrite sh alpha Same,
                       Nexta (i, Anda (Preva (i, rewrite sh alpha Same),
                                        rewrite sh beta Same)))
           else (let alphaa = rewrite sh alpha Same in
                 let betaa = rewrite sh beta Same in
-                 Anda (alphaa, Nexta (i, betaa))))
-    | sh, Sincea (Anda (alpha, gamma), i, beta), t ->
-        (if equal_argpos t Same &&
-              (not (memL i zero_nata && memR i zero_nata) &&
-                (prop_cond alpha beta && frz_ok alpha))
-          then (let alphaa = rewrite sh alpha Same in
-                let q = frz_name [alpha; gamma; beta] in
-                let q_alpha = frz_atom q (nfva alpha) in
-                let r = rewrite sh (Anda (q_alpha, beta)) Same in
-                 (if sh && shareable alphaa
-                   then (let p = frz_name [q_alpha; alpha; gamma; beta] in
-                         let p_alpha = frz_atom p (nfva alpha) in
-                          Leta (p, alphaa,
-                                 Frza (q, p_alpha,
-Sincea (rewrite sh (Anda (p_alpha, gamma)) Same, i, r))))
-                   else Frza (q, alphaa,
+                 conj_ord alphaa (Nexta (i, betaa))))
+    | sh, Sincea (phi, i, psi), t ->
+        (if right_push sh (Sincea (phi, i, psi)) i phi psi
+          then (if shareable sh phi
+                 then (let q = frz_name [phi; psi] in
+                       let q_phi = frz_atom q (nfva phi) in
+                        Leta (q, rewrite sh phi Same,
                                Sincea
-                                 (rewrite sh (Anda (alpha, gamma)) Same, i,
-                                   r))))
-          else (if equal_argpos t Same &&
-                     (not (memL i zero_nata && memR i zero_nata) &&
-                       (prop_cond gamma beta && frz_ok gamma))
-                 then (let gammaa = rewrite sh gamma Same in
-                       let q = frz_name [alpha; gamma; beta] in
-                       let q_gamma = frz_atom q (nfva gamma) in
-                       let r = rewrite sh (Anda (q_gamma, beta)) Same in
-                        (if sh && shareable gammaa
-                          then (let p = frz_name [q_gamma; alpha; gamma; beta]
-                                  in
-                                let p_gamma = frz_atom p (nfva gamma) in
-                                 Leta (p, gammaa,
-Frza (q, p_gamma, Sincea (rewrite sh (Anda (alpha, p_gamma)) Same, i, r))))
-                          else Frza (q, gammaa,
+                                 (q_phi, i,
+                                   rewrite sh (Anda (Nexta (all, q_phi), psi))
+                                     Same)))
+                 else Sincea
+                        (rewrite sh phi Same, i,
+                          rewrite sh
+                            (Anda (Nexta (all,
+   guard sh
+     (minus_set (ceq_nat, ccompare_nat) (rr sh true phi) (rr sh true psi)) phi),
+                                    psi))
+                            Same))
+          else (if left_push sh phi i psi
+                 then (if shareable sh psi
+                        then (let q = frz_name [phi; psi] in
+                              let q_psi = frz_atom q (nfva psi) in
+                               Leta (q, rewrite sh psi Same,
                                       Sincea
-(rewrite sh (Anda (alpha, gamma)) Same, i, r))))
-                 else (let l = rewrite sh (Anda (alpha, gamma)) Same in
-                       let r =
-                         (if equal_argpos t Swapped &&
-                               (memL i zero_nata && memR i zero_nata &&
-                                 (bounded i && prop_cond alpha beta))
-                           then rewrite sh
-                                  (Anda (Once (init_ivl i, alpha), beta)) Same
-                           else (if equal_argpos t Swapped &&
-                                      (memL i zero_nata && memR i zero_nata &&
-(bounded i && prop_cond gamma beta))
-                                  then rewrite sh
- (Anda (Once (init_ivl i, gamma), beta)) Same
-                                  else rewrite sh beta Same))
-                         in
-                        fix_r (Sincea (l, i, r)) t)))
-    | sh, Untila (Anda (alpha, gamma), i, beta), t ->
-        (let l = rewrite sh (Anda (alpha, gamma)) Same in
-         let r =
-           (if equal_argpos t Same &&
-                 (not (memL i zero_nata && memR i zero_nata) &&
-                   prop_cond alpha beta)
-             then rewrite sh (Anda (Once (i, alpha), beta)) Same
-             else (if equal_argpos t Same &&
-                        (not (memL i zero_nata && memR i zero_nata) &&
-                          prop_cond gamma beta)
-                    then rewrite sh (Anda (Once (i, gamma), beta)) Same
-                    else rewrite sh beta Same))
-           in
-          fix_r (Untila (l, i, r)) t)
-    | sh, Sincea (Preda (v, va), i, r), Same ->
-        rewrite sh (Sincea (r, i, Preda (v, va))) Swapped
-    | sh, Sincea (Leta (v, va, vb), i, r), Same ->
-        rewrite sh (Sincea (r, i, Leta (v, va, vb))) Swapped
-    | sh, Sincea (Frza (v, va, vb), i, r), Same ->
-        rewrite sh (Sincea (r, i, Frza (v, va, vb))) Swapped
-    | sh, Sincea (LetPasta (v, va, vb), i, r), Same ->
-        rewrite sh (Sincea (r, i, LetPasta (v, va, vb))) Swapped
-    | sh, Sincea (Eqb (v, va), i, r), Same ->
-        rewrite sh (Sincea (r, i, Eqb (v, va))) Swapped
-    | sh, Sincea (Lessa (v, va), i, r), Same ->
-        rewrite sh (Sincea (r, i, Lessa (v, va))) Swapped
-    | sh, Sincea (LessEqa (v, va), i, r), Same ->
-        rewrite sh (Sincea (r, i, LessEqa (v, va))) Swapped
-    | sh, Sincea (Nega v, i, r), Same ->
-        rewrite sh (Sincea (r, i, Nega v)) Swapped
-    | sh, Sincea (Ora (v, va), i, r), Same ->
-        rewrite sh (Sincea (r, i, Ora (v, va))) Swapped
-    | sh, Sincea (Andsa v, i, r), Same ->
-        rewrite sh (Sincea (r, i, Andsa v)) Swapped
-    | sh, Sincea (Existsa (v, va), i, r), Same ->
-        rewrite sh (Sincea (r, i, Existsa (v, va))) Swapped
-    | sh, Sincea (Agga (v, va, vb, vc, vd), i, r), Same ->
-        rewrite sh (Sincea (r, i, Agga (v, va, vb, vc, vd))) Swapped
-    | sh, Sincea (Preva (v, va), i, r), Same ->
-        rewrite sh (Sincea (r, i, Preva (v, va))) Swapped
-    | sh, Sincea (Nexta (v, va), i, r), Same ->
-        rewrite sh (Sincea (r, i, Nexta (v, va))) Swapped
-    | sh, Sincea (Once (v, va), i, r), Same ->
-        rewrite sh (Sincea (r, i, Once (v, va))) Swapped
-    | sh, Sincea (Eventually (v, va), i, r), Same ->
-        rewrite sh (Sincea (r, i, Eventually (v, va))) Swapped
-    | sh, Sincea (Historically (v, va), i, r), Same ->
-        rewrite sh (Sincea (r, i, Historically (v, va))) Swapped
-    | sh, Sincea (Always (v, va), i, r), Same ->
-        rewrite sh (Sincea (r, i, Always (v, va))) Swapped
-    | sh, Sincea (Sincea (v, va, vb), i, r), Same ->
-        rewrite sh (Sincea (r, i, Sincea (v, va, vb))) Swapped
-    | sh, Sincea (Untila (v, va, vb), i, r), Same ->
-        rewrite sh (Sincea (r, i, Untila (v, va, vb))) Swapped
-    | sh, Sincea (Triggera (v, va, vb), i, r), Same ->
-        rewrite sh (Sincea (r, i, Triggera (v, va, vb))) Swapped
-    | sh, Sincea (Releasea (v, va, vb), i, r), Same ->
-        rewrite sh (Sincea (r, i, Releasea (v, va, vb))) Swapped
-    | sh, Sincea (MatchFa (v, va), i, r), Same ->
-        rewrite sh (Sincea (r, i, MatchFa (v, va))) Swapped
-    | sh, Sincea (MatchPa (v, va), i, r), Same ->
-        rewrite sh (Sincea (r, i, MatchPa (v, va))) Swapped
-    | sh, Sincea (LetReca (v, va, vb), i, r), Same ->
-        rewrite sh (Sincea (r, i, LetReca (v, va, vb))) Swapped
-    | sh, Sincea (TPa v, i, r), Same ->
-        rewrite sh (Sincea (r, i, TPa v)) Swapped
-    | sh, Sincea (TSa v, i, r), Same ->
-        rewrite sh (Sincea (r, i, TSa v)) Swapped
-    | sh, Untila (Preda (v, va), i, r), Same ->
-        rewrite sh (Untila (r, i, Preda (v, va))) Swapped
-    | sh, Untila (Leta (v, va, vb), i, r), Same ->
-        rewrite sh (Untila (r, i, Leta (v, va, vb))) Swapped
-    | sh, Untila (Frza (v, va, vb), i, r), Same ->
-        rewrite sh (Untila (r, i, Frza (v, va, vb))) Swapped
-    | sh, Untila (LetPasta (v, va, vb), i, r), Same ->
-        rewrite sh (Untila (r, i, LetPasta (v, va, vb))) Swapped
-    | sh, Untila (Eqb (v, va), i, r), Same ->
-        rewrite sh (Untila (r, i, Eqb (v, va))) Swapped
-    | sh, Untila (Lessa (v, va), i, r), Same ->
-        rewrite sh (Untila (r, i, Lessa (v, va))) Swapped
-    | sh, Untila (LessEqa (v, va), i, r), Same ->
-        rewrite sh (Untila (r, i, LessEqa (v, va))) Swapped
-    | sh, Untila (Nega v, i, r), Same ->
-        rewrite sh (Untila (r, i, Nega v)) Swapped
-    | sh, Untila (Ora (v, va), i, r), Same ->
-        rewrite sh (Untila (r, i, Ora (v, va))) Swapped
-    | sh, Untila (Andsa v, i, r), Same ->
-        rewrite sh (Untila (r, i, Andsa v)) Swapped
-    | sh, Untila (Existsa (v, va), i, r), Same ->
-        rewrite sh (Untila (r, i, Existsa (v, va))) Swapped
-    | sh, Untila (Agga (v, va, vb, vc, vd), i, r), Same ->
-        rewrite sh (Untila (r, i, Agga (v, va, vb, vc, vd))) Swapped
-    | sh, Untila (Preva (v, va), i, r), Same ->
-        rewrite sh (Untila (r, i, Preva (v, va))) Swapped
-    | sh, Untila (Nexta (v, va), i, r), Same ->
-        rewrite sh (Untila (r, i, Nexta (v, va))) Swapped
-    | sh, Untila (Once (v, va), i, r), Same ->
-        rewrite sh (Untila (r, i, Once (v, va))) Swapped
-    | sh, Untila (Eventually (v, va), i, r), Same ->
-        rewrite sh (Untila (r, i, Eventually (v, va))) Swapped
-    | sh, Untila (Historically (v, va), i, r), Same ->
-        rewrite sh (Untila (r, i, Historically (v, va))) Swapped
-    | sh, Untila (Always (v, va), i, r), Same ->
-        rewrite sh (Untila (r, i, Always (v, va))) Swapped
-    | sh, Untila (Sincea (v, va, vb), i, r), Same ->
-        rewrite sh (Untila (r, i, Sincea (v, va, vb))) Swapped
-    | sh, Untila (Untila (v, va, vb), i, r), Same ->
-        rewrite sh (Untila (r, i, Untila (v, va, vb))) Swapped
-    | sh, Untila (Triggera (v, va, vb), i, r), Same ->
-        rewrite sh (Untila (r, i, Triggera (v, va, vb))) Swapped
-    | sh, Untila (Releasea (v, va, vb), i, r), Same ->
-        rewrite sh (Untila (r, i, Releasea (v, va, vb))) Swapped
-    | sh, Untila (MatchFa (v, va), i, r), Same ->
-        rewrite sh (Untila (r, i, MatchFa (v, va))) Swapped
-    | sh, Untila (MatchPa (v, va), i, r), Same ->
-        rewrite sh (Untila (r, i, MatchPa (v, va))) Swapped
-    | sh, Untila (LetReca (v, va, vb), i, r), Same ->
-        rewrite sh (Untila (r, i, LetReca (v, va, vb))) Swapped
-    | sh, Untila (TPa v, i, r), Same ->
-        rewrite sh (Untila (r, i, TPa v)) Swapped
-    | sh, Untila (TSa v, i, r), Same ->
-        rewrite sh (Untila (r, i, TSa v)) Swapped
+(rewrite sh (Anda (Once (init_ivl i, q_psi), phi)) Same, i, q_psi)))
+                        else Sincea
+                               (rewrite sh
+                                  (Anda (Once
+   (init_ivl i,
+     guard sh
+       (minus_set (ceq_nat, ccompare_nat) (rr sh true psi) (rr sh true phi))
+       psi),
+  phi))
+                                  Same,
+                                 i, rewrite sh psi Same))
+                 else Sincea (rewrite sh phi Same, i, rewrite sh psi Same)))
+    | sh, Untila (phi, i, psi), t ->
+        (if right_push sh (Untila (phi, i, psi)) i phi psi
+          then (if shareable sh phi
+                 then (let q = frz_name [phi; psi] in
+                       let q_phi = frz_atom q (nfva phi) in
+                        Leta (q, rewrite sh phi Same,
+                               Untila
+                                 (q_phi, i,
+                                   rewrite sh (Anda (Preva (all, q_phi), psi))
+                                     Same)))
+                 else Untila
+                        (rewrite sh phi Same, i,
+                          rewrite sh
+                            (Anda (Preva (all,
+   guard sh
+     (minus_set (ceq_nat, ccompare_nat) (rr sh true phi) (rr sh true psi)) phi),
+                                    psi))
+                            Same))
+          else Untila (rewrite sh phi Same, i, rewrite sh psi Same))
     | sh, Anda (l, Anda (beta, Ora (gamma_1, gamma_2))), Same ->
-        (if prop_cond (Anda (l, beta)) gamma_1 ||
-              prop_cond (Anda (l, beta)) gamma_2
-          then Ora (rewrite sh (Anda (Anda (l, beta), gamma_1)) Same,
-                     rewrite sh (Anda (Anda (l, beta), gamma_2)) Same)
+        (if prop_cond sh (Anda (l, beta)) (Ora (gamma_1, gamma_2))
+          then rewrite sh (Anda (Anda (l, beta), Ora (gamma_1, gamma_2)))
+                 Swapped
           else rewrite sh (Anda (Anda (beta, Ora (gamma_1, gamma_2)), l))
                  Swapped)
     | sh, Anda (l, Preda (v, va)), Same ->
@@ -63172,146 +62968,37 @@ Frza (q, p_gamma, Sincea (rewrite sh (Anda (alpha, p_gamma)) Same, i, r))))
         rewrite sh (Anda (LetReca (v, va, vb), l)) Swapped
     | sh, Anda (l, TPa v), Same -> rewrite sh (Anda (TPa v, l)) Swapped
     | sh, Anda (l, TSa v), Same -> rewrite sh (Anda (TSa v, l)) Swapped
-    | sh, Sincea (Preda (v, va), i, r), Swapped ->
-        Sincea (rewrite sh r Same, i, rewrite sh (Preda (v, va)) Same)
-    | sh, Sincea (Leta (v, va, vb), i, r), Swapped ->
-        Sincea (rewrite sh r Same, i, rewrite sh (Leta (v, va, vb)) Same)
-    | sh, Sincea (Frza (v, va, vb), i, r), Swapped ->
-        Sincea (rewrite sh r Same, i, rewrite sh (Frza (v, va, vb)) Same)
-    | sh, Sincea (LetPasta (v, va, vb), i, r), Swapped ->
-        Sincea (rewrite sh r Same, i, rewrite sh (LetPasta (v, va, vb)) Same)
-    | sh, Sincea (Eqb (v, va), i, r), Swapped ->
-        Sincea (rewrite sh r Same, i, rewrite sh (Eqb (v, va)) Same)
-    | sh, Sincea (Lessa (v, va), i, r), Swapped ->
-        Sincea (rewrite sh r Same, i, rewrite sh (Lessa (v, va)) Same)
-    | sh, Sincea (LessEqa (v, va), i, r), Swapped ->
-        Sincea (rewrite sh r Same, i, rewrite sh (LessEqa (v, va)) Same)
-    | sh, Sincea (Nega v, i, r), Swapped ->
-        Sincea (rewrite sh r Same, i, rewrite sh (Nega v) Same)
-    | sh, Sincea (Ora (v, va), i, r), Swapped ->
-        Sincea (rewrite sh r Same, i, rewrite sh (Ora (v, va)) Same)
-    | sh, Sincea (Andsa v, i, r), Swapped ->
-        Sincea (rewrite sh r Same, i, rewrite sh (Andsa v) Same)
-    | sh, Sincea (Existsa (v, va), i, r), Swapped ->
-        Sincea (rewrite sh r Same, i, rewrite sh (Existsa (v, va)) Same)
-    | sh, Sincea (Agga (v, va, vb, vc, vd), i, r), Swapped ->
-        Sincea
-          (rewrite sh r Same, i, rewrite sh (Agga (v, va, vb, vc, vd)) Same)
-    | sh, Sincea (Preva (v, va), i, r), Swapped ->
-        Sincea (rewrite sh r Same, i, rewrite sh (Preva (v, va)) Same)
-    | sh, Sincea (Nexta (v, va), i, r), Swapped ->
-        Sincea (rewrite sh r Same, i, rewrite sh (Nexta (v, va)) Same)
-    | sh, Sincea (Once (v, va), i, r), Swapped ->
-        Sincea (rewrite sh r Same, i, rewrite sh (Once (v, va)) Same)
-    | sh, Sincea (Eventually (v, va), i, r), Swapped ->
-        Sincea (rewrite sh r Same, i, rewrite sh (Eventually (v, va)) Same)
-    | sh, Sincea (Historically (v, va), i, r), Swapped ->
-        Sincea (rewrite sh r Same, i, rewrite sh (Historically (v, va)) Same)
-    | sh, Sincea (Always (v, va), i, r), Swapped ->
-        Sincea (rewrite sh r Same, i, rewrite sh (Always (v, va)) Same)
-    | sh, Sincea (Sincea (v, va, vb), i, r), Swapped ->
-        Sincea (rewrite sh r Same, i, rewrite sh (Sincea (v, va, vb)) Same)
-    | sh, Sincea (Untila (v, va, vb), i, r), Swapped ->
-        Sincea (rewrite sh r Same, i, rewrite sh (Untila (v, va, vb)) Same)
-    | sh, Sincea (Triggera (v, va, vb), i, r), Swapped ->
-        Sincea (rewrite sh r Same, i, rewrite sh (Triggera (v, va, vb)) Same)
-    | sh, Sincea (Releasea (v, va, vb), i, r), Swapped ->
-        Sincea (rewrite sh r Same, i, rewrite sh (Releasea (v, va, vb)) Same)
-    | sh, Sincea (MatchFa (v, va), i, r), Swapped ->
-        Sincea (rewrite sh r Same, i, rewrite sh (MatchFa (v, va)) Same)
-    | sh, Sincea (MatchPa (v, va), i, r), Swapped ->
-        Sincea (rewrite sh r Same, i, rewrite sh (MatchPa (v, va)) Same)
-    | sh, Sincea (LetReca (v, va, vb), i, r), Swapped ->
-        Sincea (rewrite sh r Same, i, rewrite sh (LetReca (v, va, vb)) Same)
-    | sh, Sincea (TPa v, i, r), Swapped ->
-        Sincea (rewrite sh r Same, i, rewrite sh (TPa v) Same)
-    | sh, Sincea (TSa v, i, r), Swapped ->
-        Sincea (rewrite sh r Same, i, rewrite sh (TSa v) Same)
-    | sh, Untila (Preda (v, va), i, r), Swapped ->
-        Untila (rewrite sh r Same, i, rewrite sh (Preda (v, va)) Same)
-    | sh, Untila (Leta (v, va, vb), i, r), Swapped ->
-        Untila (rewrite sh r Same, i, rewrite sh (Leta (v, va, vb)) Same)
-    | sh, Untila (Frza (v, va, vb), i, r), Swapped ->
-        Untila (rewrite sh r Same, i, rewrite sh (Frza (v, va, vb)) Same)
-    | sh, Untila (LetPasta (v, va, vb), i, r), Swapped ->
-        Untila (rewrite sh r Same, i, rewrite sh (LetPasta (v, va, vb)) Same)
-    | sh, Untila (Eqb (v, va), i, r), Swapped ->
-        Untila (rewrite sh r Same, i, rewrite sh (Eqb (v, va)) Same)
-    | sh, Untila (Lessa (v, va), i, r), Swapped ->
-        Untila (rewrite sh r Same, i, rewrite sh (Lessa (v, va)) Same)
-    | sh, Untila (LessEqa (v, va), i, r), Swapped ->
-        Untila (rewrite sh r Same, i, rewrite sh (LessEqa (v, va)) Same)
-    | sh, Untila (Nega v, i, r), Swapped ->
-        Untila (rewrite sh r Same, i, rewrite sh (Nega v) Same)
-    | sh, Untila (Ora (v, va), i, r), Swapped ->
-        Untila (rewrite sh r Same, i, rewrite sh (Ora (v, va)) Same)
-    | sh, Untila (Andsa v, i, r), Swapped ->
-        Untila (rewrite sh r Same, i, rewrite sh (Andsa v) Same)
-    | sh, Untila (Existsa (v, va), i, r), Swapped ->
-        Untila (rewrite sh r Same, i, rewrite sh (Existsa (v, va)) Same)
-    | sh, Untila (Agga (v, va, vb, vc, vd), i, r), Swapped ->
-        Untila
-          (rewrite sh r Same, i, rewrite sh (Agga (v, va, vb, vc, vd)) Same)
-    | sh, Untila (Preva (v, va), i, r), Swapped ->
-        Untila (rewrite sh r Same, i, rewrite sh (Preva (v, va)) Same)
-    | sh, Untila (Nexta (v, va), i, r), Swapped ->
-        Untila (rewrite sh r Same, i, rewrite sh (Nexta (v, va)) Same)
-    | sh, Untila (Once (v, va), i, r), Swapped ->
-        Untila (rewrite sh r Same, i, rewrite sh (Once (v, va)) Same)
-    | sh, Untila (Eventually (v, va), i, r), Swapped ->
-        Untila (rewrite sh r Same, i, rewrite sh (Eventually (v, va)) Same)
-    | sh, Untila (Historically (v, va), i, r), Swapped ->
-        Untila (rewrite sh r Same, i, rewrite sh (Historically (v, va)) Same)
-    | sh, Untila (Always (v, va), i, r), Swapped ->
-        Untila (rewrite sh r Same, i, rewrite sh (Always (v, va)) Same)
-    | sh, Untila (Sincea (v, va, vb), i, r), Swapped ->
-        Untila (rewrite sh r Same, i, rewrite sh (Sincea (v, va, vb)) Same)
-    | sh, Untila (Untila (v, va, vb), i, r), Swapped ->
-        Untila (rewrite sh r Same, i, rewrite sh (Untila (v, va, vb)) Same)
-    | sh, Untila (Triggera (v, va, vb), i, r), Swapped ->
-        Untila (rewrite sh r Same, i, rewrite sh (Triggera (v, va, vb)) Same)
-    | sh, Untila (Releasea (v, va, vb), i, r), Swapped ->
-        Untila (rewrite sh r Same, i, rewrite sh (Releasea (v, va, vb)) Same)
-    | sh, Untila (MatchFa (v, va), i, r), Swapped ->
-        Untila (rewrite sh r Same, i, rewrite sh (MatchFa (v, va)) Same)
-    | sh, Untila (MatchPa (v, va), i, r), Swapped ->
-        Untila (rewrite sh r Same, i, rewrite sh (MatchPa (v, va)) Same)
-    | sh, Untila (LetReca (v, va, vb), i, r), Swapped ->
-        Untila (rewrite sh r Same, i, rewrite sh (LetReca (v, va, vb)) Same)
-    | sh, Untila (TPa v, i, r), Swapped ->
-        Untila (rewrite sh r Same, i, rewrite sh (TPa v) Same)
-    | sh, Untila (TSa v, i, r), Swapped ->
-        Untila (rewrite sh r Same, i, rewrite sh (TSa v) Same)
     | sh, Anda (l, Preda (v, va)), Swapped ->
-        Anda (rewrite sh (Preda (v, va)) Same, rewrite sh l Same)
+        conj_ord (rewrite sh (Preda (v, va)) Same) (rewrite sh l Same)
     | sh, Anda (l, Leta (v, va, vb)), Swapped ->
-        Anda (rewrite sh (Leta (v, va, vb)) Same, rewrite sh l Same)
+        conj_ord (rewrite sh (Leta (v, va, vb)) Same) (rewrite sh l Same)
     | sh, Anda (l, Frza (v, va, vb)), Swapped ->
-        Anda (rewrite sh (Frza (v, va, vb)) Same, rewrite sh l Same)
+        conj_ord (rewrite sh (Frza (v, va, vb)) Same) (rewrite sh l Same)
     | sh, Anda (l, LetPasta (v, va, vb)), Swapped ->
-        Anda (rewrite sh (LetPasta (v, va, vb)) Same, rewrite sh l Same)
+        conj_ord (rewrite sh (LetPasta (v, va, vb)) Same) (rewrite sh l Same)
     | sh, Anda (l, Eqb (v, va)), Swapped ->
-        Anda (rewrite sh (Eqb (v, va)) Same, rewrite sh l Same)
+        conj_ord (rewrite sh (Eqb (v, va)) Same) (rewrite sh l Same)
     | sh, Anda (l, Lessa (v, va)), Swapped ->
-        Anda (rewrite sh (Lessa (v, va)) Same, rewrite sh l Same)
+        conj_ord (rewrite sh (Lessa (v, va)) Same) (rewrite sh l Same)
     | sh, Anda (l, LessEqa (v, va)), Swapped ->
-        Anda (rewrite sh (LessEqa (v, va)) Same, rewrite sh l Same)
+        conj_ord (rewrite sh (LessEqa (v, va)) Same) (rewrite sh l Same)
     | sh, Anda (l, Anda (v, va)), Swapped ->
-        Anda (rewrite sh (Anda (v, va)) Same, rewrite sh l Same)
+        conj_ord (rewrite sh (Anda (v, va)) Same) (rewrite sh l Same)
     | sh, Anda (l, Andsa v), Swapped ->
-        Anda (rewrite sh (Andsa v) Same, rewrite sh l Same)
+        conj_ord (rewrite sh (Andsa v) Same) (rewrite sh l Same)
     | sh, Anda (l, Agga (v, va, vb, vc, vd)), Swapped ->
-        Anda (rewrite sh (Agga (v, va, vb, vc, vd)) Same, rewrite sh l Same)
+        conj_ord (rewrite sh (Agga (v, va, vb, vc, vd)) Same)
+          (rewrite sh l Same)
     | sh, Anda (l, MatchFa (v, va)), Swapped ->
-        Anda (rewrite sh (MatchFa (v, va)) Same, rewrite sh l Same)
+        conj_ord (rewrite sh (MatchFa (v, va)) Same) (rewrite sh l Same)
     | sh, Anda (l, MatchPa (v, va)), Swapped ->
-        Anda (rewrite sh (MatchPa (v, va)) Same, rewrite sh l Same)
+        conj_ord (rewrite sh (MatchPa (v, va)) Same) (rewrite sh l Same)
     | sh, Anda (l, LetReca (v, va, vb)), Swapped ->
-        Anda (rewrite sh (LetReca (v, va, vb)) Same, rewrite sh l Same)
+        conj_ord (rewrite sh (LetReca (v, va, vb)) Same) (rewrite sh l Same)
     | sh, Anda (l, TPa v), Swapped ->
-        Anda (rewrite sh (TPa v) Same, rewrite sh l Same)
+        conj_ord (rewrite sh (TPa v) Same) (rewrite sh l Same)
     | sh, Anda (l, TSa v), Swapped ->
-        Anda (rewrite sh (TSa v) Same, rewrite sh l Same)
+        conj_ord (rewrite sh (TSa v) Same) (rewrite sh l Same)
     | sh, Ora (phi, psi), t -> Ora (rewrite sh phi Same, rewrite sh psi Same)
     | sh, Existsa (k, phi), t -> Existsa (k, rewrite sh phi Same)
     | sh, Agga (y, omega, b, f, phi), t ->
@@ -63475,7 +63162,7 @@ let rec monitorable_variant
   phi = (if mmonitorable phi then Some phi
           else (let d_phi = dual_since phi in
                  (if mmonitorable d_phi then Some d_phi
-                   else (let r_phi = rrewrite true phi in
+                   else (let r_phi = rrewrite true d_phi in
                           (if mmonitorable r_phi then Some r_phi
                             else (let c_phi = rrewrite false phi in
                                    (if mmonitorable c_phi then Some c_phi
@@ -63524,20 +63211,26 @@ let rec sched_assign
 let rec sched_conjuncts
   phi_s =
     (let (safe, rest) = partition safe_formula phi_s in
+     let (bound, resta) =
+       partition
+         (fun phi -> nat_subset (fvi zero_nata phi) (rr true true (embed phi)))
+         rest
+       in
       safe @
-        sched_assign
-          (sup_setb
-            (finite_UNIV_nat, cenum_nat, ceq_nat, cproper_interval_nat,
-              set_impl_nat)
-            (set ((ceq_set
-                    (cenum_nat, ceq_nat,
-                      cproper_interval_nat.ccompare_cproper_interval)),
-                   (ccompare_set
-                     (finite_UNIV_nat, ceq_nat, cproper_interval_nat,
-                       set_impl_nat)),
-                   set_impl_set)
-              (mapa (fvi zero_nata) safe)))
-          rest);;
+        bound @
+          sched_assign
+            (sup_setb
+              (finite_UNIV_nat, cenum_nat, ceq_nat, cproper_interval_nat,
+                set_impl_nat)
+              (set ((ceq_set
+                      (cenum_nat, ceq_nat,
+                        cproper_interval_nat.ccompare_cproper_interval)),
+                     (ccompare_set
+                       (finite_UNIV_nat, ceq_nat, cproper_interval_nat,
+                         set_impl_nat)),
+                     set_impl_set)
+                (mapa (fvi zero_nata) (safe @ bound))))
+            resta);;
 
 let rec conj_list
   phi_s =
@@ -64179,6 +63872,70 @@ let rec prepare_verimon
                           | Some a -> Inr a))
                  else Inl "not monitorable")));;
 
+let rec is_Pred = function Pred (x11, x12) -> true
+                  | Let (x21, x22, x23) -> false
+                  | Frz (x31, x32, x33) -> false
+                  | LetPast (x41, x42, x43) -> false
+                  | Eq (x51, x52) -> false
+                  | Less (x61, x62) -> false
+                  | LessEq (x71, x72) -> false
+                  | Neg x8 -> false
+                  | Or (x91, x92) -> false
+                  | And (x101, x102) -> false
+                  | Ands x11a -> false
+                  | Exists (x121, x122) -> false
+                  | Agg (x131, x132, x133, x134, x135) -> false
+                  | Prev (x141, x142) -> false
+                  | Next (x151, x152) -> false
+                  | Since (x161, x162, x163) -> false
+                  | Until (x171, x172, x173) -> false
+                  | Trigger (x181, x182, x183) -> false
+                  | Release (x191, x192, x193) -> false
+                  | MatchF (x201, x202) -> false
+                  | MatchP (x211, x212) -> false
+                  | TP x22a -> false
+                  | TS x23a -> false
+                  | LetRec (x241, x242, x243) -> false;;
+
+let rec share_rel
+  phi i psi =
+    (if memL i zero_nata && memR i zero_nata && not (is_Pred psi)
+      then (let q = fresh_name (pred_names phi) in
+            let vs = sort_key linorder_nat (fun x -> x) (fvi_list zero_nata psi)
+              in
+             Let (q, map_vars (var_pos vs) psi,
+                   Release (phi, i, Pred (q, mapa (fun a -> Var a) vs))))
+      else Release (phi, i, psi));;
+
+let rec share_rw
+  = function Pred (e, ts) -> Pred (e, ts)
+    | Let (p, phi, psi) -> Let (p, share_rw phi, share_rw psi)
+    | Frz (p, phi, psi) -> Frz (p, share_rw phi, share_rw psi)
+    | LetPast (p, phi, psi) -> LetPast (p, share_rw phi, share_rw psi)
+    | LetRec (p, phi, psi) -> LetRec (p, share_rw phi, share_rw psi)
+    | Eq (t1, t2) -> Eq (t1, t2)
+    | Less (t1, t2) -> Less (t1, t2)
+    | LessEq (t1, t2) -> LessEq (t1, t2)
+    | TP t -> TP t
+    | TS t -> TS t
+    | Neg phi -> Neg (share_rw phi)
+    | Or (phi, psi) -> Or (share_rw phi, share_rw psi)
+    | And (phi, psi) -> And (share_rw phi, share_rw psi)
+    | Ands l -> Ands (mapa share_rw l)
+    | Exists (t, phi) -> Exists (t, share_rw phi)
+    | Agg (y, omega, tys, f, phi) -> Agg (y, omega, tys, f, share_rw phi)
+    | Prev (i, phi) -> Prev (i, share_rw phi)
+    | Next (i, phi) -> Next (i, share_rw phi)
+    | Since (phi, i, psi) -> Since (share_rw phi, i, share_rw psi)
+    | Until (phi, i, psi) -> Until (share_rw phi, i, share_rw psi)
+    | Trigger (phi, i, psi) -> Trigger (share_rw phi, i, share_rw psi)
+    | Release (phi, i, psi) -> share_rel (share_rw phi) i (share_rw psi)
+    | MatchF (i, r) -> MatchF (i, map_regex share_rw r)
+    | MatchP (i, r) -> MatchP (i, map_regex share_rw r);;
+
+let rec share_opt
+  phi = (let phia = share_rw phi in (if mmonitorable phia then phia else phi));;
+
 let rec get_and_list = function Ands l -> (if null l then [Ands l] else l)
                        | Pred (v, va) -> [Pred (v, va)]
                        | Let (v, va, vb) -> [Let (v, va, vb)]
@@ -64370,8 +64127,8 @@ let rec eminit_verimon
       (fun psi ->
         eindex ix
           (eminit_push rw
-            (if mw then convert_multiway (if rw then share_opt psi else psi)
-              else psi)))
+            ((if mw then convert_multiway else id)
+              (if rw then share_opt psi else psi))))
       (prepare_verimon rw siga phi);;
 
 let rec ix_list

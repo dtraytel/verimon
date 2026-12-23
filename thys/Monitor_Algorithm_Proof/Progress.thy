@@ -532,30 +532,6 @@ proof -
     by (simp add: Let_def pn_def jphi_def a_def b_def)
 qed
 
-lemma progress_Frz_eq_le:
-  assumes P: "pred_mapping (\<lambda>x. x \<le> j) P"
-    and le1: "progress \<sigma> (P((q, Formula.nfv \<alpha>) \<mapsto> j)) \<psi> j \<le> progress \<sigma> P \<alpha> j"
-    and le0: "progress \<sigma> (P((q, Formula.nfv \<alpha>) \<mapsto> 0)) \<psi> j \<le> progress \<sigma> P \<alpha> j"
-  shows "progress \<sigma> P (Formula.Frz q \<alpha> \<psi>) j = progress \<sigma> (P((q, Formula.nfv \<alpha>) \<mapsto> j)) \<psi> j"
-proof -
-  let ?pn = "(q, Formula.nfv \<alpha>)"
-  let ?a = "progress \<sigma> P \<alpha> j" and ?m = "progress \<sigma> (P(?pn \<mapsto> j)) \<psi> j"
-  have a_le: "?a \<le> j"
-    by (rule progress_le_gen[OF P])
-  have "(LEAST i. i \<le> j \<and> progress \<sigma> (P(?pn \<mapsto> (if i < ?a then j else 0))) \<psi> j \<le> i) = ?m"
-  proof (rule Least_equality)
-    show "?m \<le> j \<and> progress \<sigma> (P(?pn \<mapsto> if ?m < ?a then j else 0)) \<psi> j \<le> ?m"
-      using le1 le0 a_le by auto
-  next
-    fix y
-    assume "y \<le> j \<and> progress \<sigma> (P(?pn \<mapsto> if y < ?a then j else 0)) \<psi> j \<le> y"
-    then show "?m \<le> y"
-      using le1 by (cases "y < ?a") auto
-  qed
-  then show ?thesis
-    by (simp add: frz_progress_def)
-qed
-
 lemma progress_0_gen[simp]:
   "pred_mapping (\<lambda>x. x = 0) P \<Longrightarrow> progress \<sigma> P \<phi> 0 = 0"
   using progress_le_gen[of 0 P] by auto

@@ -1,6 +1,6 @@
 # Performance suite
 
-336 hand-picked formulas in 35 groups, each there for a stated reason (`suite.txt`, one
+349 hand-picked formulas in 36 groups, each there for a stated reason (`suite.txt`, one
 annotated line per formula), run on synthetic logs under VeriMon (`verimon`) and, for
 comparison, under an installed [MonPoly](https://bitbucket.org/jshs/monpoly), with a 5-second
 timeout per run and the best of three repetitions.
@@ -75,7 +75,8 @@ the arithmetic of terms (`terms`, with `tp` and `ts`), disjunction and the quant
 derived connectives (`derived`), Prev and Next, the past and future windows, Since and Until with
 bounded and unbounded intervals (`past_inf`), the aggregations at one time point, over past and
 future windows and over Since and Until (`agg_once`, `agg_fut`, `agg_more`), Let, the temporal
-regexes, FRZ (`frz`, and `frz_rw` for the freezes the rewriter introduces), and, in `andtrigger`,
+regexes, FRZ (`frz`, and `frz_rw` for the freezes the rewriter introduces), Since and Until whose
+right operand the rewriter restricts by the left one (`restrict`), and, in `andtrigger`,
 `andrelease` and `vm_only`, the operators MonPoly does not monitor (TRIGGER, RELEASE, LETPAST, an unguarded
 HISTORICALLY or ALWAYS, EQUIV), for which the report records VeriMon's times alone. VeriMon's
 cost of FRZ grows with the square of the log's length, so the `frz` group runs on the short logs
@@ -110,91 +111,94 @@ that the window keeps only the matching tuples (`ceq-once50-in` writes it there 
 
 ## Results
 
-`report.md` and `ratios.svg` are a run of the current VeriMon (6a5568e, `verimon`) against the
+`report.md` and `ratios.svg` compare the current VeriMon (the code of 553a4ec, `verimon`) with the
 VeriMon 2.0 of the earlier MonPoly comparison below (`verimon/old`, built from the `src/` of
 ce782c1, the commit that recorded that comparison, with its `-mem` changed to print `VmHWM` as
-the current one does instead of `VmPeak`), with all 336 formulas, the defaults (3 repetitions,
-5-second timeout, 2 workers) and the two interleaved on a 4-core machine
-(`--systems verimon/old,verimon --bins old=PATH`). The suite took 617 s of wall time. Since
-VeriMon 2.0, the log parser is faster, and VeriMon has LETREC, a native evaluation of a
-conjunction with a release (`MAndRelease`), the rewriting of a trigger with 0 in its interval,
-LET sharing in the rewriter, the frozen atom in place of the frozen conjunct and the parser fix
-for long chains of binary operators.
+the current one does instead of `VmPeak`); `report.md` also has the version before the rewriter's
+restriction of Since and Until (d7add86, `verimon/main`). All 349 formulas ran with the defaults
+(3 repetitions, 5-second timeout, 2 workers) and the three interleaved on a 4-core machine
+(`--systems verimon/old,verimon,verimon/main --bins old=PATH,main=PATH`). The machine was noisy, so
+the suite ran three times (1133 s, 894 s and 1083 s of wall time, the first with the last two
+systems swapped), and the CPU and wall times are the best of the nine repetitions. In the first two
+runs, eleven floors ran once to stay within the budget; the third had `--budget 3600`.
 
-| | verimon / verimon/old |
-|---|---|
-| formulas both finish | 308 |
-| CPU time: geometric mean | 0.85 |
-| CPU time: median | 0.90 |
-| CPU time: faster / more than 1.1x slower / more than 1.2x slower | 257 / 11 / 0 |
-| wall time: geometric mean | 0.85 |
-| floors (reading the log, the 35 floors over 0.05 s) | 0.80 (0.63 to 1.00) |
-| net CPU time (208 formulas with at least 0.05 s for both) | 0.95 |
-| peak RSS: geometric mean | 1.49 (median +7.8 MB) |
-| timeouts (5 s) | 4 of `verimon/old`, none of `verimon` |
-| verdict disagreements | 3, at the last time point only (below) |
+| | verimon / verimon/old | verimon / verimon/main |
+|---|---|---|
+| formulas both finish | 320 | 349 |
+| CPU time: geometric mean | 0.80 | 0.96 |
+| the same in each of the three runs | 0.80, 0.80, 0.81 | 0.94, 0.96, 0.95 |
+| CPU time: median | 0.88 | 1.01 |
+| CPU time: more than 1.1x faster / slower | 201 / 0 | 13 / 0 |
+| largest ratio | 1.03 (`nest-oo500`) | 1.06 (`join-rate80`) |
+| wall time: geometric mean | 0.80 | 0.96 |
+| floors (reading the log, the 36 floors over 0.05 s) | 0.77 (0.64 to 0.93) | 1.01 (0.99 to 1.03) |
+| net CPU time (formulas with at least 0.05 s for both) | 0.85 (238) | 0.92 (251) |
+| peak RSS: geometric mean | 1.41 (median +7.9 MB) | 0.97 (median +0.2 MB) |
+| timeouts (5 s) | 5 of `verimon/old` in every run, none of `verimon` | none |
+| verdict disagreements | 3, at the last time point only (below) | none |
 
 Per group, the geometric mean of the CPU-time ratio verimon / verimon/old over the formulas both
-finish, its extremes, and that of the peak RSS:
+finish, its extremes, that of the peak RSS, and that of the CPU-time ratio verimon / verimon/main
+(over all of the group's formulas):
 
-| group | both finish | CPU | smallest | largest | RSS |
-|---|---|---|---|---|---|
-| join | 9 | 0.83 | join-self3 0.73 | join-first 0.90 | 1.60 |
-| join_scale | 5 | 0.92 | join-dom1000 0.81 | join-rate80 1.09 | 1.58 |
-| andnot | 8 | 0.85 | andnot-swap 0.76 | andnot-chain 0.95 | 1.60 |
-| rel | 8 | 0.80 | rel-eq 0.68 | rel-const 0.92 | 1.56 |
-| or_exists | 6 | 0.87 | exists-wide 0.79 | exists-guard 0.98 | 1.59 |
-| prevnext | 8 | 0.82 | prev-unary 0.70 | prev-first 0.91 | 1.59 |
-| once | 16 | 0.93 | once-raw0 0.68 | once-g2000 1.11 | 1.38 |
-| once_exists | 5 | 0.77 | onceex-5 0.66 | onceex-20 0.90 | 1.55 |
-| once_scale | 4 | 0.91 | once-rate10 0.78 | once-dom50 1.03 | 1.53 |
-| since | 13 | 0.95 | since-inf 0.76 | since-u500 1.14 | 1.41 |
-| eventually | 8 | 0.97 | ev-raw5 0.80 | ev-n500 1.11 | 1.43 |
-| until | 6 | 0.89 | until-bb50 0.85 | until-bb5 0.97 | 1.47 |
-| burst | 9 | 0.97 | burst-p3 0.82 | burst-n10 1.15 | 1.36 |
-| nested | 11 | 0.98 | nest-oo5 0.91 | nest-oo20 1.13 | 1.52 |
-| agg | 8 | 0.86 | agg-nogroup 0.59 | agg-cnt 1.12 | 1.61 |
-| agg_once | 22 | 0.90 | aggonce-c500 0.66 | aggonce-med5 1.06 | 1.49 |
-| agg_fut | 5 | 0.90 | aggev-cnt5 0.83 | aggguard-sum 1.04 | 1.57 |
-| let | 4 | 0.84 | let-neg 0.78 | let-twice 0.90 | 1.60 |
-| wide | 8 | 0.86 | wide-until 0.69 | wide-once500 0.94 | 1.55 |
-| long | 12 | 0.95 | long-cnt10000 0.80 | long-ev100 1.07 | 1.40 |
-| policy | 10 | 0.96 | pol-threshold 0.78 | pol-sumfilter 1.17 | 1.49 |
-| match | 11 | 0.82 | match-fseq 0.64 | match-p1 1.02 | 1.55 |
-| andtrigger | 5 of 6 | 0.90 | atrig-5 0.85 | atrig-inf 0.98 | 1.46 |
-| andrelease | 3 of 8 | 0.10 | arel-b5 0.07 | arel-narrow 0.19 | 1.29 |
-| frz | 29 | 0.96 | frz-next 0.67 | frz-len250 1.15 | 1.53 |
-| frz_rw | 8 | 0.82 | frzrw-ev 0.74 | frzrw-oncelb 0.89 | 1.45 |
-| past_inf | 5 | 0.91 | inf-since 0.84 | inf-negsince 0.99 | 1.19 |
-| derived | 6 | 0.84 | der-true 0.70 | der-false 0.94 | 1.59 |
-| terms | 10 | 0.81 | term-chain 0.64 | term-f2i 1.02 | 1.56 |
-| agg_more | 10 | 0.90 | agg-until 0.76 | agg-avgonce 1.04 | 1.56 |
-| vm_only | 16 | 0.84 | der-hist20 0.65 | der-equiv 1.03 | 1.53 |
-| probe | 7 | 1.00 | probe-ev50-c 0.93 | probe-once-c 1.11 | 1.28 |
-| letrec | 0 of 22 | - | - | - | - |
-| cstr | 6 | 0.68 | cstr-once50 0.44 | cstr-once50-in 1.01 | 1.38 |
-| ceq | 7 | 0.34 | ceq-varvar50 0.10 | ceq-once50-in 0.85 | 1.44 |
+| group | both finish | CPU | smallest | largest | RSS | CPU against `verimon/main` |
+|---|---|---|---|---|---|---|
+| join | 9 | 0.83 | join-self3 0.72 | join-one 0.87 | 1.61 | 1.01 |
+| join_scale | 5 | 0.89 | join-dom1000 0.86 | join-rate80 0.93 | 1.59 | 1.03 |
+| andnot | 8 | 0.85 | andnot-wide 0.81 | andnot-chain 0.88 | 1.62 | 1.01 |
+| rel | 8 | 0.81 | rel-const 0.77 | rel-assign2 0.87 | 1.60 | 1.01 |
+| or_exists | 6 | 0.84 | exists-one 0.81 | or-plain 0.85 | 1.61 | 1.01 |
+| prevnext | 8 | 0.79 | prev-unary 0.67 | prev-join3 0.86 | 1.60 | 1.01 |
+| once | 16 | 0.91 | once-raw0 0.70 | once-first50 0.98 | 1.39 | 1.01 |
+| once_exists | 5 | 0.89 | onceex-not50 0.86 | onceex-5 0.90 | 1.56 | 1.02 |
+| once_scale | 4 | 0.95 | once-dom1000 0.93 | once-dom50 0.97 | 1.55 | 1.01 |
+| since | 13 | 0.92 | since-bb5 0.88 | since-nb20 0.97 | 1.43 | 1.01 |
+| eventually | 8 | 0.92 | ev-raw5 0.76 | ev-g500 1.00 | 1.43 | 1.01 |
+| until | 6 | 0.91 | until-bb50 0.87 | until-nu20 0.97 | 1.48 | 1.01 |
+| burst | 9 | 0.92 | burst-p2 0.84 | burst-n10 1.02 | 1.38 | 1.01 |
+| nested | 11 | 0.97 | nest-oo5 0.92 | nest-oo500 1.03 | 1.52 | 1.02 |
+| agg | 8 | 0.85 | agg-nogroup 0.78 | agg-med 0.89 | 1.61 | 1.01 |
+| agg_once | 22 | 0.88 | aggonce-c5 0.70 | aggonce-dom1000 0.97 | 1.51 | 1.00 |
+| agg_fut | 5 | 0.92 | aggguard-sum 0.89 | aggev-cnt5 0.97 | 1.58 | 0.99 |
+| let | 4 | 0.86 | let-once 0.84 | let-neg 0.87 | 1.60 | 1.01 |
+| wide | 8 | 0.82 | wide-since 0.76 | wide-oncejoin 0.90 | 1.56 | 1.01 |
+| long | 12 | 0.90 | long-cnt100 0.74 | long-g10000 1.00 | 1.41 | 1.01 |
+| policy | 10 | 0.91 | pol-p2 0.83 | pol-sincefut 0.98 | 1.50 | 1.02 |
+| match | 11 | 0.83 | match-pcnt 0.68 | match-falt 0.89 | 1.55 | 1.01 |
+| andtrigger | 5 of 6 | 0.89 | atrig-50 0.87 | atrig-lb 0.92 | 1.47 | 1.01 |
+| andrelease | 3 of 8 | 0.12 | arel-b5 0.09 | arel-narrow 0.20 | 1.31 | 1.01 |
+| frz | 30 | 0.93 | frz-relnest 0.42 | frz-nested 1.03 | 1.50 | 0.98 |
+| frz_rw | 10 of 11 | 0.76 | frzrw-ors 0.56 | frzrw-oncelb 0.88 | 1.12 | 0.93 |
+| restrict | 9 | 0.19 | rst-since1-o 0.07 | rst-since0-d 0.76 | 0.27 | 0.20 |
+| past_inf | 5 | 0.91 | inf-prev 0.85 | inf-negsince 0.96 | 1.21 | 1.01 |
+| derived | 6 | 0.85 | der-true 0.79 | der-guardalw 0.89 | 1.60 | 1.01 |
+| terms | 10 | 0.83 | term-modfilt 0.78 | term-i2f 0.87 | 1.57 | 1.01 |
+| agg_more | 10 | 0.91 | agg-empty 0.77 | agg-avgev 0.96 | 1.57 | 1.01 |
+| vm_only | 16 | 0.82 | der-hist20 0.65 | lp-chain 0.96 | 1.53 | 1.00 |
+| probe | 7 | 0.97 | probe-once-c 0.94 | probe-ev50-c 1.01 | 1.29 | 1.00 |
+| letrec | 0 of 22 | - | - | - | - | 0.99 |
+| cstr | 6 | 0.67 | cstr-once50 0.44 | cstr-once50-in 0.96 | 1.39 | 1.01 |
+| ceq | 7 | 0.32 | ceq-varvar50 0.12 | ceq-once50-in 0.76 | 1.44 | 1.01 |
 
-The largest gains are in `andrelease` (`arel-b5` 4.21 s to 0.29 s, `arel-5` 4.38 s to 0.36 s,
-`arel-narrow` 2.33 s to 0.43 s), where VeriMon 2.0 evaluated the release by its bounded encoding,
-and in `ceq` and `cstr`, whose equalities and comparisons the preparation now moves inward
-(`ceq-varvar50` 1.39 s to 0.14 s, `ceq-once50` 1.09 s to 0.16 s, `cstr-once50` 2.49 s to 1.11 s).
-Elsewhere most of the gain is the log's reading: the floors take 0.80 of the time, the net times
-0.95. No formula is more than 1.2x slower. A few large windows are slightly slower in both of two
-full runs (`ev-g500` 1.13 and 1.09, `ev-n500` 1.12 and 1.11, `once-g2000` 1.13 and 1.11,
-`since-nb20` 1.16 and 1.11, `pol-sumfilter` 1.13 and 1.17); between the two runs, a formula's
-ratio varies by a median of 9%, and the six formulas over 1.2x in the first run (up to 1.29,
-`join-rate10`) are at 0.87 to 0.94 in the second.
+### Against VeriMon 2.0
 
-`verimon/old` does not finish 28 formulas, which `verimon` runs: the 22 of `letrec` (its parser
+The largest gains are in `andrelease` (`arel-b5` 4.00 s to 0.34 s, `arel-5` 4.03 s to 0.37 s,
+`arel-narrow` 2.03 s to 0.41 s), where VeriMon 2.0 evaluated the release by its bounded encoding,
+in `restrict` (`rst-since1-o` 2.96 s to 0.20 s), where the left operand of a Since or Until
+restricts the right one, and in `ceq` and `cstr`, whose equalities and comparisons the preparation
+moves inward (`ceq-varvar50` 1.53 s to 0.18 s, `ceq-once50` 1.31 s to 0.19 s, `cstr-once50` 2.67 s
+to 1.18 s). Elsewhere much of the gain is the log's reading: the floors take 0.77 of the time.
+No formula is more than 1.03x slower.
+
+`verimon/old` does not finish 29 formulas, which `verimon` runs: the 22 of `letrec` (its parser
 has no LETREC; 0.01 to 2.2 s, `lr-cosucc-c100` the longest), `arel-always` and `atrig-hist`
-(not monitorable then; 0.25 s each), and `arel-20`, `arel-lb`, `arel-neg` and `arel-alpha`
-(timeouts; 0.41 to 0.93 s). `arel-5` finished in 4.4 s here and timed out in the first run.
+(not monitorable then; 0.25 s each), and `arel-20`, `arel-lb`, `arel-neg`, `arel-alpha` and
+`frzrw-large` (timeouts; 0.41 to 0.90 s). `arel-5` and `arel-b5` take it 4.0 s at best and timed
+out in two runs and one run of the three.
 
-The peak RSS grows by a nearly constant 1.5 to 10 MB (a median of 7.8 MB; 12.6 MB to 19.2 MB for
-`FALSE` on `base`), most likely as the binary's code and static data are larger (13.4 MB against
-4.5 MB), so the ratio is largest for the formulas that need little memory (1.6) and
-about 1.1 for those with windows of 80 MB or more.
+The peak RSS grows by a nearly constant amount (a median of 7.9 MB), most likely as the binary's
+code and static data are larger, so the ratio is largest for the formulas that need little memory
+(1.6) and about 1.1 for those with windows of 80 MB or more; in `restrict` it falls to 0.27.
 
 The verdicts differ on `arel-5`, `arel-narrow` and `arel-b5` (all on `base`), only at the last
 time point, 5999: `verimon` outputs it, `verimon/old` does not, and all other lines are the same.
@@ -205,6 +209,22 @@ VeriMon 2.0's bounded encoding of a release (`release_safe_bounded`) contains a 
 UNTIL that need a time point after the added one, so it does not output 5999. With
 `-nonewlastts` the outputs of `verimon/old` are a prefix of those of `verimon` (to 5988 instead
 of 5993 on `arel-5`, 5978 instead of 5987 on `arel-narrow`, the same on `arel-b5`).
+
+### Against the version before
+
+Between d7add86 and the current code, the rewriter restricts the right operand of a Since or
+Until by the left one (and, with 0 in the interval, by the outer conjunct only at distance 0) instead
+of freezing the outer conjunct into it, freezes only where that is needed, and shares the right
+operands of releases below every operator. The formulas with these shapes gain: `restrict` takes 0.20
+of the time (`rst-since1-o` 2.89 s to 0.20 s) and 0.29 of the memory (at most 23 MB, up to 170 MB
+before), `frz-relnest` 0.47, `frzrw-ors` 0.65 and `frzrw-negs` 0.68 of the time. The other 336
+formulas are nearly unchanged, at a geometric mean of 1.01 and at most 1.06. In a single run, noise puts
+up to 50 formulas above 1.1x and 71 below 0.9x; three more interleaved runs of the 55 formulas
+that were above 1.1x in one of the first two gave at most 1.03x. The peak RSS grows by more than
+10% only for `lr-tc3-c100` (182 MB to 211 MB; with `-no_rw` both need the larger amount, so the
+rewriter no longer happens to improve it). All verdicts are the same.
+
+### VeriMon 2.0 against MonPoly
 
 `report_monpoly.md` and `ratios_monpoly.svg` are the earlier run of VeriMon 2.0 (b4d17739)
 against MonPoly's own algorithm, with the 285 formulas the suite had then, 8 workers

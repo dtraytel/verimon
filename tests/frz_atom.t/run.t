@@ -2,10 +2,10 @@ A conjunct alpha that binds the free variables of an operand of a temporal opera
 into it (rewrite in Rewriting.thy): alpha AND ONCE[1,2] NOT Q(x) becomes
 FRZ q(x) = alpha IN q(x) AND ONCE[1,2] (q(x) AND NOT Q(x)).  The atom q(x) takes the place of alpha
 also outside the operator, where it holds exactly where alpha does, so that alpha occurs once in
-the result.  Each formula below is rewritten by one of the freeze rules (ONCE, EVENTUALLY, SINCE
-and UNTIL with the conjunct frozen into either operand, RELEASE, TRIGGER, and frozen conjuncts that
-contain PAST_ALWAYS and ALWAYS, which the front end turns into a TRIGGER and a RELEASE).  In the
-last six, the body of the freeze contains a subformula with a temporal operator that does not
+the result.  Each formula below is rewritten by one of the freeze rules (ONCE, EVENTUALLY, SINCE,
+UNTIL, RELEASE, TRIGGER, and frozen conjuncts that contain PAST_ALWAYS and ALWAYS, which the front
+end turns into a TRIGGER and a RELEASE) or, for SINCE[0,3] and the last one, by restricting one
+operand of the since by the other one, without a freeze.  In the last six, the body of the freeze contains a subformula with a temporal operator that does not
 depend on the frozen predicate, which is bound with LET outside the freeze (float_opt in
 Freeze_Floating.thy). Each formula comes with the hand-written frozen form, which is monitorable
 without the rewriting, and both give the same verdicts, with the default flags and with
@@ -208,13 +208,11 @@ monitorable as they are.
   @10 (time point 7): (6) (8)
   @11 (time point 8): (9)
 
-In (alpha AND gamma) SINCE[1,2] beta, the conjunct alpha frozen into beta also holds in the left
-operand at the earlier time points, where the frozen atom does not stand for it.  alpha is bound
-once with LET to a fresh predicate, whose atom is both the frozen formula and the conjunct in the
-left operand: ((P(x) AND R(x,x)) AND S(x)) SINCE[1,2] NOT Q(x) becomes LET qq(x) = P(x) AND R(x,x)
-IN FRZ q(x) = qq(x) IN (qq(x) AND S(x)) SINCE[1,2] (q(x) AND NOT Q(x)).  s7.mfotl nests this since
-seven times in alpha; s7_frz.mfotl is the same nesting written with LET and FRZ, monitorable as it
-is.  Both give the verdicts of the depth-1 formula s1.mfotl.
+In alpha SINCE[1,2] beta, NEXT alpha restricts beta, and alpha is bound once with LET to a fresh
+predicate: (P(x) AND R(x,x)) SINCE[1,2] NOT Q(x) becomes LET q(x) = P(x) AND R(x,x) IN q(x)
+SINCE[1,2] ((NEXT q(x)) AND NOT Q(x)).  s7.mfotl nests such a since seven times in alpha;
+s7_frz.mfotl is the same nesting written with LET and FRZ, monitorable as it is.  Both give the
+verdicts of the depth-1 formula s1.mfotl.
 
   $ timeout 20 verimon -sig cov.sig -formula s7.mfotl -check
   The sequence of free variables is: (x)
@@ -240,8 +238,7 @@ verdicts of their hand-written forms, monitorable as they are.
   @1 (time point 1): (1) (2)
   @2 (time point 2): (1)
 
-Nested sinces whose left operands are conjunctions give freezes nested in the bodies of freezes.
-A freeze node starts with several copies of its body's initial state; the initial state holds one
+Nested sinces whose left operands are conjunctions are checked without freezes.  A freeze node starts with several copies of its body's initial state; the initial state holds one
 value for them, which the compiler and the check for uncovered nodes treat once, and the safety
 check of a conjunction checks each conjunct once.  Forty levels of the three shapes
 ((alpha AND R(x,x)) AND S(x), alpha AND S(x), S(x) AND (alpha AND R(x,x)), each the left operand
@@ -255,9 +252,9 @@ of SINCE[1,2] NOT Q(x)) are checked at once.
   The sequence of free variables is: (x)
   The analyzed formula is monitorable.
 
-The inner freeze does not depend on the outer frozen predicate, so the subformula that contains it
-is bound with LET outside the outer freeze, and the evaluation time per time point grows linearly
-with the depth, not by a constant factor per level. Sixteen levels of five shapes run over a log at
+The evaluation time per time point grows linearly with the depth, not by a constant factor per level,
+also in the hand-written nests, whose inner freezes do not depend on the outer frozen predicates and
+are bound with LET outside the outer freezes. Sixteen levels of five shapes run over a log at
 once: the three above, S(x) AND (alpha SINCE[1,2] NOT Q(x)) and (alpha AND S(x)) UNTIL[1,2] NOT
 Q(x). They give the verdicts of the nests written with LET, which are monitorable as they are.
 
