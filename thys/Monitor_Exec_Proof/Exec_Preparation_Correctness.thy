@@ -865,10 +865,10 @@ lemma pprogress_eprep[simp]: "pprogress (eprep rw \<phi>) = pprogress \<phi>"
   by (simp add: pprogress_def fun_eq_iff eprep_def)
 
 lemma wty_eprep: "S, E \<turnstile> \<phi> \<Longrightarrow> S, E \<turnstile> eprep rw \<phi>"
-  by (simp add: eprep_def wty_share_opt wty_float_opt wty_push_ex wty_frz_opt wty_sq_opt)
+  by (simp add: eprep_def wty_float_opt wty_push_ex wty_frz_opt wty_sq_opt)
 
 lemma mmonitorable_eprep: "mmonitorable \<phi> \<Longrightarrow> mmonitorable (eprep rw \<phi>)"
-  by (simp add: eprep_def mmonitorable_share_opt mmonitorable_float_opt mmonitorable_frz_opt mmonitorable_sq_opt)
+  by (simp add: eprep_def mmonitorable_float_opt mmonitorable_frz_opt mmonitorable_sq_opt)
 
 subsection \<open>Verdicts up to column order\<close>
 
@@ -1006,8 +1006,9 @@ lemma eminit_push_eq:
 subsection \<open>VeriMon's preparation\<close>
 
 text \<open>@{const prepare_verimon} type checks and, with rewriting on, possibly rewrites the input
-  formula; @{const eminit_push} builds the executable state from it, optionally after multi-way
-  conversion, and with rewriting on after the rewrites of @{const eprep}.\<close>
+  formula; @{const eminit_push} builds the executable state from it, with rewriting on after
+  @{const share_opt}, then optionally after multi-way conversion, and with rewriting on after the
+  rewrites of @{const eprep}.\<close>
 
 lemma verimon_spec_share_opt: "verimon_spec \<phi> S E \<Longrightarrow> verimon_spec (share_opt \<phi>) S E"
   by (auto simp: verimon_spec_def verimon_spec_axioms_def wty_mfodl_def wty_share_opt
@@ -1030,7 +1031,7 @@ begin
 
 definition "\<psi>_sh = (if rw then share_opt \<psi> else \<psi>)"
 
-definition "\<psi>_mw mw = (if mw then convert_multiway \<psi>_sh else \<psi>)"
+definition "\<psi>_mw mw = (if mw then convert_multiway else id) \<psi>_sh"
 
 lemma eminit_verimon_\<psi>_mw: "eminit_verimon ix mw rw sig \<phi> = Inr (eindex ix (eminit_push rw (\<psi>_mw mw)))"
   by (simp add: eminit_verimon_def prepare_\<psi> \<psi>_mw_def \<psi>_sh_def)
@@ -1041,8 +1042,7 @@ lemma verimon_spec_\<psi>_sh:
 
 lemma verimon_spec_\<psi>_mw:
   "verimon_spec (\<psi>_mw mw) (map_sig (convert_tysym o check_subst) sig) (convert_tysym o check_subst o TAny)"
-  by (cases mw) (simp_all add: \<psi>_mw_def verimon_spec_\<psi> verimon_spec_convert_multiway
-    verimon_spec_\<psi>_sh)
+  by (cases mw) (simp_all add: \<psi>_mw_def verimon_spec_convert_multiway verimon_spec_\<psi>_sh)
 
 lemma safe_\<psi>_sh: "safe_formula \<psi>_sh"
   using verimon_spec.monitorable[OF verimon_spec_\<psi>_sh]

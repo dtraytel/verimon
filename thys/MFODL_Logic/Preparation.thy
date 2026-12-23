@@ -13,23 +13,32 @@ section \<open>Preparation of formulas\<close>
 subsection \<open>Negated right operands\<close>
 
 text \<open>With 0 in the interval, a since with a negated right operand becomes a negated trigger, which
-is safe in a conjunction without freezing. Dually, an until becomes a negated release.\<close>
+is safe in a conjunction without freezing. Dually, an until becomes a negated release. The right
+operand of the trigger must be safe and have the variables of the left one, so a since with a negated
+constraint such as @{text "\<not> x < 5"} or with further variables on the left stays as it is. The
+operands come first, so that a since whose right operand becomes negated is replaced as well: a
+negated trigger below @{text ONCE} gives another negated trigger.\<close>
+
+definition dual_ok :: "'t Formula.formula \<Rightarrow> \<I> \<Rightarrow> 't Formula.formula \<Rightarrow> bool" where
+  "dual_ok \<phi> I \<psi> = (mem I 0 \<and> Formula.fv \<phi> \<subseteq> Formula.fv \<psi> \<and>
+    (is_constraint \<psi> \<longrightarrow> safe_formula \<psi>))"
 
 definition neg_dual :: "'t Formula.formula \<Rightarrow> 't Formula.formula" where
   "neg_dual \<phi> = (case \<phi> of Formula.Neg \<phi>' \<Rightarrow> \<phi>' | _ \<Rightarrow> Formula.Neg \<phi>)"
 
+definition dual_op where
+  "dual_op opr dual \<phi> I \<psi> = (case \<psi> of
+     Formula.Neg \<psi>' \<Rightarrow> if dual_ok \<phi> I \<psi>' then Formula.Neg (dual (neg_dual \<phi>) I \<psi>') else opr \<phi> I \<psi>
+   | _ \<Rightarrow> opr \<phi> I \<psi>)"
+
 fun dual_since :: "'t Formula.formula \<Rightarrow> 't Formula.formula" where
-  "dual_since (Formula.Since \<phi> I (Formula.Neg \<psi>)) = (if mem I 0
-     then Formula.Neg (Formula.Trigger (neg_dual (dual_since \<phi>)) I (dual_since \<psi>))
-     else Formula.Since (dual_since \<phi>) I (Formula.Neg (dual_since \<psi>)))"
-| "dual_since (Formula.Until \<phi> I (Formula.Neg \<psi>)) = (if mem I 0
-     then Formula.Neg (Formula.Release (neg_dual (dual_since \<phi>)) I (dual_since \<psi>))
-     else Formula.Until (dual_since \<phi>) I (Formula.Neg (dual_since \<psi>)))"
+  "dual_since (Formula.Since \<phi> I \<psi>) = dual_op Formula.Since Formula.Trigger (dual_since \<phi>) I (dual_since \<psi>)"
+| "dual_since (Formula.Until \<phi> I \<psi>) = dual_op Formula.Until Formula.Release (dual_since \<phi>) I (dual_since \<psi>)"
 | "dual_since (Formula.Let p \<phi> \<psi>) = Formula.Let p (dual_since \<phi>) (dual_since \<psi>)"
 | "dual_since (Formula.Frz p \<phi> \<psi>) = Formula.Frz p (dual_since \<phi>) (dual_since \<psi>)"
 | "dual_since (Formula.LetPast p \<phi> \<psi>) = Formula.LetPast p (dual_since \<phi>) (dual_since \<psi>)"
 | "dual_since (Formula.LetRec p \<phi> \<psi>) = Formula.LetRec p (dual_since \<phi>) (dual_since \<psi>)"
-| "dual_since (Formula.Neg \<phi>) = Formula.Neg (dual_since \<phi>)"
+| "dual_since (Formula.Neg \<phi>) = neg_dual (dual_since \<phi>)"
 | "dual_since (Formula.Or \<phi> \<psi>) = Formula.Or (dual_since \<phi>) (dual_since \<psi>)"
 | "dual_since (Formula.And \<phi> \<psi>) = Formula.And (dual_since \<phi>) (dual_since \<psi>)"
 | "dual_since (Formula.Ands l) = Formula.Ands (map dual_since l)"
@@ -37,8 +46,6 @@ fun dual_since :: "'t Formula.formula \<Rightarrow> 't Formula.formula" where
 | "dual_since (Formula.Agg y \<omega> tys f \<phi>) = Formula.Agg y \<omega> tys f (dual_since \<phi>)"
 | "dual_since (Formula.Prev I \<phi>) = Formula.Prev I (dual_since \<phi>)"
 | "dual_since (Formula.Next I \<phi>) = Formula.Next I (dual_since \<phi>)"
-| "dual_since (Formula.Since \<phi> I \<psi>) = Formula.Since (dual_since \<phi>) I (dual_since \<psi>)"
-| "dual_since (Formula.Until \<phi> I \<psi>) = Formula.Until (dual_since \<phi>) I (dual_since \<psi>)"
 | "dual_since (Formula.MatchP I r) = Formula.MatchP I (regex.map_regex dual_since r)"
 | "dual_since (Formula.MatchF I r) = Formula.MatchF I (regex.map_regex dual_since r)"
 | "dual_since \<phi> = \<phi>"
@@ -48,6 +55,22 @@ lemma neg_dual_fvi[simp]: "Formula.fvi b (neg_dual \<phi>) = Formula.fvi b \<phi
 
 lemma neg_dual_sat[simp]: "Formula.sat \<sigma> V v i (neg_dual \<phi>) \<longleftrightarrow> \<not> Formula.sat \<sigma> V v i \<phi>"
   by (cases \<phi>) (auto simp: neg_dual_def)
+
+lemma dual_op_cases:
+  assumes "P (opr \<phi> I \<psi>)"
+    and "\<And>\<psi>'. \<psi> = Formula.Neg \<psi>' \<Longrightarrow> mem I 0 \<Longrightarrow> P (Formula.Neg (dual (neg_dual \<phi>) I \<psi>'))"
+  shows "P (dual_op opr dual \<phi> I \<psi>)"
+  using assms by (cases \<psi>) (auto simp: dual_op_def dual_ok_def)
+
+lemma dual_op_fvi[simp]:
+  "Formula.fvi b (dual_op Formula.Since Formula.Trigger \<phi> I \<psi>) = Formula.fvi b (Formula.Since \<phi> I \<psi>)"
+  "Formula.fvi b (dual_op Formula.Until Formula.Release \<phi> I \<psi>) = Formula.fvi b (Formula.Until \<phi> I \<psi>)"
+  by (rule dual_op_cases; simp)+
+
+lemma dual_op_sat[simp]:
+  "Formula.sat \<sigma> V v i (dual_op Formula.Since Formula.Trigger \<phi> I \<psi>) = Formula.sat \<sigma> V v i (Formula.Since \<phi> I \<psi>)"
+  "Formula.sat \<sigma> V v i (dual_op Formula.Until Formula.Release \<phi> I \<psi>) = Formula.sat \<sigma> V v i (Formula.Until \<phi> I \<psi>)"
+  by (rule dual_op_cases; auto)+
 
 lemma dual_since_fvi: "Formula.fvi b (dual_since \<phi>) = Formula.fvi b \<phi>"
   by (induction \<phi> arbitrary: b rule: dual_since.induct) (auto simp: fv_regex_alt regex.set_map)
@@ -70,18 +93,13 @@ next
   then show ?case unfolding dual_since.simps Formula.sat.simps 6 dual_since_nfv by auto
 qed (auto simp: match_map_regex_cong dual_since_fvi split: nat.splits)
 
-lemma wty_neg_dual: "S, E \<turnstile> \<phi> \<Longrightarrow> S, E \<turnstile> neg_dual \<phi>"
+lemma wty_neg_dual[simp]: "S, E \<turnstile> neg_dual \<phi> \<longleftrightarrow> S, E \<turnstile> \<phi>"
   by (cases \<phi>) (auto simp: neg_dual_def intro: wty_formula.Neg dest: wty_formula_NegD)
 
-lemma dual_since_Since_not_Neg:
-  "(\<And>\<psi>'. \<psi> \<noteq> Formula.Neg \<psi>') \<Longrightarrow>
-   dual_since (Formula.Since \<phi> I \<psi>) = Formula.Since (dual_since \<phi>) I (dual_since \<psi>)"
-  by (cases \<psi>) auto
-
-lemma dual_since_Until_not_Neg:
-  "(\<And>\<psi>'. \<psi> \<noteq> Formula.Neg \<psi>') \<Longrightarrow>
-   dual_since (Formula.Until \<phi> I \<psi>) = Formula.Until (dual_since \<phi>) I (dual_since \<psi>)"
-  by (cases \<psi>) auto
+lemma wty_dual_op:
+  assumes "S, E \<turnstile> \<phi>" "S, E \<turnstile> \<psi>"
+  shows "S, E \<turnstile> dual_op Formula.Since Formula.Trigger \<phi> I \<psi>" "S, E \<turnstile> dual_op Formula.Until Formula.Release \<phi> I \<psi>"
+  using assms by (auto intro!: dual_op_cases[where P="wty_formula S E"] wty_formula.intros dest: wty_formula_NegD)
 
 lemma wty_dual_since: "S, E \<turnstile> \<phi> \<Longrightarrow> S, E \<turnstile> dual_since \<phi>"
 proof (induction S E \<phi> rule: wty_formula.induct)
@@ -101,38 +119,6 @@ next
   then show ?case
     by (auto simp del: fun_upd_apply simp: dual_since_nfv intro!: wty_formula.LetRec)
 next
-  case (Since S E \<phi> \<psi> I)
-  show ?case
-  proof (cases "\<exists>\<psi>'. \<psi> = Formula.Neg \<psi>'")
-    case True
-    then obtain \<psi>' where \<psi>: "\<psi> = Formula.Neg \<psi>'"
-      by blast
-    with Since.IH(2) have "S, E \<turnstile> dual_since \<psi>'"
-      by (auto dest: wty_formula_NegD)
-    with Since.IH(1) show ?thesis
-      unfolding \<psi> by (auto intro!: wty_formula.Neg wty_formula.Trigger wty_formula.Since wty_neg_dual)
-  next
-    case False
-    with Since.IH show ?thesis
-      by (auto simp: dual_since_Since_not_Neg intro!: wty_formula.Since)
-  qed
-next
-  case (Until S E \<phi> \<psi> I)
-  show ?case
-  proof (cases "\<exists>\<psi>'. \<psi> = Formula.Neg \<psi>'")
-    case True
-    then obtain \<psi>' where \<psi>: "\<psi> = Formula.Neg \<psi>'"
-      by blast
-    with Until.IH(2) have "S, E \<turnstile> dual_since \<psi>'"
-      by (auto dest: wty_formula_NegD)
-    with Until.IH(1) show ?thesis
-      unfolding \<psi> by (auto intro!: wty_formula.Neg wty_formula.Release wty_formula.Until wty_neg_dual)
-  next
-    case False
-    with Until.IH show ?thesis
-      by (auto simp: dual_since_Until_not_Neg intro!: wty_formula.Until)
-  qed
-next
   case (MatchP S E r I)
   then show ?case
     by (auto simp: regex.pred_map comp_def intro!: wty_formula.MatchP elim: regex.pred_mono_strong)
@@ -140,17 +126,27 @@ next
   case (MatchF S E r I)
   then show ?case
     by (auto simp: regex.pred_map comp_def intro!: wty_formula.MatchF elim: regex.pred_mono_strong)
-qed (auto intro!: wty_formula.intros)
+qed (auto intro!: wty_formula.intros wty_dual_op)
 
 lemma safe_letrec_neg_dual[simp]: "safe_letrec p (neg_dual \<phi>) = RNeg * safe_letrec p \<phi>"
   by (cases \<phi>) (auto simp: neg_dual_def)
 
+lemma safe_letrec_dual_op[simp]:
+  "safe_letrec p (dual_op Formula.Since Formula.Trigger \<phi> I \<psi>) = safe_letrec p (Formula.Since \<phi> I \<psi>)"
+  "safe_letrec p (dual_op Formula.Until Formula.Release \<phi> I \<psi>) = safe_letrec p (Formula.Until \<phi> I \<psi>)"
+  by (rule dual_op_cases; simp)+
+
 lemma safe_letrec_dual_since[simp]: "safe_letrec (p, n) (dual_since \<phi>) = safe_letrec (p, n) \<phi>"
   by (induction \<phi> arbitrary: p n rule: dual_since.induct)
-    (auto simp: dual_since_nfv image_image regex.set_map)
+    (auto simp: dual_ok_def dual_since_nfv image_image regex.set_map)
 
 lemma future_bounded_neg_dual[simp]: "Safety.future_bounded (neg_dual \<phi>) = Safety.future_bounded \<phi>"
   by (cases \<phi>) (auto simp: neg_dual_def)
+
+lemma future_bounded_dual_op[simp]:
+  "Safety.future_bounded (dual_op Formula.Since Formula.Trigger \<phi> I \<psi>) = Safety.future_bounded (Formula.Since \<phi> I \<psi>)"
+  "Safety.future_bounded (dual_op Formula.Until Formula.Release \<phi> I \<psi>) = Safety.future_bounded (Formula.Until \<phi> I \<psi>)"
+  by (rule dual_op_cases; simp)+
 
 lemma future_bounded_dual_since: "Safety.future_bounded (dual_since \<phi>) \<Longrightarrow> Safety.future_bounded \<phi>"
   by (induction \<phi> rule: dual_since.induct)
@@ -161,8 +157,9 @@ subsection \<open>Order of conjuncts\<close>
 
 text \<open>A conjunction is safe only if each conjunct follows those that bind its variables.  The
 conjuncts of every chain of conjunctions are put in such an order: first the safe conjuncts, then
-the assignments, each as soon as the variables of its term are bound, then the other constraints,
-the negations and the rest.  Conjuncts of the same kind keep their order.\<close>
+those that bind all their variables after rewriting, then the assignments, each as soon as the
+variables of its term are bound, then the other constraints, the negations and the rest.  Conjuncts
+of the same kind keep their order.\<close>
 
 definition conj_rank :: "'t Formula.formula \<Rightarrow> nat" where
   "conj_rank \<phi> = (if is_constraint \<phi> then 0 else case \<phi> of Formula.Neg _ \<Rightarrow> 1 | _ \<Rightarrow> 2)"
@@ -179,8 +176,9 @@ termination
 declare sched_assign.simps[simp del]
 
 definition sched_conjuncts :: "'t Formula.formula list \<Rightarrow> 't Formula.formula list" where
-  "sched_conjuncts \<phi>s = (case partition safe_formula \<phi>s of
-     (safe, rest) \<Rightarrow> safe @ sched_assign (\<Union>(set (map Formula.fv safe))) rest)"
+  "sched_conjuncts \<phi>s = (case partition safe_formula \<phi>s of (safe, rest) \<Rightarrow>
+     case partition (\<lambda>\<phi>. Formula.fv \<phi> \<subseteq> rr True True (embed \<phi>)) rest of (bound, rest) \<Rightarrow>
+       safe @ bound @ sched_assign (\<Union>(set (map Formula.fv (safe @ bound)))) rest)"
 
 definition conj_list :: "'t Formula.formula list \<Rightarrow> 't Formula.formula" where
   "conj_list \<phi>s = (case \<phi>s of [] \<Rightarrow> Formula.TT | \<phi> # \<phi>s \<Rightarrow> foldl Formula.And \<phi> \<phi>s)"
@@ -299,25 +297,26 @@ qed (auto simp: match_map_regex_cong order_conjuncts_fvi split: nat.splits)
 subsection \<open>Preparation function\<close>
 
 text \<open>If a type-checked formula is not monitorable and @{text rw} holds, its normalization is tried,
-then the duals and the rewriting of the normalization. The duals come first, as the rewriting would
-freeze needlessly. The rewriting shares the formulas it would copy (right operands of triggers and
-releases, the conjunct frozen into a since); if the result is not monitorable, the rewriting that
-copies them is tried, so that the sharing loses no formula. If none
-is monitorable, they are tried again with the conjuncts of the normalization in order, so that a formula that is monitorable
-without it keeps its conjuncts as they are written.\<close>
+then its dual form (@{const dual_since}) and the rewriting of the dual form. The dual form is also
+better for the rewriting: under a freeze, a negated trigger does not depend on the frozen predicate,
+while the since that it replaces would. The rewriting binds with @{const Let} the formulas it would copy, and freezes a
+conjunct only into an operand that needs it; if the result is not monitorable, the rewriting with
+@{const False} of the normalization itself, which copies and which judges what an operand binds
+without its rewriting, is tried. If none is monitorable, they are tried again with the conjuncts of the normalization in order,
+so that a formula that is monitorable without it keeps its conjuncts as they are written.\<close>
 
 definition monitorable_variant :: "'t Formula.formula \<Rightarrow> 't Formula.formula option" where
   "monitorable_variant \<phi> =
      (if mmonitorable \<phi> then Some \<phi> else
         let d\<phi> = dual_since \<phi> in
           if mmonitorable d\<phi> then Some d\<phi> else
-            let r\<phi> = rrewrite True \<phi> in
+            let r\<phi> = rrewrite True d\<phi> in
               if mmonitorable r\<phi> then Some r\<phi> else
                 let c\<phi> = rrewrite False \<phi> in
                   if mmonitorable c\<phi> then Some c\<phi> else None)"
 
 lemma monitorable_variantD: "monitorable_variant \<phi> = Some \<psi> \<Longrightarrow>
-    mmonitorable \<psi> \<and> (\<psi> = \<phi> \<or> \<psi> = dual_since \<phi> \<or> (\<exists>sh. \<psi> = rrewrite sh \<phi>))"
+    mmonitorable \<psi> \<and> (\<psi> = \<phi> \<or> \<psi> = dual_since \<phi> \<or> \<psi> = rrewrite True (dual_since \<phi>) \<or> \<psi> = rrewrite False \<phi>)"
   by (auto simp: monitorable_variant_def Let_def split: if_splits)
 
 definition "prepare_verimon rw sig \<phi> =
@@ -752,19 +751,17 @@ lemma wty_frz_atom_and:
   unfolding project.simps
   by (rule wty_formula.And[OF wty_frz_atom wty_formula_fun_upd_fresh[OF assms]]) simp
 
-lemma wty_fresh_rewrite:
-  "S, E \<turnstile> project (rewrite sh \<gamma> t) \<Longrightarrow> (q, n) \<notin> preds (project \<gamma>) \<Longrightarrow>
-   S((q, n) \<mapsto> x), E \<turnstile> project (rewrite sh \<gamma> t)"
-  by (simp add: wty_formula_fun_upd_fresh)
-
 lemma wty_frz_conj_rw:
   assumes "S, E \<turnstile> project (rewrite sh \<alpha> Same)"
     "S((q, nfv \<alpha>) \<mapsto> tabulate E 0 (nfv \<alpha>)), E \<turnstile> project X"
   shows "S, E \<turnstile> project (Frz q (rewrite sh \<alpha> Same) (And (frz_atom q (nfv \<alpha>)) X))"
   using wty_frz_and[of S E "rewrite sh \<alpha> Same" q X] assms by simp
 
-lemma wty_conj_left: "S, E \<turnstile> project \<gamma> \<Longrightarrow> S, E \<turnstile> project \<beta> \<Longrightarrow> S, E \<turnstile> project (conj_left \<gamma> \<beta>)"
-  by (induction \<gamma> \<beta> rule: conj_left.induct) (auto dest: wty_formulaD intro!: wty_formula.intros)
+lemma wty_conj_left[simp]: "S, E \<turnstile> project (conj_left \<gamma> \<beta>) = (S, E \<turnstile> project \<gamma> \<and> S, E \<turnstile> project \<beta>)"
+  by (induction \<gamma> \<beta> rule: conj_left.induct) (auto intro!: wty_formula.intros)
+
+lemma wty_conj_ord[simp]: "S, E \<turnstile> project (conj_ord \<alpha> \<phi>) = (S, E \<turnstile> project \<alpha> \<and> S, E \<turnstile> project \<phi>)"
+  by (auto simp: conj_ord_def intro!: wty_formula.intros)
 
 lemma wty_share:
   assumes "S, E \<turnstile> project \<gamma>" "S((q, nfv \<gamma>) \<mapsto> tabulate E 0 (nfv \<gamma>)), E \<turnstile> project \<psi>"
@@ -783,9 +780,9 @@ proof -
   have b: "?S, E \<turnstile> project \<beta>"
     by (rule wty_formula_fun_upd_fresh[OF w\<beta>]) (simp add: frz_name_fresh)
   have "S, E \<turnstile> project (Let ?q \<gamma> (Trigger (conj_left ?g \<beta>) I ?g))"
-    by (rule wty_share[OF w\<gamma>]) (auto intro!: wty_formula.intros wty_conj_left g b)
+    by (rule wty_share[OF w\<gamma>]) (auto intro!: wty_formula.intros g b)
   moreover have "S, E \<turnstile> project (Trigger (conj_left \<gamma> \<beta>) I \<gamma>)" "S, E \<turnstile> project (Trigger \<beta> I \<gamma>)"
-    using w\<beta> w\<gamma> by (auto intro!: wty_formula.intros wty_conj_left)
+    using w\<beta> w\<gamma> by (auto intro!: wty_formula.intros)
   ultimately show ?thesis
     by (rule trig0_cases[where P="\<lambda>x. S, E \<turnstile> project x"])
 qed
@@ -832,18 +829,77 @@ proof -
     by (rule trig_ff_cases[where P="\<lambda>x. S, E \<turnstile> project x"])
 qed
 
+lemma wty_strict_since: "S, E \<turnstile> project \<phi> \<Longrightarrow> S, E \<turnstile> project \<psi> \<Longrightarrow> S, E \<turnstile> project (strict_since \<phi> I \<psi>)"
+  by (auto simp: strict_since_def Let_def intro!: wty_formula.intros)
+
+text \<open>The two operands that a split shares.\<close>
+
+lemma wty_share2:
+  fixes \<alpha> \<beta> \<gamma>
+  defines "q \<equiv> frz_name [\<alpha>, \<beta>, \<gamma>]"
+  defines "a \<equiv> frz_atom q (nfv \<alpha>)"
+  defines "q' \<equiv> frz_name [a, \<beta>, \<gamma>]"
+  defines "b \<equiv> frz_atom q' (nfv \<beta>)"
+  assumes w: "S, E \<turnstile> project \<alpha>'" "S, E \<turnstile> project \<beta>" "S, E \<turnstile> project \<gamma>"
+    and n: "nfv \<alpha>' = nfv \<alpha>" "nfv \<beta>' = nfv \<beta>"
+    and \<beta>': "\<And>S. S, E \<turnstile> project \<beta> \<Longrightarrow> S, E \<turnstile> project \<beta>'"
+    and \<psi>: "\<And>S. S, E \<turnstile> project a \<Longrightarrow> S, E \<turnstile> project b \<Longrightarrow> S, E \<turnstile> project \<gamma> \<Longrightarrow> S, E \<turnstile> project \<psi>"
+  shows "S, E \<turnstile> project (Let q \<alpha>' (Let q' \<beta>' \<psi>))"
+proof -
+  let ?S = "S((q, nfv \<alpha>) \<mapsto> tabulate E 0 (nfv \<alpha>))"
+  let ?S' = "?S((q', nfv \<beta>) \<mapsto> tabulate E 0 (nfv \<beta>))"
+  have a: "?S, E \<turnstile> project a"
+    unfolding a_def by (rule wty_frz_atom) simp
+  have "(q, n) \<notin> preds (project \<beta>)" "(q, n) \<notin> preds (project \<gamma>)" for n
+    by (simp_all add: q_def frz_name_fresh)
+  then have \<beta>: "?S, E \<turnstile> project \<beta>" and \<gamma>: "?S, E \<turnstile> project \<gamma>"
+    using w(2,3) by (blast intro: wty_formula_fun_upd_fresh)+
+  have "(q', n) \<notin> preds (project a)" "(q', n) \<notin> preds (project \<gamma>)" for n
+    unfolding q'_def by (rule frz_name_fresh, simp)+
+  then have "?S', E \<turnstile> project a" "?S', E \<turnstile> project \<gamma>"
+    using a \<gamma> by (blast intro: wty_formula_fun_upd_fresh)+
+  moreover have "?S', E \<turnstile> project b"
+    unfolding b_def by (rule wty_frz_atom) simp
+  ultimately show ?thesis
+    using w(1) \<beta> by (intro wty_share) (simp_all only: n \<beta>' \<psi>)
+qed
+
+lemma wty_guard: "S, E \<turnstile> project \<phi> \<Longrightarrow> S, E \<turnstile> project (guard sh V \<phi>)"
+  by (induction V \<phi> rule: guard.induct[where sh=sh]) auto
+
 lemma wty_rewrite: "S, E \<turnstile> project \<phi> \<Longrightarrow> S, E \<turnstile> project (rewrite sh \<phi> t)"
 proof (induction \<phi> t arbitrary: S E rule: rewrite.induct[where sh=sh])
   case (1 \<alpha> \<beta> \<gamma> t)
+  from "1.prems" have w\<alpha>: "S, E \<turnstile> project \<alpha>" and w\<beta>: "S, E \<turnstile> project \<beta>"
+    and w\<gamma>: "S, E \<turnstile> project \<gamma>"
+    by auto
+  let ?q = "frz_name [\<alpha>, \<beta>, \<gamma>]"
+  let ?S = "S((?q, nfv \<alpha>) \<mapsto> tabulate E 0 (nfv \<alpha>))"
+  consider (share) "prop_cond sh \<alpha> (Or \<beta> \<gamma>)" "shareable sh \<alpha>"
+    | (other) "prop_cond sh \<alpha> (Or \<beta> \<gamma>) \<longrightarrow> \<not> shareable sh \<alpha>"
+    by blast
   then show ?case
-    by (auto intro!: wty_formula.intros)
+  proof cases
+    case share
+    have "?S, E \<turnstile> project (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same)"
+      by (rule "1.IH"(2)[OF share refl refl wty_frz_atom_and[OF w\<beta>]]) (simp add: frz_name_fresh)
+    moreover have "?S, E \<turnstile> project (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same)"
+      by (rule "1.IH"(3)[OF share refl refl wty_frz_atom_and[OF w\<gamma>]]) (simp add: frz_name_fresh)
+    ultimately show ?thesis
+      using share "1.IH"(1)[OF share refl refl w\<alpha>]
+      by (auto simp: Let_def nfv_project intro!: wty_formula.Let[where E'=E] wty_formula.Or)
+  next
+    case other
+    with "1.IH"(4-) w\<alpha> w\<beta> w\<gamma> show ?thesis
+      by (auto simp: Let_def intro!: wty_formula.intros)
+  qed
 next
   case (2 \<alpha> \<beta> I \<gamma> t)
   from "2.prems" have w\<alpha>: "S, E \<turnstile> project \<alpha>" and w\<beta>: "S, E \<turnstile> project \<beta>"
     and w\<gamma>: "S, E \<turnstile> project \<gamma>"
     by auto
   show ?case
-  proof (cases "prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>")
+  proof (cases "(prop_cond sh \<alpha> \<beta> \<or> prop_cond sh \<alpha> \<gamma>) \<and> frz_ok sh \<alpha> (Release \<beta> I \<gamma>)")
     case True
     let ?q = "frz_name [\<alpha>, \<beta>, \<gamma>]"
     let ?S = "S((?q, nfv \<alpha>) \<mapsto> tabulate E 0 (nfv \<alpha>))"
@@ -870,7 +926,7 @@ next
     and w\<gamma>: "S, E \<turnstile> project \<gamma>"
     by auto
   show ?case
-  proof (cases "prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>")
+  proof (cases "(prop_cond sh \<alpha> \<beta> \<or> prop_cond sh \<alpha> \<gamma>) \<and> frz_ok sh \<alpha> (trig0 sh \<beta> I \<gamma>)")
     case True
     let ?q = "frz_name [\<alpha>, \<beta>, \<gamma>]"
     let ?S = "S((?q, nfv \<alpha>) \<mapsto> tabulate E 0 (nfv \<alpha>))"
@@ -903,39 +959,40 @@ next
   from "6.prems" have w\<alpha>: "S, E \<turnstile> project \<alpha>" and w\<beta>: "S, E \<turnstile> project \<beta>"
     and w\<gamma>: "S, E \<turnstile> project \<gamma>"
     by auto
-  let ?q = "frz_name [\<alpha>, \<beta>, \<gamma>]"
-  let ?S = "S((?q, nfv \<alpha>) \<mapsto> tabulate E 0 (nfv \<alpha>))"
-  consider (a) "prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>"
-    | (b) "\<not> (prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>)" "prop_cond \<alpha> \<gamma> \<and> frz_ok \<alpha>"
-    | (c) "\<not> (prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>)" "\<not> (prop_cond \<alpha> \<gamma> \<and> frz_ok \<alpha>)"
-    by blast
-  then show ?case
-  proof cases
-    case a
-    have w1: "?S, E \<turnstile> project (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same)"
-      by (rule "6.IH"(2)[OF a refl refl refl wty_frz_atom_and[OF w\<beta>]]) (simp add: frz_name_fresh)
-    have w2: "?S, E \<turnstile> project (rewrite sh \<gamma> Same)"
-      by (rule wty_fresh_rewrite[OF "6.IH"(3)[OF a refl refl refl w\<gamma>]]) (simp add: frz_name_fresh)
-    from w1 w2 have body: "?S, E \<turnstile> project (Since (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same) I (rewrite sh \<gamma> Same))"
-      by (auto intro!: wty_formula.intros)
-    have eq: "rewrite sh (And \<alpha> (Since \<beta> I \<gamma>)) t = Frz ?q (rewrite sh \<alpha> Same) (And (frz_atom ?q (nfv \<alpha>)) (Since (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same) I (rewrite sh \<gamma> Same)))"
-      using a by (simp add: Let_def)
+  show ?case
+  proof (cases "prop_cond sh \<alpha> (Since \<beta> I \<gamma>) \<and> frz_ok sh \<alpha> (Since \<beta> I \<gamma>)")
+    case c: True
     show ?thesis
-      unfolding eq by (rule wty_frz_conj_rw[OF "6.IH"(1)[OF a w\<alpha>] body])
+    proof (cases "split_0 sh False \<beta> I \<gamma>")
+      case split: True
+      note IH = "6.IH"(2,3,4)[OF c refl refl refl split refl refl]
+      show ?thesis
+        by (simp only: rewrite.simps(6) c split if_True simp_thms Let_def, rule wty_share2)
+          (use "6.IH"(1)[OF c w\<alpha>] w\<beta> w\<gamma> in \<open>auto intro!: wty_formula.intros wty_strict_since IH\<close>)
+    next
+      case freeze: False
+      let ?q = "frz_name [\<alpha>, \<beta>, \<gamma>]"
+      let ?S = "S((?q, nfv \<alpha>) \<mapsto> tabulate E 0 (nfv \<alpha>))"
+      let ?\<beta>' = "if needs sh \<alpha> \<beta> then rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same else rewrite sh \<beta> Same"
+      have fresh: "(?q, nfv \<alpha>) \<notin> preds (project \<beta>)"
+        by (simp add: frz_name_fresh)
+      have w1: "?S, E \<turnstile> project ?\<beta>'"
+        using "6.IH"(5)[OF c refl refl refl freeze _ wty_frz_atom_and[OF w\<beta> fresh]]
+          "6.IH"(6)[OF c refl refl refl freeze _ wty_formula_fun_upd_fresh[OF w\<beta> fresh]]
+        by (simp del: fun_upd_apply)
+      have w2: "?S, E \<turnstile> project (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same)"
+        by (rule "6.IH"(7)[OF c refl refl refl freeze wty_frz_atom_and[OF w\<gamma>]]) (simp add: frz_name_fresh)
+      from w1 w2 have body: "?S, E \<turnstile> project (Since ?\<beta>' I
+        (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same))"
+        by (auto intro!: wty_formula.intros)
+      have eq: "rewrite sh (And \<alpha> (Since \<beta> I \<gamma>)) t = Frz ?q (rewrite sh \<alpha> Same) (And (frz_atom ?q (nfv \<alpha>)) (Since ?\<beta>' I
+        (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same)))"
+        using c freeze by (simp add: Let_def)
+      show ?thesis
+        unfolding eq by (rule wty_frz_conj_rw[OF "6.IH"(1)[OF c w\<alpha>] body])
+    qed
   next
-    case b
-    have w1: "?S, E \<turnstile> project (rewrite sh \<beta> Same)"
-      by (rule wty_fresh_rewrite[OF "6.IH"(5)[OF b refl refl refl w\<beta>]]) (simp add: frz_name_fresh)
-    have w2: "?S, E \<turnstile> project (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same)"
-      by (rule "6.IH"(6)[OF b refl refl refl wty_frz_atom_and[OF w\<gamma>]]) (simp add: frz_name_fresh)
-    from w1 w2 have body: "?S, E \<turnstile> project (Since (rewrite sh \<beta> Same) I (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same))"
-      by (auto intro!: wty_formula.intros)
-    have eq: "rewrite sh (And \<alpha> (Since \<beta> I \<gamma>)) t = Frz ?q (rewrite sh \<alpha> Same) (And (frz_atom ?q (nfv \<alpha>)) (Since (rewrite sh \<beta> Same) I (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same)))"
-      using b by (simp add: Let_def)
-    show ?thesis
-      unfolding eq by (rule wty_frz_conj_rw[OF "6.IH"(4)[OF b w\<alpha>] body])
-  next
-    case c
+    case False
     with 6 w\<alpha> w\<beta> w\<gamma> show ?thesis
       by (auto intro!: wty_formula.intros)
   qed
@@ -944,46 +1001,47 @@ next
   from "7.prems" have w\<alpha>: "S, E \<turnstile> project \<alpha>" and w\<beta>: "S, E \<turnstile> project \<beta>"
     and w\<gamma>: "S, E \<turnstile> project \<gamma>"
     by auto
-  let ?q = "frz_name [\<alpha>, \<beta>, \<gamma>]"
-  let ?S = "S((?q, nfv \<alpha>) \<mapsto> tabulate E 0 (nfv \<alpha>))"
-  consider (a) "prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>"
-    | (b) "\<not> (prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>)" "prop_cond \<alpha> \<gamma> \<and> frz_ok \<alpha>"
-    | (c) "\<not> (prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>)" "\<not> (prop_cond \<alpha> \<gamma> \<and> frz_ok \<alpha>)"
-    by blast
-  then show ?case
-  proof cases
-    case a
-    have w1: "?S, E \<turnstile> project (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same)"
-      by (rule "7.IH"(2)[OF a refl refl refl wty_frz_atom_and[OF w\<beta>]]) (simp add: frz_name_fresh)
-    have w2: "?S, E \<turnstile> project (rewrite sh \<gamma> Same)"
-      by (rule wty_fresh_rewrite[OF "7.IH"(3)[OF a refl refl refl w\<gamma>]]) (simp add: frz_name_fresh)
-    from w1 w2 have body: "?S, E \<turnstile> project (Until (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same) I (rewrite sh \<gamma> Same))"
-      by (auto intro!: wty_formula.intros)
-    have eq: "rewrite sh (And \<alpha> (Until \<beta> I \<gamma>)) t = Frz ?q (rewrite sh \<alpha> Same) (And (frz_atom ?q (nfv \<alpha>)) (Until (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same) I (rewrite sh \<gamma> Same)))"
-      using a by (simp add: Let_def)
+  show ?case
+  proof (cases "prop_cond sh \<alpha> (Until \<beta> I \<gamma>) \<and> frz_ok sh \<alpha> (Until \<beta> I \<gamma>)")
+    case c: True
     show ?thesis
-      unfolding eq by (rule wty_frz_conj_rw[OF "7.IH"(1)[OF a w\<alpha>] body])
+    proof (cases "split_0 sh True \<beta> I \<gamma>")
+      case split: True
+      note IH = "7.IH"(2,3,4)[OF c refl refl refl split refl refl]
+      show ?thesis
+        by (simp only: rewrite.simps(7) c split if_True simp_thms Let_def, rule wty_share2)
+          (use "7.IH"(1)[OF c w\<alpha>] w\<beta> w\<gamma> in \<open>auto intro!: wty_formula.intros IH\<close>)
+    next
+      case freeze: False
+      let ?q = "frz_name [\<alpha>, \<beta>, \<gamma>]"
+      let ?S = "S((?q, nfv \<alpha>) \<mapsto> tabulate E 0 (nfv \<alpha>))"
+      let ?\<beta>' = "if needs sh \<alpha> \<beta> then rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same else rewrite sh \<beta> Same"
+      have fresh: "(?q, nfv \<alpha>) \<notin> preds (project \<beta>)"
+        by (simp add: frz_name_fresh)
+      have w1: "?S, E \<turnstile> project ?\<beta>'"
+        using "7.IH"(5)[OF c refl refl refl freeze _ wty_frz_atom_and[OF w\<beta> fresh]]
+          "7.IH"(6)[OF c refl refl refl freeze _ wty_formula_fun_upd_fresh[OF w\<beta> fresh]]
+        by (simp del: fun_upd_apply)
+      have w2: "?S, E \<turnstile> project (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same)"
+        by (rule "7.IH"(7)[OF c refl refl refl freeze wty_frz_atom_and[OF w\<gamma>]]) (simp add: frz_name_fresh)
+      from w1 w2 have body: "?S, E \<turnstile> project (Until ?\<beta>' I
+        (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same))"
+        by (auto intro!: wty_formula.intros)
+      have eq: "rewrite sh (And \<alpha> (Until \<beta> I \<gamma>)) t = Frz ?q (rewrite sh \<alpha> Same) (And (frz_atom ?q (nfv \<alpha>)) (Until ?\<beta>' I
+        (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same)))"
+        using c freeze by (simp add: Let_def)
+      show ?thesis
+        unfolding eq by (rule wty_frz_conj_rw[OF "7.IH"(1)[OF c w\<alpha>] body])
+    qed
   next
-    case b
-    have w1: "?S, E \<turnstile> project (rewrite sh \<beta> Same)"
-      by (rule wty_fresh_rewrite[OF "7.IH"(5)[OF b refl refl refl w\<beta>]]) (simp add: frz_name_fresh)
-    have w2: "?S, E \<turnstile> project (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same)"
-      by (rule "7.IH"(6)[OF b refl refl refl wty_frz_atom_and[OF w\<gamma>]]) (simp add: frz_name_fresh)
-    from w1 w2 have body: "?S, E \<turnstile> project (Until (rewrite sh \<beta> Same) I (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same))"
-      by (auto intro!: wty_formula.intros)
-    have eq: "rewrite sh (And \<alpha> (Until \<beta> I \<gamma>)) t = Frz ?q (rewrite sh \<alpha> Same) (And (frz_atom ?q (nfv \<alpha>)) (Until (rewrite sh \<beta> Same) I (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<gamma>) Same)))"
-      using b by (simp add: Let_def)
-    show ?thesis
-      unfolding eq by (rule wty_frz_conj_rw[OF "7.IH"(4)[OF b w\<alpha>] body])
-  next
-    case c
+    case False
     with 7 w\<alpha> w\<beta> w\<gamma> show ?thesis
       by (auto intro!: wty_formula.intros)
   qed
 next
   case (8 \<alpha> I \<beta> t)
   show ?case
-  proof (cases "prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>")
+  proof (cases "prop_cond sh \<alpha> \<beta> \<and> frz_ok sh \<alpha> (Once I \<beta>)")
     case True
     let ?q = "frz_name [\<alpha>, \<beta>]"
     let ?S = "S((?q, nfv \<alpha>) \<mapsto> tabulate E 0 (nfv \<alpha>))"
@@ -1005,7 +1063,7 @@ next
 next
   case (9 \<alpha> I \<beta> t)
   show ?case
-  proof (cases "prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>")
+  proof (cases "prop_cond sh \<alpha> \<beta> \<and> frz_ok sh \<alpha> (Eventually I \<beta>)")
     case True
     let ?q = "frz_name [\<alpha>, \<beta>]"
     let ?S = "S((?q, nfv \<alpha>) \<mapsto> tabulate E 0 (nfv \<alpha>))"
@@ -1027,7 +1085,7 @@ next
 next
   case (10 \<alpha> I \<beta> t)
   show ?case
-  proof (cases "prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>")
+  proof (cases "prop_cond sh \<alpha> \<beta> \<and> frz_ok sh \<alpha> (Historically I \<beta>)")
     case True
     let ?q = "frz_name [\<alpha>, \<beta>]"
     let ?S = "S((?q, nfv \<alpha>) \<mapsto> tabulate E 0 (nfv \<alpha>))"
@@ -1049,7 +1107,7 @@ next
 next
   case (11 \<alpha> I \<beta> t)
   show ?case
-  proof (cases "prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>")
+  proof (cases "prop_cond sh \<alpha> \<beta> \<and> frz_ok sh \<alpha> (Always I \<beta>)")
     case True
     let ?q = "frz_name [\<alpha>, \<beta>]"
     let ?S = "S((?q, nfv \<alpha>) \<mapsto> tabulate E 0 (nfv \<alpha>))"
@@ -1069,131 +1127,83 @@ next
       by (auto simp: always_def eventually_def intro!: wty_formula.intros)
   qed
 next
-  case (14 \<alpha> \<gamma> I \<beta> t)
-  from "14.prems" have w\<alpha>: "S, E \<turnstile> project \<alpha>" and w\<beta>: "S, E \<turnstile> project \<beta>"
-    and w\<gamma>: "S, E \<turnstile> project \<gamma>"
+  case (14 \<phi> I \<psi> t)
+  from "14.prems" have w\<phi>: "S, E \<turnstile> project \<phi>" and w\<psi>: "S, E \<turnstile> project \<psi>"
     by auto
-  let ?q = "frz_name [\<alpha>, \<gamma>, \<beta>]"
-  consider (a) "t = Same \<and> \<not> mem I 0 \<and> prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>"
-    | (b) "\<not> (t = Same \<and> \<not> mem I 0 \<and> prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>)"
-      "t = Same \<and> \<not> mem I 0 \<and> prop_cond \<gamma> \<beta> \<and> frz_ok \<gamma>"
-    | (c) "\<not> (t = Same \<and> \<not> mem I 0 \<and> prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>)"
-      "\<not> (t = Same \<and> \<not> mem I 0 \<and> prop_cond \<gamma> \<beta> \<and> frz_ok \<gamma>)"
+  let ?q = "frz_name [\<phi>, \<psi>]"
+  let ?\<chi> = "Since \<phi> I \<psi>"
+  have g: "S((?q, n) \<mapsto> tabulate E 0 n), E \<turnstile> project (frz_atom ?q n)" for n
+    by (rule wty_frz_atom) simp
+  have fresh: "S((?q, n) \<mapsto> x), E \<turnstile> project \<phi>" "S((?q, n) \<mapsto> x), E \<turnstile> project \<psi>" for n x
+    by (rule wty_formula_fun_upd_fresh[OF w\<phi>] wty_formula_fun_upd_fresh[OF w\<psi>], simp add: frz_name_fresh)+
+  consider (r_share) "right_push sh ?\<chi> I \<phi> \<psi>" "shareable sh \<phi>"
+    | (r_copy) "right_push sh ?\<chi> I \<phi> \<psi>" "\<not> shareable sh \<phi>"
+    | (l_share) "\<not> right_push sh ?\<chi> I \<phi> \<psi>" "left_push sh \<phi> I \<psi>" "shareable sh \<psi>"
+    | (l_copy) "\<not> right_push sh ?\<chi> I \<phi> \<psi>" "left_push sh \<phi> I \<psi>" "\<not> shareable sh \<psi>"
+    | (none) "\<not> right_push sh ?\<chi> I \<phi> \<psi>" "\<not> left_push sh \<phi> I \<psi>"
     by blast
   then show ?case
   proof cases
-    case a
-    let ?qa = "frz_atom ?q (nfv \<alpha>)"
-    let ?S = "S((?q, nfv \<alpha>) \<mapsto> tabulate E 0 (nfv \<alpha>))"
-    have w\<alpha>': "S, E \<turnstile> project (rewrite sh \<alpha> Same)"
-      by (rule "14.IH"(1)[OF a w\<alpha>])
-    show ?thesis
-    proof (cases "sh \<and> shareable (rewrite sh \<alpha> Same)")
-      case True
-      let ?p = "frz_name [?qa, \<alpha>, \<gamma>, \<beta>]"
-      let ?pa = "frz_atom ?p (nfv \<alpha>)"
-      let ?S1 = "S((?p, nfv \<alpha>) \<mapsto> tabulate E 0 (nfv \<alpha>))"
-      let ?S2 = "?S1((?q, nfv \<alpha>) \<mapsto> tabulate E 0 (nfv \<alpha>))"
-      have pq: "(?p, nfv \<alpha>) \<noteq> (?q, nfv \<alpha>)"
-        using frz_name_atom_neq by simp
-      have pa: "?S2, E \<turnstile> project ?pa" "?S1, E \<turnstile> project ?pa"
-        using pq by (auto intro!: wty_frz_atom)
-      have g: "?S2, E \<turnstile> project \<gamma>"
-        by (intro wty_formula_fun_upd_fresh w\<gamma>) (simp_all add: frz_name_fresh)
-      have b: "?S1, E \<turnstile> project \<beta>"
-        by (intro wty_formula_fun_upd_fresh w\<beta>) (simp add: frz_name_fresh)
-      have w1: "?S2, E \<turnstile> project (rewrite sh (And ?pa \<gamma>) Same)"
-        by (rule "14.IH"(3)[OF a refl refl refl refl True refl refl]) (simp only: project.simps; rule wty_formula.And[OF pa(1) g])
-      have w2: "?S2, E \<turnstile> project (rewrite sh (And ?qa \<beta>) Same)"
-        by (rule "14.IH"(2)[OF a refl refl refl wty_frz_atom_and[OF b]]) (simp add: frz_name_fresh)
-      have "?S1, E \<turnstile> project (Frz ?q ?pa (Since (rewrite sh (And ?pa \<gamma>) Same) I (rewrite sh (And ?qa \<beta>) Same)))"
-        unfolding project.simps
-        by (rule wty_formula.Frz[where E'=E, OF pa(2)]) (use w1 w2 in \<open>auto simp: nfv_project intro!: wty_formula.Since\<close>)
-      then show ?thesis
-        unfolding rewrite_Since_frz_sh[OF a True] by (intro wty_share w\<alpha>') simp
-    next
-      case False
-      have w1: "?S, E \<turnstile> project (rewrite sh (And ?qa \<beta>) Same)"
-        by (rule "14.IH"(2)[OF a refl refl refl wty_frz_atom_and[OF w\<beta>]]) (simp add: frz_name_fresh)
-      have w2: "?S, E \<turnstile> project (rewrite sh (And \<alpha> \<gamma>) Same)"
-        by (rule wty_fresh_rewrite[OF "14.IH"(4)[OF a refl refl refl refl False]])
-          (auto simp: frz_name_fresh intro!: wty_formula.And w\<alpha> w\<gamma>)
-      from w1 w2 show ?thesis
-        unfolding rewrite_Since_frz[OF a False] using w\<alpha>'
-        by (auto simp: nfv_project intro!: wty_formula.Frz[where E'=E] wty_formula.Since)
-    qed
+    case r_share
+    have "S((?q, nfv \<phi>) \<mapsto> tabulate E 0 (nfv \<phi>)), E \<turnstile>
+        project (rewrite sh (And (Next all (frz_atom ?q (nfv \<phi>))) \<psi>) Same)"
+      by (rule "14.IH"(2)[OF r_share refl refl]) (auto intro!: wty_formula.intros g fresh simp del: fun_upd_apply)
+    then show ?thesis
+      using r_share "14.IH"(1)[OF r_share refl refl w\<phi>] g
+      by (auto simp: rewrite.simps(14) Let_def nfv_project intro!: wty_formula.Let[where E'=E] wty_formula.Since)
   next
-    case b
-    let ?qg = "frz_atom ?q (nfv \<gamma>)"
-    let ?S = "S((?q, nfv \<gamma>) \<mapsto> tabulate E 0 (nfv \<gamma>))"
-    have w\<gamma>': "S, E \<turnstile> project (rewrite sh \<gamma> Same)"
-      by (rule "14.IH"(5)[OF b w\<gamma>])
+    case r_copy
     show ?thesis
-    proof (cases "sh \<and> shareable (rewrite sh \<gamma> Same)")
-      case True
-      let ?p = "frz_name [?qg, \<alpha>, \<gamma>, \<beta>]"
-      let ?pg = "frz_atom ?p (nfv \<gamma>)"
-      let ?S1 = "S((?p, nfv \<gamma>) \<mapsto> tabulate E 0 (nfv \<gamma>))"
-      let ?S2 = "?S1((?q, nfv \<gamma>) \<mapsto> tabulate E 0 (nfv \<gamma>))"
-      have pq: "(?p, nfv \<gamma>) \<noteq> (?q, nfv \<gamma>)"
-        using frz_name_atom_neq by simp
-      have pg: "?S2, E \<turnstile> project ?pg" "?S1, E \<turnstile> project ?pg"
-        using pq by (auto intro!: wty_frz_atom)
-      have a: "?S2, E \<turnstile> project \<alpha>"
-        by (intro wty_formula_fun_upd_fresh w\<alpha>) (simp_all add: frz_name_fresh)
-      have b': "?S1, E \<turnstile> project \<beta>"
-        by (intro wty_formula_fun_upd_fresh w\<beta>) (simp add: frz_name_fresh)
-      have w1: "?S2, E \<turnstile> project (rewrite sh (And \<alpha> ?pg) Same)"
-        by (rule "14.IH"(7)[OF b refl refl refl refl True refl refl]) (simp only: project.simps; rule wty_formula.And[OF a pg(1)])
-      have w2: "?S2, E \<turnstile> project (rewrite sh (And ?qg \<beta>) Same)"
-        by (rule "14.IH"(6)[OF b refl refl refl wty_frz_atom_and[OF b']]) (simp add: frz_name_fresh)
-      have "?S1, E \<turnstile> project (Frz ?q ?pg (Since (rewrite sh (And \<alpha> ?pg) Same) I (rewrite sh (And ?qg \<beta>) Same)))"
-        unfolding project.simps
-        by (rule wty_formula.Frz[where E'=E, OF pg(2)]) (use w1 w2 in \<open>auto simp: nfv_project intro!: wty_formula.Since\<close>)
-      then show ?thesis
-        unfolding rewrite_Since_frz2_sh[OF b True] by (intro wty_share w\<gamma>') simp
-    next
-      case False
-      have w1: "?S, E \<turnstile> project (rewrite sh (And ?qg \<beta>) Same)"
-        by (rule "14.IH"(6)[OF b refl refl refl wty_frz_atom_and[OF w\<beta>]]) (simp add: frz_name_fresh)
-      have w2: "?S, E \<turnstile> project (rewrite sh (And \<alpha> \<gamma>) Same)"
-        by (rule wty_fresh_rewrite[OF "14.IH"(8)[OF b refl refl refl refl False]])
-          (auto simp: frz_name_fresh intro!: wty_formula.And w\<alpha> w\<gamma>)
-      from w1 w2 show ?thesis
-        unfolding rewrite_Since_frz2[OF b False] using w\<gamma>'
-        by (auto simp: nfv_project intro!: wty_formula.Frz[where E'=E] wty_formula.Since)
-    qed
+      using r_copy "14.IH"(3)[OF r_copy w\<phi>]
+        "14.IH"(4)[OF r_copy, of S E] w\<psi> wty_guard[OF w\<phi>, of sh]
+      by (auto simp: rewrite.simps(14) intro!: wty_formula.intros)
   next
-    case c
-    have wl: "S, E \<turnstile> project (rewrite sh (And \<alpha> \<gamma>) Same)"
-      using "14.IH"(9)[OF c] w\<alpha> w\<gamma> by (auto intro!: wty_formula.intros)
-    show ?thesis
-      unfolding rewrite_Since_nofrz[OF c]
-      using wl w\<alpha> w\<beta> w\<gamma>
-      by (cases t) (auto simp: once_def intro!: wty_formula.intros "14.IH"(10-12)[OF c refl])
+    case l_share
+    have "S((?q, nfv \<psi>) \<mapsto> tabulate E 0 (nfv \<psi>)), E \<turnstile>
+        project (rewrite sh (And (Once (init_ivl I) (frz_atom ?q (nfv \<psi>))) \<phi>) Same)"
+      by (rule "14.IH"(6)[OF l_share refl refl]) (auto simp: once_def intro!: wty_formula.intros g fresh simp del: fun_upd_apply)
+    then show ?thesis
+      using l_share "14.IH"(5)[OF l_share refl refl w\<psi>] g
+      by (auto simp: rewrite.simps(14) Let_def nfv_project intro!: wty_formula.Let[where E'=E] wty_formula.Since)
+  next
+    case l_copy
+    have "S, E \<turnstile> project (rewrite sh (And (Once (init_ivl I) (guard sh (rr sh True \<psi> - rr sh True \<phi>) \<psi>)) \<phi>) Same)"
+      by (rule "14.IH"(7)[OF l_copy]) (auto simp: once_def intro!: wty_formula.intros wty_guard w\<phi> w\<psi>)
+    then show ?thesis
+      using l_copy "14.IH"(8)[OF l_copy w\<psi>] by (auto simp: rewrite.simps(14) intro!: wty_formula.intros)
+  next
+    case none
+    then show ?thesis
+      using "14.IH"(9,10) w\<phi> w\<psi> by (auto simp: rewrite.simps(14) intro!: wty_formula.intros)
   qed
 next
   case (5 \<alpha> \<beta> t)
   from "5.prems" have w\<alpha>: "S, E \<turnstile> project \<alpha>" and w\<beta>: "S, E \<turnstile> project \<beta>"
     by auto
-  show ?case
-  proof (cases "prop_cond \<alpha> \<beta>")
-    case True
+  let ?q = "frz_name [\<alpha>, \<beta>]"
+  let ?S = "S((?q, nfv \<alpha>) \<mapsto> tabulate E 0 (nfv \<alpha>))"
+  consider (share) "prop_cond sh \<alpha> \<beta>" "shareable sh \<alpha>"
+    | (other) "prop_cond sh \<alpha> \<beta> \<longrightarrow> \<not> shareable sh \<alpha>"
+    by blast
+  then show ?case
+  proof cases
+    case share
+    have "?S, E \<turnstile> project (rewrite sh (And (frz_atom ?q (nfv \<alpha>)) \<beta>) Same)"
+      by (rule "5.IH"(2)[OF share refl refl wty_frz_atom_and[OF w\<beta>]]) (simp add: frz_name_fresh)
     then show ?thesis
-      using "5.IH"(1)[OF True w\<alpha>] "5.IH"(2)[OF True, unfolded project.simps, OF wty_formula.And[OF w\<alpha> w\<beta>]]
-      by (auto intro!: wty_formula.intros)
+      using share "5.IH"(1)[OF share refl refl w\<alpha>]
+      by (auto simp: Let_def nfv_project intro!: wty_formula.Let[where E'=E] wty_formula.And wty_formula.Neg wty_frz_atom)
   next
-    case False
-    then show ?thesis
-      using "5.IH"(3)[OF False w\<alpha>] "5.IH"(4)[OF False refl w\<beta>]
-      by (auto intro!: wty_formula.intros)
+    case other
+    with "5.IH"(3-) w\<alpha> w\<beta> show ?thesis
+      by (auto simp: Let_def intro!: wty_formula.intros)
   qed
 next
   case (12 \<alpha> I \<beta> t)
   from "12.prems" have w\<alpha>: "S, E \<turnstile> project \<alpha>" and w\<beta>: "S, E \<turnstile> project \<beta>"
     by auto
   show ?case
-  proof (cases "prop_cond \<alpha> \<beta>")
+  proof (cases "prop_cond sh \<alpha> \<beta>")
     case True
     then show ?thesis
       using "12.IH"(1)[OF True w\<alpha>] "12.IH"(3)[OF True w\<beta>]
@@ -1209,7 +1219,7 @@ next
   from "13.prems" have w\<alpha>: "S, E \<turnstile> project \<alpha>" and w\<beta>: "S, E \<turnstile> project \<beta>"
     by auto
   show ?case
-  proof (cases "prop_cond \<alpha> \<beta>")
+  proof (cases "prop_cond sh \<alpha> \<beta>")
     case True
     then show ?thesis
       using "13.IH"(1)[OF True w\<alpha>] "13.IH"(3)[OF True w\<beta>]
@@ -1221,168 +1231,152 @@ next
       by (auto intro!: wty_formula.intros)
   qed
 next
-  case (15 \<alpha> \<gamma> I \<beta> t)
-  from "15.prems" have w\<alpha>: "S, E \<turnstile> project \<alpha>" and w\<beta>: "S, E \<turnstile> project \<beta>"
-    and w\<gamma>: "S, E \<turnstile> project \<gamma>"
-    by (cases t; auto)+
-  have wl: "S, E \<turnstile> project (rewrite sh (And \<alpha> \<gamma>) Same)"
-    using "15.IH"(1) w\<alpha> w\<gamma> by (auto intro!: wty_formula.intros)
-  show ?case
-    using wl w\<alpha> w\<beta> w\<gamma>
-    by (cases t) (auto simp: Let_def once_def intro!: wty_formula.intros "15.IH"(2-4))
+  case (15 \<phi> I \<psi> t)
+  from "15.prems" have w\<phi>: "S, E \<turnstile> project \<phi>" and w\<psi>: "S, E \<turnstile> project \<psi>"
+    by auto
+  let ?q = "frz_name [\<phi>, \<psi>]"
+  let ?\<chi> = "Until \<phi> I \<psi>"
+  have g: "S((?q, n) \<mapsto> tabulate E 0 n), E \<turnstile> project (frz_atom ?q n)" for n
+    by (rule wty_frz_atom) simp
+  have fresh: "S((?q, n) \<mapsto> x), E \<turnstile> project \<phi>" "S((?q, n) \<mapsto> x), E \<turnstile> project \<psi>" for n x
+    by (rule wty_formula_fun_upd_fresh[OF w\<phi>] wty_formula_fun_upd_fresh[OF w\<psi>], simp add: frz_name_fresh)+
+  consider (r_share) "right_push sh ?\<chi> I \<phi> \<psi>" "shareable sh \<phi>"
+    | (r_copy) "right_push sh ?\<chi> I \<phi> \<psi>" "\<not> shareable sh \<phi>"
+    | (none) "\<not> right_push sh ?\<chi> I \<phi> \<psi>"
+    by blast
+  then show ?case
+  proof cases
+    case r_share
+    have "S((?q, nfv \<phi>) \<mapsto> tabulate E 0 (nfv \<phi>)), E \<turnstile>
+        project (rewrite sh (And (Prev all (frz_atom ?q (nfv \<phi>))) \<psi>) Same)"
+      by (rule "15.IH"(2)[OF r_share refl refl]) (auto intro!: wty_formula.intros g fresh simp del: fun_upd_apply)
+    then show ?thesis
+      using r_share "15.IH"(1)[OF r_share refl refl w\<phi>] g
+      by (auto simp: rewrite.simps(15) Let_def nfv_project intro!: wty_formula.Let[where E'=E] wty_formula.Until)
+  next
+    case r_copy
+    show ?thesis
+      using r_copy "15.IH"(3)[OF r_copy w\<phi>]
+        "15.IH"(4)[OF r_copy, of S E] w\<psi> wty_guard[OF w\<phi>, of sh]
+      by (auto simp: rewrite.simps(15) intro!: wty_formula.intros)
+  next
+    case none
+    then show ?thesis
+      using "15.IH"(5,6) w\<phi> w\<psi> by (auto simp: rewrite.simps(15) intro!: wty_formula.intros)
+  qed
 next
-  case (18 l \<beta> \<gamma>1 \<gamma>2)
-  from "18.prems" have "S, E \<turnstile> project l" "S, E \<turnstile> project \<beta>"
+  case (16 l \<beta> \<gamma>1 \<gamma>2)
+  from "16.prems" have w: "S, E \<turnstile> project l" "S, E \<turnstile> project \<beta>"
     "S, E \<turnstile> project \<gamma>1" "S, E \<turnstile> project \<gamma>2"
     by auto
-  then show ?case
-    by (auto intro!: "18.IH" wty_formula.intros)
+  show ?case
+  proof (cases "prop_cond sh (And l \<beta>) (Or \<gamma>1 \<gamma>2)")
+    case True
+    show ?thesis
+      by (subst rewrite.simps, simp only: True if_True, rule "16.IH"(1)[OF True]) (auto intro!: wty_formula.intros w)
+  next
+    case False
+    show ?thesis
+      by (subst rewrite.simps, simp only: False if_False, rule "16.IH"(2)[OF False]) (auto intro!: wty_formula.intros w)
+  qed
 next
-  case (35 I r t)
+  case (31 I r t)
   then show ?case
     by (force simp: regex.pred_map intro!: wty_formula.MatchF elim: regex.pred_mono_strong)
 next
-  case (36 I r t)
+  case (32 I r t)
   then show ?case
     by (force simp: regex.pred_map intro!: wty_formula.MatchP elim: regex.pred_mono_strong)
 next
-  case (37 \<phi>s t)
+  case (33 \<phi>s t)
   then show ?case
     by (auto intro!: wty_formula.Ands)
 next
-  case ("20_10" \<phi>s I r)
-  from "20_10.prems" have wr: "S, E \<turnstile> project r" and w\<phi>s: "\<forall>\<phi>\<in>set \<phi>s. S, E \<turnstile> project \<phi>"
-    by auto
-  have "S, E \<turnstile> project (rewrite sh (Ands \<phi>s) Same)"
-    by (rule "20_10.IH"(2)) (use w\<phi>s in \<open>auto intro!: wty_formula.Ands\<close>)
+  case ("18_2" l v va vb)
   then show ?case
-    using "20_10.IH"(1)[OF wr] by (auto intro!: wty_formula.intros)
+    by (simp only: rewrite.simps wty_conj_ord project.simps) (blast intro: wty_formula.intros)
 next
-  case ("21_10" \<phi>s I r)
-  from "21_10.prems" have wr: "S, E \<turnstile> project r" and w\<phi>s: "\<forall>\<phi>\<in>set \<phi>s. S, E \<turnstile> project \<phi>"
-    by auto
-  have "S, E \<turnstile> project (rewrite sh (Ands \<phi>s) Same)"
-    by (rule "21_10.IH"(2)) (use w\<phi>s in \<open>auto intro!: wty_formula.Ands\<close>)
+  case ("18_3" l v va vb)
   then show ?case
-    using "21_10.IH"(1)[OF wr] by (auto intro!: wty_formula.intros)
+    by (simp only: rewrite.simps wty_conj_ord project.simps) (blast intro: wty_formula.intros)
 next
-  case ("20_2" v va vb I r)
+  case ("18_4" l v va vb)
   then show ?case
-    by (simp only: rewrite.simps project.simps) (blast intro: wty_formula.intros)
+    by (simp only: rewrite.simps wty_conj_ord project.simps) (blast intro: wty_formula.intros)
 next
-  case ("20_3" v va vb I r)
+  case ("18_13" l v va vb)
   then show ?case
-    by (simp only: rewrite.simps project.simps) (blast intro: wty_formula.intros)
+    by (simp only: rewrite.simps wty_conj_ord project.simps) (blast intro: wty_formula.intros)
 next
-  case ("20_4" v va vb I r)
-  then show ?case
-    by (simp only: rewrite.simps project.simps) (blast intro: wty_formula.intros)
-next
-  case ("20_25" v va vb I r)
-  then show ?case
-    by (simp only: rewrite.simps project.simps) (blast intro: wty_formula.intros)
-next
-  case ("21_2" v va vb I r)
-  then show ?case
-    by (simp only: rewrite.simps project.simps) (blast intro: wty_formula.intros)
-next
-  case ("21_3" v va vb I r)
-  then show ?case
-    by (simp only: rewrite.simps project.simps) (blast intro: wty_formula.intros)
-next
-  case ("21_4" v va vb I r)
-  then show ?case
-    by (simp only: rewrite.simps project.simps) (blast intro: wty_formula.intros)
-next
-  case ("21_25" v va vb I r)
-  then show ?case
-    by (simp only: rewrite.simps project.simps) (blast intro: wty_formula.intros)
-next
-  case ("22_2" l v va vb)
-  then show ?case
-    by (simp only: rewrite.simps project.simps) (blast intro: wty_formula.intros)
-next
-  case ("22_3" l v va vb)
-  then show ?case
-    by (simp only: rewrite.simps project.simps) (blast intro: wty_formula.intros)
-next
-  case ("22_4" l v va vb)
-  then show ?case
-    by (simp only: rewrite.simps project.simps) (blast intro: wty_formula.intros)
-next
-  case ("22_13" l v va vb)
-  then show ?case
-    by (simp only: rewrite.simps project.simps) (blast intro: wty_formula.intros)
-next
-  case (38 p \<phi> \<psi> t)
+  case (34 p \<phi> \<psi> t)
   let ?\<phi>' = "if repairable (Formula.Let p (project \<phi>) Formula.TT) then rewrite sh \<phi> Same else \<phi>"
   let ?\<psi>' = "if repairable (project \<psi>) then rewrite sh \<psi> Same else \<psi>"
-  from "38.prems" obtain E' where w\<phi>: "S, E' \<turnstile> project \<phi>"
+  from "34.prems" obtain E' where w\<phi>: "S, E' \<turnstile> project \<phi>"
     and w\<psi>: "S((p, nfv \<phi>) \<mapsto> tabulate E' 0 (nfv \<phi>)), E \<turnstile> project \<psi>"
     by (auto simp: nfv_project)
   have n: "nfv ?\<phi>' = nfv \<phi>"
     by simp
   have "S, E' \<turnstile> project ?\<phi>'"
-    using w\<phi> "38.IH"(1)[OF _ w\<phi>] by (simp only: split: if_split) blast
+    using w\<phi> "34.IH"(1)[OF _ w\<phi>] by (simp only: split: if_split) blast
   moreover have "S((p, nfv \<phi>) \<mapsto> tabulate E' 0 (nfv \<phi>)), E \<turnstile> project ?\<psi>'"
-    using w\<psi> "38.IH"(2)[OF _ w\<psi>] by (simp only: split: if_split) blast
+    using w\<psi> "34.IH"(2)[OF _ w\<psi>] by (simp only: split: if_split) blast
   ultimately show ?case
     unfolding rewrite.simps project.simps
     by (intro wty_formula.Let[where E'=E']) (simp_all only: nfv_project n)
 next
-  case (39 p \<phi> \<psi> t)
+  case (35 p \<phi> \<psi> t)
   let ?\<phi>' = "if repairable (Formula.Frz p (project \<phi>) Formula.TT) then rewrite sh \<phi> Same else \<phi>"
   let ?\<psi>' = "if repairable (project \<psi>) then rewrite sh \<psi> Same else \<psi>"
-  from "39.prems" obtain E' where w\<phi>: "S, E' \<turnstile> project \<phi>"
+  from "35.prems" obtain E' where w\<phi>: "S, E' \<turnstile> project \<phi>"
     and w\<psi>: "S((p, nfv \<phi>) \<mapsto> tabulate E' 0 (nfv \<phi>)), E \<turnstile> project \<psi>"
     by (auto simp: nfv_project)
   have n: "nfv ?\<phi>' = nfv \<phi>"
     by simp
   have "S, E' \<turnstile> project ?\<phi>'"
-    using w\<phi> "39.IH"(1)[OF _ w\<phi>] by (simp only: split: if_split) blast
+    using w\<phi> "35.IH"(1)[OF _ w\<phi>] by (simp only: split: if_split) blast
   moreover have "S((p, nfv \<phi>) \<mapsto> tabulate E' 0 (nfv \<phi>)), E \<turnstile> project ?\<psi>'"
-    using w\<psi> "39.IH"(2)[OF _ w\<psi>] by (simp only: split: if_split) blast
+    using w\<psi> "35.IH"(2)[OF _ w\<psi>] by (simp only: split: if_split) blast
   ultimately show ?case
     unfolding rewrite.simps project.simps
     by (intro wty_formula.Frz[where E'=E']) (simp_all only: nfv_project n)
 next
-  case (40 p \<phi> \<psi> t)
+  case (36 p \<phi> \<psi> t)
   let ?\<phi>' = "if repairable (Formula.LetPast p (project \<phi>) Formula.TT) then rewrite sh \<phi> Same else \<phi>"
   let ?\<psi>' = "if repairable (project \<psi>) then rewrite sh \<psi> Same else \<psi>"
-  from "40.prems" obtain E' where w\<phi>: "S((p, nfv \<phi>) \<mapsto> tabulate E' 0 (nfv \<phi>)), E' \<turnstile> project \<phi>"
+  from "36.prems" obtain E' where w\<phi>: "S((p, nfv \<phi>) \<mapsto> tabulate E' 0 (nfv \<phi>)), E' \<turnstile> project \<phi>"
     and w\<psi>: "S((p, nfv \<phi>) \<mapsto> tabulate E' 0 (nfv \<phi>)), E \<turnstile> project \<psi>"
     by (auto simp: nfv_project)
   have n: "nfv ?\<phi>' = nfv \<phi>"
     by simp
   have "S((p, nfv \<phi>) \<mapsto> tabulate E' 0 (nfv \<phi>)), E' \<turnstile> project ?\<phi>'"
-    using w\<phi> "40.IH"(1)[OF _ w\<phi>] by (simp only: split: if_split) blast
+    using w\<phi> "36.IH"(1)[OF _ w\<phi>] by (simp only: split: if_split) blast
   moreover have "S((p, nfv \<phi>) \<mapsto> tabulate E' 0 (nfv \<phi>)), E \<turnstile> project ?\<psi>'"
-    using w\<psi> "40.IH"(2)[OF _ w\<psi>] by (simp only: split: if_split) blast
+    using w\<psi> "36.IH"(2)[OF _ w\<psi>] by (simp only: split: if_split) blast
   ultimately show ?case
     unfolding rewrite.simps project.simps
     by (intro wty_formula.LetPast[where E'=E']) (simp_all only: nfv_project n)
 next
-  case (41 p \<phi> \<psi> t)
+  case (37 p \<phi> \<psi> t)
   let ?\<phi>' = "if repairable (Formula.LetRec p (project \<phi>) Formula.TT) then rewrite sh \<phi> Same else \<phi>"
   let ?\<psi>' = "if repairable (project \<psi>) then rewrite sh \<psi> Same else \<psi>"
-  from "41.prems" obtain E' where w\<phi>: "S((p, nfv \<phi>) \<mapsto> tabulate E' 0 (nfv \<phi>)), E' \<turnstile> project \<phi>"
+  from "37.prems" obtain E' where w\<phi>: "S((p, nfv \<phi>) \<mapsto> tabulate E' 0 (nfv \<phi>)), E' \<turnstile> project \<phi>"
     and w\<psi>: "S((p, nfv \<phi>) \<mapsto> tabulate E' 0 (nfv \<phi>)), E \<turnstile> project \<psi>"
     by (auto simp: nfv_project)
   have n: "nfv ?\<phi>' = nfv \<phi>"
     by simp
   have "S((p, nfv \<phi>) \<mapsto> tabulate E' 0 (nfv \<phi>)), E' \<turnstile> project ?\<phi>'"
-    using w\<phi> "41.IH"(1)[OF _ w\<phi>] by (simp only: split: if_split) blast
+    using w\<phi> "37.IH"(1)[OF _ w\<phi>] by (simp only: split: if_split) blast
   moreover have "S((p, nfv \<phi>) \<mapsto> tabulate E' 0 (nfv \<phi>)), E \<turnstile> project ?\<psi>'"
-    using w\<psi> "41.IH"(2)[OF _ w\<psi>] by (simp only: split: if_split) blast
+    using w\<psi> "37.IH"(2)[OF _ w\<psi>] by (simp only: split: if_split) blast
   ultimately show ?case
     unfolding rewrite.simps project.simps
     by (intro wty_formula.LetRec[where E'=E']) (simp_all only: nfv_project n)
 next
-  case (29 \<phi> I \<psi> t)
-  from "29.prems" have "S, E \<turnstile> project \<phi>" "S, E \<turnstile> project \<psi>"
+  case (25 \<phi> I \<psi> t)
+  from "25.prems" have "S, E \<turnstile> project \<phi>" "S, E \<turnstile> project \<psi>"
     by auto
   then show ?case
-    using "29.IH" by (simp add: wty_trig0)
+    using "25.IH" by (simp add: wty_trig0)
 qed (auto simp: once_def eventually_def always_def historically_def intro!: wty_formula.intros)
 
 lemma wty_project_embed: "S, E \<turnstile> \<phi> \<Longrightarrow> S, E \<turnstile> project (embed \<phi>)"
@@ -1491,15 +1485,16 @@ lemma future_bounded_shiftI_r[simp]: "Safety.future_bounded (project (shiftI_r i
    (auto simp: historically_def always_def list.pred_map regex.pred_map
      elim: list.pred_mono_strong regex.pred_mono_strong)
 
-lemma future_bounded_fix_r[simp]: "Safety.future_bounded (project (fix_r \<phi> t)) = Safety.future_bounded (project \<phi>)"
-  by (induction \<phi> t rule: fix_r.induct) auto
-
 lemma future_bounded_frz_atom[simp]: "Safety.future_bounded (project (frz_atom q n))"
   by (simp add: frz_atom_def)
 
 lemma future_bounded_conj_left[simp]: "Safety.future_bounded (project (conj_left \<gamma> \<beta>)) =
     (Safety.future_bounded (project \<gamma>) \<and> Safety.future_bounded (project \<beta>))"
   by (induction \<gamma> \<beta> rule: conj_left.induct) auto
+
+lemma future_bounded_conj_ord[simp]: "Safety.future_bounded (project (conj_ord \<alpha> \<phi>)) =
+    (Safety.future_bounded (project \<alpha>) \<and> Safety.future_bounded (project \<phi>))"
+  by (auto simp: conj_ord_def)
 
 lemma future_bounded_trig0[simp]: "Safety.future_bounded (project (trig0 sh \<beta> I \<gamma>)) =
     (Safety.future_bounded (project \<beta>) \<and> Safety.future_bounded (project \<gamma>))"
@@ -1513,59 +1508,19 @@ lemma future_bounded_trig_ff[simp]: "Safety.future_bounded (project (trig_ff sh 
     Safety.future_bounded (project (And \<alpha> (Trigger (And \<gamma> \<beta>) I \<gamma>)))"
   by (auto simp: trig_ff_def Let_def)
 
+lemma future_bounded_strict_since[simp]: "Safety.future_bounded (project (strict_since \<phi> I \<psi>)) =
+    (Safety.future_bounded (project \<phi>) \<and> Safety.future_bounded (project \<psi>))"
+  by (auto simp: strict_since_def Let_def)
+
 lemma future_bounded_rewrite: "Safety.future_bounded (project (rewrite sh \<phi> t)) \<Longrightarrow> Safety.future_bounded (project \<phi>)"
 proof (induction \<phi> t rule: rewrite.induct[where sh=sh])
-  case (14 \<alpha> \<gamma> I \<beta> t)
-  consider (a) "t = Same \<and> \<not> mem I 0 \<and> prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>"
-    | (b) "\<not> (t = Same \<and> \<not> mem I 0 \<and> prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>)"
-      "t = Same \<and> \<not> mem I 0 \<and> prop_cond \<gamma> \<beta> \<and> frz_ok \<gamma>"
-    | (c) "\<not> (t = Same \<and> \<not> mem I 0 \<and> prop_cond \<alpha> \<beta> \<and> frz_ok \<alpha>)"
-      "\<not> (t = Same \<and> \<not> mem I 0 \<and> prop_cond \<gamma> \<beta> \<and> frz_ok \<gamma>)"
-    by blast
+  case (14 \<phi> I \<psi> t)
   then show ?case
-  proof cases
-    case a
-    show ?thesis
-    proof (cases "sh \<and> shareable (rewrite sh \<alpha> Same)")
-      case True
-      from "14.prems" show ?thesis
-        unfolding rewrite_Since_frz_sh[OF a True]
-        using "14.IH"(1)[OF a] "14.IH"(2)[OF a refl refl refl] "14.IH"(3)[OF a refl refl refl refl True refl refl]
-        by auto
-    next
-      case False
-      from "14.prems" show ?thesis
-        unfolding rewrite_Since_frz[OF a False]
-        using "14.IH"(1)[OF a] "14.IH"(2)[OF a refl refl refl] "14.IH"(4)[OF a refl refl refl refl False]
-        by auto
-    qed
-  next
-    case b
-    show ?thesis
-    proof (cases "sh \<and> shareable (rewrite sh \<gamma> Same)")
-      case True
-      from "14.prems" show ?thesis
-        unfolding rewrite_Since_frz2_sh[OF b True]
-        using "14.IH"(5)[OF b] "14.IH"(6)[OF b refl refl refl] "14.IH"(7)[OF b refl refl refl refl True refl refl]
-        by auto
-    next
-      case False
-      from "14.prems" show ?thesis
-        unfolding rewrite_Since_frz2[OF b False]
-        using "14.IH"(5)[OF b] "14.IH"(6)[OF b refl refl refl] "14.IH"(8)[OF b refl refl refl refl False]
-        by auto
-    qed
-  next
-    case c
-    from "14.prems" show ?thesis
-      unfolding rewrite_Since_nofrz[OF c]
-      using "14.IH"(9)[OF c] "14.IH"(10-12)[OF c refl]
-      by (cases t) (auto simp: once_def split: if_splits)
-  qed
+    by (auto simp: rewrite.simps(14) Let_def once_def split: if_splits)
 next
-  case (15 \<alpha> \<gamma> I \<beta> t)
+  case (15 \<phi> I \<psi> t)
   then show ?case
-    by (cases t) (auto simp: Let_def split: if_splits)
+    by (auto simp: rewrite.simps(15) Let_def split: if_splits)
 qed (auto simp: Let_def always_def historically_def list.pred_map regex.pred_map repairable_def
       elim: list.pred_mono_strong regex.pred_mono_strong split: if_splits)
 
@@ -1749,7 +1704,7 @@ lemma \<psi>_variant:
   defines "\<phi>' \<equiv> Formula.formula.map_formula (convert_tysym \<circ> check_subst) \<phi>"
   shows "mmonitorable \<psi> \<and> (\<psi> = \<phi>' \<or>
     (\<exists>\<chi>. (\<chi> = normalize \<phi>' \<or> \<chi> = order_conjuncts (normalize \<phi>')) \<and>
-      (\<psi> = \<chi> \<or> \<psi> = dual_since \<chi> \<or> (\<exists>sh. \<psi> = rrewrite sh \<chi>))))"
+      (\<psi> = \<chi> \<or> \<psi> = dual_since \<chi> \<or> \<psi> = rrewrite True (dual_since \<chi>) \<or> \<psi> = rrewrite False \<chi>)))"
   using prepare_\<psi> unfolding \<phi>'_def
   by (auto simp: prepare_verimon_def type_check_\<phi> Let_def dest!: monitorable_variantD
       split: if_splits option.splits)

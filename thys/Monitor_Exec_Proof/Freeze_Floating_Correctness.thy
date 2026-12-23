@@ -142,58 +142,40 @@ next
     using LetRec(2)[of v f v'] by (simp add: Let_def)
 next
   case (Or \<phi> \<psi>)
-  have "Formula.sat \<sigma> V v k (map_vars f \<phi>) = Formula.sat \<sigma> V v' k \<phi>"
-    "Formula.sat \<sigma> V v k (map_vars f \<psi>) = Formula.sat \<sigma> V v' k \<psi>" for k
-    using Or(3) by (intro Or(1,2); simp)+
-  then show ?case
-    by simp
+  show ?case
+    using Or(1,2)[of v f v'] Or(3) by (simp add: ball_Un)
 next
   case (And \<phi> \<psi>)
-  have "Formula.sat \<sigma> V v k (map_vars f \<phi>) = Formula.sat \<sigma> V v' k \<phi>"
-    "Formula.sat \<sigma> V v k (map_vars f \<psi>) = Formula.sat \<sigma> V v' k \<psi>" for k
-    using And(3) by (intro And(1,2); simp)+
-  then show ?case
-    by simp
+  show ?case
+    using And(1,2)[of v f v'] And(3) by (simp add: ball_Un)
 next
   case (Since \<phi> I \<psi>)
-  have "Formula.sat \<sigma> V v k (map_vars f \<phi>) = Formula.sat \<sigma> V v' k \<phi>"
-    "Formula.sat \<sigma> V v k (map_vars f \<psi>) = Formula.sat \<sigma> V v' k \<psi>" for k
-    using Since(3) by (intro Since(1,2); simp)+
-  then show ?case
-    by simp
+  show ?case
+    using Since(1,2)[of v f v'] Since(3) by (simp add: ball_Un)
 next
   case (Until \<phi> I \<psi>)
-  have "Formula.sat \<sigma> V v k (map_vars f \<phi>) = Formula.sat \<sigma> V v' k \<phi>"
-    "Formula.sat \<sigma> V v k (map_vars f \<psi>) = Formula.sat \<sigma> V v' k \<psi>" for k
-    using Until(3) by (intro Until(1,2); simp)+
-  then show ?case
-    by simp
+  show ?case
+    using Until(1,2)[of v f v'] Until(3) by (simp add: ball_Un)
 next
   case (Trigger \<phi> I \<psi>)
-  have "Formula.sat \<sigma> V v k (map_vars f \<phi>) = Formula.sat \<sigma> V v' k \<phi>"
-    "Formula.sat \<sigma> V v k (map_vars f \<psi>) = Formula.sat \<sigma> V v' k \<psi>" for k
-    using Trigger(3) by (intro Trigger(1,2); simp)+
-  then show ?case
-    by simp
+  show ?case
+    using Trigger(1,2)[of v f v'] Trigger(3) by (simp add: ball_Un)
 next
   case (Release \<phi> I \<psi>)
-  have "Formula.sat \<sigma> V v k (map_vars f \<phi>) = Formula.sat \<sigma> V v' k \<phi>"
-    "Formula.sat \<sigma> V v k (map_vars f \<psi>) = Formula.sat \<sigma> V v' k \<psi>" for k
-    using Release(3) by (intro Release(1,2); simp)+
-  then show ?case
-    by simp
+  show ?case
+    using Release(1,2)[of v f v'] Release(3) by (simp add: ball_Un)
 next
   case (Neg \<phi>)
   then show ?case
     using Neg(1)[of v f v'] by simp
 next
   case (Prev I \<phi>)
-  from Prev(1)[of v f v'] Prev(2) show ?case
-    by (simp split: nat.splits)
+  show ?case
+    using Prev(1)[of v f v'] Prev(2) by (simp split: nat.splits)
 next
   case (Next I \<phi>)
-  from Next(1)[of v f v'] Next(2) show ?case
-    by simp
+  show ?case
+    using Next(1)[of v f v'] Next(2) by simp
 next
   case (Ands l)
   then have "\<forall>\<phi>\<in>set l. Formula.sat \<sigma> V v i (map_vars f \<phi>) = Formula.sat \<sigma> V v' i \<phi>"
@@ -276,6 +258,21 @@ proof -
     unfolding var_pos_def using nth_length_takeWhile[of "(\<noteq>) x" vs] by simp
 qed
 
+lemma
+  assumes "vs = sort (Formula.fv_list \<phi>)"
+  shows fv_renumber: "Formula.fv (map_vars (var_pos vs) \<phi>) = {0..<length vs}"
+    and nfv_renumber: "Formula.nfv (map_vars (var_pos vs) \<phi>) = length vs"
+proof -
+  have vs: "distinct vs" "set vs = Formula.fv \<phi>"
+    using assms by (simp_all)
+  have "var_pos vs (vs ! i) = i" if "i < length vs" for i
+    using var_pos[of "vs ! i" vs] vs(1) that by (simp add: nth_eq_iff_index_eq)
+  then show fv: "Formula.fv (map_vars (var_pos vs) \<phi>) = {0..<length vs}"
+    using var_pos(1)[of _ vs] vs(2) by (auto simp: image_iff) (metis nth_mem)
+  then show "Formula.nfv (map_vars (var_pos vs) \<phi>) = length vs"
+    by (cases vs) (auto simp: Formula.nfv_def intro!: Max_eqI)
+qed
+
 subsection \<open>Names\<close>
 
 lemma digits_neq_Nil[simp]: "digits n \<noteq> []"
@@ -348,246 +345,192 @@ proof
 qed simp
 
 lemma name_len_float_name: "L < name_len (float_name L k)"
-proof -
-  have "map String.ascii_of (digits k) = digits k"
-    by (simp add: map_idI digits_ascii)
-  then have "String.Abs_literal (replicate L CHR ''_'' @ digits k) = String.implode (replicate L CHR ''_'' @ digits k)"
-    by (simp add: String.implode_def String.ascii_of_def)
-  then have "name_len (float_name L k) = L + length (digits k)"
-    by (simp add: name_len_def literal_string8_def Rep_float_name)
-  then show ?thesis
-    by simp
+  by (simp add: float_name_def name_len_implode)
+
+subsection \<open>Compositional meanings\<close>
+
+text \<open>Satisfaction, progress and typing are all relations between an environment for the predicates,
+  a formula and a result: @{text "ev V \<phi> x"} says that @{text x} is the satisfaction of @{text \<phi>}, its
+  progress, or a typing environment for it.  The laws below hold for all three, so that one proof
+  covers the preservation of the three by a rewriting.  The first two say that a unary or binary
+  operator depends only on the results of its operands.  A result fixes those of the operands, which
+  matters for typing, where a formula has several.\<close>
+
+definition unary where
+  "unary ev F \<longleftrightarrow> (\<forall>V \<phi> x. ev V (F \<phi>) x \<longrightarrow> (\<exists>y. ev V \<phi> y \<and>
+     (\<forall>V' \<phi>'. Formula.fv \<phi>' = Formula.fv \<phi> \<longrightarrow> ev V' \<phi>' y \<longrightarrow> ev V' (F \<phi>') x)))"
+
+definition binary where
+  "binary ev F \<longleftrightarrow> (\<forall>V \<phi> \<psi> x. ev V (F \<phi> \<psi>) x \<longrightarrow> (\<exists>y z. ev V \<phi> y \<and> ev V \<psi> z \<and>
+     (\<forall>V' \<phi>' \<psi>'. ev V' \<phi>' y \<longrightarrow> ev V' \<psi>' z \<longrightarrow> ev V' (F \<phi>' \<psi>') x)))"
+
+text \<open>The operators @{const Formula.Let}, @{const Formula.Frz}, @{const Formula.LetPast} and
+  @{const Formula.LetRec} bind a predicate in their second operand and, if @{text r} holds, also in the
+  first one.  Their meaning may depend on that of the operands for several values of the predicate.
+  A definition that does not mention the bound predicate moves out of both operands.\<close>
+
+definition scope :: "bool \<Rightarrow> ('k \<rightharpoonup> 'd) \<Rightarrow> 'k \<Rightarrow> 'd \<Rightarrow> 'k \<rightharpoonup> 'd" where
+  "scope r V pn u = (if r then V(pn \<mapsto> u) else V)"
+
+definition binding where
+  "binding ev r F \<longleftrightarrow> (\<forall>p V V' \<phi> \<phi>' \<psi> \<psi>' x. Formula.nfv \<phi>' = Formula.nfv \<phi> \<longrightarrow>
+     (\<forall>u y. ev (scope r V (p, Formula.nfv \<phi>) u) \<phi> y \<longrightarrow> ev (scope r V' (p, Formula.nfv \<phi>) u) \<phi>' y) \<longrightarrow>
+     (\<forall>u y. ev (V((p, Formula.nfv \<phi>) \<mapsto> u)) \<psi> y \<longrightarrow> ev (V'((p, Formula.nfv \<phi>) \<mapsto> u)) \<psi>' y) \<longrightarrow>
+     ev V (F p \<phi> \<psi>) x \<longrightarrow> ev V' (F p \<phi>' \<psi>') x)"
+
+definition movable where
+  "movable ev r F \<longleftrightarrow> (\<forall>p s V \<phi> \<psi> \<chi> x. (s, Formula.nfv \<chi>) \<noteq> (p, Formula.nfv \<phi>) \<longrightarrow>
+     ((s, Formula.nfv \<chi>) \<notin> preds \<psi> \<longrightarrow> (r \<longrightarrow> (p, Formula.nfv \<phi>) \<notin> preds \<chi>) \<longrightarrow>
+       ev V (F p (Formula.Let s \<chi> \<phi>) \<psi>) x \<longrightarrow> ev V (Formula.Let s \<chi> (F p \<phi> \<psi>)) x) \<and>
+     ((s, Formula.nfv \<chi>) \<notin> preds \<phi> \<longrightarrow> (p, Formula.nfv \<phi>) \<notin> preds \<chi> \<longrightarrow>
+       ev V (F p \<phi> (Formula.Let s \<chi> \<psi>)) x \<longrightarrow> ev V (Formula.Let s \<chi> (F p \<phi> \<psi>)) x))"
+
+text \<open>The value of a definition with @{text k} columns in the environment is @{text "tab k y"}, where
+  @{text y} is a result of its formula.\<close>
+
+locale congruence =
+  fixes ev :: "(Formula.name \<times> nat \<rightharpoonup> 'd) \<Rightarrow> 't Formula.formula \<Rightarrow> 'x \<Rightarrow> bool" and tab :: "nat \<Rightarrow> 'x \<Rightarrow> 'd"
+  assumes ev_leaf: "ev V (Formula.Eq t1 t2) x \<Longrightarrow> ev V' (Formula.Eq t1 t2) x"
+      "ev V (Formula.Less t1 t2) x \<Longrightarrow> ev V' (Formula.Less t1 t2) x"
+      "ev V (Formula.LessEq t1 t2) x \<Longrightarrow> ev V' (Formula.LessEq t1 t2) x"
+      "ev V (Formula.TP t) x \<Longrightarrow> ev V' (Formula.TP t) x" "ev V (Formula.TS t) x \<Longrightarrow> ev V' (Formula.TS t) x"
+    and ev_Pred: "V' (p, length ts) = V (e, length ts) \<Longrightarrow> p \<noteq> e \<longrightarrow> V (e, length ts) \<noteq> None \<Longrightarrow>
+      ev V (Formula.Pred e ts) x \<Longrightarrow> ev V' (Formula.Pred p ts) x"
+    and ev_Let: "ev V (Formula.Let p \<phi> \<psi>) x \<longleftrightarrow>
+      (\<exists>y. ev V \<phi> y \<and> ev (V((p, Formula.nfv \<phi>) \<mapsto> tab (Formula.nfv \<phi>) y)) \<psi> x)"
+    and unary: "unary ev Formula.Neg" "unary ev (Formula.Exists ty)" "unary ev (Formula.Agg y \<omega> tys f)"
+      "unary ev (Formula.Prev I)" "unary ev (Formula.Next I)"
+    and binary: "binary ev Formula.Or" "binary ev Formula.And" "binary ev (\<lambda>\<phi>. Formula.Since \<phi> I)"
+      "binary ev (\<lambda>\<phi>. Formula.Until \<phi> I)" "binary ev (\<lambda>\<phi>. Formula.Trigger \<phi> I)" "binary ev (\<lambda>\<phi>. Formula.Release \<phi> I)"
+    and binding: "binding ev False Formula.Frz" "binding ev True Formula.LetPast" "binding ev True Formula.LetRec"
+    and ev_Ands: "ev V (Formula.Ands l) x \<Longrightarrow> \<exists>ys. list_all2 (ev V) l ys \<and>
+      (\<forall>V' l'. list_all2 (ev V') l' ys \<longrightarrow> ev V' (Formula.Ands l') x)"
+    and ev_MatchF: "ev V (Formula.MatchF I r) x \<Longrightarrow> \<exists>s. Regex.rel_regex (ev V) r s \<and>
+      (\<forall>V' r'. Regex.rel_regex (ev V') r' s \<longrightarrow> ev V' (Formula.MatchF I r') x)"
+    and ev_MatchP: "ev V (Formula.MatchP I r) x \<Longrightarrow> \<exists>s. Regex.rel_regex (ev V) r s \<and>
+      (\<forall>V' r'. Regex.rel_regex (ev V') r' s \<longrightarrow> ev V' (Formula.MatchP I r') x)"
+begin
+
+lemma binding_Let: "binding ev False Formula.Let"
+  unfolding binding_def scope_def by (auto simp: ev_Let)
+
+lemmas unaryE = unary[unfolded unary_def, rule_format, elim_format]
+lemmas binaryE = binary[unfolded binary_def, rule_format, elim_format]
+lemmas bindingI = binding[unfolded binding_def, rule_format] binding_Let[unfolded binding_def, rule_format]
+
+lemma ev_preds: "\<forall>pn\<in>preds \<phi>. V pn = V' pn \<Longrightarrow> ev V \<phi> x \<Longrightarrow> ev V' \<phi> x"
+proof (induct \<phi> arbitrary: V V' x)
+  case (Pred e ts)
+  then show ?case
+    using ev_Pred[of V' e ts V e] by simp
+next
+  case (Let p \<phi> \<psi>)
+  show ?case
+    by (rule bindingI(4)[OF refl _ _ Let(4)]) (use Let(3) in \<open>auto simp: scope_def elim!: Let(1,2)[rotated]\<close>)
+next
+  case (Frz p \<phi> \<psi>)
+  show ?case
+    by (rule bindingI(1)[OF refl _ _ Frz(4)]) (use Frz(3) in \<open>auto simp: scope_def elim!: Frz(1,2)[rotated]\<close>)
+next
+  case (LetPast p \<phi> \<psi>)
+  show ?case
+    by (rule bindingI(2)[OF refl _ _ LetPast(4)])
+      (use LetPast(3) in \<open>auto simp: scope_def elim!: LetPast(1,2)[rotated]\<close>)
+next
+  case (LetRec p \<phi> \<psi>)
+  show ?case
+    by (rule bindingI(3)[OF refl _ _ LetRec(4)])
+      (use LetRec(3) in \<open>auto simp: scope_def elim!: LetRec(1,2)[rotated]\<close>)
+next
+  case (Ands l)
+  from ev_Ands[OF Ands(3)] obtain ys where ys: "list_all2 (ev V) l ys"
+    "\<And>V' l'. list_all2 (ev V') l' ys \<Longrightarrow> ev V' (Formula.Ands l') x"
+    by blast
+  show ?case
+    by (rule ys(2), rule list.rel_mono_strong[OF ys(1)]) (use Ands(2) in \<open>auto elim!: Ands(1)[rotated 2]\<close>)
+next
+  case (MatchF I r)
+  from ev_MatchF[OF MatchF(3)] obtain s where s: "Regex.rel_regex (ev V) r s"
+    "\<And>V' r'. Regex.rel_regex (ev V') r' s \<Longrightarrow> ev V' (Formula.MatchF I r') x"
+    by blast
+  show ?case
+    by (rule s(2), rule regex.rel_mono_strong[OF s(1)])
+      (use MatchF(2) in \<open>auto simp: fv_regex_alt elim!: MatchF(1)[rotated 2]\<close>)
+next
+  case (MatchP I r)
+  from ev_MatchP[OF MatchP(3)] obtain s where s: "Regex.rel_regex (ev V) r s"
+    "\<And>V' r'. Regex.rel_regex (ev V') r' s \<Longrightarrow> ev V' (Formula.MatchP I r') x"
+    by blast
+  show ?case
+    by (rule s(2), rule regex.rel_mono_strong[OF s(1)])
+      (use MatchP(2) in \<open>auto simp: fv_regex_alt elim!: MatchP(1)[rotated 2]\<close>)
+qed ((rule ev_leaf, assumption) | (fastforce simp: ball_Un elim: unaryE binaryE))+
+
+lemma movable_Let: "movable ev False Formula.Let"
+  unfolding movable_def
+proof (intro allI impI conjI)
+  fix p s :: Formula.name and V x and \<phi> \<psi> \<chi> :: "'t Formula.formula"
+  assume ne: "(s, Formula.nfv \<chi>) \<noteq> (p, Formula.nfv \<phi>)"
+  {
+    assume "(s, Formula.nfv \<chi>) \<notin> preds \<psi>" "ev V (Formula.Let p (Formula.Let s \<chi> \<phi>) \<psi>) x"
+    then show "ev V (Formula.Let s \<chi> (Formula.Let p \<phi> \<psi>)) x"
+      by (fastforce simp: ev_Let elim: ev_preds[rotated])
+  next
+    assume "(s, Formula.nfv \<chi>) \<notin> preds \<phi>" "(p, Formula.nfv \<phi>) \<notin> preds \<chi>" "ev V (Formula.Let p \<phi> (Formula.Let s \<chi> \<psi>)) x"
+    then obtain y z where y: "ev V \<phi> y" and z: "ev (V((p, Formula.nfv \<phi>) \<mapsto> tab (Formula.nfv \<phi>) y)) \<chi> z"
+      and x: "ev (V((s, Formula.nfv \<chi>) \<mapsto> tab (Formula.nfv \<chi>) z, (p, Formula.nfv \<phi>) \<mapsto> tab (Formula.nfv \<phi>) y)) \<psi> x"
+      by (auto simp: ev_Let fun_upd_twist[OF ne])
+    have "ev V \<chi> z"
+      by (rule ev_preds[OF _ z]) (use \<open>(p, Formula.nfv \<phi>) \<notin> preds \<chi>\<close> in auto)
+    moreover have "ev (V((s, Formula.nfv \<chi>) \<mapsto> tab (Formula.nfv \<chi>) z)) \<phi> y"
+      by (rule ev_preds[OF _ y]) (use \<open>(s, Formula.nfv \<chi>) \<notin> preds \<phi>\<close> in auto)
+    ultimately show "ev V (Formula.Let s \<chi> (Formula.Let p \<phi> \<psi>)) x"
+      using x by (auto simp: ev_Let)
+  }
 qed
 
-subsection \<open>Dependency on the predicates that occur\<close>
+text \<open>If results are unique, definitions always move out: their value can be fixed beforehand.\<close>
 
-lemma sat_preds_cong:
-  "\<forall>pn\<in>preds \<phi>. V pn = V' pn \<Longrightarrow> Formula.sat \<sigma> V v i \<phi> = Formula.sat \<sigma> V' v i \<phi>"
-proof (induct \<phi> arbitrary: V V' v i)
-  case (Let p \<phi> \<psi>)
-  have "(\<lambda>w j. Formula.sat \<sigma> V w j \<phi>) = (\<lambda>w j. Formula.sat \<sigma> V' w j \<phi>)"
-    using Let(1)[of V V'] Let(3) by (simp add: fun_eq_iff)
-  then show ?case
-    using Let(3) by (auto intro!: Let(2))
-next
-  case (Frz p \<phi> \<psi>)
-  have "(\<lambda>w j. Formula.sat \<sigma> V w i \<phi>) = (\<lambda>w j. Formula.sat \<sigma> V' w i \<phi>)"
-    using Frz(1)[of V V'] Frz(3) by (simp add: fun_eq_iff)
-  then show ?case
-    using Frz(3) by (auto intro!: Frz(2))
-next
-  case (LetPast p \<phi> \<psi>)
-  have "(\<lambda>X u k. Formula.sat \<sigma> (V((p, Formula.nfv \<phi>) \<mapsto> X)) u k \<phi>) =
-    (\<lambda>X u k. Formula.sat \<sigma> (V'((p, Formula.nfv \<phi>) \<mapsto> X)) u k \<phi>)"
-    using LetPast(3) by (intro ext LetPast(1)) auto
-  then show ?case
-    using LetPast(3) by (auto simp: Let_def intro!: LetPast(2))
-next
-  case (LetRec p \<phi> \<psi>)
-  have "(\<lambda>X u k. Formula.sat \<sigma> (V((p, Formula.nfv \<phi>) \<mapsto> X)) u k \<phi>) =
-    (\<lambda>X u k. Formula.sat \<sigma> (V'((p, Formula.nfv \<phi>) \<mapsto> X)) u k \<phi>)"
-    using LetRec(3) by (intro ext LetRec(1)) auto
-  then show ?case
-    using LetRec(3) by (auto simp: Let_def intro!: LetRec(2))
-next
-  case (MatchF I r)
-  have "Regex.match (Formula.sat \<sigma> V v) r = Regex.match (Formula.sat \<sigma> V' v) r"
-    using MatchF by (intro match_cong refl) (auto simp: fv_regex_alt)
-  then show ?case
-    by simp
-next
-  case (MatchP I r)
-  have "Regex.match (Formula.sat \<sigma> V v) r = Regex.match (Formula.sat \<sigma> V' v) r"
-    using MatchP by (intro match_cong refl) (auto simp: fv_regex_alt)
-  then show ?case
-    by simp
-next
-  case (Or \<phi> \<psi>)
-  have "Formula.sat \<sigma> V v k \<phi> = Formula.sat \<sigma> V' v k \<phi>" "Formula.sat \<sigma> V v k \<psi> = Formula.sat \<sigma> V' v k \<psi>" for k
-    using Or(3) by (intro Or(1,2); simp)+
-  then show ?case
-    by simp
-next
-  case (And \<phi> \<psi>)
-  have "Formula.sat \<sigma> V v k \<phi> = Formula.sat \<sigma> V' v k \<phi>" "Formula.sat \<sigma> V v k \<psi> = Formula.sat \<sigma> V' v k \<psi>" for k
-    using And(3) by (intro And(1,2); simp)+
-  then show ?case
-    by simp
-next
-  case (Since \<phi> I \<psi>)
-  have "Formula.sat \<sigma> V v k \<phi> = Formula.sat \<sigma> V' v k \<phi>" "Formula.sat \<sigma> V v k \<psi> = Formula.sat \<sigma> V' v k \<psi>" for k
-    using Since(3) by (intro Since(1,2); simp)+
-  then show ?case
-    by simp
-next
-  case (Until \<phi> I \<psi>)
-  have "Formula.sat \<sigma> V v k \<phi> = Formula.sat \<sigma> V' v k \<phi>" "Formula.sat \<sigma> V v k \<psi> = Formula.sat \<sigma> V' v k \<psi>" for k
-    using Until(3) by (intro Until(1,2); simp)+
-  then show ?case
-    by simp
-next
-  case (Trigger \<phi> I \<psi>)
-  have "Formula.sat \<sigma> V v k \<phi> = Formula.sat \<sigma> V' v k \<phi>" "Formula.sat \<sigma> V v k \<psi> = Formula.sat \<sigma> V' v k \<psi>" for k
-    using Trigger(3) by (intro Trigger(1,2); simp)+
-  then show ?case
-    by simp
-next
-  case (Release \<phi> I \<psi>)
-  have "Formula.sat \<sigma> V v k \<phi> = Formula.sat \<sigma> V' v k \<phi>" "Formula.sat \<sigma> V v k \<psi> = Formula.sat \<sigma> V' v k \<psi>" for k
-    using Release(3) by (intro Release(1,2); simp)+
-  then show ?case
-    by simp
-next
-  case (Ands l)
-  then have "\<forall>\<phi>\<in>set l. Formula.sat \<sigma> V v i \<phi> = Formula.sat \<sigma> V' v i \<phi>"
-    by (simp add: ball_UN Ands(1))
-  then show ?case
-    by simp
-next
-  case (Exists t \<phi>)
-  have "Formula.sat \<sigma> V u i \<phi> = Formula.sat \<sigma> V' u i \<phi>" for u
-    using Exists by simp
-  then show ?case
-    by simp
-next
-  case (Agg y \<omega> tys f \<phi>)
-  have "Formula.sat \<sigma> V u i \<phi> = Formula.sat \<sigma> V' u i \<phi>" for u
-    using Agg by simp
-  then show ?case
-    by simp
-qed (auto split: nat.splits)
+lemma movable_functional:
+  assumes "\<And>V \<phi> x y. ev V \<phi> x \<Longrightarrow> ev V \<phi> y \<Longrightarrow> x = y" "\<And>V \<phi>. \<exists>x. ev V \<phi> x" "binding ev r F"
+  shows "movable ev r F"
+  unfolding movable_def
+proof (intro allI impI conjI)
+  fix p s :: Formula.name and V x and \<phi> \<psi> \<chi> :: "'t Formula.formula"
+  let ?s = "(s, Formula.nfv \<chi>)" and ?p = "(p, Formula.nfv \<phi>)"
+  assume ne: "?s \<noteq> ?p"
+  obtain y where y: "ev V \<chi> y"
+    using assms(2) by blast
+  let ?V = "V(?s \<mapsto> tab (Formula.nfv \<chi>) y)"
+  have \<chi>: "z = y" if "ev V' \<chi> z" "\<forall>pn\<in>preds \<chi>. V' pn = V pn" for z V'
+    using assms(1)[OF y ev_preds[OF that(2,1)]] by simp
+  note F = assms(3)[unfolded binding_def, rule_format, where V=V and V'="?V"]
+  {
+    assume "?s \<notin> preds \<psi>" "r \<longrightarrow> ?p \<notin> preds \<chi>" "ev V (F p (Formula.Let s \<chi> \<phi>) \<psi>) x"
+    then have "ev ?V (F p \<phi> \<psi>) x"
+      using ne by (intro F[of \<phi> "Formula.Let s \<chi> \<phi>"])
+        (auto simp: scope_def ev_Let fun_upd_twist dest!: \<chi> elim: ev_preds[rotated] split: if_splits)
+    with y show "ev V (Formula.Let s \<chi> (F p \<phi> \<psi>)) x"
+      by (auto simp: ev_Let)
+  next
+    assume "?s \<notin> preds \<phi>" "?p \<notin> preds \<chi>" "ev V (F p \<phi> (Formula.Let s \<chi> \<psi>)) x"
+    then have "ev ?V (F p \<phi> \<psi>) x"
+      using ne by (intro F[of \<phi> \<phi>])
+        (auto simp: scope_def ev_Let fun_upd_twist dest!: \<chi> elim: ev_preds[rotated])
+    with y show "ev V (Formula.Let s \<chi> (F p \<phi> \<psi>)) x"
+      by (auto simp: ev_Let)
+  }
+qed
 
-lemma progress_preds_cong:
-  "\<forall>pn\<in>preds \<phi>. P pn = P' pn \<Longrightarrow> progress \<sigma> P \<phi> j = progress \<sigma> P' \<phi> j"
-proof (induct \<phi> arbitrary: P P')
-  case (Let p \<phi> \<psi>)
-  have "progress \<sigma> P \<phi> j = progress \<sigma> P' \<phi> j"
-    using Let(3) by (auto intro!: Let(1))
-  then show ?case
-    using Let(3) by (auto intro!: Let(2))
-next
-  case (Frz p \<phi> \<psi>)
-  have "progress \<sigma> P \<phi> j = progress \<sigma> P' \<phi> j"
-    using Frz(3) by (auto intro!: Frz(1))
-  moreover have "progress \<sigma> (P((p, Formula.nfv \<phi>) \<mapsto> x)) \<psi> j = progress \<sigma> (P'((p, Formula.nfv \<phi>) \<mapsto> x)) \<psi> j" for x
-    using Frz(3) by (auto intro!: Frz(2))
-  ultimately show ?case
-    by (simp add: frz_progress_def)
-next
-  case (LetPast p \<phi> \<psi>)
-  have "progress \<sigma> (P((p, Formula.nfv \<phi>) \<mapsto> x)) \<phi> j = progress \<sigma> (P'((p, Formula.nfv \<phi>) \<mapsto> x)) \<phi> j"
-    "progress \<sigma> (P((p, Formula.nfv \<phi>) \<mapsto> x)) \<psi> j = progress \<sigma> (P'((p, Formula.nfv \<phi>) \<mapsto> x)) \<psi> j" for x
-    using LetPast(3) by (auto intro!: LetPast(1,2))
-  then show ?case
-    by (simp add: letpast_progress_def)
-next
-  case (LetRec p \<phi> \<psi>)
-  have "progress \<sigma> (P((p, Formula.nfv \<phi>) \<mapsto> x)) \<phi> j = progress \<sigma> (P'((p, Formula.nfv \<phi>) \<mapsto> x)) \<phi> j"
-    "progress \<sigma> (P((p, Formula.nfv \<phi>) \<mapsto> x)) \<psi> j = progress \<sigma> (P'((p, Formula.nfv \<phi>) \<mapsto> x)) \<psi> j" for x
-    using LetRec(3) by (auto intro!: LetRec(1,2))
-  then show ?case
-    by (simp add: letrec_progress_def)
-next
-  case (Release \<phi> I \<psi>)
-  then show ?case
-    by (intro progress_Release_cong) auto
-next
-  case (Or \<phi> \<psi>)
-  have "progress \<sigma> P \<phi> j = progress \<sigma> P' \<phi> j" "progress \<sigma> P \<psi> j = progress \<sigma> P' \<psi> j"
-    using Or(3) by (intro Or(1,2); simp)+
-  then show ?case
-    by simp
-next
-  case (And \<phi> \<psi>)
-  have "progress \<sigma> P \<phi> j = progress \<sigma> P' \<phi> j" "progress \<sigma> P \<psi> j = progress \<sigma> P' \<psi> j"
-    using And(3) by (intro And(1,2); simp)+
-  then show ?case
-    by simp
-next
-  case (Since \<phi> I \<psi>)
-  have "progress \<sigma> P \<phi> j = progress \<sigma> P' \<phi> j" "progress \<sigma> P \<psi> j = progress \<sigma> P' \<psi> j"
-    using Since(3) by (intro Since(1,2); simp)+
-  then show ?case
-    by simp
-next
-  case (Until \<phi> I \<psi>)
-  have "progress \<sigma> P \<phi> j = progress \<sigma> P' \<phi> j" "progress \<sigma> P \<psi> j = progress \<sigma> P' \<psi> j"
-    using Until(3) by (intro Until(1,2); simp)+
-  then show ?case
-    by simp
-next
-  case (Trigger \<phi> I \<psi>)
-  have "progress \<sigma> P \<phi> j = progress \<sigma> P' \<phi> j" "progress \<sigma> P \<psi> j = progress \<sigma> P' \<psi> j"
-    using Trigger(3) by (intro Trigger(1,2); simp)+
-  then show ?case
-    by simp
-next
-  case (Prev I \<phi>)
-  then have "progress \<sigma> P \<phi> j = progress \<sigma> P' \<phi> j"
-    by simp
-  then show ?case
-    by simp
-next
-  case (Next I \<phi>)
-  then have "progress \<sigma> P \<phi> j = progress \<sigma> P' \<phi> j"
-    by simp
-  then show ?case
-    by simp
-next
-  case (Ands l)
-  then have "\<forall>\<phi>\<in>set l. progress \<sigma> P \<phi> j = progress \<sigma> P' \<phi> j"
-    by auto
-  then show ?case
-    by (simp cong: image_cong)
-next
-  case (MatchF I r)
-  then have "\<forall>\<phi>\<in>Regex.atms r. progress \<sigma> P \<phi> j = progress \<sigma> P' \<phi> j"
-    by (auto simp: fv_regex_alt)
-  then show ?case
-    by (simp add: progress_regex_def cong: image_cong)
-next
-  case (MatchP I r)
-  then have "\<forall>\<phi>\<in>Regex.atms r. progress \<sigma> P \<phi> j = progress \<sigma> P' \<phi> j"
-    by (auto simp: fv_regex_alt)
-  then show ?case
-    by (simp add: progress_regex_def cong: image_cong)
-qed auto
+end
 
-lemma wty_preds_cong: "S, E \<turnstile> \<phi> \<Longrightarrow> \<forall>pn\<in>preds \<phi>. S pn = S' pn \<Longrightarrow> S', E \<turnstile> \<phi>"
-proof (induct arbitrary: S' rule: wty_formula.induct)
-  case (Let S E' \<phi> p E \<psi>)
-  show ?case
-    by (rule wty_formula.Let[where E'=E'])
-      (use Let(5) in \<open>auto intro!: Let(2) Let(4)\<close>)
-next
-  case (Frz S E' \<phi> p E \<psi>)
-  show ?case
-    by (rule wty_formula.Frz[where E'=E'])
-      (use Frz(5) in \<open>auto intro!: Frz(2) Frz(4)\<close>)
-next
-  case (LetPast S p \<phi> E' E \<psi>)
-  show ?case
-    by (rule wty_formula.LetPast[where E'=E'])
-      (use LetPast(5) in \<open>auto intro!: LetPast(2) LetPast(4)\<close>)
-next
-  case (LetRec S p \<phi> E' E \<psi>)
-  show ?case
-    by (rule wty_formula.LetRec[where E'=E'])
-      (use LetRec(5) in \<open>auto intro!: LetRec(2) LetRec(4)\<close>)
-next
-  case (MatchP S E r I)
-  then show ?case
-    by (auto simp: regex.pred_set fv_regex_alt intro!: wty_formula.MatchP)
-next
-  case (MatchF S E r I)
-  then show ?case
-    by (auto simp: regex.pred_set fv_regex_alt intro!: wty_formula.MatchF)
-qed (auto intro: wty_formula.intros)
+locale compositional = congruence ev tab
+  for ev :: "(Formula.name \<times> nat \<rightharpoonup> 'd) \<Rightarrow> 't Formula.formula \<Rightarrow> 'x \<Rightarrow> bool" and tab :: "nat \<Rightarrow> 'x \<Rightarrow> 'd" +
+  assumes movable: "movable ev False Formula.Frz" "movable ev True Formula.LetPast" "movable ev True Formula.LetRec"
+    and ev_vars: "set vs = Formula.fv \<phi> \<Longrightarrow> ev V \<phi> x \<Longrightarrow> \<exists>y. ev V (map_vars (var_pos vs) \<phi>) y \<and>
+      (\<forall>V' p. V' (p, length vs) = Some (tab (length vs) y) \<longrightarrow> ev V' (Formula.Pred p (map Formula.Var vs)) x)"
 
-subsection \<open>Invariants\<close>
-
-text \<open>The traversal generates indices in increasing order, and a definition mentions only names of
-  the formula and definitions of smaller index.\<close>
+subsection \<open>Levels in the new formula\<close>
 
 lemma look_simps[simp]:
   "look [] pn = (fst pn, 0)"
@@ -599,86 +542,25 @@ lemma foldr_max_le_iff: "foldr max xs 0 \<le> (m :: nat) \<longleftrightarrow> (
 
 lemma level_le_iff: "level \<rho> \<phi> \<le> m \<longleftrightarrow> (\<forall>pn\<in>preds \<phi>. snd (look \<rho> pn) \<le> m)"
   by (induct \<rho> \<phi> rule: level.induct)
-    (simp_all add: foldr_max_le_iff fv_regex_alt Let_def ball_Un set_regex_list del: foldr.simps, blast+)
+    (simp_all add: foldr_max_le_iff fv_regex_alt Let_def ball_Un del: foldr.simps, blast+)
 
 declare flt.simps[simp del]
 
+abbreviation new_name :: "lenv \<Rightarrow> Formula.name \<times> nat \<Rightarrow> Formula.name \<times> nat" where
+  "new_name \<rho> pn \<equiv> (fst (look \<rho> pn), snd pn)"
+
 context
   fixes L :: nat
+  notes split_paired_All[simp del] split_paired_Ex[simp del]
 begin
-
-text \<open>@{text "old k x"}: the name occurs in the formula or was generated before the @{text k}-th.\<close>
-
-definition old :: "nat \<Rightarrow> Formula.name \<Rightarrow> bool" where
-  "old k x \<longleftrightarrow> name_len x \<le> L \<or> (\<exists>k'<k. x = float_name L k')"
-
-lemma old_mono: "old k x \<Longrightarrow> k \<le> k' \<Longrightarrow> old k' x"
-  by (auto simp: old_def intro: less_le_trans)
-
-lemma old_float_name[simp]: "old k (float_name L k') \<longleftrightarrow> k' < k"
-  using name_len_float_name[of L k'] by (auto simp: old_def)
-
-lemma short_neq_float_name: "name_len x \<le> L \<Longrightarrow> x \<noteq> float_name L k"
-  using name_len_float_name[of L k] by auto
-
-definition env_ok :: "nat \<Rightarrow> nat \<Rightarrow> lenv \<Rightarrow> Formula.name set \<Rightarrow> (Formula.name \<times> nat) set \<Rightarrow> bool" where
-  "env_ok n D \<rho> N A \<longleftrightarrow> (\<forall>e\<in>N. name_len e \<le> L) \<and> (\<forall>pn\<in>A. name_len (fst pn) \<le> L \<and> snd (look \<rho> pn) \<le> D \<and>
-     (fst (look \<rho> pn) = fst pn \<or> (\<exists>k<n. fst (look \<rho> pn) = float_name L k)))"
-
-lemma env_ok_mono: "env_ok n D \<rho> N A \<Longrightarrow> n \<le> n' \<Longrightarrow> N' \<subseteq> N \<Longrightarrow> A' \<subseteq> A \<Longrightarrow> env_ok n' D \<rho> N' A'"
-  unfolding env_ok_def by (meson less_le_trans subsetD)
-
-lemma env_ok_level: "env_ok n D \<rho> N (preds \<phi>) \<Longrightarrow> level \<rho> \<phi> \<le> m \<Longrightarrow> env_ok n m \<rho> N (preds \<phi>)"
-  by (auto simp: env_ok_def level_le_iff)
-
-lemma env_ok_bind:
-  "env_ok n D \<rho> N (A - {(p, k)}) \<Longrightarrow> name_len p \<le> L \<Longrightarrow> D \<le> D' \<Longrightarrow> env_ok n D' (((p, k), (p, D')) # \<rho>) N A"
-  unfolding env_ok_def by (auto intro: le_trans)
-
-lemma env_ok_let:
-  assumes "env_ok n D \<rho> N (A - {(p, k)})" "name_len p \<le> L" "m \<le> D" "n \<le> n'"
-  shows "env_ok (Suc n') D (((p, k), (float_name L n', m)) # \<rho>) N A"
-proof -
-  have "\<forall>pn\<in>A - {(p, k)}. name_len (fst pn) \<le> L \<and> snd (look \<rho> pn) \<le> D \<and>
-      (fst (look \<rho> pn) = fst pn \<or> (\<exists>k<Suc n'. fst (look \<rho> pn) = float_name L k))"
-    using env_ok_mono[OF assms(1) le_SucI[OF assms(4)] order_refl order_refl] by (simp add: env_ok_def)
-  then show ?thesis
-    using assms(1-3) by (auto simp: env_ok_def simp del: float_name_inj)
-qed
-
-lemma env_ok_old: "env_ok n D \<rho> N A \<Longrightarrow> pn \<in> A \<Longrightarrow> old n (fst (look \<rho> pn))"
-  by (force simp: env_ok_def old_def)
-
-definition bnds_ok :: "nat \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> 't bnd list \<Rightarrow> bool" where
-  "bnds_ok n n' D bs \<longleftrightarrow> n \<le> n' \<and> sorted_wrt (\<lambda>x y. fst (snd x) < fst (snd y)) bs \<and>
-     (\<forall>(l, k, \<chi>) \<in> set bs. l < D \<and> n \<le> k \<and> k < n' \<and> (\<forall>pn\<in>preds \<chi>. old k (fst pn)))"
-
-lemma bnds_ok_Nil[simp]: "bnds_ok n n' D [] \<longleftrightarrow> n \<le> n'"
-  by (simp add: bnds_ok_def)
-
-lemma bnds_ok_append: "bnds_ok n n1 D b1 \<Longrightarrow> bnds_ok n1 n2 D b2 \<Longrightarrow> bnds_ok n n2 D (b1 @ b2)"
-  by (fastforce simp: bnds_ok_def sorted_wrt_append)
-
-lemma bnds_ok_Cons: "bnds_ok (Suc n) n' D bs \<Longrightarrow> l < D \<Longrightarrow> \<forall>pn\<in>preds \<chi>. old n (fst pn) \<Longrightarrow>
-    bnds_ok n n' D ((l, n, \<chi>) # bs)"
-  by (fastforce simp: bnds_ok_def)
-
-lemma bnds_ok_level: "bnds_ok n n' m bs \<Longrightarrow> m \<le> D \<Longrightarrow> bnds_ok n n' D bs"
-  by (fastforce simp: bnds_ok_def)
-
-lemma bnds_ok_filter: "bnds_ok n n' D bs \<Longrightarrow> bnds_ok n n' D (filter Q bs)"
-  by (auto simp: bnds_ok_def sorted_wrt_filter)
-
-lemma bnds_ok_filter_level: "bnds_ok n n' (Suc D) bs \<Longrightarrow> bnds_ok n n' D (filter (\<lambda>(l, _). l < D) bs)"
-  by (fastforce simp: bnds_ok_def sorted_wrt_filter)
-
-lemma bnds_ok_le: "bnds_ok n n' D bs \<Longrightarrow> n \<le> n'"
-  by (simp add: bnds_ok_def)
 
 lemma lets_simps[simp]:
   "lets L [] \<phi> = \<phi>"
   "lets L ((l, k, \<chi>) # bs) \<phi> = Formula.Let (float_name L k) \<chi> (lets L bs \<phi>)"
   by (simp_all add: lets_def)
+
+lemma lets_append[simp]: "lets L (b1 @ b2) \<phi> = lets L b1 (lets L b2 \<phi>)"
+  by (simp add: lets_def)
 
 lemma fvi_lets[simp]: "Formula.fvi b (lets L bs \<phi>) = Formula.fvi b \<phi>"
 proof (induct bs)
@@ -687,36 +569,225 @@ proof (induct bs)
     by (cases b) simp
 qed simp
 
-lemma preds_lets: "preds (lets L bs \<phi>) \<subseteq> preds \<phi> \<union> (\<Union>(_, _, \<chi>) \<in> set bs. preds \<chi>)"
-proof (induct bs)
+lemma nfv_lets[simp]: "Formula.nfv (lets L bs \<phi>) = Formula.nfv \<phi>"
+  by (simp add: Formula.nfv_def)
+
+text \<open>@{text \<Lambda>} gives the levels of the predicates that are defined in the new formula.  A definition of
+  level @{text l} mentions only predicates of level at most @{text l}.  The indices increase from
+  @{text n} on and stay below @{text n'}.\<close>
+
+primrec exts :: "'t bnd list \<Rightarrow> (Formula.name \<times> nat \<rightharpoonup> nat) \<Rightarrow> Formula.name \<times> nat \<rightharpoonup> nat" where
+  "exts [] \<Lambda> = \<Lambda>"
+| "exts (b # bs) \<Lambda> = (case b of (l, k, \<chi>) \<Rightarrow> exts bs (\<Lambda>((float_name L k, Formula.nfv \<chi>) \<mapsto> l)))"
+
+primrec bnds_ok :: "(Formula.name \<times> nat \<rightharpoonup> nat) \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> 't bnd list \<Rightarrow> nat \<Rightarrow> bool" where
+  "bnds_ok \<Lambda> n D [] n' \<longleftrightarrow> n \<le> n'"
+| "bnds_ok \<Lambda> n D (b # bs) n' \<longleftrightarrow> (case b of (l, k, \<chi>) \<Rightarrow> n \<le> k \<and> l < D \<and>
+     (\<forall>pn\<in>preds \<chi>. \<exists>m\<le>l. \<Lambda> pn = Some m) \<and> bnds_ok (\<Lambda>((float_name L k, Formula.nfv \<chi>) \<mapsto> l)) (Suc k) D bs n')"
+
+text \<open>The name of a definition with index @{text n} or greater.\<close>
+
+definition later :: "nat \<Rightarrow> Formula.name \<times> nat \<Rightarrow> bool" where
+  "later n pn \<longleftrightarrow> (\<exists>k\<ge>n. fst pn = float_name L k)"
+
+lemma later_float_name[simp]: "later n (float_name L k, a) \<longleftrightarrow> n \<le> k"
+  by (auto simp: later_def)
+
+lemma later_mono: "later n' pn \<Longrightarrow> n \<le> n' \<Longrightarrow> later n pn"
+  by (auto simp: later_def)
+
+lemma not_later: "name_len p \<le> L \<Longrightarrow> \<not> later n (p, a)"
+  using name_len_float_name[of L] by (auto simp: later_def simp flip: not_less)
+
+lemma bnds_ok_le: "bnds_ok \<Lambda> n D bs n' \<Longrightarrow> n \<le> n'"
+  by (induct bs arbitrary: \<Lambda> n) (auto dest: Suc_leD order_trans)
+
+lemma bnds_ok_bnd: "bnds_ok \<Lambda> n D bs n' \<Longrightarrow> (l, k, \<chi>) \<in> set bs \<Longrightarrow> n \<le> k \<and> l < D"
+  by (induct bs arbitrary: \<Lambda> n) fastforce+
+
+lemma bnds_ok_mono: "bnds_ok \<Lambda> n D bs n' \<Longrightarrow> \<Lambda> \<subseteq>\<^sub>m \<Lambda>' \<Longrightarrow> m \<le> n \<Longrightarrow> D \<le> D' \<Longrightarrow> bnds_ok \<Lambda>' m D' bs n'"
+proof (induct bs arbitrary: \<Lambda> \<Lambda>' n m)
   case (Cons b bs)
   then show ?case
-    by (cases b) (simp, blast)
+    by (cases b) (fastforce intro: Cons(1)[OF _ map_le_upd] simp: map_le_def dom_def)
 qed simp
 
-lemma old_lets:
-  assumes "bnds_ok n n' D bs" "\<forall>pn\<in>preds \<phi>. old n' (fst pn)"
-  shows "\<forall>pn\<in>preds (lets L bs \<phi>). old n' (fst pn)"
-proof
-  fix pn
-  assume "pn \<in> preds (lets L bs \<phi>)"
-  then consider "pn \<in> preds \<phi>" | l k \<chi> where "(l, k, \<chi>) \<in> set bs" "pn \<in> preds \<chi>"
-    using preds_lets[of bs \<phi>] by fastforce
-  then show "old n' (fst pn)"
-  proof cases
-    case 2
-    then have "k < n'" "old k (fst pn)"
-      using assms(1) unfolding bnds_ok_def by fast+
+lemma exts_mono: "\<Lambda> \<subseteq>\<^sub>m \<Lambda>' \<Longrightarrow> exts bs \<Lambda> \<subseteq>\<^sub>m exts bs \<Lambda>'"
+  by (induct bs arbitrary: \<Lambda> \<Lambda>') (auto intro: map_le_upd)
+
+lemma exts_mono_Some: "\<Lambda> \<subseteq>\<^sub>m \<Lambda>' \<Longrightarrow> exts bs \<Lambda> pn = Some l \<Longrightarrow> exts bs \<Lambda>' pn = Some l"
+  using exts_mono[of \<Lambda> \<Lambda>' bs] by (metis domI map_le_def)
+
+lemma exts_append[simp]: "exts (b1 @ b2) \<Lambda> = exts b2 (exts b1 \<Lambda>)"
+  by (induct b1 arbitrary: \<Lambda>) auto
+
+lemma bnds_ok_append: "bnds_ok \<Lambda> n D b1 n1 \<Longrightarrow> bnds_ok (exts b1 \<Lambda>) n1 D b2 n2 \<Longrightarrow> bnds_ok \<Lambda> n D (b1 @ b2) n2"
+  by (induct b1 arbitrary: \<Lambda> n) (auto intro: bnds_ok_mono)
+
+lemma exts_old: "bnds_ok \<Lambda> n D bs n' \<Longrightarrow> \<not> later n pn \<Longrightarrow> exts bs \<Lambda> pn = \<Lambda> pn"
+proof (induct bs arbitrary: \<Lambda> n)
+  case (Cons b bs)
+  obtain l k \<chi> where b: "b = (l, k, \<chi>)"
+    by (cases b)
+  have "pn \<noteq> (float_name L k, Formula.nfv \<chi>)" "\<not> later (Suc k) pn"
+    using Cons(2,3) by (auto simp: b dest: later_mono[where n=n])
+  then show ?case
+    using Cons(1)[of "\<Lambda>((float_name L k, Formula.nfv \<chi>) \<mapsto> l)" "Suc k"] Cons(2)
+    by (simp add: b del: fun_upd_apply) simp
+qed simp
+
+lemma map_le_exts: "bnds_ok \<Lambda> n D bs n' \<Longrightarrow> \<forall>pn. later n pn \<longrightarrow> \<Lambda> pn = None \<Longrightarrow> \<Lambda> \<subseteq>\<^sub>m exts bs \<Lambda>"
+  unfolding map_le_def by (intro ballI exts_old[symmetric]) auto
+
+lemma dom_exts: "dom \<Lambda> \<subseteq> dom (exts bs \<Lambda>)"
+  by (induct bs arbitrary: \<Lambda>) (auto simp: subset_iff split: prod.splits)
+
+lemma bnds_ok_preds:
+  "bnds_ok \<Lambda> n D bs n' \<Longrightarrow> (l, k, \<chi>) \<in> set bs \<Longrightarrow> pn \<in> preds \<chi> \<Longrightarrow> \<not> later n pn \<Longrightarrow> \<exists>m\<le>l. \<Lambda> pn = Some m"
+proof (induct bs arbitrary: \<Lambda> n)
+  case (Cons b bs)
+  obtain l' k' \<chi>' where b: "b = (l', k', \<chi>')"
+    by (cases b)
+  show ?case
+  proof (cases "(l, k, \<chi>) \<in> set bs")
+    case True
+    have "\<not> later (Suc k') pn" "pn \<noteq> (float_name L k', Formula.nfv \<chi>')"
+      using Cons(2,5) by (auto simp: b dest: later_mono[where n=n])
     then show ?thesis
-      by (auto intro: old_mono)
-  qed (use assms(2) in blast)
+      using Cons(1)[OF _ True Cons(4)] Cons(2) by (fastforce simp: b)
+  qed (use Cons(2-4) in \<open>auto simp: b\<close>)
+qed simp
+
+lemma preds_lets: "bnds_ok \<Lambda> n D bs n' \<Longrightarrow> preds \<phi> \<subseteq> dom (exts bs \<Lambda>) \<Longrightarrow> preds (lets L bs \<phi>) \<subseteq> dom \<Lambda>"
+  by (induct bs arbitrary: \<Lambda> n) fastforce+
+
+text \<open>A predicate whose level is above those of the definitions occurs in none of them.\<close>
+
+lemma bnds_ok_upd:
+  "bnds_ok (\<Lambda>(pn \<mapsto> m)) n D bs n' \<Longrightarrow> \<forall>(l, k, \<chi>) \<in> set bs. l < m \<Longrightarrow> \<not> later n pn \<Longrightarrow>
+    bnds_ok \<Lambda> n D bs n' \<and> exts bs (\<Lambda>(pn \<mapsto> m)) = (exts bs \<Lambda>)(pn \<mapsto> m)"
+proof (induct bs arbitrary: \<Lambda> n)
+  case (Cons b bs)
+  obtain l k \<chi> where b: "b = (l, k, \<chi>)"
+    by (cases b)
+  have pn: "pn \<noteq> (float_name L k, Formula.nfv \<chi>)" "\<not> later (Suc k) pn"
+    using Cons(2,4) by (auto simp: b dest: later_mono[where n=n])
+  have \<chi>: "\<exists>m\<le>l. \<Lambda> qn = Some m" if "qn \<in> preds \<chi>" for qn
+    using Cons(2,3) that by (fastforce simp: b split: if_splits)
+  have "bnds_ok (\<Lambda>((float_name L k, Formula.nfv \<chi>) \<mapsto> l, pn \<mapsto> m)) (Suc k) D bs n'"
+    using Cons(2) by (simp add: b fun_upd_twist[OF pn(1)] del: fun_upd_apply)
+  from Cons(1)[OF this _ pn(2)] show ?case
+    using Cons(2,3) \<chi> by (simp add: b fun_upd_twist[OF pn(1)] del: fun_upd_apply)
+qed simp
+
+text \<open>Below a freeze, the definitions of level @{text D} stay and the others move on.\<close>
+
+lemma bnds_ok_split:
+  "bnds_ok \<Lambda> n (Suc D) bs n' \<Longrightarrow> \<forall>pn. later n pn \<longrightarrow> \<Lambda> pn = None \<Longrightarrow>
+    bnds_ok \<Lambda> n D (filter (\<lambda>(l, _). l < D) bs) n' \<and>
+    bnds_ok (exts (filter (\<lambda>(l, _). l < D) bs) \<Lambda>) n (Suc D) (filter (\<lambda>(l, _). \<not> l < D) bs) n' \<and>
+    exts (filter (\<lambda>(l, _). \<not> l < D) bs) (exts (filter (\<lambda>(l, _). l < D) bs) \<Lambda>) = exts bs \<Lambda>"
+proof (induct bs arbitrary: \<Lambda> n)
+  case (Cons b bs)
+  obtain l k \<chi> where b: "b = (l, k, \<chi>)"
+    by (cases b)
+  let ?q = "(float_name L k, Formula.nfv \<chi>)"
+  let ?up = "filter (\<lambda>(l, _). l < D) bs" and ?here = "filter (\<lambda>(l, _). \<not> l < D) bs"
+  have k: "n \<le> k" "l \<le> D" and \<chi>: "\<forall>pn\<in>preds \<chi>. \<exists>m\<le>l. \<Lambda> pn = Some m"
+    using Cons(2) by (auto simp: b)
+  have "bnds_ok (\<Lambda>(?q \<mapsto> l)) (Suc k) (Suc D) bs n'" "\<forall>pn. later (Suc k) pn \<longrightarrow> (\<Lambda>(?q \<mapsto> l)) pn = None"
+    using Cons(2,3) by (auto simp: b dest: later_mono[where n=n])
+  note IH = Cons(1)[OF this, THEN conjunct1] Cons(1)[OF this, THEN conjunct2, THEN conjunct1]
+    Cons(1)[OF this, THEN conjunct2, THEN conjunct2]
+  show ?case
+  proof (cases "l < D")
+    case True
+    then show ?thesis
+      using IH k \<chi> by (auto simp: b simp del: fun_upd_apply intro: bnds_ok_mono)
+  next
+    case False
+    with k have l: "l = D"
+      by simp
+    then have up: "bnds_ok \<Lambda> (Suc k) D ?up n'" "exts ?up (\<Lambda>(?q \<mapsto> D)) = (exts ?up \<Lambda>)(?q \<mapsto> D)"
+      using bnds_ok_upd[of \<Lambda> ?q D "Suc k" D ?up n'] IH(1) by (auto simp del: fun_upd_apply)
+    have "exts ?up \<Lambda> pn = \<Lambda> pn" if "pn \<in> preds \<chi>" for pn
+      using exts_old[OF up(1), of pn] Cons(3) \<chi> that k(1) by (fastforce dest: later_mono[of "Suc k" _ n])
+    then show ?thesis
+      using IH up k \<chi> l by (auto simp: b simp del: fun_upd_apply intro: bnds_ok_mono)
+  qed
+qed simp
+
+subsection \<open>Invariants\<close>
+
+text \<open>The binders of the original formula have short names.  The environment @{text \<rho>} of the traversal
+  maps its predicates to names in the new formula, with their levels.\<close>
+
+definition env_ok :: "nat \<Rightarrow> nat \<Rightarrow> lenv \<Rightarrow> Formula.name set \<Rightarrow> (Formula.name \<times> nat) set \<Rightarrow>
+    (Formula.name \<times> nat \<rightharpoonup> nat) \<Rightarrow> bool" where
+  "env_ok n D \<rho> N A \<Lambda> \<longleftrightarrow> (\<forall>p\<in>N. name_len p \<le> L) \<and> (\<forall>pn. later n pn \<longrightarrow> \<Lambda> pn = None) \<and>
+     (\<forall>pn m. \<Lambda> pn = Some m \<longrightarrow> m \<le> D) \<and>
+     (\<forall>pn\<in>A. \<Lambda> (new_name \<rho> pn) = Some (snd (look \<rho> pn)) \<and>
+       (fst (look \<rho> pn) = fst pn \<or> later 0 (look \<rho> pn)))"
+
+lemma env_ok_mono: "env_ok n D \<rho> N A \<Lambda> \<Longrightarrow> N' \<subseteq> N \<Longrightarrow> A' \<subseteq> A \<Longrightarrow> env_ok n D \<rho> N' A' \<Lambda>"
+  unfolding env_ok_def by blast
+
+lemma env_ok_later: "env_ok n D \<rho> N A \<Lambda> \<Longrightarrow> pn \<in> dom \<Lambda> \<Longrightarrow> \<not> later n pn"
+  unfolding env_ok_def by auto
+
+lemma env_ok_exts: "env_ok n D \<rho> N A \<Lambda> \<Longrightarrow> bnds_ok \<Lambda> n D bs n' \<Longrightarrow> env_ok n' D \<rho> N A (exts bs \<Lambda>)"
+proof (induct bs arbitrary: \<Lambda> n)
+  case Nil
+  then show ?case
+    by (auto simp: env_ok_def dest: later_mono[where n=n])
+next
+  case (Cons b bs)
+  obtain l k \<chi> where b: "b = (l, k, \<chi>)"
+    by (cases b)
+  have "env_ok (Suc k) D \<rho> N A (\<Lambda>((float_name L k, Formula.nfv \<chi>) \<mapsto> l))"
+    using Cons(2,3) unfolding env_ok_def by (auto simp: b dest: later_mono[where n=n])
+  then show ?case
+    using Cons(1) Cons(3) by (simp add: b del: fun_upd_apply)
 qed
+
+lemma new_name_neq: "env_ok n D \<rho> N A \<Lambda> \<Longrightarrow> pn \<in> A \<Longrightarrow> pn \<noteq> (p, k) \<Longrightarrow> name_len p \<le> L \<Longrightarrow> new_name \<rho> pn \<noteq> (p, k)"
+  using not_later[of p 0] by (cases pn) (auto simp: env_ok_def later_def)
+
+lemma env_ok_bind:
+  assumes "env_ok n D \<rho> N (A - {(p, k)}) \<Lambda>" "name_len p \<le> L" "D \<le> D'"
+  shows "env_ok n D' (((p, k), (p, D')) # \<rho>) N A (\<Lambda>((p, k) \<mapsto> D'))"
+  using assms new_name_neq[OF assms(1) _ _ assms(2)] not_later[OF assms(2)]
+  by (fastforce simp: env_ok_def intro: order_trans)
+
+lemma env_ok_let:
+  assumes "env_ok n D \<rho> N (A - {(p, k)}) \<Lambda>" "\<Lambda> (float_name L k', k) = Some m"
+  shows "env_ok n D (((p, k), (float_name L k', m)) # \<rho>) N A \<Lambda>"
+  using assms by (simp add: env_ok_def)
+
+text \<open>An environment for the original formula and one for the new formula.\<close>
+
+definition link :: "lenv \<Rightarrow> (Formula.name \<times> nat) set \<Rightarrow> (Formula.name \<times> nat \<rightharpoonup> 'd) \<Rightarrow>
+    (Formula.name \<times> nat \<rightharpoonup> 'd) \<Rightarrow> bool" where
+  "link \<rho> A V W \<longleftrightarrow> (\<forall>pn\<in>A. W (new_name \<rho> pn) = V pn \<and> (fst (look \<rho> pn) \<noteq> fst pn \<longrightarrow> V pn \<noteq> None))"
+
+lemma link_mono: "link \<rho> A V W \<Longrightarrow> A' \<subseteq> A \<Longrightarrow> link \<rho> A' V W"
+  unfolding link_def by blast
+
+lemma link_bind:
+  assumes "link \<rho> (A - {(p, k)}) V W" "env_ok n D \<rho> N (A - {(p, k)}) \<Lambda>" "name_len p \<le> L"
+  shows "link (((p, k), (p, D')) # \<rho>) A (V((p, k) \<mapsto> x)) (W((p, k) \<mapsto> x))"
+  using assms(1) new_name_neq[OF assms(2) _ _ assms(3)] by (auto simp: link_def)
+
+end
+
+subsection \<open>Free variables\<close>
 
 lemma cand_SomeD:
   assumes "cand D \<rho> \<phi> = Some (m, \<chi>, vs)"
   shows "m = level \<rho> \<phi>" "m < D" "\<chi> = map_vars (var_pos vs) \<phi>" "set vs = Formula.fv \<phi>"
     "safe_formula \<chi>" "Formula.nfv \<chi> = length vs" "{0..<length vs} \<subseteq> Formula.fv \<chi>"
-  using assms by (auto simp: cand_def Let_def split: if_splits)
+  using assms by (auto simp: cand_def Let_def fv_renumber[OF refl] nfv_renumber[OF refl]
+      simp del: fv_map_vars split: if_splits)
 
 lemma fvi_cand:
   assumes "cand D \<rho> \<phi> = Some (m, \<chi>, vs)"
@@ -757,46 +828,487 @@ qed (auto simp: Let_def split: prod.splits)
 lemma nfv_eqI: "\<forall>b. Formula.fvi b \<phi>' = Formula.fvi b \<phi> \<Longrightarrow> Formula.nfv \<phi>' = Formula.nfv \<phi>"
   by (simp add: Formula.nfv_def)
 
-definition flt_ok where
-  "flt_ok n D \<rho> N A n' bs A' \<longleftrightarrow> (env_ok n D \<rho> N A \<longrightarrow> bnds_ok n n' D bs \<and> (\<forall>pn\<in>A'. old n' (fst pn)))"
 
-lemma flt_ok_binary:
-  assumes "flt_ok n D \<rho> N1 A1 n1 b1 A1'" "flt_ok n1 D \<rho> N2 A2 n2 b2 A2'"
-  shows "flt_ok n D \<rho> (N1 \<union> N2) (A1 \<union> A2) n2 (b1 @ b2) (A1' \<union> A2')"
-  unfolding flt_ok_def
-proof
-  assume env: "env_ok n D \<rho> (N1 \<union> N2) (A1 \<union> A2)"
-  have 1: "bnds_ok n n1 D b1" "\<forall>pn\<in>A1'. old n1 (fst pn)"
-    using assms(1) env_ok_mono[OF env order_refl Un_upper1 Un_upper1] by (auto simp: flt_ok_def)
-  have 2: "bnds_ok n1 n2 D b2" "\<forall>pn\<in>A2'. old n2 (fst pn)"
-    using assms(2) env_ok_mono[OF env bnds_ok_le[OF 1(1)] Un_upper2 Un_upper2] by (auto simp: flt_ok_def)
-  show "bnds_ok n n2 D (b1 @ b2) \<and> (\<forall>pn\<in>A1' \<union> A2'. old n2 (fst pn))"
-    using 1 2 bnds_ok_append[OF 1(1) 2(1)] old_mono[OF _ bnds_ok_le[OF 2(1)]] by auto
+lemma flt_fvi:
+  "flt L n D \<rho> \<phi> = (n', bs, \<phi>') \<Longrightarrow> Formula.fvi b \<phi>' = Formula.fvi b \<phi>"
+  "flt L n D \<rho> \<phi> = (n', bs, \<phi>') \<Longrightarrow> Formula.nfv \<phi>' = Formula.nfv \<phi>"
+  "flt_in L n D \<rho> \<phi> = (n', bs, \<phi>') \<Longrightarrow> Formula.nfv \<phi>' = Formula.nfv \<phi>"
+  using fvi_flt(1)[of \<phi> L n D \<rho>] fvi_flt(2)[of \<phi> L n D \<rho>] by (auto intro: nfv_eqI)
+
+lemma rel_regex_iffs:
+  "Regex.rel_regex R (Regex.Skip k) x \<longleftrightarrow> x = Regex.Skip k"
+  "Regex.rel_regex R (Regex.Test \<phi>) x \<longleftrightarrow> (\<exists>y. x = Regex.Test y \<and> R \<phi> y)"
+  "Regex.rel_regex R (Regex.Plus r s) x \<longleftrightarrow> (\<exists>y z. x = Regex.Plus y z \<and> Regex.rel_regex R r y \<and> Regex.rel_regex R s z)"
+  "Regex.rel_regex R (Regex.Times r s) x \<longleftrightarrow> (\<exists>y z. x = Regex.Times y z \<and> Regex.rel_regex R r y \<and> Regex.rel_regex R s z)"
+  "Regex.rel_regex R (Regex.Star r) x \<longleftrightarrow> (\<exists>y. x = Regex.Star y \<and> Regex.rel_regex R r y)"
+  by (cases x; auto)+
+
+subsection \<open>Preservation of the meaning\<close>
+
+context compositional
+begin
+
+context
+  fixes L :: nat
+  notes split_paired_All[simp del] split_paired_Ex[simp del]
+begin
+
+text \<open>Evaluation of the definitions @{text bs} turns the environment @{text V} into @{text W}.\<close>
+
+primrec upd :: "(Formula.name \<times> nat \<rightharpoonup> 'd) \<Rightarrow> 't bnd list \<Rightarrow> (Formula.name \<times> nat \<rightharpoonup> 'd) \<Rightarrow> bool" where
+  "upd V [] W \<longleftrightarrow> W = V"
+| "upd V (b # bs) W \<longleftrightarrow> (case b of (l, k, \<chi>) \<Rightarrow>
+     \<exists>y. ev V \<chi> y \<and> upd (V((float_name L k, Formula.nfv \<chi>) \<mapsto> tab (Formula.nfv \<chi>) y)) bs W)"
+
+lemma ev_lets: "ev V (lets L bs \<phi>) x \<longleftrightarrow> (\<exists>W. upd V bs W \<and> ev W \<phi> x)"
+proof (induct bs arbitrary: V)
+  case (Cons b bs)
+  then show ?case
+    by (cases b) (auto simp: ev_Let simp del: fun_upd_apply)
+qed simp
+
+lemma upd_append: "upd V (b1 @ b2) W \<longleftrightarrow> (\<exists>V'. upd V b1 V' \<and> upd V' b2 W)"
+  by (induct b1 arbitrary: V) (auto split: prod.splits)
+
+lemma upd_old: "upd V bs W \<Longrightarrow> bnds_ok L \<Lambda> n D bs n' \<Longrightarrow> \<not> later L n pn \<Longrightarrow> W pn = V pn"
+proof (induct bs arbitrary: V \<Lambda> n)
+  case (Cons b bs)
+  obtain l k \<chi> where b: "b = (l, k, \<chi>)"
+    by (cases b)
+  have "pn \<noteq> (float_name L k, Formula.nfv \<chi>)" "\<not> later L (Suc k) pn"
+    using Cons(3,4) by (auto simp: b dest: later_mono[where n=n])
+  then show ?case
+    using Cons(1)[of _ _ "Suc k"] Cons(2,3) by (fastforce simp: b)
+qed simp
+
+lemma link_upd:
+  assumes "link \<rho> A V W" "env_ok L n D \<rho> N A \<Lambda>" "bnds_ok L \<Lambda> n D bs n'" "upd W bs W'"
+  shows "link \<rho> A V W'"
+proof -
+  have "W' (new_name \<rho> pn) = W (new_name \<rho> pn)" if "pn \<in> A" for pn
+    using assms(2) that by (intro upd_old[OF assms(4,3)] env_ok_later[OF assms(2)]) (auto simp: env_ok_def)
+  then show ?thesis
+    using assms(1) by (simp add: link_def)
 qed
 
-lemma flt_ok_mono: "flt_ok n D \<rho> N A n' bs A' \<Longrightarrow> N \<subseteq> M \<Longrightarrow> A \<subseteq> B \<Longrightarrow> B' \<subseteq> A' \<Longrightarrow> flt_ok n D \<rho> M B n' bs B'"
-  unfolding flt_ok_def using env_ok_mono[OF _ order_refl] by (meson subsetD)
+text \<open>Definitions move out of a context @{text F} if each single one does.\<close>
 
-lemma flt_ok_bind:
-  assumes "flt_ok n D (((p, k), (p, D)) # \<rho>) N A n' bs A'" "p \<in> N"
-  shows "flt_ok n D \<rho> N (A - {(p, k)}) n' bs A'"
-  unfolding flt_ok_def
-proof
-  assume env: "env_ok n D \<rho> N (A - {(p, k)})"
-  then have "name_len p \<le> L"
-    using assms(2) by (simp add: env_ok_def)
-  then show "bnds_ok n n' D bs \<and> (\<forall>pn\<in>A'. old n' (fst pn))"
-    using assms(1) env_ok_bind[OF env _ order_refl] by (simp add: flt_ok_def)
+lemma lets_out:
+  assumes "\<And>V s \<chi> \<phi>. Formula.nfv \<phi> = c \<Longrightarrow> (s, Formula.nfv \<chi>) \<notin> A \<Longrightarrow> preds \<chi> \<inter> B = {} \<Longrightarrow>
+      ev V (F (Formula.Let s \<chi> \<phi>)) x \<Longrightarrow> ev V (Formula.Let s \<chi> (F \<phi>)) x"
+    and "Formula.nfv \<phi> = c"
+  shows "\<forall>(l, k, \<chi>)\<in>set bs. (float_name L k, Formula.nfv \<chi>) \<notin> A \<and> preds \<chi> \<inter> B = {} \<Longrightarrow>
+    ev V (F (lets L bs \<phi>)) x \<Longrightarrow> ev V (lets L bs (F \<phi>)) x"
+proof (induct bs arbitrary: V)
+  case (Cons b bs)
+  obtain l k \<chi> where b: "b = (l, k, \<chi>)"
+    by (cases b)
+  have "ev V (Formula.Let (float_name L k) \<chi> (F (lets L bs \<phi>))) x"
+    using Cons(2,3) assms(2) by (intro assms(1)) (auto simp: b)
+  then show ?case
+    using Cons(1,2) by (auto simp: b ev_Let)
+qed simp
+
+lemma ev_split:
+  "bnds_ok L \<Lambda> n (Suc D) bs n' \<Longrightarrow> \<forall>pn. later L n pn \<longrightarrow> \<Lambda> pn = None \<Longrightarrow> ev V (lets L bs \<phi>) x \<Longrightarrow>
+    ev V (lets L (filter (\<lambda>(l, _). l < D) bs) (lets L (filter (\<lambda>(l, _). \<not> l < D) bs) \<phi>)) x"
+proof (induct bs arbitrary: \<Lambda> n V)
+  case (Cons b bs)
+  obtain l k \<chi> where b: "b = (l, k, \<chi>)"
+    by (cases b)
+  let ?q = "(float_name L k, Formula.nfv \<chi>)"
+  let ?up = "filter (\<lambda>(l, _). l < D) bs" and ?here = "filter (\<lambda>(l, _). \<not> l < D) bs"
+  have k: "n \<le> k" and \<chi>: "\<forall>pn\<in>preds \<chi>. pn \<in> dom \<Lambda>" and bs: "bnds_ok L (\<Lambda>(?q \<mapsto> l)) (Suc k) (Suc D) bs n'"
+    and fresh: "\<forall>pn. later L (Suc k) pn \<longrightarrow> (\<Lambda>(?q \<mapsto> l)) pn = None"
+    using Cons(2,3) by (auto simp: b dest: later_mono[where n=n])
+  have let_up: "ev V (Formula.Let (float_name L k) \<chi> (lets L ?up (lets L ?here \<phi>))) x"
+    using Cons(1)[OF bs fresh] Cons(4) by (auto simp: b ev_Let)
+  show ?case
+  proof (cases "l < D")
+    case True
+    then show ?thesis
+      using let_up by (simp add: b)
+  next
+    case False
+    have "?q \<notin> preds \<chi>'" "(float_name L k', Formula.nfv \<chi>') \<notin> insert ?q (preds \<chi>)" if "(l', k', \<chi>') \<in> set ?up" for l' k' \<chi>'
+    proof -
+      from that have b': "(l', k', \<chi>') \<in> set bs" "l' < l"
+        using False by auto
+      show "?q \<notin> preds \<chi>'"
+        using bnds_ok_preds[OF bs b'(1), of ?q] b'(2) by auto
+      show "(float_name L k', Formula.nfv \<chi>') \<notin> insert ?q (preds \<chi>)"
+        using bnds_ok_bnd[OF bs b'(1)] \<chi> Cons(3) k by auto
+    qed
+    then have "ev V (lets L ?up (Formula.Let (float_name L k) \<chi> (lets L ?here \<phi>))) x"
+      using movable_Let[unfolded movable_def] let_up
+      by (intro lets_out[where F="Formula.Let (float_name L k) \<chi>" and A="insert ?q (preds \<chi>)" and B="{?q}", OF _ refl]) auto
+    then show ?thesis
+      using False by (simp add: b)
+  qed
+qed simp
+
+text \<open>@{text sim} describes the result of the traversal of a formula, a list or a regular expression.
+  It has the free predicates @{text A} and the binders @{text N}, and its meaning is @{text P}.  The
+  result has the predicates @{text A'} and the meaning @{text P'}, after evaluation of the
+  definitions @{text bs}.\<close>
+
+definition sim where
+  "sim n D \<rho> N A n' bs A' P P' \<longleftrightarrow>
+     (\<forall>W W' x. (\<forall>pn\<in>A'. W pn = W' pn) \<longrightarrow> P' W x \<longrightarrow> P' W' x) \<and>
+     (\<forall>\<Lambda>. env_ok L n D \<rho> N A \<Lambda> \<longrightarrow> bnds_ok L \<Lambda> n D bs n' \<and> A' \<subseteq> dom (exts L bs \<Lambda>) \<and>
+       (\<forall>V W x. link \<rho> A V W \<longrightarrow> P V x \<longrightarrow> (\<exists>W'. upd W bs W' \<and> P' W' x)))"
+
+lemma sim_local: "sim n D \<rho> N A n' bs A' P P' \<Longrightarrow> \<forall>pn\<in>A'. W pn = W' pn \<Longrightarrow> P' W x \<Longrightarrow> P' W' x"
+  unfolding sim_def by blast
+
+lemma sim_ok:
+  assumes "sim n D \<rho> N A n' bs A' P P'" "env_ok L n D \<rho> N A \<Lambda>"
+  shows "bnds_ok L \<Lambda> n D bs n'" "A' \<subseteq> dom (exts L bs \<Lambda>)" "env_ok L n' D \<rho> N A (exts L bs \<Lambda>)"
+    "link \<rho> A V W \<Longrightarrow> P V x \<Longrightarrow> \<exists>W'. upd W bs W' \<and> P' W' x"
+  using assms env_ok_exts[OF assms(2)] unfolding sim_def by blast+
+
+lemma sim_unary:
+  assumes "sim n D \<rho> N A n' bs A' P1 P1'"
+    and "\<And>V x. P V x \<Longrightarrow> \<exists>y. P1 V y \<and> (\<forall>W. P1' W y \<longrightarrow> P' W x)"
+    and "\<And>W W' x. \<forall>pn\<in>A''. W pn = W' pn \<Longrightarrow> P' W x \<Longrightarrow> P' W' x" "A'' \<subseteq> A'"
+  shows "sim n D \<rho> N A n' bs A'' P P'"
+  using assms unfolding sim_def by (meson order_trans)
+
+lemma sim_binary:
+  assumes 1: "sim n D \<rho> N1 A1 n1 b1 A1' P1 P1'" and 2: "sim n1 D \<rho> N2 A2 n2 b2 A2' P2 P2'"
+    and P: "\<And>V x. P V x \<Longrightarrow> \<exists>y z. P1 V y \<and> P2 V z \<and> (\<forall>W. P1' W y \<longrightarrow> P2' W z \<longrightarrow> P' W x)"
+    and "\<And>W W' x. \<forall>pn\<in>A1' \<union> A2'. W pn = W' pn \<Longrightarrow> P' W x \<Longrightarrow> P' W' x"
+  shows "sim n D \<rho> (N1 \<union> N2) (A1 \<union> A2) n2 (b1 @ b2) (A1' \<union> A2') P P'"
+  unfolding sim_def
+proof (intro conjI allI impI)
+  fix \<Lambda>
+  assume env: "env_ok L n D \<rho> (N1 \<union> N2) (A1 \<union> A2) \<Lambda>"
+  note ok1 = sim_ok[OF 1 env_ok_mono[OF env Un_upper1 Un_upper1]]
+  have env2: "env_ok L n1 D \<rho> N2 A2 (exts L b1 \<Lambda>)"
+    by (rule env_ok_mono[OF env_ok_exts[OF env ok1(1)] Un_upper2 Un_upper2])
+  note ok2 = sim_ok[OF 2 env2]
+  show "bnds_ok L \<Lambda> n D (b1 @ b2) n2"
+    by (rule bnds_ok_append[OF ok1(1) ok2(1)])
+  show "A1' \<union> A2' \<subseteq> dom (exts L (b1 @ b2) \<Lambda>)"
+    using ok1(2) ok2(2) dom_exts[of "exts L b1 \<Lambda>" L b2] by auto
+  fix V W x
+  assume lnk: "link \<rho> (A1 \<union> A2) V W" and "P V x"
+  then obtain y z where yz: "P1 V y" "P2 V z" "\<And>W. P1' W y \<Longrightarrow> P2' W z \<Longrightarrow> P' W x"
+    using P by blast
+  obtain W1 where W1: "upd W b1 W1" "P1' W1 y"
+    using ok1(4)[OF link_mono[OF lnk Un_upper1] yz(1)] by blast
+  have "link \<rho> A2 V W1"
+    by (rule link_mono[OF link_upd[OF lnk env ok1(1) W1(1)] Un_upper2])
+  then obtain W2 where W2: "upd W1 b2 W2" "P2' W2 z"
+    using ok2(4)[OF _ yz(2)] by blast
+  have "P1' W2 y"
+    using ok1(2) by (intro sim_local[OF 1 _ W1(2)] ballI upd_old[OF W2(1) ok2(1), symmetric] env_ok_later[OF env2]) blast
+  then show "\<exists>W'. upd W (b1 @ b2) W' \<and> P' W' x"
+    using W1(1) W2 yz(3) by (auto simp: upd_append)
+qed (rule assms(4))
+
+text \<open>The traversal of a definition of level @{text m} continues at that level.\<close>
+
+lemma sim_define:
+  assumes 1: "sim n m \<rho> N A n1 b1 (preds \<phi>') P (\<lambda>V. ev V \<phi>')"
+    and m: "\<forall>pn\<in>A. snd (look \<rho> pn) \<le> m" "m < D"
+  shows "sim n D \<rho> N A (Suc n1) (b1 @ [(m, n1, \<phi>')]) {(float_name L n1, Formula.nfv \<phi>')} P
+    (\<lambda>V y. V (float_name L n1, Formula.nfv \<phi>') = Some (tab (Formula.nfv \<phi>') y))"
+  unfolding sim_def
+proof (intro conjI allI impI)
+  fix \<Lambda>
+  assume env: "env_ok L n D \<rho> N A \<Lambda>"
+  let ?\<Lambda> = "\<Lambda> |` {pn. \<exists>l\<le>m. \<Lambda> pn = Some l}"
+  have env1: "env_ok L n m \<rho> N A ?\<Lambda>"
+    using env m(1) by (auto simp: env_ok_def restrict_map_def)
+  note ok = sim_ok[OF 1 env1]
+  have le: "?\<Lambda> \<subseteq>\<^sub>m \<Lambda>"
+    by (auto simp: map_le_def restrict_map_def split: if_splits)
+  have b1: "bnds_ok L \<Lambda> n D b1 n1"
+    by (rule bnds_ok_mono[OF ok(1) le]) (use m(2) in simp_all)
+  have "\<exists>l\<le>m. exts L b1 \<Lambda> pn = Some l" if pn: "pn \<in> preds \<phi>'" for pn
+  proof -
+    obtain l where l: "exts L b1 ?\<Lambda> pn = Some l"
+      using pn ok(2) by blast
+    moreover have "exts L b1 \<Lambda> pn = Some l"
+      by (rule exts_mono_Some[OF le l])
+    moreover have "l \<le> m"
+      using ok(3) l unfolding env_ok_def by blast
+    ultimately show ?thesis
+      by blast
+  qed
+  with b1 show "bnds_ok L \<Lambda> n D (b1 @ [(m, n1, \<phi>')]) (Suc n1)"
+    using m(2) by (intro bnds_ok_append) auto
+  show "{(float_name L n1, Formula.nfv \<phi>')} \<subseteq> dom (exts L (b1 @ [(m, n1, \<phi>')]) \<Lambda>)"
+    by simp
+  show "\<exists>W'. upd W (b1 @ [(m, n1, \<phi>')]) W' \<and> W' (float_name L n1, Formula.nfv \<phi>') = Some (tab (Formula.nfv \<phi>') y)"
+    if "link \<rho> A V W" "P V y" for V W y
+    using ok(4)[OF that] by (fastforce simp: upd_append)
+qed simp
+
+lemma sim_let:
+  assumes 1: "sim n m \<rho> N1 (preds \<phi>) n1 b1 (preds \<phi>') (\<lambda>V. ev V \<phi>) (\<lambda>V. ev V \<phi>')"
+    and 2: "sim (Suc n1) D (((p, Formula.nfv \<phi>), (float_name L n1, m)) # \<rho>) N2 (preds \<psi>) n2 b2 (preds \<psi>') (\<lambda>V. ev V \<psi>) (\<lambda>V. ev V \<psi>')"
+    and m: "\<forall>pn\<in>preds \<phi>. snd (look \<rho> pn) \<le> m" "m < D" and nfv: "Formula.nfv \<phi>' = Formula.nfv \<phi>"
+  shows "sim n D \<rho> (insert p (N1 \<union> N2)) (preds (Formula.Let p \<phi> \<psi>)) n2 (b1 @ (m, n1, \<phi>') # b2) (preds \<psi>')
+    (\<lambda>V. ev V (Formula.Let p \<phi> \<psi>)) (\<lambda>V. ev V \<psi>')"
+  unfolding sim_def
+proof (intro conjI allI impI)
+  let ?b = "b1 @ [(m, n1, \<phi>')]" and ?\<rho> = "((p, Formula.nfv \<phi>), (float_name L n1, m)) # \<rho>"
+  fix \<Lambda>
+  assume env: "env_ok L n D \<rho> (insert p (N1 \<union> N2)) (preds (Formula.Let p \<phi> \<psi>)) \<Lambda>"
+  note ok1 = sim_ok[OF sim_define[OF 1 m] env_ok_mono[OF env subset_insertI2[OF Un_upper1]]]
+  have env': "env_ok L (Suc n1) D \<rho> (insert p (N1 \<union> N2)) (preds (Formula.Let p \<phi> \<psi>)) (exts L ?b \<Lambda>)"
+    by (rule env_ok_exts[OF env ok1(1)]) auto
+  have "env_ok L (Suc n1) D ?\<rho> N2 (preds \<psi>) (exts L ?b \<Lambda>)"
+    using env_ok_let[OF env_ok_mono[OF env', of N2 "preds \<psi> - {(p, Formula.nfv \<phi>)}"], of n1 m] by (auto simp: nfv)
+  note ok2 = sim_ok[OF 2 this]
+  show "bnds_ok L \<Lambda> n D (b1 @ (m, n1, \<phi>') # b2) n2"
+    using bnds_ok_append[OF ok1(1) ok2(1)] by simp
+  show "preds \<psi>' \<subseteq> dom (exts L (b1 @ (m, n1, \<phi>') # b2) \<Lambda>)"
+    using ok2(2) by simp
+  fix V W x
+  assume lnk: "link \<rho> (preds (Formula.Let p \<phi> \<psi>)) V W" and "ev V (Formula.Let p \<phi> \<psi>) x"
+  then obtain y where y: "ev V \<phi> y" "ev (V((p, Formula.nfv \<phi>) \<mapsto> tab (Formula.nfv \<phi>) y)) \<psi> x"
+    by (auto simp: ev_Let)
+  obtain W1 where W1: "upd W ?b W1" "W1 (float_name L n1, Formula.nfv \<phi>') = Some (tab (Formula.nfv \<phi>') y)"
+    using ok1(4)[OF _ link_mono[OF lnk] y(1)] by auto
+  have "link \<rho> (preds (Formula.Let p \<phi> \<psi>)) V W1"
+    by (rule link_upd[OF lnk env ok1(1) W1(1)]) auto
+  then have "link ?\<rho> (preds \<psi>) (V((p, Formula.nfv \<phi>) \<mapsto> tab (Formula.nfv \<phi>) y)) W1"
+    using W1(2) by (auto simp: link_def nfv)
+  then obtain W2 where "upd W1 b2 W2" "ev W2 \<psi>' x"
+    using ok2(4) y(2) by blast
+  with W1(1) show "\<exists>W'. upd W (b1 @ (m, n1, \<phi>') # b2) W' \<and> ev W' \<psi>' x"
+    using upd_append[of W ?b b2 W2] by auto
+qed (rule ev_preds)
+
+text \<open>The binders.  The second operand is traversed below @{text D'} freezes, which is one more than
+  @{text D} for a freeze.  Its definitions of level @{text D} stay in front of the operator.\<close>
+
+lemma sim_binder:
+  assumes 1: "sim n D (if r then ((p, k), (p, D)) # \<rho> else \<rho>) N1 (preds \<phi>) n1 b1 (preds \<phi>') (\<lambda>V. ev V \<phi>) (\<lambda>V. ev V \<phi>')"
+    and 2: "sim n1 D' (((p, k), (p, D')) # \<rho>) N2 (preds \<psi>) n2 b2 (preds \<psi>') (\<lambda>V. ev V \<psi>) (\<lambda>V. ev V \<psi>')"
+    and D': "D' = D \<or> D' = Suc D \<and> \<not> r" and k: "Formula.nfv \<phi> = k" "Formula.nfv \<phi>' = k"
+    and F: "binding ev r F" "movable ev r F"
+      "\<And>\<phi> \<psi>. preds (F p \<phi> \<psi>) = (if r then preds \<phi> \<union> preds \<psi> - {(p, Formula.nfv \<phi>)} else preds \<phi> \<union> (preds \<psi> - {(p, Formula.nfv \<phi>)}))"
+    and up: "\<And>\<Lambda>. bnds_ok L \<Lambda> n1 D' b2 n2 \<Longrightarrow> up = filter (\<lambda>(l, _). l < D) b2 \<and> here = filter (\<lambda>(l, _). \<not> l < D) b2"
+  shows "sim n D \<rho> (insert p (N1 \<union> N2)) (preds (F p \<phi> \<psi>)) n2 (b1 @ up) (preds (lets L here (F p \<phi>' \<psi>')))
+    (\<lambda>V. ev V (F p \<phi> \<psi>)) (\<lambda>V. ev V (lets L here (F p \<phi>' \<psi>')))"
+  unfolding sim_def
+proof (intro conjI allI impI)
+  let ?p = "(p, k)" and ?N = "insert p (N1 \<union> N2)" and ?A = "preds (F p \<phi> \<psi>)"
+  fix \<Lambda>
+  assume env: "env_ok L n D \<rho> ?N ?A \<Lambda>"
+  have p: "name_len p \<le> L" and fresh: "\<forall>pn. later L n pn \<longrightarrow> \<Lambda> pn = None"
+    using env by (auto simp: env_ok_def)
+  have sub: "N1 \<subseteq> ?N" "N2 \<subseteq> ?N" "preds \<phi> - {?p} \<subseteq> ?A" "preds \<psi> - {?p} \<subseteq> ?A" "\<not> r \<Longrightarrow> preds \<phi> \<subseteq> ?A"
+    by (auto simp: F(3) k)
+  note np = not_later[OF p, of _ k]
+  have env1: "env_ok L n D (if r then ((p, k), (p, D)) # \<rho> else \<rho>) N1 (preds \<phi>) (scope r \<Lambda> ?p D)"
+    using env_ok_bind[OF env_ok_mono[OF env sub(1,3)] p order_refl] env_ok_mono[OF env sub(1,5)]
+    by (auto simp: scope_def)
+  note ok1 = sim_ok[OF 1 env1]
+  have less1: "\<forall>(l, k, \<chi>)\<in>set b1. l < D"
+    using bnds_ok_bnd[OF ok1(1)] by auto
+  have b1: "bnds_ok L \<Lambda> n D b1 n1" and e1: "exts L b1 (scope r \<Lambda> ?p D) = scope r (exts L b1 \<Lambda>) ?p D"
+    using ok1(1) bnds_ok_upd[OF _ less1 np] by (auto simp: scope_def simp del: fun_upd_apply split: if_splits)
+  note env' = env_ok_exts[OF env b1]
+  have n1: "n \<le> n1"
+    by (rule bnds_ok_le[OF b1])
+  have "env_ok L n1 D \<rho> N2 (preds \<psi> - {?p}) \<Lambda>"
+    using env n1 by (auto simp: env_ok_def F(3) k dest: later_mono[where n=n])
+  then have env2: "env_ok L n1 D' (((p, k), (p, D')) # \<rho>) N2 (preds \<psi>) (\<Lambda>(?p \<mapsto> D'))"
+    by (rule env_ok_bind[OF _ p]) (use D' in auto)
+  note ok2 = sim_ok[OF 2 env2] and le = map_le_exts[OF b1 fresh]
+  have b2: "bnds_ok L \<Lambda> n1 D' b2 n2" and e2: "exts L b2 (\<Lambda>(?p \<mapsto> D')) = (exts L b2 \<Lambda>)(?p \<mapsto> D')"
+    using bnds_ok_upd[OF ok2(1)] bnds_ok_bnd[OF ok2(1)] np by auto
+  have b2': "bnds_ok L (exts L b1 \<Lambda>) n1 (Suc D) b2 n2"
+    by (rule bnds_ok_mono[OF b2 le]) (use D' in auto)
+  have fresh': "\<forall>pn. later L n1 pn \<longrightarrow> exts L b1 \<Lambda> pn = None"
+    using env' by (simp add: env_ok_def)
+  note split = bnds_ok_split[OF b2' fresh', folded conjunct1[OF up[OF b2]] conjunct2[OF up[OF b2]]]
+  show "bnds_ok L \<Lambda> n D (b1 @ up) n2"
+    using bnds_ok_append[OF b1] split by blast
+  have \<phi>': "preds \<phi>' \<subseteq> (if r then {?p} else {}) \<union> dom (exts L b1 \<Lambda>)" and \<psi>': "preds \<psi>' \<subseteq> insert ?p (dom (exts L b2 \<Lambda>))"
+    using ok1(2) ok2(2) unfolding e1 e2 by (auto simp: scope_def split: if_splits)
+  then have "preds (F p \<phi>' \<psi>') \<subseteq> dom (exts L b1 \<Lambda>) \<union> dom (exts L b2 \<Lambda>)"
+    by (simp add: F(3) k split: if_splits) blast+
+  also have "\<dots> \<subseteq> dom (exts L b2 (exts L b1 \<Lambda>))"
+    using dom_exts[of "exts L b1 \<Lambda>" L b2] map_le_implies_dom_le[OF exts_mono[OF le, of L b2]] by blast
+  finally have "preds (F p \<phi>' \<psi>') \<subseteq> dom (exts L here (exts L up (exts L b1 \<Lambda>)))"
+    using split by simp
+  then show "preds (lets L here (F p \<phi>' \<psi>')) \<subseteq> dom (exts L (b1 @ up) \<Lambda>)"
+    using preds_lets[of L "exts L up (exts L b1 \<Lambda>)" n1 "Suc D" here n2 "F p \<phi>' \<psi>'"] split by simp
+  fix V W x
+  assume lnk: "link \<rho> ?A V W" and x: "ev V (F p \<phi> \<psi>) x"
+  have "ev W (F p (lets L b1 \<phi>') (lets L b2 \<psi>')) x"
+  proof (rule F(1)[unfolded binding_def, rule_format, OF _ _ _ x])
+    fix u y
+    assume y: "ev (scope r V (p, Formula.nfv \<phi>) u) \<phi> y"
+    have "link (if r then ((p, k), (p, D)) # \<rho> else \<rho>) (preds \<phi>) (scope r V ?p u) (scope r W ?p u)"
+      using link_bind[OF link_mono[OF lnk sub(3)] env_ok_mono[OF env sub(1,3)] p] link_mono[OF lnk sub(5)]
+      by (auto simp: scope_def simp del: fun_upd_apply)
+    then show "ev (scope r W (p, Formula.nfv \<phi>) u) (lets L b1 \<phi>') y"
+      using ok1(4) y unfolding ev_lets k by blast
+  next
+    fix u y
+    assume y: "ev (V((p, Formula.nfv \<phi>) \<mapsto> u)) \<psi> y"
+    have "link (((p, k), (p, D')) # \<rho>) (preds \<psi>) (V(?p \<mapsto> u)) (W(?p \<mapsto> u))"
+      by (rule link_bind[OF link_mono[OF lnk sub(4)] env_ok_mono[OF env sub(1,4)] p])
+    then show "ev (W((p, Formula.nfv \<phi>) \<mapsto> u)) (lets L b2 \<psi>') y"
+      using ok2(4) y unfolding ev_lets k by blast
+  qed (simp add: k)
+  moreover have "(float_name L i, Formula.nfv \<chi>) \<notin> insert ?p (preds (lets L b2 \<psi>')) \<and> preds \<chi> \<inter> (if r then {?p} else {}) = {}"
+    if "(l, i, \<chi>) \<in> set b1" for l i \<chi>
+  proof
+    have "\<Lambda> (float_name L i, Formula.nfv \<chi>) = None" "(float_name L i, Formula.nfv \<chi>) \<noteq> ?p"
+      using bnds_ok_bnd[OF b1 that] fresh np by auto
+    then show "(float_name L i, Formula.nfv \<chi>) \<notin> insert ?p (preds (lets L b2 \<psi>'))"
+      using preds_lets[OF ok2(1,2)] by auto
+    show "preds \<chi> \<inter> (if r then {?p} else {}) = {}"
+      using bnds_ok_bnd[OF b1 that] np bnds_ok_preds[OF ok1(1) that, of ?p] by (auto simp: scope_def)
+  qed
+  ultimately have "ev W (lets L b1 (F p \<phi>' (lets L b2 \<psi>'))) x"
+    using F(2)[unfolded movable_def] k
+    by (intro lets_out[where F="\<lambda>\<phi>. F p \<phi> (lets L b2 \<psi>')" and c=k and A="insert ?p (preds (lets L b2 \<psi>'))"
+          and B="if r then {?p} else {}"]) (auto split: if_splits)
+  then obtain W1 where W1: "upd W b1 W1" "ev W1 (F p \<phi>' (lets L b2 \<psi>')) x"
+    by (auto simp: ev_lets)
+  moreover have "(float_name L i, Formula.nfv \<chi>) \<notin> insert ?p (preds \<phi>') \<and> preds \<chi> \<inter> {?p} = {}"
+    if "(l, i, \<chi>) \<in> set b2" for l i \<chi>
+  proof
+    have "exts L b1 \<Lambda> (float_name L i, Formula.nfv \<chi>) = None" "(float_name L i, Formula.nfv \<chi>) \<noteq> ?p"
+      using bnds_ok_bnd[OF b2 that] fresh' np by auto
+    then show "(float_name L i, Formula.nfv \<chi>) \<notin> insert ?p (preds \<phi>')"
+      using \<phi>' by (auto split: if_splits)
+    show "preds \<chi> \<inter> {?p} = {}"
+      using bnds_ok_bnd[OF b2 that] np bnds_ok_preds[OF ok2(1) that, of ?p] by auto
+  qed
+  ultimately have "ev W1 (lets L b2 (F p \<phi>' \<psi>')) x"
+    using F(2)[unfolded movable_def] k
+    by (intro lets_out[where F="F p \<phi>'" and c="Formula.nfv \<psi>'" and A="insert ?p (preds \<phi>')" and B="{?p}"]) auto
+  from ev_split[OF b2' fresh' this] have "ev W1 (lets L up (lets L here (F p \<phi>' \<psi>'))) x"
+    using up[OF b2] by simp
+  then show "\<exists>W'. upd W (b1 @ up) W' \<and> ev W' (lets L here (F p \<phi>' \<psi>')) x"
+    using W1(1) unfolding ev_lets[of W1 up] upd_append by blast
+qed (rule ev_preds)
+
+lemma sim_leaf:
+  assumes "\<And>V W x. link \<rho> A V W \<Longrightarrow> P V x \<Longrightarrow> P' W x" "\<And>W W' x. \<forall>pn\<in>A'. W pn = W' pn \<Longrightarrow> P' W x \<Longrightarrow> P' W' x"
+    and "A' \<subseteq> new_name \<rho> ` A"
+  shows "sim n D \<rho> N A n [] A' P P'"
+  using assms unfolding sim_def env_ok_def by (auto simp: subset_iff) blast
+
+lemma sim_const:
+  "(\<And>V V' x. P V x \<Longrightarrow> P' V' x) \<Longrightarrow> (\<And>V V' x. P' V x \<Longrightarrow> P' V' x) \<Longrightarrow> sim n D \<rho> N {} n [] {} P P'"
+  by (rule sim_leaf) auto
+
+text \<open>The operators without binders.\<close>
+
+lemma sim_op:
+  assumes "sim n D \<rho> N A n' bs (preds \<phi>') P P'"
+    and "\<And>V x. ev V \<phi> x \<Longrightarrow> \<exists>y. P V y \<and> (\<forall>W. P' W y \<longrightarrow> ev W \<phi>' x)"
+  shows "sim n D \<rho> N A n' bs (preds \<phi>') (\<lambda>V. ev V \<phi>) (\<lambda>V. ev V \<phi>')"
+  by (rule sim_unary[OF assms(1)]) (use assms(2) ev_preds in blast)+
+
+lemma sim_op1:
+  assumes "sim n D \<rho> N A n' bs (preds \<phi>') (\<lambda>V. ev V \<phi>) (\<lambda>V. ev V \<phi>')" "flt L n D \<rho> \<phi> = (n', bs, \<phi>')"
+    and "unary ev F" "preds (F \<phi>') = preds \<phi>'"
+  shows "sim n D \<rho> N A n' bs (preds \<phi>') (\<lambda>V. ev V (F \<phi>)) (\<lambda>V. ev V (F \<phi>'))"
+proof (rule sim_op[where \<phi>="F \<phi>" and \<phi>'="F \<phi>'", unfolded assms(4), OF assms(1)])
+  show "\<exists>y. ev V \<phi> y \<and> (\<forall>W. ev W \<phi>' y \<longrightarrow> ev W (F \<phi>') x)" if "ev V (F \<phi>) x" for V x
+    using flt_fvi(1)[OF assms(2)] assms(3) that unfolding unary_def by blast
 qed
 
-lemma flt_names:
+lemma sim_ops:
+  assumes "sim n D \<rho> N A n' bs (preds (F z')) (\<lambda>V. R (ev V) z) (\<lambda>V. R (ev V) z')"
+    and "\<And>V z x. ev V (F z) x \<Longrightarrow> \<exists>y. R (ev V) z y \<and> (\<forall>V' z'. R (ev V') z' y \<longrightarrow> ev V' (F z') x)"
+  shows "sim n D \<rho> N A n' bs (preds (F z')) (\<lambda>V. ev V (F z)) (\<lambda>V. ev V (F z'))"
+  by (rule sim_op[OF assms(1)]) (use assms(2) in blast)
+
+lemma sim_op2:
+  assumes "sim n D \<rho> N1 A1 n1 b1 (preds \<phi>') (\<lambda>V. ev V \<phi>) (\<lambda>V. ev V \<phi>')"
+    and "sim n1 D \<rho> N2 A2 n2 b2 (preds \<psi>') (\<lambda>V. ev V \<psi>) (\<lambda>V. ev V \<psi>')"
+    and "binary ev F" "preds (F \<phi>' \<psi>') = preds \<phi>' \<union> preds \<psi>'"
+  shows "sim n D \<rho> (N1 \<union> N2) (A1 \<union> A2) n2 (b1 @ b2) (preds \<phi>' \<union> preds \<psi>') (\<lambda>V. ev V (F \<phi> \<psi>)) (\<lambda>V. ev V (F \<phi>' \<psi>'))"
+proof (rule sim_binary[OF assms(1,2)])
+  show "\<exists>y z. ev V \<phi> y \<and> ev V \<psi> z \<and> (\<forall>W. ev W \<phi>' y \<longrightarrow> ev W \<psi>' z \<longrightarrow> ev W (F \<phi>' \<psi>') x)" if "ev V (F \<phi> \<psi>) x" for V x
+    using assms(3) that unfolding binary_def by blast
+qed (use assms(4) ev_preds in auto)
+
+lemma sim_cand:
+  assumes "cand D \<rho> \<phi> = Some (m, \<chi>, vs)" "Formula.nfv \<chi>' = Formula.nfv \<chi>"
+    and "sim n m \<rho> (set (pred_names \<chi>)) (preds \<chi>) n1 b1 (preds \<chi>') (\<lambda>V. ev V \<chi>) (\<lambda>V. ev V \<chi>')"
+  shows "sim n D \<rho> (set (pred_names \<phi>)) (preds \<phi>) (Suc n1) (b1 @ [(m, n1, \<chi>')]) {(float_name L n1, length vs)}
+    (\<lambda>V. ev V \<phi>) (\<lambda>V. ev V (Formula.Pred (float_name L n1) (map Formula.Var vs)))"
+proof -
+  note c = cand_SomeD[OF assms(1)]
+  have "\<forall>pn\<in>preds \<phi>. snd (look \<rho> pn) \<le> m"
+    using c(1) by (simp flip: level_le_iff)
+  then have "sim n D \<rho> (set (pred_names \<phi>)) (preds \<phi>) (Suc n1) (b1 @ [(m, n1, \<chi>')]) {(float_name L n1, length vs)}
+      (\<lambda>V. ev V \<chi>) (\<lambda>V y. V (float_name L n1, length vs) = Some (tab (length vs) y))"
+    using sim_define[OF assms(3) _ c(2)] assms(2) c(3,6) by simp
+  then show ?thesis
+  proof (rule sim_unary)
+    show "\<exists>y. ev V \<chi> y \<and> (\<forall>W. W (float_name L n1, length vs) = Some (tab (length vs) y) \<longrightarrow>
+        ev W (Formula.Pred (float_name L n1) (map Formula.Var vs)) x)" if "ev V \<phi> x" for V x
+      using ev_vars[OF c(4) that] c(3) by blast
+  qed (auto elim: ev_preds[rotated])
+qed
+
+lemma filter_level:
+  "bnds_ok L \<Lambda> n D bs n' \<Longrightarrow> bs = filter (\<lambda>(l, _). l < D) bs \<and> [] = filter (\<lambda>(l, _). \<not> l < D) bs"
+proof -
+  assume "bnds_ok L \<Lambda> n D bs n'"
+  then have "\<forall>b\<in>set bs. case b of (l, _) \<Rightarrow> l < D"
+    by (auto dest: bnds_ok_bnd)
+  then show ?thesis
+    by (auto simp: case_prod_beta filter_empty_conv intro!: filter_True[symmetric])
+qed
+
+lemma sim_binder_id:
+  assumes "sim n D (if r then ((p, k), (p, D)) # \<rho> else \<rho>) N1 (preds \<phi>) n1 b1 (preds \<phi>') (\<lambda>V. ev V \<phi>) (\<lambda>V. ev V \<phi>')"
+    and "sim n1 D (((p, k), (p, D)) # \<rho>) N2 (preds \<psi>) n2 b2 (preds \<psi>') (\<lambda>V. ev V \<psi>) (\<lambda>V. ev V \<psi>')"
+    and "Formula.nfv \<phi> = k" "Formula.nfv \<phi>' = k" "binding ev r F" "movable ev r F"
+    and "\<And>\<phi> \<psi>. preds (F p \<phi> \<psi>) = (if r then preds \<phi> \<union> preds \<psi> - {(p, Formula.nfv \<phi>)} else preds \<phi> \<union> (preds \<psi> - {(p, Formula.nfv \<phi>)}))"
+  shows "sim n D \<rho> (insert p (N1 \<union> N2)) (preds (F p \<phi> \<psi>)) n2 (b1 @ b2) (preds (F p \<phi>' \<psi>'))
+    (\<lambda>V. ev V (F p \<phi> \<psi>)) (\<lambda>V. ev V (F p \<phi>' \<psi>'))"
+  using sim_binder[OF assms(1,2) disjI1[OF refl] assms(3-7) filter_level] by simp
+
+lemma list_preds: "\<forall>pn\<in>\<Union> (preds ` set l). V pn = V' pn \<Longrightarrow> list_all2 (ev V) l ys \<Longrightarrow> list_all2 (ev V') l ys"
+  by (erule list.rel_mono_strong) (auto elim: ev_preds[rotated])
+
+lemma regex_preds: "\<forall>pn\<in>\<Union> (preds ` Regex.atms r). V pn = V' pn \<Longrightarrow> Regex.rel_regex (ev V) r s \<Longrightarrow> Regex.rel_regex (ev V') r s"
+  by (erule regex.rel_mono_strong) (auto elim: ev_preds[rotated])
+
+lemma sim_Cons:
+  assumes "sim n D \<rho> N1 A1 n1 b1 (preds \<phi>') (\<lambda>V. ev V \<phi>) (\<lambda>V. ev V \<phi>')"
+    and "sim n1 D \<rho> N2 A2 n2 b2 (\<Union>\<phi>\<in>set l'. preds \<phi>) (\<lambda>V. list_all2 (ev V) l) (\<lambda>V. list_all2 (ev V) l')"
+  shows "sim n D \<rho> (N1 \<union> N2) (A1 \<union> A2) n2 (b1 @ b2) (preds \<phi>' \<union> (\<Union>\<phi>\<in>set l'. preds \<phi>))
+    (\<lambda>V. list_all2 (ev V) (\<phi> # l)) (\<lambda>V. list_all2 (ev V) (\<phi>' # l'))"
+  by (rule sim_binary[OF assms]) (use list_preds[of "\<phi>' # l'"] in \<open>auto simp: list_all2_Cons1\<close>)
+
+lemma sim_regex2:
+  assumes "sim n D \<rho> N1 A1 n1 b1 (\<Union>\<phi>\<in>Regex.atms r'. preds \<phi>) (\<lambda>V. Regex.rel_regex (ev V) r) (\<lambda>V. Regex.rel_regex (ev V) r')"
+    and "sim n1 D \<rho> N2 A2 n2 b2 (\<Union>\<phi>\<in>Regex.atms s'. preds \<phi>) (\<lambda>V. Regex.rel_regex (ev V) s) (\<lambda>V. Regex.rel_regex (ev V) s')"
+    and "F = Regex.Plus \<or> F = Regex.Times"
+  shows "sim n D \<rho> (N1 \<union> N2) (A1 \<union> A2) n2 (b1 @ b2) ((\<Union>\<phi>\<in>Regex.atms r'. preds \<phi>) \<union> (\<Union>\<phi>\<in>Regex.atms s'. preds \<phi>))
+    (\<lambda>V. Regex.rel_regex (ev V) (F r s)) (\<lambda>V. Regex.rel_regex (ev V) (F r' s'))"
+  by (rule sim_binary[OF assms(1,2)]) (use assms(3) in \<open>auto simp: rel_regex_iffs\<close>, (blast intro: regex_preds)+)
+
+theorem sim_flt:
   fixes \<phi> :: "'t Formula.formula" and l :: "'t Formula.formula list" and r :: "'t Formula.formula Regex.regex"
-  shows "case flt L n D \<rho> \<phi> of (n', bs, \<phi>') \<Rightarrow> flt_ok n D \<rho> (set (pred_names \<phi>)) (preds \<phi>) n' bs (preds \<phi>')"
-  "case flt_in L n D \<rho> \<phi> of (n', bs, \<phi>') \<Rightarrow> flt_ok n D \<rho> (set (pred_names \<phi>)) (preds \<phi>) n' bs (preds \<phi>')"
-  "case flt_list L n D \<rho> l of (n', bs, l') \<Rightarrow>
-    flt_ok n D \<rho> (\<Union>\<phi>\<in>set l. set (pred_names \<phi>)) (\<Union>\<phi>\<in>set l. preds \<phi>) n' bs (\<Union>\<phi>\<in>set l'. preds \<phi>)"
-  "case flt_regex L n D \<rho> r of (n', bs, r') \<Rightarrow>
-    flt_ok n D \<rho> (\<Union>\<phi>\<in>Regex.atms r. set (pred_names \<phi>)) (Regex.fv_regex preds r) n' bs (Regex.fv_regex preds r')"
+  shows "case flt L n D \<rho> \<phi> of (n', bs, \<phi>') \<Rightarrow>
+      sim n D \<rho> (set (pred_names \<phi>)) (preds \<phi>) n' bs (preds \<phi>') (\<lambda>V. ev V \<phi>) (\<lambda>V. ev V \<phi>')"
+    and "case flt_in L n D \<rho> \<phi> of (n', bs, \<phi>') \<Rightarrow>
+      sim n D \<rho> (set (pred_names \<phi>)) (preds \<phi>) n' bs (preds \<phi>') (\<lambda>V. ev V \<phi>) (\<lambda>V. ev V \<phi>')"
+    and "case flt_list L n D \<rho> l of (n', bs, l') \<Rightarrow>
+      sim n D \<rho> (\<Union>\<phi>\<in>set l. set (pred_names \<phi>)) (\<Union>\<phi>\<in>set l. preds \<phi>) n' bs (\<Union>\<phi>\<in>set l'. preds \<phi>)
+        (\<lambda>V. list_all2 (ev V) l) (\<lambda>V. list_all2 (ev V) l')"
+    and "case flt_regex L n D \<rho> r of (n', bs, r') \<Rightarrow>
+      sim n D \<rho> (\<Union>\<phi>\<in>Regex.atms r. set (pred_names \<phi>)) (\<Union>\<phi>\<in>Regex.atms r. preds \<phi>) n' bs (\<Union>\<phi>\<in>Regex.atms r'. preds \<phi>)
+        (\<lambda>V. Regex.rel_regex (ev V) r) (\<lambda>V. Regex.rel_regex (ev V) r')"
 proof (induction n D \<rho> \<phi> and n D \<rho> \<phi> and n D \<rho> l and n D \<rho> r rule: flt_flt_in_flt_list_flt_regex.induct[where L=L])
   case (1 n D \<rho> \<phi>)
   show ?case
@@ -810,350 +1322,140 @@ proof (induction n D \<rho> \<phi> and n D \<rho> \<phi> and n D \<rho> l and n 
       by (cases x) auto
     obtain n1 b1 \<chi>' where e: "flt_in L n m \<rho> \<chi> = (n1, b1, \<chi>')"
       by (cases "flt_in L n m \<rho> \<chi>")
-    note c = cand_SomeD[OF x]
-    have ih: "flt_ok n m \<rho> (set (pred_names \<phi>)) (preds \<phi>) n1 b1 (preds \<chi>')"
-      using 1(2)[OF x refl refl, unfolded e prod.case] by (simp add: c(3))
     show ?thesis
-      unfolding flt.simps[of _ _ _ _ \<phi>] x option.case prod.case e Let_def flt_ok_def
-    proof
-      assume env: "env_ok n D \<rho> (set (pred_names \<phi>)) (preds \<phi>)"
-      then have "env_ok n m \<rho> (set (pred_names \<phi>)) (preds \<phi>)"
-        by (rule env_ok_level) (simp add: c(1))
-      with ih have b: "bnds_ok n n1 m b1" "\<forall>pn\<in>preds \<chi>'. old n1 (fst pn)"
-        by (auto simp: flt_ok_def)
-      have "bnds_ok n (Suc n1) D (b1 @ [(m, n1, \<chi>')])"
-        by (rule bnds_ok_append[OF bnds_ok_level[OF b(1)] bnds_ok_Cons]) (use c(2) b(2) in auto)
-      then show "bnds_ok n (Suc n1) D (b1 @ [(m, n1, \<chi>')]) \<and>
-        (\<forall>pn\<in>preds (Formula.Pred (float_name L n1) (map Formula.Var vs) :: 't Formula.formula). old (Suc n1) (fst pn))"
-        by simp
-    qed
+      using sim_cand[OF x flt_fvi(3)[OF e]] 1(2)[OF x refl refl] by (simp add: flt.simps[of _ _ _ _ \<phi>] x e)
   qed
 next
   case (2 n D \<rho> e ts)
   show ?case
-    using env_ok_old[of n D \<rho> "{e}" "{(e, length ts)}"] by (simp add: flt_ok_def)
+    by (auto simp: link_def intro!: sim_leaf elim: ev_preds[rotated] intro: ev_Pred)
 next
   case (3 n D \<rho> p \<phi> \<psi>)
+  obtain n1 b1 \<phi>' where e1: "flt_in L n (level \<rho> \<phi>) \<rho> \<phi> = (n1, b1, \<phi>')"
+    by (cases "flt_in L n (level \<rho> \<phi>) \<rho> \<phi>")
+  have *: "\<forall>pn\<in>preds \<phi>. snd (look \<rho> pn) \<le> level \<rho> \<phi>"
+    by (simp flip: level_le_iff)
   show ?case
   proof (cases "level \<rho> \<phi> < D")
     case True
-    obtain n1 b1 \<phi>' where e1: "flt_in L n (level \<rho> \<phi>) \<rho> \<phi> = (n1, b1, \<phi>')"
-      by (cases "flt_in L n (level \<rho> \<phi>) \<rho> \<phi>")
-    obtain n2 b2 \<psi>' where e2: "flt L (Suc n1) D (((p, Formula.nfv \<phi>), (float_name L n1, level \<rho> \<phi>)) # \<rho>) \<psi> = (n2, b2, \<psi>')"
-      by (cases "flt L (Suc n1) D (((p, Formula.nfv \<phi>), (float_name L n1, level \<rho> \<phi>)) # \<rho>) \<psi>")
-    note ih1 = 3(1)[OF refl True, unfolded e1 prod.case]
-    note ih2 = 3(2)[OF refl True e1[symmetric] refl, unfolded e2 prod.case]
-    show ?thesis
-      unfolding flt_in.simps Let_def if_P[OF True] e1 e2 prod.case flt_ok_def
-    proof
-      assume env: "env_ok n D \<rho> (set (pred_names (Formula.Let p \<phi> \<psi>))) (preds (Formula.Let p \<phi> \<psi>))"
-      have "env_ok n (level \<rho> \<phi>) \<rho> (set (pred_names \<phi>)) (preds \<phi>)"
-        by (rule env_ok_level[OF env_ok_mono[OF env]]) auto
-      with ih1 have b1: "bnds_ok n n1 (level \<rho> \<phi>) b1" "\<forall>pn\<in>preds \<phi>'. old n1 (fst pn)"
-        by (auto simp: flt_ok_def)
-      have "env_ok (Suc n1) D (((p, Formula.nfv \<phi>), (float_name L n1, level \<rho> \<phi>)) # \<rho>) (set (pred_names \<psi>)) (preds \<psi>)"
-        by (rule env_ok_let[OF env_ok_mono[OF env order_refl]])
-          (use env True bnds_ok_le[OF b1(1)] in \<open>auto simp: env_ok_def\<close>)
-      with ih2 have b2: "bnds_ok (Suc n1) n2 D b2" "\<forall>pn\<in>preds \<psi>'. old n2 (fst pn)"
-        by (auto simp: flt_ok_def)
-      show "bnds_ok n n2 D (b1 @ (level \<rho> \<phi>, n1, \<phi>') # b2) \<and> (\<forall>pn\<in>preds \<psi>'. old n2 (fst pn))"
-        using bnds_ok_append[OF bnds_ok_level[OF b1(1)] bnds_ok_Cons[OF b2(1) True b1(2)]] True b2(2) by simp
-    qed
+    then show ?thesis
+      using 3(1)[OF refl True] 3(2)[OF refl True e1[symmetric] refl refl] sim_let[OF _ _ * True flt_fvi(3)[OF e1]] e1
+      by (auto simp: Let_def split: prod.splits)
   next
     case False
-    obtain n1 b1 \<phi>' where e1: "flt L n D \<rho> \<phi> = (n1, b1, \<phi>')"
-      by (cases "flt L n D \<rho> \<phi>")
-    obtain n2 b2 \<psi>' where e2: "flt L n1 D (((p, Formula.nfv \<phi>), (p, D)) # \<rho>) \<psi> = (n2, b2, \<psi>')"
-      by (cases "flt L n1 D (((p, Formula.nfv \<phi>), (p, D)) # \<rho>) \<psi>")
-    note ih1 = 3(3)[OF refl False, unfolded e1 prod.case]
-    note ih2 = 3(4)[OF refl False e1[symmetric] refl, unfolded e2 prod.case]
-    have "flt_ok n D \<rho> (set (pred_names \<phi>) \<union> insert p (set (pred_names \<psi>))) (preds \<phi> \<union> (preds \<psi> - {(p, Formula.nfv \<phi>)}))
-      n2 (b1 @ b2) (preds \<phi>' \<union> preds \<psi>')"
-      by (rule flt_ok_binary[OF ih1 flt_ok_bind[OF flt_ok_mono[OF ih2]]]) auto
     then show ?thesis
-      unfolding flt_in.simps Let_def if_not_P[OF False] e1 e2 prod.case by (rule flt_ok_mono) auto
+      using 3(3)[OF refl False] 3(4)[OF refl False]
+      by (auto simp: Let_def split: prod.splits
+          intro!: sim_binder_id[OF _ _ refl _ binding_Let movable_Let, simplified] intro: flt_fvi(2))
   qed
 next
   case (4 n D \<rho> p \<phi> \<psi>)
-  obtain n1 b1 \<phi>' where e1: "flt L n D \<rho> \<phi> = (n1, b1, \<phi>')"
-    by (cases "flt L n D \<rho> \<phi>")
-  obtain n2 b2 \<psi>' where e2: "flt L n1 (Suc D) (((p, Formula.nfv \<phi>), (p, Suc D)) # \<rho>) \<psi> = (n2, b2, \<psi>')"
-    by (cases "flt L n1 (Suc D) (((p, Formula.nfv \<phi>), (p, Suc D)) # \<rho>) \<psi>")
-  note ih1 = 4(1)[unfolded e1 prod.case]
-  note ih2 = 4(2)[OF e1[symmetric] refl, unfolded e2 prod.case]
-  show ?case
-    unfolding flt_in.simps Let_def e1 e2 prod.case flt_ok_def
-  proof
-    assume env: "env_ok n D \<rho> (set (pred_names (Formula.Frz p \<phi> \<psi>))) (preds (Formula.Frz p \<phi> \<psi>))"
-    have "env_ok n D \<rho> (set (pred_names \<phi>)) (preds \<phi>)"
-      by (rule env_ok_mono[OF env]) auto
-    with ih1 have b1: "bnds_ok n n1 D b1" "\<forall>pn\<in>preds \<phi>'. old n1 (fst pn)"
-      by (auto simp: flt_ok_def)
-    have "env_ok n1 (Suc D) (((p, Formula.nfv \<phi>), (p, Suc D)) # \<rho>) (set (pred_names \<psi>)) (preds \<psi>)"
-      by (rule env_ok_bind[OF env_ok_mono[OF env bnds_ok_le[OF b1(1)]]])
-        (use env in \<open>auto simp: env_ok_def\<close>)
-    with ih2 have b2: "bnds_ok n1 n2 (Suc D) b2" "\<forall>pn\<in>preds \<psi>'. old n2 (fst pn)"
-      by (auto simp: flt_ok_def)
-    have o: "\<forall>pn\<in>preds (Formula.Frz p \<phi>' \<psi>'). old n2 (fst pn)"
-      using b1(2) b2(2) old_mono[OF _ bnds_ok_le[OF b2(1)]] by auto
-    show "bnds_ok n n2 D (b1 @ filter (\<lambda>(l, _). l < D) b2) \<and>
-      (\<forall>pn\<in>preds (lets L (filter (\<lambda>(l, _). \<not> l < D) b2) (Formula.Frz p \<phi>' \<psi>')). old n2 (fst pn))"
-      using bnds_ok_append[OF b1(1) bnds_ok_filter_level[OF b2(1)]] old_lets[OF bnds_ok_filter[OF b2(1)] o] by blast
-  qed
+  then show ?case
+    by (auto simp: Let_def split: prod.splits
+        intro!: sim_binder[OF _ _ disjI2[OF conjI[OF refl]] refl _ binding(1) movable(1), simplified] intro: flt_fvi(2))
 next
   case (5 n D \<rho> p \<phi> \<psi>)
-  let ?\<rho> = "((p, Formula.nfv \<phi>), (p, D)) # \<rho>"
-  obtain n1 b1 \<phi>' where e1: "flt L n D ?\<rho> \<phi> = (n1, b1, \<phi>')"
-    by (cases "flt L n D ?\<rho> \<phi>")
-  obtain n2 b2 \<psi>' where e2: "flt L n1 D ?\<rho> \<psi> = (n2, b2, \<psi>')"
-    by (cases "flt L n1 D ?\<rho> \<psi>")
-  note ih1 = 5(1)[OF refl, unfolded e1 prod.case]
-  note ih2 = 5(2)[OF refl e1[symmetric] refl, unfolded e2 prod.case]
-  show ?case
-    unfolding flt_in.simps Let_def e1 e2 prod.case
-    by (rule flt_ok_mono[OF flt_ok_bind[where k="Formula.nfv \<phi>", OF flt_ok_mono[OF flt_ok_binary[OF ih1 ih2],
-          where M="set (pred_names (Formula.LetPast p \<phi> \<psi>))"
-            and B="preds \<phi> \<union> preds \<psi>" and B'="preds \<phi>' \<union> preds \<psi>'"]]]) auto
+  then show ?case
+    by (auto simp: Let_def split: prod.splits
+        intro!: sim_binder_id[OF _ _ refl _ binding(2) movable(2), simplified] intro: flt_fvi(2))
 next
   case (6 n D \<rho> p \<phi> \<psi>)
-  let ?\<rho> = "((p, Formula.nfv \<phi>), (p, D)) # \<rho>"
-  obtain n1 b1 \<phi>' where e1: "flt L n D ?\<rho> \<phi> = (n1, b1, \<phi>')"
-    by (cases "flt L n D ?\<rho> \<phi>")
-  obtain n2 b2 \<psi>' where e2: "flt L n1 D ?\<rho> \<psi> = (n2, b2, \<psi>')"
-    by (cases "flt L n1 D ?\<rho> \<psi>")
-  note ih1 = 6(1)[OF refl, unfolded e1 prod.case]
-  note ih2 = 6(2)[OF refl e1[symmetric] refl, unfolded e2 prod.case]
-  show ?case
-    unfolding flt_in.simps Let_def e1 e2 prod.case
-    by (rule flt_ok_mono[OF flt_ok_bind[where k="Formula.nfv \<phi>", OF flt_ok_mono[OF flt_ok_binary[OF ih1 ih2],
-          where M="set (pred_names (Formula.LetRec p \<phi> \<psi>))"
-            and B="preds \<phi> \<union> preds \<psi>" and B'="preds \<phi>' \<union> preds \<psi>'"]]]) auto
-qed (auto simp: Let_def flt_ok_def[of _ _ _ _ _ _ "[]"] fv_regex_alt split: prod.splits intro: flt_ok_binary)
-
-subsection \<open>Environments by level\<close>
-
-text \<open>An environment maps predicates to their meaning: a relation over time points, a progress or
-  a list of types.  In the rewritten formula, @{text "W d"} is the environment outside the
-  @{text "d + 1"}-th enclosing freeze, after the definitions bound there.\<close>
-
-definition link :: "lenv \<Rightarrow> nat \<Rightarrow> (Formula.name \<times> nat) set \<Rightarrow> (Formula.name \<times> nat \<rightharpoonup> 'v) \<Rightarrow>
-    (nat \<Rightarrow> Formula.name \<times> nat \<rightharpoonup> 'v) \<Rightarrow> bool" where
-  "link \<rho> D A V W \<longleftrightarrow> (\<forall>pn\<in>A. (fst (look \<rho> pn) \<noteq> fst pn \<longrightarrow> V pn \<noteq> None) \<and>
-     (\<forall>d. snd (look \<rho> pn) \<le> d \<longrightarrow> d \<le> D \<longrightarrow> W d (fst (look \<rho> pn), snd pn) = V pn))"
-
-definition defs :: "nat \<Rightarrow> 't bnd list \<Rightarrow> ((Formula.name \<times> nat \<rightharpoonup> 'v) \<Rightarrow> nat \<Rightarrow> 't Formula.formula \<Rightarrow> 'v) \<Rightarrow>
-    (nat \<Rightarrow> Formula.name \<times> nat \<rightharpoonup> 'v) \<Rightarrow> bool" where
-  "defs D bs vl W \<longleftrightarrow> (\<forall>(l, k, \<chi>)\<in>set bs. \<forall>d. l \<le> d \<longrightarrow> d \<le> D \<longrightarrow>
-     W d (float_name L k, Formula.nfv \<chi>) = Some (vl (W l) k \<chi>))"
-
-primrec ext :: "((Formula.name \<times> nat \<rightharpoonup> 'v) \<Rightarrow> nat \<Rightarrow> 't Formula.formula \<Rightarrow> 'v) \<Rightarrow> 't bnd list \<Rightarrow>
-    (Formula.name \<times> nat \<rightharpoonup> 'v) \<Rightarrow> Formula.name \<times> nat \<rightharpoonup> 'v" where
-  "ext vl [] V = V"
-| "ext vl (b # bs) V = (case b of (_, k, \<chi>) \<Rightarrow> ext vl bs (V((float_name L k, Formula.nfv \<chi>) \<mapsto> vl V k \<chi>)))"
-
-lemma link_mono: "link \<rho> D A V W \<Longrightarrow> A' \<subseteq> A \<Longrightarrow> link \<rho> D A' V W"
-  unfolding link_def by blast
-
-lemma link_level: "link \<rho> D (preds \<phi>) V W \<Longrightarrow> m \<le> D \<Longrightarrow> link \<rho> m (preds \<phi>) V W"
-  unfolding link_def by (meson le_trans)
-
-lemma defs_Nil[simp]: "defs D [] vl W"
-  by (simp add: defs_def)
-
-lemma defs_append[simp]: "defs D (b1 @ b2) vl W \<longleftrightarrow> defs D b1 vl W \<and> defs D b2 vl W"
-  by (simp add: defs_def ball_Un)
-
-lemma defs_Cons: "defs D (b # bs) vl W \<longleftrightarrow> defs D [b] vl W \<and> defs D bs vl W"
-  by (simp add: defs_def ball_Un)
-
-lemma defs_level: "defs D bs vl W \<Longrightarrow> m \<le> D \<Longrightarrow> defs m bs vl W"
-  unfolding defs_def by (fast intro: le_trans)
-
-lemma link_bind:
-  assumes "link \<rho> D (A - {(p, k)}) V W" "env_ok n D \<rho> N (A - {(p, k)})" "name_len p \<le> L"
-  shows "link (((p, k), (p, D)) # \<rho>) D A (V((p, k) \<mapsto> x)) (W(D := (W D)((p, k) \<mapsto> x)))"
-  unfolding link_def
-proof
-  fix pn
-  assume pn: "pn \<in> A"
-  show "(fst (look (((p, k), p, D) # \<rho>) pn) \<noteq> fst pn \<longrightarrow> (V((p, k) \<mapsto> x)) pn \<noteq> None) \<and>
-    (\<forall>d. snd (look (((p, k), p, D) # \<rho>) pn) \<le> d \<longrightarrow> d \<le> D \<longrightarrow>
-      (W(D := (W D)((p, k) \<mapsto> x))) d (fst (look (((p, k), p, D) # \<rho>) pn), snd pn) = (V((p, k) \<mapsto> x)) pn)"
-  proof (cases "pn = (p, k)")
-    case False
-    with pn assms(2) have "fst (look \<rho> pn) = fst pn \<or> (\<exists>k. fst (look \<rho> pn) = float_name L k)"
-      unfolding env_ok_def by blast
-    then have "(fst (look \<rho> pn), snd pn) \<noteq> (p, k)"
-      using False short_neq_float_name[OF assms(3)] by (cases pn) auto
-    then show ?thesis
-      using assms(1) pn False unfolding link_def by auto
-  qed auto
-qed
-
-lemma defs_bind:
-  assumes "defs D bs vl W" "bnds_ok n n' D bs" "name_len p \<le> L"
-  shows "defs D bs vl (W(D := (W D)((p, k) \<mapsto> x)))"
-  unfolding defs_def
-proof (clarify, goal_cases)
-  case (1 l k' \<chi> d)
-  moreover have "l < D"
-    using assms(2) 1(1) by (auto simp: bnds_ok_def)
-  moreover have "(float_name L k', Formula.nfv \<chi>) \<noteq> (p, k)"
-    using short_neq_float_name[OF assms(3), of k'] by auto
-  ultimately show ?case
-    using assms(1) unfolding defs_def by auto
-qed
-
-lemma link_let:
-  assumes "link \<rho> D (A - {(p, k)}) V W" "\<And>d. m \<le> d \<Longrightarrow> d \<le> D \<Longrightarrow> W d (float_name L n1, k) = Some x"
-  shows "link (((p, k), (float_name L n1, m)) # \<rho>) D A (V((p, k) \<mapsto> x)) W"
-  using assms unfolding link_def by auto
-
-lemma ext_other: "\<forall>(l, k, \<chi>)\<in>set bs. fst pn \<noteq> float_name L k \<Longrightarrow> ext vl bs V pn = V pn"
-  by (induct bs arbitrary: V) (cases pn; auto)+
-
-lemma ext_old:
-  assumes "bnds_ok n n' D bs" "old n (fst pn)"
-  shows "ext vl bs V pn = V pn"
-proof (rule ext_other, clarify)
-  fix l k \<chi>
-  assume "(l, k, \<chi>) \<in> set bs" "fst pn = float_name L k"
-  then show False
-    using assms by (auto simp: bnds_ok_def)
-qed
-
-lemma ext_bnd:
-  assumes loc: "\<forall>V V' k \<chi>. (\<forall>pn\<in>preds \<chi>. V pn = V' pn) \<longrightarrow> vl V k \<chi> = vl V' k \<chi>"
-  shows "bnds_ok n n' D bs \<Longrightarrow> (l, k, \<chi>) \<in> set bs \<Longrightarrow>
-    ext vl bs V (float_name L k, Formula.nfv \<chi>) = Some (vl (ext vl bs V) k \<chi>)"
-proof (induct bs arbitrary: V n)
-  case (Cons b bs)
-  obtain l' k' \<chi>' where b: "b = (l', k', \<chi>')"
-    by (cases b)
-  have ok: "bnds_ok (Suc k') n' D bs"
-    using Cons(2) by (fastforce simp: bnds_ok_def b)
-  show ?case
-  proof (cases "(l, k, \<chi>) = b")
-    case True
-    let ?V = "V((float_name L k, Formula.nfv \<chi>) \<mapsto> vl V k \<chi>)"
-    have o: "\<forall>pn\<in>preds \<chi>. old k (fst pn)"
-      using Cons(2) True by (auto simp: bnds_ok_def)
-    have "\<forall>pn\<in>preds \<chi>. ext vl bs ?V pn = V pn"
-    proof
-      fix pn
-      assume "pn \<in> preds \<chi>"
-      with o have k: "old k (fst pn)"
-        by blast
-      then have "fst pn \<noteq> float_name L k"
-        by auto
-      then show "ext vl bs ?V pn = V pn"
-        using ext_old[OF ok, of pn vl ?V] old_mono[OF k, of "Suc k'"] True b by (cases pn) auto
-    qed
-    then have "vl V k \<chi> = vl (ext vl bs ?V) k \<chi>"
-      by (intro loc[rule_format]) simp
-    moreover have "ext vl bs ?V (float_name L k, Formula.nfv \<chi>) = Some (vl V k \<chi>)"
-      using ext_old[OF ok, of "(float_name L k, Formula.nfv \<chi>)" vl ?V] True b by simp
-    ultimately show ?thesis
-      using True b by (simp add: True[symmetric])
-  next
-    case False
-    then show ?thesis
-      using Cons(1)[OF ok] Cons(3) by (auto simp: b)
-  qed
-qed simp
-
-lemma frz_env:
-  fixes b2 :: "'t bnd list" and x :: 'v
-  assumes loc: "\<forall>V V' k \<chi>. (\<forall>pn\<in>preds \<chi>. V pn = V' pn) \<longrightarrow> vl V k \<chi> = vl V' k \<chi>"
-    and b2: "bnds_ok n1 n2 (Suc D) b2" and env: "env_ok n1 D \<rho> N (A - {(p, k)})" and p: "name_len p \<le> L"
-    and lnk: "link \<rho> D (A - {(p, k)}) V W" and dfs: "defs D (filter (\<lambda>(l, _). l < D) b2) vl W"
-  defines "Wl \<equiv> ext vl (filter (\<lambda>(l, _). \<not> l < D) b2) (W D)"
-  defines "W' \<equiv> W(D := Wl, Suc D := Wl((p, k) \<mapsto> x))"
-  shows "link (((p, k), (p, Suc D)) # \<rho>) (Suc D) A (V((p, k) \<mapsto> x)) W'" "defs (Suc D) b2 vl W'"
-proof -
-  let ?here = "filter (\<lambda>(l, _). \<not> l < D) b2"
-  have here: "bnds_ok n1 n2 (Suc D) ?here"
-    by (rule bnds_ok_filter[OF b2])
-  have fp: "(float_name L k', a) \<noteq> (p, k)" for k' a
-    using short_neq_float_name[OF p, of k'] by auto
-  show "link (((p, k), (p, Suc D)) # \<rho>) (Suc D) A (V((p, k) \<mapsto> x)) W'"
-    unfolding link_def
-  proof
-    fix pn
-    assume pn: "pn \<in> A"
-    show "(fst (look (((p, k), p, Suc D) # \<rho>) pn) \<noteq> fst pn \<longrightarrow> (V((p, k) \<mapsto> x)) pn \<noteq> None) \<and>
-      (\<forall>d. snd (look (((p, k), p, Suc D) # \<rho>) pn) \<le> d \<longrightarrow> d \<le> Suc D \<longrightarrow>
-        W' d (fst (look (((p, k), p, Suc D) # \<rho>) pn), snd pn) = (V((p, k) \<mapsto> x)) pn)"
-    proof (cases "pn = (p, k)")
-      case True
-      then show ?thesis
-        by (auto simp: W'_def)
-    next
-      case False
-      with pn have pn': "pn \<in> A - {(p, k)}"
-        by simp
-      then have e: "snd (look \<rho> pn) \<le> D" "fst (look \<rho> pn) = fst pn \<or> (\<exists>k. fst (look \<rho> pn) = float_name L k)"
-        using env unfolding env_ok_def by blast+
-      then have ne: "(fst (look \<rho> pn), snd pn) \<noteq> (p, k)"
-        using False short_neq_float_name[OF p] by (cases pn) auto
-      have "Wl (fst (look \<rho> pn), snd pn) = W D (fst (look \<rho> pn), snd pn)"
-        unfolding Wl_def by (rule ext_old[OF here]) (use env_ok_old[OF env pn'] in simp)
-      with ne e(1) show ?thesis
-        using lnk pn' False unfolding link_def W'_def by (auto simp: le_Suc_eq)
-    qed
-  qed
-  show "defs (Suc D) b2 vl W'"
-    unfolding defs_def
-  proof (clarify, goal_cases)
-    case (1 l k' \<chi> d)
-    let ?q = "(float_name L k', Formula.nfv \<chi>)"
-    have l: "l \<le> D"
-      using b2 1(1) by (auto simp: bnds_ok_def)
-    show ?case
-    proof (cases "l < D")
-      case True
-      then have "W d ?q = Some (vl (W l) k' \<chi>)" if "l \<le> d" "d \<le> D" for d
-        using dfs 1(1) that unfolding defs_def by fastforce
-      moreover have "Wl ?q = W D ?q"
-        unfolding Wl_def
-      proof (rule ext_other, clarify)
-        fix l2 k2 \<chi>2
-        assume a: "(l2, k2, \<chi>2) \<in> set ?here" "fst ?q = float_name L k2"
-        then have "(l2, k2, \<chi>2) \<in> set b2" "k2 = k'" "\<not> l2 < D"
-          by auto
-        moreover have "sorted_wrt (<) (map (\<lambda>b. fst (snd b)) b2)"
-          using b2 by (simp add: bnds_ok_def sorted_wrt_map)
-        then have "distinct (map (\<lambda>b. fst (snd b)) b2)"
-          by (simp add: strict_sorted_iff)
-        ultimately have "(l2, k2, \<chi>2) = (l, k', \<chi>)"
-          using 1(1) by (metis (no_types, lifting) distinct_map fst_conv inj_onD snd_conv)
-        then show False
-          using True \<open>\<not> l2 < D\<close> by simp
-      qed
-      ultimately show ?thesis
-        using True 1(2,3) fp unfolding W'_def by (auto simp: le_Suc_eq)
-    next
-      case False
-      then have "(l, k', \<chi>) \<in> set ?here"
-        using 1(1) by simp
-      then have "Wl ?q = Some (vl Wl k' \<chi>)"
-        unfolding Wl_def by (rule ext_bnd[OF loc here])
-      then show ?thesis
-        using False l 1(2,3) fp unfolding W'_def by (auto simp: le_Suc_eq)
-    qed
-  qed
-qed
-
-subsection \<open>Preservation of the meaning\<close>
-
-text \<open>Satisfaction and progress are both functions of a formula in an environment that treat the
-  operators compositionally, so that one proof covers them.\<close>
+  then show ?case
+    by (auto simp: Let_def split: prod.splits
+        intro!: sim_binder_id[OF _ _ refl _ binding(3) movable(3), simplified] intro: flt_fvi(2))
+next
+  case (10 n D \<rho> l)
+  then show ?case
+    by (auto split: prod.splits intro!: sim_ops[OF _ ev_Ands, simplified])
+next
+  case (19 n D \<rho> I r)
+  then show ?case
+    by (auto simp: fv_regex_alt split: prod.splits intro!: sim_ops[OF _ ev_MatchF, simplified fv_regex_alt preds.simps])
+next
+  case (20 n D \<rho> I r)
+  then show ?case
+    by (auto simp: fv_regex_alt split: prod.splits intro!: sim_ops[OF _ ev_MatchP, simplified fv_regex_alt preds.simps])
+next
+  case (22 n D \<rho>)
+  then show ?case
+    by (auto intro!: sim_const)
+next
+  case (23 n D \<rho> \<phi> l)
+  then show ?case
+    by (auto split: prod.splits simp del: list_all2_Cons intro!: sim_Cons)
+next
+  case (24 n D \<rho> k)
+  then show ?case
+    by (auto simp: rel_regex_iffs intro!: sim_const)
+next
+  case (25 n D \<rho> \<phi>)
+  then show ?case
+    by (auto simp: rel_regex_iffs split: prod.splits elim!: sim_unary) (blast intro: ev_preds)
+next
+  case (26 n D \<rho> r s)
+  then show ?case
+    by (auto split: prod.splits intro!: sim_regex2)
+next
+  case (27 n D \<rho> r s)
+  then show ?case
+    by (auto split: prod.splits intro!: sim_regex2)
+next
+  case (28 n D \<rho> r)
+  then show ?case
+    by (auto simp: rel_regex_iffs split: prod.splits elim!: sim_unary) (blast intro: regex_preds)
+qed (auto simp: Let_def split: prod.splits
+    intro!: sim_op1[OF _ _ unary(1)] sim_op1[OF _ _ unary(2)] sim_op1[OF _ _ unary(3)] sim_op1[OF _ _ unary(4)] sim_op1[OF _ _ unary(5)]
+      sim_op2[OF _ _ binary(1)] sim_op2[OF _ _ binary(2)] sim_op2[OF _ _ binary(3)] sim_op2[OF _ _ binary(4)] sim_op2[OF _ _ binary(5)] sim_op2[OF _ _ binary(6)]
+      sim_const intro: ev_leaf)
+end
 
 end
 
-locale compositional =
+subsection \<open>The rewriting\<close>
+
+lemma fvi_float_rw: "Formula.fvi b (float_rw \<phi>) = Formula.fvi b \<phi>"
+  using flt_fvi(1)[of "max_name_len (pred_names \<phi>)" 0 0 "[]" \<phi>]
+  by (cases "flt (max_name_len (pred_names \<phi>)) 0 0 [] \<phi>") (simp add: float_rw_def)
+
+lemma (in compositional) ev_float_rw:
+  assumes "ev V \<phi> x"
+  shows "ev V (float_rw \<phi>) x"
+proof -
+  let ?L = "max_name_len (pred_names \<phi>)" and ?\<Lambda> = "\<lambda>pn. if name_len (fst pn) \<le> max_name_len (pred_names \<phi>) then Some 0 else None"
+  obtain n' bs \<phi>' where e: "flt ?L 0 0 [] \<phi> = (n', bs, \<phi>')"
+    by (cases "flt ?L 0 0 [] \<phi>")
+  have sim: "sim ?L 0 0 [] (set (pred_names \<phi>)) (preds \<phi>) n' bs (preds \<phi>') (\<lambda>V. ev V \<phi>) (\<lambda>V. ev V \<phi>')"
+    using sim_flt(1)[of ?L 0 0 "[]" \<phi>] by (simp add: e)
+  have "env_ok ?L 0 0 [] (set (pred_names \<phi>)) (preds \<phi>) ?\<Lambda>"
+    using not_later[of _ ?L 0] by (fastforce simp: env_ok_def intro: name_len_le_max dest: name_len_le_max[OF preds_pred_names])
+  note ok = sim_ok[OF sim this]
+  have "bs = []"
+    using ok(1) by (cases bs) auto
+  moreover have "\<exists>W. upd ?L V bs W \<and> ev W \<phi>' x"
+    by (rule ok(4)[OF _ assms]) (simp add: link_def)
+  ultimately show ?thesis
+    by (simp add: float_rw_def e)
+qed
+
+subsection \<open>Satisfaction and progress\<close>
+
+lemma nth_var_pos: "set vs = Formula.fv \<phi> \<Longrightarrow> \<forall>x\<in>Formula.fv \<phi>. map f vs ! var_pos vs x = f x"
+  using var_pos[of _ vs] by simp
+
+lemma list_all2_eq_map: "list_all2 (\<lambda>x y. f x = y) xs ys \<longleftrightarrow> ys = map f xs"
+  by (induct xs arbitrary: ys) (auto simp: list_all2_Cons1)
+
+lemma rel_regex_eq_map: "Regex.rel_regex (\<lambda>x y. f x = y) r s \<longleftrightarrow> s = Regex.map_regex f r"
+  by (induct r arbitrary: s) (auto simp: rel_regex_iffs)
+
+text \<open>For satisfaction and progress, the result is a function of the environment and the formula.  The laws
+  are then congruence rules, and definitions always move out.\<close>
+
+locale functional =
   fixes val :: "(Formula.name \<times> nat \<rightharpoonup> 'v) \<Rightarrow> 't Formula.formula \<Rightarrow> 'v"
-  assumes val_preds: "\<forall>pn\<in>preds \<phi>. V pn = V' pn \<Longrightarrow> val V \<phi> = val V' \<phi>"
+  assumes val_leaf: "val V (Formula.Eq t1 t2) = val V' (Formula.Eq t1 t2)" "val V (Formula.Less t1 t2) = val V' (Formula.Less t1 t2)"
+      "val V (Formula.LessEq t1 t2) = val V' (Formula.LessEq t1 t2)"
+      "val V (Formula.TP t) = val V' (Formula.TP t)" "val V (Formula.TS t) = val V' (Formula.TS t)"
     and val_vars: "set vs = Formula.fv \<phi> \<Longrightarrow> V (p, length vs) = Some (val V' (map_vars (var_pos vs) \<phi>)) \<Longrightarrow>
       val V (Formula.Pred p (map Formula.Var vs)) = val V' \<phi>"
     and val_Pred: "V (p, length ts) = V' (e, length ts) \<Longrightarrow> p \<noteq> e \<longrightarrow> V' (e, length ts) \<noteq> None \<Longrightarrow>
@@ -1171,7 +1473,7 @@ locale compositional =
       (\<And>x. val (V((p, Formula.nfv \<phi>) \<mapsto> x)) \<psi> = val (V'((p, Formula.nfv \<phi>) \<mapsto> x)) \<psi>') \<Longrightarrow>
       val V (Formula.LetRec p \<phi> \<psi>) = val V' (Formula.LetRec p \<phi>' \<psi>')"
     and val_unary: "val V \<phi> = val V' \<phi>' \<Longrightarrow> Formula.fv \<phi>' = Formula.fv \<phi> \<Longrightarrow>
-      val V (Formula.Neg \<phi>) = val V' (Formula.Neg \<phi>') \<and> val V (Formula.Exists t \<phi>) = val V' (Formula.Exists t \<phi>') \<and>
+      val V (Formula.Neg \<phi>) = val V' (Formula.Neg \<phi>') \<and> val V (Formula.Exists ty \<phi>) = val V' (Formula.Exists ty \<phi>') \<and>
       val V (Formula.Agg y \<omega> tys f \<phi>) = val V' (Formula.Agg y \<omega> tys f \<phi>') \<and>
       val V (Formula.Prev I \<phi>) = val V' (Formula.Prev I \<phi>') \<and> val V (Formula.Next I \<phi>) = val V' (Formula.Next I \<phi>')"
     and val_binary: "val V \<phi> = val V' \<phi>' \<Longrightarrow> val V \<psi> = val V' \<psi>' \<Longrightarrow>
@@ -1185,486 +1487,115 @@ locale compositional =
       val V (Formula.MatchF I r) = val V' (Formula.MatchF I r') \<and> val V (Formula.MatchP I r) = val V' (Formula.MatchP I r')"
 begin
 
-context
-  fixes L :: nat
-begin
+lemma unaryI:
+  assumes "\<And>V V' \<phi> \<phi>'. val V \<phi> = val V' \<phi>' \<Longrightarrow> Formula.fv \<phi>' = Formula.fv \<phi> \<Longrightarrow> val V (F \<phi>) = val V' (F \<phi>')"
+  shows "unary (\<lambda>V \<phi> x. val V \<phi> = x) F"
+  unfolding unary_def by (auto intro!: assms[symmetric])
 
-abbreviation "dval \<equiv> \<lambda>V (_ :: nat). val V"
+lemma binaryI:
+  assumes "\<And>V V' \<phi> \<phi>' \<psi> \<psi>'. val V \<phi> = val V' \<phi>' \<Longrightarrow> val V \<psi> = val V' \<psi>' \<Longrightarrow> val V (F \<phi> \<psi>) = val V' (F \<phi>' \<psi>')"
+  shows "binary (\<lambda>V \<phi> x. val V \<phi> = x) F"
+  unfolding binary_def by (auto intro!: assms[symmetric])
 
-lemma dval_preds: "\<forall>V V' (k :: nat) \<chi>. (\<forall>pn\<in>preds \<chi>. V pn = V' pn) \<longrightarrow> dval V k \<chi> = dval V' k \<chi>"
-  using val_preds by blast
-
-lemma val_lets: "val V (lets L bs \<phi>) = val (ext L dval bs V) \<phi>"
-  by (induct bs arbitrary: V) (auto simp: val_Let)
-
-definition same :: "nat \<Rightarrow> nat \<Rightarrow> lenv \<Rightarrow> Formula.name set \<Rightarrow> (Formula.name \<times> nat) set \<Rightarrow> 't bnd list \<Rightarrow>
-    ((Formula.name \<times> nat \<rightharpoonup> 'v) \<Rightarrow> (Formula.name \<times> nat \<rightharpoonup> 'v) \<Rightarrow> bool) \<Rightarrow> bool" where
-  "same n D \<rho> N A bs Q \<longleftrightarrow> (\<forall>V W. env_ok L n D \<rho> N A \<longrightarrow> link \<rho> D A V W \<longrightarrow> defs L D bs dval W \<longrightarrow> Q V (W D))"
-
-lemma same_binary:
-  assumes "same n D \<rho> N1 A1 b1 Q1" "same n1 D \<rho> N2 A2 b2 Q2" "flt_ok L n D \<rho> N1 A1 n1 b1 A1'"
-    "\<And>V V'. Q1 V V' \<Longrightarrow> Q2 V V' \<Longrightarrow> Q V V'"
-  shows "same n D \<rho> (N1 \<union> N2) (A1 \<union> A2) (b1 @ b2) Q"
-  unfolding same_def
-proof (intro allI impI assms(4))
-  fix V and W :: "nat \<Rightarrow> Formula.name \<times> nat \<rightharpoonup> 'v"
-  assume env: "env_ok L n D \<rho> (N1 \<union> N2) (A1 \<union> A2)" and lnk: "link \<rho> D (A1 \<union> A2) V W"
-    and dfs: "defs L D (b1 @ b2) dval W"
-  have e1: "env_ok L n D \<rho> N1 A1"
-    by (rule env_ok_mono[OF env]) auto
-  then have "n \<le> n1"
-    using assms(3) by (auto simp: flt_ok_def intro: bnds_ok_le)
-  then have e2: "env_ok L n1 D \<rho> N2 A2"
-    by (rule env_ok_mono[OF env]) auto
-  show "Q1 V (W D)"
-    using assms(1) e1 link_mono[OF lnk Un_upper1] dfs by (auto simp: same_def)
-  show "Q2 V (W D)"
-    using assms(2) e2 link_mono[OF lnk Un_upper2] dfs by (auto simp: same_def)
-qed
-
-lemma same_mono:
-  assumes "same n D \<rho> N A bs Q" "N \<subseteq> N'" "A \<subseteq> A'" "\<And>V V'. Q V V' \<Longrightarrow> Q' V V'"
-  shows "same n D \<rho> N' A' bs Q'"
-  using assms(1) env_ok_mono[OF _ order_refl assms(2,3)] link_mono[OF _ assms(3)] assms(4) unfolding same_def by blast
-
-text \<open>The environments under a binder of @{text "(p, k)"} that stays in place.\<close>
-
-lemma same_bind:
-  assumes "same n D (((p, k), (p, D)) # \<rho>) N A bs Q" "flt_ok L n D (((p, k), (p, D)) # \<rho>) N A n' bs A'" "p \<in> N"
-  shows "same n D \<rho> N (A - {(p, k)}) bs (\<lambda>V V'. \<forall>x. Q (V((p, k) \<mapsto> x)) (V'((p, k) \<mapsto> x)))"
-  unfolding same_def
-proof (intro allI impI)
-  fix V x and W :: "nat \<Rightarrow> Formula.name \<times> nat \<rightharpoonup> 'v"
-  assume env: "env_ok L n D \<rho> N (A - {(p, k)})" and lnk: "link \<rho> D (A - {(p, k)}) V W"
-    and dfs: "defs L D bs dval W"
-  let ?W = "W(D := (W D)((p, k) \<mapsto> x))"
-  have p: "name_len p \<le> L"
-    using env assms(3) by (auto simp: env_ok_def)
-  have env': "env_ok L n D (((p, k), (p, D)) # \<rho>) N A"
-    by (rule env_ok_bind[OF env p order_refl])
-  then have "bnds_ok L n n' D bs"
-    using assms(2) by (simp add: flt_ok_def)
-  then have "Q (V((p, k) \<mapsto> x)) (?W D)"
-    using assms(1) env' link_bind[OF lnk env p] defs_bind[OF dfs _ p] unfolding same_def by blast
-  then show "Q (V((p, k) \<mapsto> x)) ((W D)((p, k) \<mapsto> x))"
-    by simp
-qed
-
-lemma same_unary:
-  fixes \<phi> :: "'t Formula.formula"
-  assumes "case flt L n D \<rho> \<phi> of (n', bs, \<phi>') \<Rightarrow>
-      same n D \<rho> (set (pred_names \<phi>)) (preds \<phi>) bs (\<lambda>V V'. val V \<phi> = val V' \<phi>')"
-    "\<And>V V' \<phi>'. val V \<phi> = val V' \<phi>' \<Longrightarrow> Formula.fv \<phi>' = Formula.fv \<phi> \<Longrightarrow> val V (F \<phi>) = val V' (F \<phi>')"
-  shows "case (let (n1, b1, \<phi>') = flt L n D \<rho> \<phi> in (n1, b1, F \<phi>')) of (n', bs, \<phi>') \<Rightarrow>
-    same n D \<rho> (set (pred_names \<phi>)) (preds \<phi>) bs (\<lambda>V V'. val V (F \<phi>) = val V' \<phi>')"
-proof (cases "flt L n D \<rho> \<phi>")
-  case (fields n1 b1 \<phi>')
-  then have "Formula.fv \<phi>' = Formula.fv \<phi>"
-    using fvi_flt(1)[of \<phi> L n D \<rho>] by simp
-  then have "same n D \<rho> (set (pred_names \<phi>)) (preds \<phi>) b1 (\<lambda>V V'. val V (F \<phi>) = val V' (F \<phi>'))"
-    by (intro same_mono[OF assms(1)[unfolded fields prod.case]] order_refl assms(2))
-  then show ?thesis
-    by (simp add: fields)
-qed
-
-lemma same_pair:
-  fixes \<phi> \<psi> :: "'t Formula.formula"
-  assumes ih: "case flt L n D \<rho> \<phi> of (n', bs, \<phi>') \<Rightarrow>
-      same n D \<rho> (set (pred_names \<phi>)) (preds \<phi>) bs (\<lambda>V V'. val V \<phi> = val V' \<phi>')"
-    "\<And>x xa y xb ya. x = flt L n D \<rho> \<phi> \<Longrightarrow> (xa, y) = x \<Longrightarrow> (xb, ya) = y \<Longrightarrow>
-      case flt L xa D \<rho> \<psi> of (n', bs, \<phi>') \<Rightarrow>
-      same xa D \<rho> (set (pred_names \<psi>)) (preds \<psi>) bs (\<lambda>V V'. val V \<psi> = val V' \<phi>')"
-    and F: "\<And>V V' \<phi>' \<psi>'. val V \<phi> = val V' \<phi>' \<Longrightarrow> val V \<psi> = val V' \<psi>' \<Longrightarrow> val V (F \<phi> \<psi>) = val V' (F \<phi>' \<psi>')"
-  shows "case (let (n1, b1, \<phi>') = flt L n D \<rho> \<phi>; (n2, b2, \<psi>') = flt L n1 D \<rho> \<psi> in (n2, b1 @ b2, F \<phi>' \<psi>')) of
-    (n', bs, \<phi>') \<Rightarrow> same n D \<rho> (set (pred_names \<phi>) \<union> set (pred_names \<psi>)) (preds \<phi> \<union> preds \<psi>) bs
-      (\<lambda>V V'. val V (F \<phi> \<psi>) = val V' \<phi>')"
-proof (cases "flt L n D \<rho> \<phi>")
-  case e1: (fields n1 b1 \<phi>')
-  show ?thesis
-  proof (cases "flt L n1 D \<rho> \<psi>")
-    case e2: (fields n2 b2 \<psi>')
-    show ?thesis
-      using same_binary[OF ih(1)[unfolded e1 prod.case] ih(2)[OF e1[symmetric] refl refl, unfolded e2 prod.case]
-          flt_names(1)[of L n D \<rho> \<phi>, unfolded e1 prod.case], where Q="\<lambda>V V'. val V (F \<phi> \<psi>) = val V' (F \<phi>' \<psi>')", OF F]
-      by (simp add: e1 e2)
-  qed
-qed
-
-lemma val_flt:
-  fixes \<phi> :: "'t Formula.formula" and l :: "'t Formula.formula list" and r :: "'t Formula.formula Regex.regex"
-  shows "case flt L n D \<rho> \<phi> of (n', bs, \<phi>') \<Rightarrow>
-    same n D \<rho> (set (pred_names \<phi>)) (preds \<phi>) bs (\<lambda>V V'. val V \<phi> = val V' \<phi>')"
-  "case flt_in L n D \<rho> \<phi> of (n', bs, \<phi>') \<Rightarrow>
-    same n D \<rho> (set (pred_names \<phi>)) (preds \<phi>) bs (\<lambda>V V'. val V \<phi> = val V' \<phi>')"
-  "case flt_list L n D \<rho> l of (n', bs, l') \<Rightarrow>
-    same n D \<rho> (\<Union>\<phi>\<in>set l. set (pred_names \<phi>)) (\<Union>\<phi>\<in>set l. preds \<phi>) bs (\<lambda>V V'. map (val V) l = map (val V') l')"
-  "case flt_regex L n D \<rho> r of (n', bs, r') \<Rightarrow>
-    same n D \<rho> (\<Union>\<phi>\<in>Regex.atms r. set (pred_names \<phi>)) (Regex.fv_regex preds r) bs
-      (\<lambda>V V'. Regex.map_regex (val V) r = Regex.map_regex (val V') r')"
-proof (induction n D \<rho> \<phi> and n D \<rho> \<phi> and n D \<rho> l and n D \<rho> r rule: flt_flt_in_flt_list_flt_regex.induct[where L=L])
-  case (1 n D \<rho> \<phi>)
-  show ?case
-  proof (cases "cand D \<rho> \<phi>")
-    case None
-    then show ?thesis
-      using 1(1) by (simp add: flt.simps)
-  next
-    case (Some x)
-    then obtain m \<chi> vs where x: "cand D \<rho> \<phi> = Some (m, \<chi>, vs)"
-      by (cases x) auto
-    obtain n1 b1 \<chi>' where e: "flt_in L n m \<rho> \<chi> = (n1, b1, \<chi>')"
-      by (cases "flt_in L n m \<rho> \<chi>")
-    note c = cand_SomeD[OF x]
-    have ih: "same n m \<rho> (set (pred_names \<phi>)) (preds \<phi>) b1 (\<lambda>V V'. val V \<chi> = val V' \<chi>')"
-      using 1(2)[OF x refl refl, unfolded e prod.case] by (simp add: c(3))
-    have nfv: "Formula.nfv \<chi>' = length vs"
-      using nfv_eqI[of \<chi>' \<chi>] fvi_flt(2)[of \<chi> L n m \<rho>] c(6) by (simp add: e)
-    show ?thesis
-      unfolding flt.simps[of _ _ _ _ \<phi>] x option.case prod.case e Let_def same_def
-    proof (intro allI impI)
-      fix V and W :: "nat \<Rightarrow> Formula.name \<times> nat \<rightharpoonup> 'v"
-      assume env: "env_ok L n D \<rho> (set (pred_names \<phi>)) (preds \<phi>)" and lnk: "link \<rho> D (preds \<phi>) V W"
-        and dfs: "defs L D (b1 @ [(m, n1, \<chi>')]) dval W"
-      have m: "m \<le> D"
-        using c(2) by simp
-      have "val V \<chi> = val (W m) \<chi>'"
-        using ih env_ok_level[OF env, of m] link_level[OF lnk m] defs_level[of L D b1 dval W m] m dfs c(1)
-        by (auto simp: same_def)
-      moreover have "W D (float_name L n1, length vs) = Some (val (W m) \<chi>')"
-        using dfs m by (simp add: defs_def nfv)
-      ultimately have "W D (float_name L n1, length vs) = Some (val V (map_vars (var_pos vs) \<phi>))"
-        by (simp add: c(3))
-      then show "val V \<phi> = val (W D) (Formula.Pred (float_name L n1) (map Formula.Var vs))"
-        by (rule val_vars[OF c(4), symmetric])
-    qed
-  qed
-next
-  case (2 n D \<rho> e ts)
-  show ?case
-    unfolding flt_in.simps prod.case same_def
-  proof (intro allI impI)
-    fix V and W :: "nat \<Rightarrow> Formula.name \<times> nat \<rightharpoonup> 'v"
-    assume "env_ok L n D \<rho> (set (pred_names (Formula.Pred e ts :: 't Formula.formula))) (preds (Formula.Pred e ts :: 't Formula.formula))"
-      "link \<rho> D (preds (Formula.Pred e ts :: 't Formula.formula)) V W"
-    then have "W D (fst (look \<rho> (e, length ts)), length ts) = V (e, length ts)"
-      "fst (look \<rho> (e, length ts)) \<noteq> e \<longrightarrow> V (e, length ts) \<noteq> None"
-      by (auto simp: env_ok_def link_def)
-    then show "val V (Formula.Pred e ts) = val (W D) (Formula.Pred (fst (look \<rho> (e, length ts))) ts)"
-      by (rule val_Pred[symmetric])
-  qed
-next
-  case (3 n D \<rho> p \<phi> \<psi>)
-  show ?case
-  proof (cases "level \<rho> \<phi> < D")
-    case True
-    let ?m = "level \<rho> \<phi>"
-    obtain n1 b1 \<phi>' where e1: "flt_in L n ?m \<rho> \<phi> = (n1, b1, \<phi>')"
-      by (cases "flt_in L n ?m \<rho> \<phi>")
-    let ?\<rho> = "((p, Formula.nfv \<phi>), (float_name L n1, ?m)) # \<rho>"
-    obtain n2 b2 \<psi>' where e2: "flt L (Suc n1) D ?\<rho> \<psi> = (n2, b2, \<psi>')"
-      by (cases "flt L (Suc n1) D ?\<rho> \<psi>")
-    note ih1 = 3(1)[OF refl True, unfolded e1 prod.case]
-    note ih2 = 3(2)[OF refl True e1[symmetric] refl, unfolded e2 prod.case]
-    have nfv: "Formula.nfv \<phi>' = Formula.nfv \<phi>"
-      using nfv_eqI[of \<phi>' \<phi>] fvi_flt(2)[of \<phi> L n ?m \<rho>] by (simp add: e1)
-    show ?thesis
-      unfolding flt_in.simps Let_def if_P[OF True] e1 e2 prod.case same_def
-    proof (intro allI impI)
-      fix V and W :: "nat \<Rightarrow> Formula.name \<times> nat \<rightharpoonup> 'v"
-      assume env: "env_ok L n D \<rho> (set (pred_names (Formula.Let p \<phi> \<psi>))) (preds (Formula.Let p \<phi> \<psi>))"
-        and lnk: "link \<rho> D (preds (Formula.Let p \<phi> \<psi>)) V W"
-        and dfs: "defs L D (b1 @ (?m, n1, \<phi>') # b2) dval W"
-      have m: "?m \<le> D"
-        using True by simp
-      have env1: "env_ok L n ?m \<rho> (set (pred_names \<phi>)) (preds \<phi>)"
-        by (rule env_ok_level[OF env_ok_mono[OF env]]) auto
-      then have "n \<le> n1"
-        using flt_names(2)[of L n ?m \<rho> \<phi>] by (auto simp: e1 flt_ok_def intro: bnds_ok_le)
-      then have env2: "env_ok L (Suc n1) D ?\<rho> (set (pred_names \<psi>)) (preds \<psi>)"
-        by (intro env_ok_let[OF env_ok_mono[OF env order_refl]]) (use env m in \<open>auto simp: env_ok_def\<close>)
-      have "link \<rho> ?m (preds \<phi>) V W"
-        by (rule link_level[OF link_mono[OF lnk] m]) simp
-      then have v: "val V \<phi> = val (W ?m) \<phi>'"
-        using ih1 env1 defs_level[of L D b1 dval W ?m] dfs m by (auto simp: same_def)
-      have "link ?\<rho> D (preds \<psi>) (V((p, Formula.nfv \<phi>) \<mapsto> val V \<phi>)) W"
-        by (rule link_let[OF link_mono[OF lnk]]) (use dfs in \<open>auto simp: v defs_def nfv\<close>)
-      then show "val V (Formula.Let p \<phi> \<psi>) = val (W D) \<psi>'"
-        using ih2 env2 dfs defs_Cons[of L D _ b2 dval W] unfolding same_def val_Let by simp
-    qed
-  next
-    case False
-    let ?\<rho> = "((p, Formula.nfv \<phi>), (p, D)) # \<rho>"
-    obtain n1 b1 \<phi>' where e1: "flt L n D \<rho> \<phi> = (n1, b1, \<phi>')"
-      by (cases "flt L n D \<rho> \<phi>")
-    obtain n2 b2 \<psi>' where e2: "flt L n1 D ?\<rho> \<psi> = (n2, b2, \<psi>')"
-      by (cases "flt L n1 D ?\<rho> \<psi>")
-    note ih1 = 3(3)[OF refl False, unfolded e1 prod.case]
-    note ih2 = 3(4)[OF refl False e1[symmetric] refl, unfolded e2 prod.case]
-    have nfv: "Formula.nfv \<phi>' = Formula.nfv \<phi>"
-      using nfv_eqI[of \<phi>' \<phi>] fvi_flt(1)[of \<phi> L n D \<rho>] by (simp add: e1)
-    have ok1: "flt_ok L n D \<rho> (set (pred_names \<phi>)) (preds \<phi>) n1 b1 (preds \<phi>')"
-      using flt_names(1)[of L n D \<rho> \<phi>] by (simp add: e1)
-    have ok2: "flt_ok L n1 D ?\<rho> (insert p (set (pred_names \<psi>))) (preds \<psi>) n2 b2 (preds \<psi>')"
-      using flt_names(1)[of L n1 D ?\<rho> \<psi>] by (auto simp: e2 intro: flt_ok_mono)
-    have ih2': "same n1 D ?\<rho> (insert p (set (pred_names \<psi>))) (preds \<psi>) b2 (\<lambda>V V'. val V \<psi> = val V' \<psi>')"
-      by (rule same_mono[OF ih2]) auto
-    show ?thesis
-      unfolding flt_in.simps Let_def if_not_P[OF False] e1 e2 prod.case
-      by (rule same_mono[OF same_binary[OF ih1 same_bind[OF ih2' ok2] ok1, where Q="\<lambda>V V'. val V (Formula.Let p \<phi> \<psi>) = val V' (Formula.Let p \<phi>' \<psi>')"]])
-        (auto simp: val_Let nfv)
-  qed
-next
-  case (4 n D \<rho> p \<phi> \<psi>)
-  let ?\<rho> = "((p, Formula.nfv \<phi>), (p, Suc D)) # \<rho>"
-  obtain n1 b1 \<phi>' where e1: "flt L n D \<rho> \<phi> = (n1, b1, \<phi>')"
-    by (cases "flt L n D \<rho> \<phi>")
-  obtain n2 b2 \<psi>' where e2: "flt L n1 (Suc D) ?\<rho> \<psi> = (n2, b2, \<psi>')"
-    by (cases "flt L n1 (Suc D) ?\<rho> \<psi>")
-  note ih1 = 4(1)[unfolded e1 prod.case]
-  note ih2 = 4(2)[OF e1[symmetric] refl, unfolded e2 prod.case]
-  have nfv: "Formula.nfv \<phi>' = Formula.nfv \<phi>"
-    using nfv_eqI[of \<phi>' \<phi>] fvi_flt(1)[of \<phi> L n D \<rho>] by (simp add: e1)
-  let ?here = "filter (\<lambda>(l, _). \<not> l < D) b2"
-  show ?case
-    unfolding flt_in.simps Let_def e1 e2 prod.case same_def
-  proof (intro allI impI)
-    fix V and W :: "nat \<Rightarrow> Formula.name \<times> nat \<rightharpoonup> 'v"
-    assume env: "env_ok L n D \<rho> (set (pred_names (Formula.Frz p \<phi> \<psi>))) (preds (Formula.Frz p \<phi> \<psi>))"
-      and lnk: "link \<rho> D (preds (Formula.Frz p \<phi> \<psi>)) V W"
-      and dfs: "defs L D (b1 @ filter (\<lambda>(l, _). l < D) b2) dval W"
-    have p: "name_len p \<le> L"
-      using env by (simp add: env_ok_def)
-    have env1: "env_ok L n D \<rho> (set (pred_names \<phi>)) (preds \<phi>)"
-      by (rule env_ok_mono[OF env]) auto
-    then have b1: "bnds_ok L n n1 D b1" "\<forall>pn\<in>preds \<phi>'. old L n1 (fst pn)"
-      using flt_names(1)[of L n D \<rho> \<phi>] by (auto simp: e1 flt_ok_def)
-    have env': "env_ok L n1 D \<rho> (set (pred_names \<psi>)) (preds \<psi> - {(p, Formula.nfv \<phi>)})"
-      by (rule env_ok_mono[OF env bnds_ok_le[OF b1(1)]]) auto
-    have env2: "env_ok L n1 (Suc D) ?\<rho> (set (pred_names \<psi>)) (preds \<psi>)"
-      by (rule env_ok_bind[OF env' p]) simp
-    then have b2: "bnds_ok L n1 n2 (Suc D) b2"
-      using flt_names(1)[of L n1 "Suc D" ?\<rho> \<psi>] by (simp add: e2 flt_ok_def)
-    have v: "val V \<phi> = val (W D) \<phi>'"
-      using ih1 env1 link_mono[OF lnk, of "preds \<phi>"] dfs by (auto simp: same_def)
-    also have "\<dots> = val (ext L dval ?here (W D)) \<phi>'"
-      using b1(2) by (intro val_preds) (simp add: ext_old[OF bnds_ok_filter[OF b2]])
-    finally have v: "val V \<phi> = val (ext L dval ?here (W D)) \<phi>'" .
-    have lnk': "link \<rho> D (preds \<psi> - {(p, Formula.nfv \<phi>)}) V W"
-      by (rule link_mono[OF lnk]) simp
-    have dfs': "defs L D (filter (\<lambda>(l, _). l < D) b2) dval W"
-      using dfs by simp
-    show "val V (Formula.Frz p \<phi> \<psi>) = val (W D) (lets L ?here (Formula.Frz p \<phi>' \<psi>'))"
-      unfolding val_lets
-    proof (rule val_Frz[OF v nfv])
-      fix x
-      note fe = frz_env[of dval, OF dval_preds b2 env' p lnk' dfs', where x=x]
-      show "val (V((p, Formula.nfv \<phi>) \<mapsto> x)) \<psi> = val ((ext L dval ?here (W D))((p, Formula.nfv \<phi>) \<mapsto> x)) \<psi>'"
-        using ih2 env2 fe unfolding same_def by fastforce
-    qed
-  qed
-next
-  case (5 n D \<rho> p \<phi> \<psi>)
-  let ?\<rho> = "((p, Formula.nfv \<phi>), (p, D)) # \<rho>"
-  let ?N = "insert p (set (pred_names \<phi>) \<union> set (pred_names \<psi>))"
-  obtain n1 b1 \<phi>' where e1: "flt L n D ?\<rho> \<phi> = (n1, b1, \<phi>')"
-    by (cases "flt L n D ?\<rho> \<phi>")
-  obtain n2 b2 \<psi>' where e2: "flt L n1 D ?\<rho> \<psi> = (n2, b2, \<psi>')"
-    by (cases "flt L n1 D ?\<rho> \<psi>")
-  note ih1 = 5(1)[OF refl, unfolded e1 prod.case]
-  note ih2 = 5(2)[OF refl e1[symmetric] refl, unfolded e2 prod.case]
-  have nfv: "Formula.nfv \<phi>' = Formula.nfv \<phi>"
-    using nfv_eqI[of \<phi>' \<phi>] fvi_flt(1)[of \<phi> L n D ?\<rho>] by (simp add: e1)
-  have ok1: "flt_ok L n D ?\<rho> (set (pred_names \<phi>)) (preds \<phi>) n1 b1 (preds \<phi>')"
-    using flt_names(1)[of L n D ?\<rho> \<phi>] by (simp add: e1)
-  have ok2: "flt_ok L n1 D ?\<rho> (set (pred_names \<psi>)) (preds \<psi>) n2 b2 (preds \<psi>')"
-    using flt_names(1)[of L n1 D ?\<rho> \<psi>] by (simp add: e2)
-  have ih: "same n D ?\<rho> ?N (preds \<phi> \<union> preds \<psi>) (b1 @ b2) (\<lambda>V V'. val V \<phi> = val V' \<phi>' \<and> val V \<psi> = val V' \<psi>')"
-    by (rule same_mono[OF same_binary[OF ih1 ih2 ok1, where Q="\<lambda>V V'. val V \<phi> = val V' \<phi>' \<and> val V \<psi> = val V' \<psi>'"]]) auto
-  show ?case
-    unfolding flt_in.simps Let_def e1 e2 prod.case
-    by (rule same_mono[OF same_bind[OF ih flt_ok_mono[OF flt_ok_binary[OF ok1 ok2]]]])
-      (auto intro!: val_LetPast[OF nfv])
-next
-  case (6 n D \<rho> p \<phi> \<psi>)
-  let ?\<rho> = "((p, Formula.nfv \<phi>), (p, D)) # \<rho>"
-  let ?N = "insert p (set (pred_names \<phi>) \<union> set (pred_names \<psi>))"
-  obtain n1 b1 \<phi>' where e1: "flt L n D ?\<rho> \<phi> = (n1, b1, \<phi>')"
-    by (cases "flt L n D ?\<rho> \<phi>")
-  obtain n2 b2 \<psi>' where e2: "flt L n1 D ?\<rho> \<psi> = (n2, b2, \<psi>')"
-    by (cases "flt L n1 D ?\<rho> \<psi>")
-  note ih1 = 6(1)[OF refl, unfolded e1 prod.case]
-  note ih2 = 6(2)[OF refl e1[symmetric] refl, unfolded e2 prod.case]
-  have nfv: "Formula.nfv \<phi>' = Formula.nfv \<phi>"
-    using nfv_eqI[of \<phi>' \<phi>] fvi_flt(1)[of \<phi> L n D ?\<rho>] by (simp add: e1)
-  have ok1: "flt_ok L n D ?\<rho> (set (pred_names \<phi>)) (preds \<phi>) n1 b1 (preds \<phi>')"
-    using flt_names(1)[of L n D ?\<rho> \<phi>] by (simp add: e1)
-  have ok2: "flt_ok L n1 D ?\<rho> (set (pred_names \<psi>)) (preds \<psi>) n2 b2 (preds \<psi>')"
-    using flt_names(1)[of L n1 D ?\<rho> \<psi>] by (simp add: e2)
-  have ih: "same n D ?\<rho> ?N (preds \<phi> \<union> preds \<psi>) (b1 @ b2) (\<lambda>V V'. val V \<phi> = val V' \<phi>' \<and> val V \<psi> = val V' \<psi>')"
-    by (rule same_mono[OF same_binary[OF ih1 ih2 ok1, where Q="\<lambda>V V'. val V \<phi> = val V' \<phi>' \<and> val V \<psi> = val V' \<psi>'"]]) auto
-  show ?case
-    unfolding flt_in.simps Let_def e1 e2 prod.case
-    by (rule same_mono[OF same_bind[OF ih flt_ok_mono[OF flt_ok_binary[OF ok1 ok2]]]])
-      (auto intro!: val_LetRec[OF nfv])
-next
-  case (7 n D \<rho>)
+sublocale congruence "\<lambda>V \<phi> x. val V \<phi> = x" "\<lambda>_ x. x"
+proof (unfold_locales, goal_cases)
+  case (22 V l x)
   then show ?case
-    unfolding flt_in.simps pred_names.simps preds.simps by (rule same_unary) (drule (1) val_unary, elim conjE, assumption)
+    unfolding list_all2_eq_map using val_Ands by metis
 next
-  case (11 n D \<rho>)
+  case (23 V I r x)
   then show ?case
-    unfolding flt_in.simps pred_names.simps preds.simps by (rule same_unary) (drule (1) val_unary, elim conjE, assumption)
+    unfolding rel_regex_eq_map using val_Match by metis
 next
-  case (12 n D \<rho>)
+  case (24 V I r x)
   then show ?case
-    unfolding flt_in.simps pred_names.simps preds.simps by (rule same_unary) (drule (1) val_unary, elim conjE, assumption)
+    unfolding rel_regex_eq_map using val_Match by metis
 next
-  case (13 n D \<rho>)
+  case 19
+  show ?case
+    unfolding binding_def scope_def by (metis val_Frz)
+next
+  case 20
+  show ?case
+    unfolding binding_def scope_def by (metis val_LetPast)
+next
+  case 21
+  show ?case
+    unfolding binding_def scope_def by (metis val_LetRec)
+next
+  case (6 V' p ts V e x)
   then show ?case
-    unfolding flt_in.simps pred_names.simps preds.simps by (rule same_unary) (drule (1) val_unary, elim conjE, assumption)
+    using val_Pred[of V' p ts V e] by simp
 next
-  case (14 n D \<rho>)
+  case 7
+  show ?case
+    by (simp add: val_Let)
+qed (erule trans[rotated], rule val_leaf | rule unaryI, drule (1) val_unary, blast | rule binaryI, drule (1) val_binary, blast)+
+
+sublocale compositional "\<lambda>V \<phi> x. val V \<phi> = x" "\<lambda>_ x. x"
+proof (unfold_locales, goal_cases)
+  case (4 vs \<phi> V x)
   then show ?case
-    unfolding flt_in.simps pred_names.simps preds.simps by (rule same_unary) (drule (1) val_unary, elim conjE, assumption)
-next
-  case (8 n D \<rho> \<phi> \<psi>)
-  show ?case
-    unfolding flt_in.simps pred_names.simps preds.simps set_append by (rule same_pair[OF 8]) (assumption+, drule (1) val_binary, elim conjE, assumption)
-next
-  case (9 n D \<rho> \<phi> \<psi>)
-  show ?case
-    unfolding flt_in.simps pred_names.simps preds.simps set_append by (rule same_pair[OF 9]) (assumption+, drule (1) val_binary, elim conjE, assumption)
-next
-  case (15 n D \<rho> \<phi> I \<psi>)
-  show ?case
-    unfolding flt_in.simps pred_names.simps preds.simps set_append by (rule same_pair[OF 15]) (assumption+, drule (1) val_binary, elim conjE, assumption)
-next
-  case (16 n D \<rho> \<phi> I \<psi>)
-  show ?case
-    unfolding flt_in.simps pred_names.simps preds.simps set_append by (rule same_pair[OF 16]) (assumption+, drule (1) val_binary, elim conjE, assumption)
-next
-  case (17 n D \<rho> \<phi> I \<psi>)
-  show ?case
-    unfolding flt_in.simps pred_names.simps preds.simps set_append by (rule same_pair[OF 17]) (assumption+, drule (1) val_binary, elim conjE, assumption)
-next
-  case (18 n D \<rho> \<phi> I \<psi>)
-  show ?case
-    unfolding flt_in.simps pred_names.simps preds.simps set_append by (rule same_pair[OF 18]) (assumption+, drule (1) val_binary, elim conjE, assumption)
-next
-  case (10 n D \<rho> l)
-  then show ?case
-    by (auto simp: Let_def same_def split: prod.splits intro!: val_Ands)
-next
-  case (19 n D \<rho> I r)
-  then show ?case
-    by (auto simp: Let_def same_def split: prod.splits intro!: val_Match[THEN conjunct1])
-next
-  case (20 n D \<rho> I r)
-  then show ?case
-    by (auto simp: Let_def same_def split: prod.splits intro!: val_Match[THEN conjunct2])
-next
-  case (23 n D \<rho> \<phi> l)
-  obtain n1 b1 \<phi>' where e1: "flt L n D \<rho> \<phi> = (n1, b1, \<phi>')"
-    by (cases "flt L n D \<rho> \<phi>")
-  obtain n2 b2 l' where e2: "flt_list L n1 D \<rho> l = (n2, b2, l')"
-    by (cases "flt_list L n1 D \<rho> l")
-  show ?case
-    using same_binary[OF 23(1)[unfolded e1 prod.case] 23(2)[OF e1[symmetric] refl refl, unfolded e2 prod.case]
-        flt_names(1)[of L n D \<rho> \<phi>, unfolded e1 prod.case],
-        where Q="\<lambda>V V'. map (val V) (\<phi> # l) = map (val V') (\<phi>' # l')"]
-    by (simp add: e1 e2)
-next
-  case (26 n D \<rho> r s)
-  obtain n1 b1 r' where e1: "flt_regex L n D \<rho> r = (n1, b1, r')"
-    by (cases "flt_regex L n D \<rho> r")
-  obtain n2 b2 s' where e2: "flt_regex L n1 D \<rho> s = (n2, b2, s')"
-    by (cases "flt_regex L n1 D \<rho> s")
-  show ?case
-    using same_binary[OF 26(1)[unfolded e1 prod.case] 26(2)[OF e1[symmetric] refl refl, unfolded e2 prod.case]
-        flt_names(4)[of L n D \<rho> r, unfolded e1 prod.case],
-        where Q="\<lambda>V V'. Regex.map_regex (val V) (Regex.Plus r s) = Regex.map_regex (val V') (Regex.Plus r' s')"]
-    by (simp add: e1 e2)
-next
-  case (27 n D \<rho> r s)
-  obtain n1 b1 r' where e1: "flt_regex L n D \<rho> r = (n1, b1, r')"
-    by (cases "flt_regex L n D \<rho> r")
-  obtain n2 b2 s' where e2: "flt_regex L n1 D \<rho> s = (n2, b2, s')"
-    by (cases "flt_regex L n1 D \<rho> s")
-  show ?case
-    using same_binary[OF 27(1)[unfolded e1 prod.case] 27(2)[OF e1[symmetric] refl refl, unfolded e2 prod.case]
-        flt_names(4)[of L n D \<rho> r, unfolded e1 prod.case],
-        where Q="\<lambda>V V'. Regex.map_regex (val V) (Regex.Times r s) = Regex.map_regex (val V') (Regex.Times r' s')"]
-    by (simp add: e1 e2)
-qed (auto simp: Let_def same_def split: prod.splits intro: val_preds)
+    using val_vars by metis
+qed (rule movable_functional; simp add: binding)+
+
+lemma val_float_rw: "val V (float_rw \<phi>) = val V \<phi>"
+  by (rule ev_float_rw) (rule refl)
 
 end
 
-end
-subsection \<open>Satisfaction and progress\<close>
-
-lemma nth_var_pos: "set vs = Formula.fv \<phi> \<Longrightarrow> \<forall>x\<in>Formula.fv \<phi>. map f vs ! var_pos vs x = f x"
-  using var_pos[of _ vs] by simp
-
-interpretation sat: compositional "\<lambda>V \<phi> v i. Formula.sat \<sigma> V v i \<phi>" for \<sigma>
+interpretation sat: functional "\<lambda>V \<phi> v i. Formula.sat \<sigma> V v i \<phi>" for \<sigma>
 proof (standard, goal_cases)
-  case (1 \<phi> V V')
-  then show ?case
-    using sat_preds_cong[of \<phi> V V'] by (simp add: fun_eq_iff)
-next
-  case (2 vs \<phi> V p V')
+  case (6 vs \<phi> V p V')
   then show ?case
     using sat_map_vars[OF nth_var_pos[of vs \<phi>]] by (simp add: fun_eq_iff o_def)
 next
-  case (3 V p ts V' e)
+  case (7 V p ts V' e)
   then show ?case
     by (auto simp: fun_eq_iff split: option.splits)
 next
-  case (6 \<phi>' \<phi> V p V' \<psi> \<psi>')
+  case (10 \<phi>' \<phi> V p V' \<psi> \<psi>')
   then show ?case
     by (simp add: Let_def)
 next
-  case (7 \<phi>' \<phi> V p V' \<psi> \<psi>')
+  case (11 \<phi>' \<phi> V p V' \<psi> \<psi>')
   then show ?case
     by (simp add: Let_def)
 next
-  case (8 V \<phi> V' \<phi>' t y \<omega> tys f I)
+  case (12 V \<phi> V' \<phi>' t y \<omega> tys f I)
   then show ?case
     by (simp add: fun_eq_iff split: nat.split)
 next
-  case (10 V l V' l')
+  case (14 V l V' l')
   have "(\<forall>\<phi>\<in>set l. Formula.sat \<sigma> V v i \<phi>) \<longleftrightarrow> (\<forall>\<phi>\<in>set l'. Formula.sat \<sigma> V' v i \<phi>)" for v i
-    using arg_cong[OF 10, of "\<lambda>xs. \<forall>P\<in>set xs. P v i"] by simp
+    using arg_cong[OF 14, of "\<lambda>xs. \<forall>P\<in>set xs. P v i"] by simp
   then show ?case
     by (simp add: fun_eq_iff)
 next
-  case (11 V r V' r' I)
+  case (15 V r V' r' I)
   have "Regex.match (Formula.sat \<sigma> V v) r = Regex.match (Formula.sat \<sigma> V' v) r'" for v
-    using arg_cong[OF 11, of "Regex.match (\<lambda>i P. P v i)"] by (simp add: match_map_regex)
+    using arg_cong[OF 15, of "Regex.match (\<lambda>i P. P v i)"] by (simp add: match_map_regex)
   then show ?case
     by (simp add: fun_eq_iff)
 qed (simp_all add: fun_eq_iff)
 
-interpretation progress: compositional "\<lambda>P \<phi>. progress \<sigma> P \<phi> j" for \<sigma> j
+interpretation progress: functional "\<lambda>P \<phi>. progress \<sigma> P \<phi> j" for \<sigma> j
 proof (standard, goal_cases)
-  case (1 \<phi> V V')
+  case (13 V \<phi> V' \<phi>' \<psi> \<psi>' I)
   then show ?case
-    by (rule progress_preds_cong)
+    using progress_Release_cong[OF 13] by simp
 next
-  case (9 V \<phi> V' \<phi>' \<psi> \<psi>' I)
-  then show ?case
-    using progress_Release_cong[OF 9] by simp
-next
-  case (10 V l V' l')
+  case (14 V l V' l')
   then have "(\<lambda>\<phi>. progress \<sigma> V \<phi> j) ` set l = (\<lambda>\<phi>. progress \<sigma> V' \<phi> j) ` set l'"
     by (metis list.set_map)
   moreover have "l = [] \<longleftrightarrow> l' = []"
-    using 10 by auto
+    using 14 by auto
   ultimately show ?case
     by simp
 next
-  case (11 V r V' r' I)
+  case (15 V r V' r' I)
   have "(\<lambda>\<phi>. progress \<sigma> V \<phi> j) ` Regex.atms r = (\<lambda>\<phi>. progress \<sigma> V' \<phi> j) ` Regex.atms r'"
-    using arg_cong[OF 11, of Regex.atms] by (simp add: regex.set_map)
+    using arg_cong[OF 15, of Regex.atms] by (simp add: regex.set_map)
   moreover from this have "Regex.atms r = {} \<longleftrightarrow> Regex.atms r' = {}"
     by auto
   ultimately have "progress_regex \<sigma> V r j = progress_regex \<sigma> V' r' j"
@@ -1673,726 +1604,112 @@ next
     by simp
 qed (simp_all add: frz_progress_def letpast_progress_def letrec_progress_def split: option.splits)
 
-subsection \<open>Typing\<close>
+text \<open>For typing, the result is one of several.\<close>
 
-context
-  fixes L :: nat
-begin
+lemma wty_iffs:
+  "S, E \<turnstile> Formula.Eq t1 t2 \<longleftrightarrow> (\<exists>t. E \<turnstile> t1 :: t \<and> E \<turnstile> t2 :: t)"
+  "S, E \<turnstile> Formula.Less t1 t2 \<longleftrightarrow> (\<exists>t. E \<turnstile> t1 :: t \<and> E \<turnstile> t2 :: t)"
+  "S, E \<turnstile> Formula.LessEq t1 t2 \<longleftrightarrow> (\<exists>t. E \<turnstile> t1 :: t \<and> E \<turnstile> t2 :: t)"
+  "S, E \<turnstile> Formula.TP t \<longleftrightarrow> E \<turnstile> t :: TInt"
+  "S, E \<turnstile> Formula.TS t \<longleftrightarrow> E \<turnstile> t :: TInt"
+  "S, E \<turnstile> Formula.Pred p ts \<longleftrightarrow> (\<exists>tys. S (p, length ts) = Some tys \<and> list_all2 (\<lambda>t ty. E \<turnstile> t :: ty) ts tys)"
+  "S, E \<turnstile> Formula.Let p \<phi> \<psi> \<longleftrightarrow>
+    (\<exists>E'. S, E' \<turnstile> \<phi> \<and> S((p, Formula.nfv \<phi>) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>)), E \<turnstile> \<psi>)"
+  "S, E \<turnstile> Formula.Frz p \<phi> \<psi> \<longleftrightarrow> S, E \<turnstile> Formula.Let p \<phi> \<psi>"
+  "S, E \<turnstile> Formula.LetPast p \<phi> \<psi> \<longleftrightarrow>
+    (\<exists>E'. S((p, Formula.nfv \<phi>) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>)), E' \<turnstile> \<phi> \<and>
+      S((p, Formula.nfv \<phi>) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>)), E \<turnstile> \<psi>)"
+  "S, E \<turnstile> Formula.LetRec p \<phi> \<psi> \<longleftrightarrow> S, E \<turnstile> Formula.LetPast p \<phi> \<psi>"
+  "S, E \<turnstile> Formula.Neg \<phi> \<longleftrightarrow> S, E \<turnstile> \<phi>"
+  "S, E \<turnstile> Formula.Exists ty \<phi> \<longleftrightarrow> S, case_nat ty E \<turnstile> \<phi>"
+  "S, E \<turnstile> Formula.Prev I \<phi> \<longleftrightarrow> S, E \<turnstile> \<phi>"
+  "S, E \<turnstile> Formula.Next I \<phi> \<longleftrightarrow> S, E \<turnstile> \<phi>"
+  "S, E \<turnstile> Formula.Or \<phi> \<psi> \<longleftrightarrow> S, E \<turnstile> \<phi> \<and> S, E \<turnstile> \<psi>"
+  "S, E \<turnstile> Formula.And \<phi> \<psi> \<longleftrightarrow> S, E \<turnstile> \<phi> \<and> S, E \<turnstile> \<psi>"
+  "S, E \<turnstile> Formula.Since \<phi> I \<psi> \<longleftrightarrow> S, E \<turnstile> \<phi> \<and> S, E \<turnstile> \<psi>"
+  "S, E \<turnstile> Formula.Until \<phi> I \<psi> \<longleftrightarrow> S, E \<turnstile> \<phi> \<and> S, E \<turnstile> \<psi>"
+  "S, E \<turnstile> Formula.Trigger \<phi> I \<psi> \<longleftrightarrow> S, E \<turnstile> \<phi> \<and> S, E \<turnstile> \<psi>"
+  "S, E \<turnstile> Formula.Release \<phi> I \<psi> \<longleftrightarrow> S, E \<turnstile> \<phi> \<and> S, E \<turnstile> \<psi>"
+  "S, E \<turnstile> Formula.Ands l \<longleftrightarrow> (\<forall>\<phi>\<in>set l. S, E \<turnstile> \<phi>)"
+  "S, E \<turnstile> Formula.MatchF I r \<longleftrightarrow> Regex.pred_regex (\<lambda>\<phi>. S, E \<turnstile> \<phi>) r"
+  "S, E \<turnstile> Formula.MatchP I r \<longleftrightarrow> Regex.pred_regex (\<lambda>\<phi>. S, E \<turnstile> \<phi>) r"
+  by (auto intro: wty_formula.intros elim: wty_formula.cases)
 
-text \<open>A typing derivation picks the types of every definition.  @{text "Ty k"} is the choice for the
-  @{text k}-th floated one.\<close>
+lemma list_all2_same: "(\<forall>x\<in>set xs. P x y) \<longleftrightarrow> list_all2 P xs (map (\<lambda>_. y) xs)"
+  by (induct xs) auto
 
-definition tdefs :: "(nat \<Rightarrow> ty list) \<Rightarrow> ty bnd list \<Rightarrow> (nat \<Rightarrow> sig) \<Rightarrow> bool" where
-  "tdefs Ty bs W \<longleftrightarrow> (\<forall>(l, k, \<chi>)\<in>set bs. \<exists>E. W l, E \<turnstile> \<chi> \<and> Ty k = tabulate E 0 (Formula.nfv \<chi>))"
+lemma rel_regex_same: "Regex.pred_regex (\<lambda>x. P x y) r \<longleftrightarrow> Regex.rel_regex P r (Regex.map_regex (\<lambda>_. y) r)"
+  by (induct r) (auto simp: rel_regex_iffs)
 
-abbreviation "tval \<equiv> \<lambda>Ty (_ :: sig) (k :: nat) (_ :: ty Formula.formula). Ty k"
+lemma list_all2_const: "list_all2 P xs (map (\<lambda>_. y) ys) \<Longrightarrow> x \<in> set xs \<Longrightarrow> P x y"
+  by (auto simp: list_all2_conv_all_nth in_set_conv_nth)
 
-definition typed :: "nat \<Rightarrow> nat \<Rightarrow> lenv \<Rightarrow> Formula.name set \<Rightarrow> (Formula.name \<times> nat) set \<Rightarrow> ty bnd list \<Rightarrow>
-    sig \<Rightarrow> (sig \<Rightarrow> bool) \<Rightarrow> bool" where
-  "typed n D \<rho> N A bs S Q \<longleftrightarrow> (env_ok L n D \<rho> N A \<longrightarrow>
-     (\<exists>Ty. \<forall>W. link \<rho> D A S W \<longrightarrow> defs L D bs (tval Ty) W \<longrightarrow> Q (W D) \<and> tdefs Ty bs W))"
+lemma rel_regex_const: "Regex.rel_regex P r (Regex.map_regex (\<lambda>_. y) s) \<Longrightarrow> Regex.pred_regex (\<lambda>x. P x y) r"
+  by (induct s arbitrary: r) (auto simp: rel_regex_iffs elim: regex.rel_cases)
 
-lemma tdefs_append[simp]: "tdefs Ty (b1 @ b2) W \<longleftrightarrow> tdefs Ty b1 W \<and> tdefs Ty b2 W"
-  by (simp add: tdefs_def ball_Un)
+interpretation wty: congruence "\<lambda>S \<phi> E. S, E \<turnstile> \<phi>" "\<lambda>k E. tabulate E 0 k"
+proof (unfold_locales, goal_cases)
+  case (10 y \<omega> tys f)
+  show ?case
+    unfolding unary_def by (cases \<omega>) (blast elim: wty_formula.cases[of _ _ "Formula.Agg _ _ _ _ _"] intro: wty_formula.Agg)
+next
+  case (22 S l E)
+  then show ?case
+    by (intro exI[of _ "map (\<lambda>_. E) l"]) (auto simp: wty_iffs list_all2_same[symmetric] dest: list_all2_const)
+next
+  case (23 S I r E)
+  then show ?case
+    by (intro exI[of _ "Regex.map_regex (\<lambda>_. E) r"]) (auto simp: wty_iffs rel_regex_same[symmetric] dest: rel_regex_const)
+next
+  case (24 S I r E)
+  then show ?case
+    by (intro exI[of _ "Regex.map_regex (\<lambda>_. E) r"]) (auto simp: wty_iffs rel_regex_same[symmetric] dest: rel_regex_const)
+qed (auto simp: unary_def binary_def binding_def scope_def wty_iffs, blast+)
 
-lemma tdefs_Cons: "tdefs Ty (b # bs) W \<longleftrightarrow> tdefs Ty [b] W \<and> tdefs Ty bs W"
-  by (simp add: tdefs_def)
-
-lemma defs_Ty_cong: "\<forall>(l, k, \<chi>)\<in>set bs. Ty k = Ty' k \<Longrightarrow> defs L D bs (tval Ty) W \<longleftrightarrow> defs L D bs (tval Ty') W"
-  unfolding defs_def by (intro ball_cong refl) auto
-
-lemma tdefs_cong: "\<forall>(l, k, \<chi>)\<in>set bs. Ty k = Ty' k \<Longrightarrow> tdefs Ty bs W \<longleftrightarrow> tdefs Ty' bs W"
-  unfolding tdefs_def by (intro ball_cong refl) (clarsimp, drule (1) bspec, simp)
-
-lemma typed_mono:
-  assumes "typed n D \<rho> N A bs S Q" "N \<subseteq> N'" "A \<subseteq> A'" "\<And>S'. Q S' \<Longrightarrow> Q' S'"
-  shows "typed n D \<rho> N' A' bs S Q'"
-  unfolding typed_def
-proof
-  assume env: "env_ok L n D \<rho> N' A'"
-  obtain Ty where Ty: "\<And>W. link \<rho> D A S W \<Longrightarrow> defs L D bs (tval Ty) W \<Longrightarrow> Q (W D) \<and> tdefs Ty bs W"
-    using assms(1) env_ok_mono[OF env order_refl assms(2,3)] unfolding typed_def by blast
-  then show "\<exists>Ty. \<forall>W. link \<rho> D A' S W \<longrightarrow> defs L D bs (tval Ty) W \<longrightarrow> Q' (W D) \<and> tdefs Ty bs W"
-    using link_mono[OF _ assms(3)] assms(4) by (intro exI[of _ Ty]) blast
+lemma wty_movable_LetPast: "movable (\<lambda>S \<phi> E. S, E \<turnstile> \<phi>) True Formula.LetPast"
+  unfolding movable_def
+proof (intro allI impI)
+  fix p s :: Formula.name and S E and \<phi> \<psi> \<chi> :: "ty Formula.formula"
+  let ?p = "(p, Formula.nfv \<phi>)" and ?s = "(s, Formula.nfv \<chi>)"
+  assume ne: "?s \<noteq> ?p"
+  have out: "S, E2 \<turnstile> \<chi>" if "S(?p \<mapsto> t), E2 \<turnstile> \<chi>" "?p \<notin> preds \<chi>" for t E2
+    by (rule wty.ev_preds[OF _ that(1)]) (use that(2) in auto)
+  have weaken: "S(?s \<mapsto> u, ?p \<mapsto> t), E2 \<turnstile> \<zeta>" if "S(?p \<mapsto> t), E2 \<turnstile> \<zeta>" "?s \<notin> preds \<zeta>" for t u E2 \<zeta>
+    by (rule wty.ev_preds[OF _ that(1)]) (use that(2) in auto)
+  show "(?s \<notin> preds \<psi> \<longrightarrow> (True \<longrightarrow> ?p \<notin> preds \<chi>) \<longrightarrow>
+      S, E \<turnstile> Formula.LetPast p (Formula.Let s \<chi> \<phi>) \<psi> \<longrightarrow> S, E \<turnstile> Formula.Let s \<chi> (Formula.LetPast p \<phi> \<psi>)) \<and>
+    (?s \<notin> preds \<phi> \<longrightarrow> ?p \<notin> preds \<chi> \<longrightarrow>
+      S, E \<turnstile> Formula.LetPast p \<phi> (Formula.Let s \<chi> \<psi>) \<longrightarrow> S, E \<turnstile> Formula.Let s \<chi> (Formula.LetPast p \<phi> \<psi>))"
+    by (simp add: wty_iffs fun_upd_twist[OF ne[symmetric]]) (blast intro: out weaken)
 qed
 
-lemma typed_binary:
-  assumes "typed n D \<rho> N1 A1 b1 S Q1" "typed n1 D \<rho> N2 A2 b2 S Q2"
-    and "flt_ok L n D \<rho> N1 A1 n1 b1 A1'" "flt_ok L n1 D \<rho> N2 A2 n2 b2 A2'"
-    and "\<And>S'. Q1 S' \<Longrightarrow> Q2 S' \<Longrightarrow> Q S'"
-  shows "typed n D \<rho> (N1 \<union> N2) (A1 \<union> A2) (b1 @ b2) S Q"
-  unfolding typed_def
-proof
-  assume env: "env_ok L n D \<rho> (N1 \<union> N2) (A1 \<union> A2)"
-  have e1: "env_ok L n D \<rho> N1 A1"
-    by (rule env_ok_mono[OF env]) auto
-  then have b1: "bnds_ok L n n1 D b1"
-    using assms(3) by (simp add: flt_ok_def)
-  have e2: "env_ok L n1 D \<rho> N2 A2"
-    by (rule env_ok_mono[OF env bnds_ok_le[OF b1]]) auto
-  then have b2: "bnds_ok L n1 n2 D b2"
-    using assms(4) by (simp add: flt_ok_def)
-  obtain Ty1 where Ty1: "\<And>W. link \<rho> D A1 S W \<Longrightarrow> defs L D b1 (tval Ty1) W \<Longrightarrow> Q1 (W D) \<and> tdefs Ty1 b1 W"
-    using assms(1) e1 unfolding typed_def by blast
-  obtain Ty2 where Ty2: "\<And>W. link \<rho> D A2 S W \<Longrightarrow> defs L D b2 (tval Ty2) W \<Longrightarrow> Q2 (W D) \<and> tdefs Ty2 b2 W"
-    using assms(2) e2 unfolding typed_def by blast
-  let ?Ty = "\<lambda>k. if k < n1 then Ty1 k else Ty2 k"
-  have c1: "\<forall>(l, k, \<chi>)\<in>set b1. ?Ty k = Ty1 k" and c2: "\<forall>(l, k, \<chi>)\<in>set b2. ?Ty k = Ty2 k"
-    using b1 b2 by (auto simp: bnds_ok_def)
-  show "\<exists>Ty. \<forall>W. link \<rho> D (A1 \<union> A2) S W \<longrightarrow> defs L D (b1 @ b2) (tval Ty) W \<longrightarrow> Q (W D) \<and> tdefs Ty (b1 @ b2) W"
-    using Ty1 Ty2 assms(5) link_mono[OF _ Un_upper1[of A1 A2]] link_mono[OF _ Un_upper2[of A2 A1]]
-    by (intro exI[of _ ?Ty]) (simp add: defs_Ty_cong[OF c1] defs_Ty_cong[OF c2] tdefs_cong[OF c1] tdefs_cong[OF c2], blast)
-qed
-
-lemma typed_bind:
-  assumes "typed n D (((p, k), (p, D)) # \<rho>) N A bs (S((p, k) \<mapsto> x)) Q"
-    "flt_ok L n D (((p, k), (p, D)) # \<rho>) N A n' bs A'" "p \<in> N"
-  shows "typed n D \<rho> N (A - {(p, k)}) bs S (\<lambda>S'. Q (S'((p, k) \<mapsto> x)))"
-  unfolding typed_def
-proof
-  assume env: "env_ok L n D \<rho> N (A - {(p, k)})"
-  have p: "name_len p \<le> L"
-    using env assms(3) by (auto simp: env_ok_def)
-  have env': "env_ok L n D (((p, k), (p, D)) # \<rho>) N A"
-    by (rule env_ok_bind[OF env p order_refl])
-  then have b: "bnds_ok L n n' D bs"
-    using assms(2) by (simp add: flt_ok_def)
-  obtain Ty where Ty: "\<And>W. link (((p, k), (p, D)) # \<rho>) D A (S((p, k) \<mapsto> x)) W \<Longrightarrow> defs L D bs (tval Ty) W \<Longrightarrow>
-      Q (W D) \<and> tdefs Ty bs W"
-    using assms(1) env' unfolding typed_def by blast
-  show "\<exists>Ty. \<forall>W. link \<rho> D (A - {(p, k)}) S W \<longrightarrow> defs L D bs (tval Ty) W \<longrightarrow> Q ((W D)((p, k) \<mapsto> x)) \<and> tdefs Ty bs W"
-  proof (intro exI[of _ Ty] allI impI)
-    fix W :: "nat \<Rightarrow> sig"
-    assume lnk: "link \<rho> D (A - {(p, k)}) S W" and dfs: "defs L D bs (tval Ty) W"
-    have "l \<noteq> D" if "(l, k', \<chi>) \<in> set bs" for l k' \<chi>
-      using b that by (auto simp: bnds_ok_def)
-    then have "tdefs Ty bs (W(D := (W D)((p, k) \<mapsto> x))) \<longleftrightarrow> tdefs Ty bs W"
-      unfolding tdefs_def by (intro ball_cong refl) auto
-    then show "Q ((W D)((p, k) \<mapsto> x)) \<and> tdefs Ty bs W"
-      using Ty[OF link_bind[OF lnk env p] defs_bind[OF dfs b p]] by simp
-  qed
-qed
-
-lemma wty_lets:
-  "bnds_ok L n n' D bs \<Longrightarrow> \<forall>(l, k, \<chi>)\<in>set bs. \<exists>E. ext L (tval Ty) bs V, E \<turnstile> \<chi> \<and> Ty k = tabulate E 0 (Formula.nfv \<chi>) \<Longrightarrow>
-    ext L (tval Ty) bs V, E \<turnstile> \<phi> \<Longrightarrow> V, E \<turnstile> lets L bs \<phi>"
-proof (induct bs arbitrary: V n)
-  case (Cons b bs)
-  obtain l k \<chi> where b: "b = (l, k, \<chi>)"
-    by (cases b)
-  let ?V = "V((float_name L k, Formula.nfv \<chi>) \<mapsto> Ty k)"
-  have ok: "bnds_ok L (Suc k) n' D bs" and o: "\<forall>pn\<in>preds \<chi>. old L k (fst pn)"
-    using Cons(2) by (fastforce simp: bnds_ok_def b)+
-  obtain E' where E': "ext L (tval Ty) bs ?V, E' \<turnstile> \<chi>" "Ty k = tabulate E' 0 (Formula.nfv \<chi>)"
-    using Cons(3) by (auto simp: b)
-  have "\<forall>pn\<in>preds \<chi>. ext L (tval Ty) bs ?V pn = V pn"
-  proof
-    fix pn
-    assume "pn \<in> preds \<chi>"
-    with o have k: "old L k (fst pn)"
-      by blast
-    then have "fst pn \<noteq> float_name L k"
-      by auto
-    then show "ext L (tval Ty) bs ?V pn = V pn"
-      using ext_old[OF ok, of pn "tval Ty" ?V] old_mono[OF k, of "Suc k"] by (cases pn) auto
-  qed
-  then have "V, E' \<turnstile> \<chi>"
-    using wty_preds_cong[OF E'(1)] by blast
-  moreover have "?V, E \<turnstile> lets L bs \<phi>"
-    by (rule Cons(1)[OF ok]) (use Cons(3,4) in \<open>simp_all add: b del: fun_upd_apply\<close>)
+interpretation wty: compositional "\<lambda>S \<phi> E. S, E \<turnstile> \<phi>" "\<lambda>k E. tabulate E 0 k"
+proof (unfold_locales, goal_cases)
+  case 1
+  show ?case
+    using wty.movable_Let unfolding movable_def by (simp add: wty_iffs(7,8))
+next
+  case (4 vs \<phi> S E)
+  let ?E = "\<lambda>i. E (vs ! i)"
+  have "S, ?E \<turnstile> map_vars (var_pos vs) \<phi>"
+    by (rule wty_map_vars[OF 4(2)]) (use 4(1) in \<open>simp add: var_pos\<close>)
+  moreover have "S', E \<turnstile> Formula.Pred p (map Formula.Var vs)"
+    if "S' (p, length vs) = Some (tabulate ?E 0 (length vs))" for S' p
+    using that by (auto simp: wty_iffs tabulate_alt list.rel_map intro!: list_all2_all_nthI wty_trm.Var)
   ultimately show ?case
-    using E'(2) by (auto simp: b intro!: wty_formula.Let[where E'=E'])
-qed simp
-
-lemma typed_unary:
-  assumes ih: "case flt L n D \<rho> \<phi> of (n', bs, \<phi>') \<Rightarrow> \<forall>S E. S, E \<turnstile> \<phi> \<longrightarrow>
-      typed n D \<rho> (set (pred_names \<phi>)) (preds \<phi>) bs S (\<lambda>S'. S', E \<turnstile> \<phi>')"
-    and F: "\<And>S E. S, E \<turnstile> F \<phi> \<Longrightarrow> \<exists>E'. (S, E' \<turnstile> \<phi>) \<and> (\<forall>S \<phi>'. (S, E' \<turnstile> \<phi>') \<longrightarrow> (S, E \<turnstile> F \<phi>'))"
-  shows "case (let (n1, b1, \<phi>') = flt L n D \<rho> \<phi> in (n1, b1, F \<phi>')) of (n', bs, \<phi>') \<Rightarrow> \<forall>S E. S, E \<turnstile> F \<phi> \<longrightarrow>
-    typed n D \<rho> (set (pred_names \<phi>)) (preds \<phi>) bs S (\<lambda>S'. S', E \<turnstile> \<phi>')"
-proof (cases "flt L n D \<rho> \<phi>")
-  case e: (fields n1 b1 \<phi>')
-  show ?thesis
-    unfolding e Let_def prod.case
-  proof (intro allI impI)
-    fix S E
-    assume "S, E \<turnstile> F \<phi>"
-    from F[OF this] obtain E' where E': "S, E' \<turnstile> \<phi>" "\<And>S \<phi>'. S, E' \<turnstile> \<phi>' \<Longrightarrow> S, E \<turnstile> F \<phi>'"
-      by blast
-    show "typed n D \<rho> (set (pred_names \<phi>)) (preds \<phi>) b1 S (\<lambda>S'. S', E \<turnstile> F \<phi>')"
-      by (rule typed_mono[OF ih[unfolded e prod.case, rule_format, OF E'(1)] order_refl order_refl E'(2)])
-  qed
-qed
-
-lemma typed_pair:
-  assumes ih: "case flt L n D \<rho> \<phi> of (n', bs, \<phi>') \<Rightarrow> \<forall>S E. S, E \<turnstile> \<phi> \<longrightarrow>
-      typed n D \<rho> (set (pred_names \<phi>)) (preds \<phi>) bs S (\<lambda>S'. S', E \<turnstile> \<phi>')"
-    "\<And>x xa y xb ya. x = flt L n D \<rho> \<phi> \<Longrightarrow> (xa, y) = x \<Longrightarrow> (xb, ya) = y \<Longrightarrow>
-      case flt L xa D \<rho> \<psi> of (n', bs, \<phi>') \<Rightarrow> \<forall>S E. S, E \<turnstile> \<psi> \<longrightarrow>
-      typed xa D \<rho> (set (pred_names \<psi>)) (preds \<psi>) bs S (\<lambda>S'. S', E \<turnstile> \<phi>')"
-    and F: "\<And>S E \<phi>' \<psi>'. S, E \<turnstile> \<phi>' \<Longrightarrow> S, E \<turnstile> \<psi>' \<Longrightarrow> S, E \<turnstile> F \<phi>' \<psi>'"
-      "\<And>S E. S, E \<turnstile> F \<phi> \<psi> \<Longrightarrow> (S, E \<turnstile> \<phi>) \<and> (S, E \<turnstile> \<psi>)"
-  shows "case (let (n1, b1, \<phi>') = flt L n D \<rho> \<phi>; (n2, b2, \<psi>') = flt L n1 D \<rho> \<psi> in (n2, b1 @ b2, F \<phi>' \<psi>')) of
-    (n', bs, \<phi>') \<Rightarrow> \<forall>S E. S, E \<turnstile> F \<phi> \<psi> \<longrightarrow>
-      typed n D \<rho> (set (pred_names \<phi>) \<union> set (pred_names \<psi>)) (preds \<phi> \<union> preds \<psi>) bs S (\<lambda>S'. S', E \<turnstile> \<phi>')"
-proof (cases "flt L n D \<rho> \<phi>")
-  case e1: (fields n1 b1 \<phi>')
-  show ?thesis
-  proof (cases "flt L n1 D \<rho> \<psi>")
-    case e2: (fields n2 b2 \<psi>')
-    show ?thesis
-      unfolding e1 e2 Let_def prod.case
-    proof (intro allI impI)
-      fix S E
-      assume "S, E \<turnstile> F \<phi> \<psi>"
-      then have \<phi>: "S, E \<turnstile> \<phi>" and \<psi>: "S, E \<turnstile> \<psi>"
-        using F(2) by blast+
-      show "typed n D \<rho> (set (pred_names \<phi>) \<union> set (pred_names \<psi>)) (preds \<phi> \<union> preds \<psi>) (b1 @ b2) S
-        (\<lambda>S'. S', E \<turnstile> F \<phi>' \<psi>')"
-        by (rule typed_binary[OF ih(1)[unfolded e1 prod.case, rule_format, OF \<phi>]
-              ih(2)[OF e1[symmetric] refl refl, unfolded e2 prod.case, rule_format, OF \<psi>]
-              flt_names(1)[of L n D \<rho> \<phi>, unfolded e1 prod.case] flt_names(1)[of L n1 D \<rho> \<psi>, unfolded e2 prod.case]])
-          (rule F(1))
-    qed
-  qed
-qed
-
-lemma typed_flt:
-  fixes \<phi> :: "ty Formula.formula" and l :: "ty Formula.formula list" and r :: "ty Formula.formula Regex.regex"
-  shows "case flt L n D \<rho> \<phi> of (n', bs, \<phi>') \<Rightarrow> \<forall>S E. S, E \<turnstile> \<phi> \<longrightarrow>
-      typed n D \<rho> (set (pred_names \<phi>)) (preds \<phi>) bs S (\<lambda>S'. S', E \<turnstile> \<phi>')"
-    "case flt_in L n D \<rho> \<phi> of (n', bs, \<phi>') \<Rightarrow> \<forall>S E. S, E \<turnstile> \<phi> \<longrightarrow>
-      typed n D \<rho> (set (pred_names \<phi>)) (preds \<phi>) bs S (\<lambda>S'. S', E \<turnstile> \<phi>')"
-    "case flt_list L n D \<rho> l of (n', bs, l') \<Rightarrow> \<forall>S E. (\<forall>\<phi>\<in>set l. S, E \<turnstile> \<phi>) \<longrightarrow>
-      typed n D \<rho> (\<Union>\<phi>\<in>set l. set (pred_names \<phi>)) (\<Union>\<phi>\<in>set l. preds \<phi>) bs S (\<lambda>S'. \<forall>\<phi>\<in>set l'. S', E \<turnstile> \<phi>)"
-    "case flt_regex L n D \<rho> r of (n', bs, r') \<Rightarrow> \<forall>S E. Regex.pred_regex (\<lambda>\<phi>. S, E \<turnstile> \<phi>) r \<longrightarrow>
-      typed n D \<rho> (\<Union>\<phi>\<in>Regex.atms r. set (pred_names \<phi>)) (Regex.fv_regex preds r) bs S
-        (\<lambda>S'. Regex.pred_regex (\<lambda>\<phi>. S', E \<turnstile> \<phi>) r')"
-proof (induction n D \<rho> \<phi> and n D \<rho> \<phi> and n D \<rho> l and n D \<rho> r rule: flt_flt_in_flt_list_flt_regex.induct[where L=L])
-  case (1 n D \<rho> \<phi>)
-  show ?case
-  proof (cases "cand D \<rho> \<phi>")
-    case None
-    then show ?thesis
-      using 1(1) by (simp add: flt.simps)
-  next
-    case (Some x)
-    then obtain m \<chi> vs where x: "cand D \<rho> \<phi> = Some (m, \<chi>, vs)"
-      by (cases x) auto
-    obtain n1 b1 \<chi>' where e: "flt_in L n m \<rho> \<chi> = (n1, b1, \<chi>')"
-      by (cases "flt_in L n m \<rho> \<chi>")
-    note c = cand_SomeD[OF x]
-    have ih: "S, E \<turnstile> \<chi> \<Longrightarrow> typed n m \<rho> (set (pred_names \<phi>)) (preds \<phi>) b1 S (\<lambda>S'. S', E \<turnstile> \<chi>')" for S E
-      using 1(2)[OF x refl refl, unfolded e prod.case] by (simp add: c(3))
-    have nfv: "Formula.nfv \<chi>' = length vs"
-      using nfv_eqI[of \<chi>' \<chi>] fvi_flt(2)[of \<chi> L n m \<rho>] c(6) by (simp add: e)
-    show ?thesis
-      unfolding flt.simps[of _ _ _ _ \<phi>] x option.case prod.case e Let_def typed_def
-    proof (intro allI impI)
-      fix S E
-      assume \<phi>: "S, E \<turnstile> \<phi>" and env: "env_ok L n D \<rho> (set (pred_names \<phi>)) (preds \<phi>)"
-      let ?E = "\<lambda>j. E (vs ! j)"
-      have m: "m \<le> D"
-        using c(2) by simp
-      have envm: "env_ok L n m \<rho> (set (pred_names \<phi>)) (preds \<phi>)"
-        by (rule env_ok_level[OF env]) (simp add: c(1))
-      have "S, ?E \<turnstile> \<chi>"
-        unfolding c(3) by (rule wty_map_vars[OF \<phi>]) (simp add: var_pos c(4))
-      then obtain Ty where Ty: "\<And>W. link \<rho> m (preds \<phi>) S W \<Longrightarrow> defs L m b1 (tval Ty) W \<Longrightarrow>
-          W m, ?E \<turnstile> \<chi>' \<and> tdefs Ty b1 W"
-        using ih envm unfolding typed_def by blast
-      let ?Ty = "Ty(n1 := tabulate ?E 0 (length vs))"
-      have "bnds_ok L n n1 m b1"
-        using flt_names(2)[of L n m \<rho> \<chi>, unfolded e prod.case] envm by (simp add: flt_ok_def c(3))
-      then have cg: "\<forall>(l, k, \<chi>)\<in>set b1. ?Ty k = Ty k"
-        by (auto simp: bnds_ok_def)
-      show "\<exists>Ty. \<forall>W. link \<rho> D (preds \<phi>) S W \<longrightarrow> defs L D (b1 @ [(m, n1, \<chi>')]) (tval Ty) W \<longrightarrow>
-        W D, E \<turnstile> Formula.Pred (float_name L n1) (map Formula.Var vs) \<and> tdefs Ty (b1 @ [(m, n1, \<chi>')]) W"
-      proof (intro exI[of _ ?Ty] allI impI conjI)
-        fix W :: "nat \<Rightarrow> sig"
-        assume lnk: "link \<rho> D (preds \<phi>) S W" and dfs: "defs L D (b1 @ [(m, n1, \<chi>')]) (tval ?Ty) W"
-        have "defs L m b1 (tval Ty) W"
-          using defs_level[OF _ m, of L b1 "tval ?Ty" W] dfs by (simp only: defs_append defs_Ty_cong[OF cg])
-        then have "W m, ?E \<turnstile> \<chi>'" "tdefs Ty b1 W"
-          using Ty[OF link_level[OF lnk m]] by blast+
-        then show "tdefs ?Ty (b1 @ [(m, n1, \<chi>')]) W"
-          unfolding tdefs_append tdefs_cong[OF cg] by (auto simp: tdefs_def nfv)
-        have "W D (float_name L n1, length vs) = Some (tabulate ?E 0 (length vs))"
-          using dfs m by (simp add: defs_def nfv)
-        then show "W D, E \<turnstile> Formula.Pred (float_name L n1) (map Formula.Var vs)"
-          by (intro wty_formula.Pred) (auto simp: list_all2_conv_all_nth tabulate_alt intro!: wty_trm.Var)
-      qed
-    qed
-  qed
+    by blast
 next
-  case (2 n D \<rho> e ts)
+  case 2
   show ?case
-    unfolding flt_in.simps prod.case typed_def
-  proof (intro allI impI exI)
-    fix S E and W :: "nat \<Rightarrow> sig"
-    assume "S, E \<turnstile> Formula.Pred e ts"
-      "env_ok L n D \<rho> (set (pred_names (Formula.Pred e ts :: ty Formula.formula))) (preds (Formula.Pred e ts :: ty Formula.formula))"
-      "link \<rho> D (preds (Formula.Pred e ts :: ty Formula.formula)) S W"
-    then show "W D, E \<turnstile> Formula.Pred (fst (look \<rho> (e, length ts))) ts \<and> tdefs undefined [] W"
-      by (auto simp: env_ok_def link_def tdefs_def elim!: wty_formula.cases[of _ _ "Formula.Pred e ts"] intro!: wty_formula.Pred)
-  qed
+    by (rule wty_movable_LetPast)
 next
-  case (3 n D \<rho> p \<phi> \<psi>)
+  case 3
   show ?case
-  proof (cases "level \<rho> \<phi> < D")
-    case True
-    let ?m = "level \<rho> \<phi>"
-    obtain n1 b1 \<phi>' where e1: "flt_in L n ?m \<rho> \<phi> = (n1, b1, \<phi>')"
-      by (cases "flt_in L n ?m \<rho> \<phi>")
-    let ?\<rho> = "((p, Formula.nfv \<phi>), (float_name L n1, ?m)) # \<rho>"
-    obtain n2 b2 \<psi>' where e2: "flt L (Suc n1) D ?\<rho> \<psi> = (n2, b2, \<psi>')"
-      by (cases "flt L (Suc n1) D ?\<rho> \<psi>")
-    note ih1 = 3(1)[OF refl True, unfolded e1 prod.case]
-    note ih2 = 3(2)[OF refl True e1[symmetric] refl refl, unfolded e2 prod.case]
-    have nfv: "Formula.nfv \<phi>' = Formula.nfv \<phi>"
-      using nfv_eqI[of \<phi>' \<phi>] fvi_flt(2)[of \<phi> L n ?m \<rho>] by (simp add: e1)
-    show ?thesis
-      unfolding flt_in.simps Let_def if_P[OF True] e1 e2 prod.case typed_def
-    proof (intro allI impI)
-      fix S E
-      assume "S, E \<turnstile> Formula.Let p \<phi> \<psi>"
-        and env: "env_ok L n D \<rho> (set (pred_names (Formula.Let p \<phi> \<psi>))) (preds (Formula.Let p \<phi> \<psi>))"
-      then obtain E' where \<phi>: "S, E' \<turnstile> \<phi>"
-        and \<psi>: "S((p, Formula.nfv \<phi>) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>)), E \<turnstile> \<psi>"
-        by (auto elim: wty_formula.cases)
-      let ?x = "tabulate E' 0 (Formula.nfv \<phi>)"
-      have m: "?m \<le> D"
-        using True by simp
-      have env1: "env_ok L n ?m \<rho> (set (pred_names \<phi>)) (preds \<phi>)"
-        by (rule env_ok_level[OF env_ok_mono[OF env]]) auto
-      then have b1: "bnds_ok L n n1 ?m b1"
-        using flt_names(2)[of L n ?m \<rho> \<phi>] by (simp add: e1 flt_ok_def)
-      have env2: "env_ok L (Suc n1) D ?\<rho> (set (pred_names \<psi>)) (preds \<psi>)"
-        by (intro env_ok_let[OF env_ok_mono[OF env order_refl]]) (use env m bnds_ok_le[OF b1] in \<open>auto simp: env_ok_def\<close>)
-      then have b2: "bnds_ok L (Suc n1) n2 D b2"
-        using flt_names(1)[of L "Suc n1" D ?\<rho> \<psi>] by (simp add: e2 flt_ok_def)
-      obtain Ty1 where Ty1: "\<And>W. link \<rho> ?m (preds \<phi>) S W \<Longrightarrow> defs L ?m b1 (tval Ty1) W \<Longrightarrow>
-          W ?m, E' \<turnstile> \<phi>' \<and> tdefs Ty1 b1 W"
-        using ih1 \<phi> env1 unfolding typed_def by blast
-      obtain Ty2 where Ty2: "\<And>W. link ?\<rho> D (preds \<psi>) (S((p, Formula.nfv \<phi>) \<mapsto> ?x)) W \<Longrightarrow> defs L D b2 (tval Ty2) W \<Longrightarrow>
-          W D, E \<turnstile> \<psi>' \<and> tdefs Ty2 b2 W"
-        using ih2 \<psi> env2 unfolding typed_def by blast
-      let ?Ty = "\<lambda>k. if k < n1 then Ty1 k else if k = n1 then ?x else Ty2 k"
-      have c1: "\<forall>(l, k, \<chi>)\<in>set b1. ?Ty k = Ty1 k" and c2: "\<forall>(l, k, \<chi>)\<in>set b2. ?Ty k = Ty2 k"
-        using b1 b2 by (auto simp: bnds_ok_def)
-      show "\<exists>Ty. \<forall>W. link \<rho> D (preds (Formula.Let p \<phi> \<psi>)) S W \<longrightarrow>
-        defs L D (b1 @ (?m, n1, \<phi>') # b2) (tval Ty) W \<longrightarrow> W D, E \<turnstile> \<psi>' \<and> tdefs Ty (b1 @ (?m, n1, \<phi>') # b2) W"
-      proof (intro exI[of _ ?Ty] allI impI)
-        fix W :: "nat \<Rightarrow> sig"
-        assume lnk: "link \<rho> D (preds (Formula.Let p \<phi> \<psi>)) S W"
-          and "defs L D (b1 @ (?m, n1, \<phi>') # b2) (tval ?Ty) W"
-        then have dfs: "defs L D b1 (tval ?Ty) W" "defs L D [(?m, n1, \<phi>')] (tval ?Ty) W" "defs L D b2 (tval ?Ty) W"
-          using defs_Cons[of L D "(?m, n1, \<phi>')" b2 "tval ?Ty" W] by simp_all
-        have "link \<rho> ?m (preds \<phi>) S W"
-          by (rule link_level[OF link_mono[OF lnk] m]) simp
-        then have t1: "W ?m, E' \<turnstile> \<phi>'" "tdefs ?Ty b1 W"
-          using Ty1 defs_level[OF dfs(1) m] by (simp_all only: defs_Ty_cong[OF c1] tdefs_cong[OF c1])
-        have "link ?\<rho> D (preds \<psi>) (S((p, Formula.nfv \<phi>) \<mapsto> ?x)) W"
-          by (rule link_let[OF link_mono[OF lnk]]) (use dfs(2) in \<open>auto simp: defs_def nfv\<close>)
-        then have t2: "W D, E \<turnstile> \<psi>'" "tdefs ?Ty b2 W"
-          using Ty2 dfs(3) by (simp_all only: defs_Ty_cong[OF c2] tdefs_cong[OF c2])
-        have "tdefs ?Ty [(?m, n1, \<phi>')] W"
-          using t1(1) by (auto simp: tdefs_def nfv)
-        with t1 t2 show "W D, E \<turnstile> \<psi>' \<and> tdefs ?Ty (b1 @ (?m, n1, \<phi>') # b2) W"
-          by (simp only: tdefs_append tdefs_Cons[of _ _ b2])
-      qed
-    qed
-  next
-    case False
-    let ?\<rho> = "((p, Formula.nfv \<phi>), (p, D)) # \<rho>"
-    obtain n1 b1 \<phi>' where e1: "flt L n D \<rho> \<phi> = (n1, b1, \<phi>')"
-      by (cases "flt L n D \<rho> \<phi>")
-    obtain n2 b2 \<psi>' where e2: "flt L n1 D ?\<rho> \<psi> = (n2, b2, \<psi>')"
-      by (cases "flt L n1 D ?\<rho> \<psi>")
-    note ih1 = 3(3)[OF refl False, unfolded e1 prod.case]
-    note ih2 = 3(4)[OF refl False e1[symmetric] refl refl, unfolded e2 prod.case]
-    have nfv: "Formula.nfv \<phi>' = Formula.nfv \<phi>"
-      using nfv_eqI[of \<phi>' \<phi>] fvi_flt(1)[of \<phi> L n D \<rho>] by (simp add: e1)
-    have ok1: "flt_ok L n D \<rho> (set (pred_names \<phi>)) (preds \<phi>) n1 b1 (preds \<phi>')"
-      using flt_names(1)[of L n D \<rho> \<phi>] by (simp add: e1)
-    have ok2: "flt_ok L n1 D ?\<rho> (insert p (set (pred_names \<psi>))) (preds \<psi>) n2 b2 (preds \<psi>')"
-      using flt_names(1)[of L n1 D ?\<rho> \<psi>] by (auto simp: e2 intro: flt_ok_mono)
-    show ?thesis
-      unfolding flt_in.simps Let_def if_not_P[OF False] e1 e2 prod.case
-    proof (intro allI impI)
-      fix S E
-      assume "S, E \<turnstile> Formula.Let p \<phi> \<psi>"
-      then obtain E' where \<phi>: "S, E' \<turnstile> \<phi>"
-        and \<psi>: "S((p, Formula.nfv \<phi>) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>)), E \<turnstile> \<psi>"
-        by (auto elim: wty_formula.cases)
-      note t1 = ih1[rule_format, OF \<phi>]
-      have t2: "typed n1 D \<rho> (insert p (set (pred_names \<psi>))) (preds \<psi> - {(p, Formula.nfv \<phi>)}) b2 S
-        (\<lambda>S'. S'((p, Formula.nfv \<phi>) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>)), E \<turnstile> \<psi>')"
-        by (rule typed_bind[OF typed_mono[OF ih2[rule_format, OF \<psi>] subset_insertI order_refl] ok2 insertI1])
-      show "typed n D \<rho> (set (pred_names (Formula.Let p \<phi> \<psi>))) (preds (Formula.Let p \<phi> \<psi>)) (b1 @ b2) S
-        (\<lambda>S'. S', E \<turnstile> Formula.Let p \<phi>' \<psi>')"
-        by (rule typed_mono[OF typed_binary[OF t1 t2 ok1 flt_ok_bind[OF ok2 insertI1], where Q="\<lambda>S'. S', E \<turnstile> Formula.Let p \<phi>' \<psi>'"]])
-          (auto simp: nfv intro: wty_formula.Let[where E'=E'])
-    qed
-  qed
-next
-  case (4 n D \<rho> p \<phi> \<psi>)
-  let ?\<rho> = "((p, Formula.nfv \<phi>), (p, Suc D)) # \<rho>"
-  obtain n1 b1 \<phi>' where e1: "flt L n D \<rho> \<phi> = (n1, b1, \<phi>')"
-    by (cases "flt L n D \<rho> \<phi>")
-  obtain n2 b2 \<psi>' where e2: "flt L n1 (Suc D) ?\<rho> \<psi> = (n2, b2, \<psi>')"
-    by (cases "flt L n1 (Suc D) ?\<rho> \<psi>")
-  note ih1 = 4(1)[unfolded e1 prod.case]
-  note ih2 = 4(2)[OF e1[symmetric] refl refl, unfolded e2 prod.case]
-  have nfv: "Formula.nfv \<phi>' = Formula.nfv \<phi>"
-    using nfv_eqI[of \<phi>' \<phi>] fvi_flt(1)[of \<phi> L n D \<rho>] by (simp add: e1)
-  let ?up = "filter (\<lambda>(l, _). l < D) b2" and ?here = "filter (\<lambda>(l, _). \<not> l < D) b2"
-  show ?case
-    unfolding flt_in.simps Let_def e1 e2 prod.case typed_def
-  proof (intro allI impI)
-    fix S E
-    assume "S, E \<turnstile> Formula.Frz p \<phi> \<psi>"
-      and env: "env_ok L n D \<rho> (set (pred_names (Formula.Frz p \<phi> \<psi>))) (preds (Formula.Frz p \<phi> \<psi>))"
-    then obtain E' where \<phi>: "S, E' \<turnstile> \<phi>"
-      and \<psi>: "S((p, Formula.nfv \<phi>) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>)), E \<turnstile> \<psi>"
-      by (auto elim: wty_formula.cases)
-    let ?x = "tabulate E' 0 (Formula.nfv \<phi>)"
-    have p: "name_len p \<le> L"
-      using env by (simp add: env_ok_def)
-    have env1: "env_ok L n D \<rho> (set (pred_names \<phi>)) (preds \<phi>)"
-      by (rule env_ok_mono[OF env]) auto
-    then have b1: "bnds_ok L n n1 D b1" "\<forall>pn\<in>preds \<phi>'. old L n1 (fst pn)"
-      using flt_names(1)[of L n D \<rho> \<phi>] by (auto simp: e1 flt_ok_def)
-    have env': "env_ok L n1 D \<rho> (set (pred_names \<psi>)) (preds \<psi> - {(p, Formula.nfv \<phi>)})"
-      by (rule env_ok_mono[OF env bnds_ok_le[OF b1(1)]]) auto
-    have env2: "env_ok L n1 (Suc D) ?\<rho> (set (pred_names \<psi>)) (preds \<psi>)"
-      by (rule env_ok_bind[OF env' p]) simp
-    then have b2: "bnds_ok L n1 n2 (Suc D) b2"
-      using flt_names(1)[of L n1 "Suc D" ?\<rho> \<psi>] by (simp add: e2 flt_ok_def)
-    obtain Ty1 where Ty1: "\<And>W. link \<rho> D (preds \<phi>) S W \<Longrightarrow> defs L D b1 (tval Ty1) W \<Longrightarrow>
-        W D, E' \<turnstile> \<phi>' \<and> tdefs Ty1 b1 W"
-      using ih1 \<phi> env1 unfolding typed_def by blast
-    obtain Ty2 where Ty2: "\<And>W. link ?\<rho> (Suc D) (preds \<psi>) (S((p, Formula.nfv \<phi>) \<mapsto> ?x)) W \<Longrightarrow>
-        defs L (Suc D) b2 (tval Ty2) W \<Longrightarrow> W (Suc D), E \<turnstile> \<psi>' \<and> tdefs Ty2 b2 W"
-      using ih2 \<psi> env2 unfolding typed_def by blast
-    let ?Ty = "\<lambda>k. if k < n1 then Ty1 k else Ty2 k"
-    have c1: "\<forall>(l, k, \<chi>)\<in>set b1. ?Ty k = Ty1 k" and c2: "\<forall>(l, k, \<chi>)\<in>set ?up. ?Ty k = Ty2 k"
-      using b1 b2 by (auto simp: bnds_ok_def)
-    show "\<exists>Ty. \<forall>W. link \<rho> D (preds (Formula.Frz p \<phi> \<psi>)) S W \<longrightarrow> defs L D (b1 @ ?up) (tval Ty) W \<longrightarrow>
-      W D, E \<turnstile> lets L ?here (Formula.Frz p \<phi>' \<psi>') \<and> tdefs Ty (b1 @ ?up) W"
-    proof (intro exI[of _ ?Ty] allI impI)
-      fix W :: "nat \<Rightarrow> sig"
-      assume lnk: "link \<rho> D (preds (Formula.Frz p \<phi> \<psi>)) S W" and dfs: "defs L D (b1 @ ?up) (tval ?Ty) W"
-      let ?Wl = "ext L (tval Ty2) ?here (W D)"
-      let ?W = "W(D := ?Wl, Suc D := ?Wl((p, Formula.nfv \<phi>) \<mapsto> ?x))"
-      have "link \<rho> D (preds \<phi>) S W"
-        by (rule link_mono[OF lnk]) simp
-      then have t1: "W D, E' \<turnstile> \<phi>'" "tdefs ?Ty b1 W"
-        using Ty1 dfs by (simp_all only: defs_append defs_Ty_cong[OF c1] tdefs_cong[OF c1])
-      have \<phi>': "?Wl, E' \<turnstile> \<phi>'"
-        by (rule wty_preds_cong[OF t1(1)]) (use b1(2) in \<open>simp add: ext_old[OF bnds_ok_filter[OF b2]]\<close>)
-      have lnk': "link \<rho> D (preds \<psi> - {(p, Formula.nfv \<phi>)}) S W"
-        by (rule link_mono[OF lnk]) simp
-      have dfs': "defs L D ?up (tval Ty2) W"
-        using dfs by (simp only: defs_append defs_Ty_cong[OF c2])
-      have "link ?\<rho> (Suc D) (preds \<psi>) (S((p, Formula.nfv \<phi>) \<mapsto> ?x)) ?W" "defs L (Suc D) b2 (tval Ty2) ?W"
-        by (rule frz_env[OF _ b2 env' p lnk' dfs'], simp)+
-      then have t2: "?Wl((p, Formula.nfv \<phi>) \<mapsto> ?x), E \<turnstile> \<psi>'" "tdefs Ty2 b2 ?W"
-        using Ty2 by fastforce+
-      have "tdefs Ty2 ?up W"
-        using t2(2) by (fastforce simp: tdefs_def)
-      then have up: "tdefs ?Ty ?up W"
-        by (simp only: tdefs_cong[OF c2])
-      have "l = D" if "(l, k, \<chi>) \<in> set ?here" for l k \<chi>
-        using that b2 by (auto simp: bnds_ok_def)
-      then have here: "\<forall>(l, k, \<chi>)\<in>set ?here. \<exists>E. ?Wl, E \<turnstile> \<chi> \<and> Ty2 k = tabulate E 0 (Formula.nfv \<chi>)"
-        using t2(2) by (fastforce simp: tdefs_def)
-      have "?Wl, E \<turnstile> Formula.Frz p \<phi>' \<psi>'"
-        by (rule wty_formula.Frz[OF \<phi>']) (use t2(1) in \<open>simp add: nfv\<close>)
-      then have "W D, E \<turnstile> lets L ?here (Formula.Frz p \<phi>' \<psi>')"
-        by (rule wty_lets[OF bnds_ok_filter[OF b2] here])
-      with t1 up show "W D, E \<turnstile> lets L ?here (Formula.Frz p \<phi>' \<psi>') \<and> tdefs ?Ty (b1 @ ?up) W"
-        by simp
-    qed
-  qed
-next
-  case (5 n D \<rho> p \<phi> \<psi>)
-  let ?\<rho> = "((p, Formula.nfv \<phi>), (p, D)) # \<rho>"
-  let ?N = "insert p (set (pred_names \<phi>) \<union> set (pred_names \<psi>))"
-  obtain n1 b1 \<phi>' where e1: "flt L n D ?\<rho> \<phi> = (n1, b1, \<phi>')"
-    by (cases "flt L n D ?\<rho> \<phi>")
-  obtain n2 b2 \<psi>' where e2: "flt L n1 D ?\<rho> \<psi> = (n2, b2, \<psi>')"
-    by (cases "flt L n1 D ?\<rho> \<psi>")
-  note ih1 = 5(1)[OF refl, unfolded e1 prod.case]
-  note ih2 = 5(2)[OF refl e1[symmetric] refl refl, unfolded e2 prod.case]
-  have nfv: "Formula.nfv \<phi>' = Formula.nfv \<phi>"
-    using nfv_eqI[of \<phi>' \<phi>] fvi_flt(1)[of \<phi> L n D ?\<rho>] by (simp add: e1)
-  have ok1: "flt_ok L n D ?\<rho> (set (pred_names \<phi>)) (preds \<phi>) n1 b1 (preds \<phi>')"
-    using flt_names(1)[of L n D ?\<rho> \<phi>] by (simp add: e1)
-  have ok2: "flt_ok L n1 D ?\<rho> (set (pred_names \<psi>)) (preds \<psi>) n2 b2 (preds \<psi>')"
-    using flt_names(1)[of L n1 D ?\<rho> \<psi>] by (simp add: e2)
-  have ok: "flt_ok L n D ?\<rho> ?N (preds \<phi> \<union> preds \<psi>) n2 (b1 @ b2) (preds \<phi>' \<union> preds \<psi>')"
-    by (rule flt_ok_mono[OF flt_ok_binary[OF ok1 ok2]]) auto
-  show ?case
-    unfolding flt_in.simps Let_def e1 e2 prod.case
-  proof (intro allI impI)
-    fix S E
-    assume "S, E \<turnstile> Formula.LetPast p \<phi> \<psi>"
-    then obtain E' where \<phi>: "S((p, Formula.nfv \<phi>) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>)), E' \<turnstile> \<phi>"
-      and \<psi>: "S((p, Formula.nfv \<phi>) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>)), E \<turnstile> \<psi>"
-      by (auto elim: wty_formula.cases)
-    have "typed n D ?\<rho> ?N (preds \<phi> \<union> preds \<psi>) (b1 @ b2) (S((p, Formula.nfv \<phi>) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>)))
-      (\<lambda>S'. (S', E' \<turnstile> \<phi>') \<and> (S', E \<turnstile> \<psi>'))"
-      by (rule typed_mono[OF typed_binary[OF ih1[rule_format, OF \<phi>] ih2[rule_format, OF \<psi>] ok1 ok2,
-            where Q="\<lambda>S'. (S', E' \<turnstile> \<phi>') \<and> (S', E \<turnstile> \<psi>')"]]) auto
-    from typed_bind[OF this ok insertI1]
-    show "typed n D \<rho> (set (pred_names (Formula.LetPast p \<phi> \<psi>))) (preds (Formula.LetPast p \<phi> \<psi>)) (b1 @ b2) S
-      (\<lambda>S'. S', E \<turnstile> Formula.LetPast p \<phi>' \<psi>')"
-      by (rule typed_mono) (auto simp: nfv intro: wty_formula.LetPast[where E'=E'])
-  qed
-next
-  case (6 n D \<rho> p \<phi> \<psi>)
-  let ?\<rho> = "((p, Formula.nfv \<phi>), (p, D)) # \<rho>"
-  let ?N = "insert p (set (pred_names \<phi>) \<union> set (pred_names \<psi>))"
-  obtain n1 b1 \<phi>' where e1: "flt L n D ?\<rho> \<phi> = (n1, b1, \<phi>')"
-    by (cases "flt L n D ?\<rho> \<phi>")
-  obtain n2 b2 \<psi>' where e2: "flt L n1 D ?\<rho> \<psi> = (n2, b2, \<psi>')"
-    by (cases "flt L n1 D ?\<rho> \<psi>")
-  note ih1 = 6(1)[OF refl, unfolded e1 prod.case]
-  note ih2 = 6(2)[OF refl e1[symmetric] refl refl, unfolded e2 prod.case]
-  have nfv: "Formula.nfv \<phi>' = Formula.nfv \<phi>"
-    using nfv_eqI[of \<phi>' \<phi>] fvi_flt(1)[of \<phi> L n D ?\<rho>] by (simp add: e1)
-  have ok1: "flt_ok L n D ?\<rho> (set (pred_names \<phi>)) (preds \<phi>) n1 b1 (preds \<phi>')"
-    using flt_names(1)[of L n D ?\<rho> \<phi>] by (simp add: e1)
-  have ok2: "flt_ok L n1 D ?\<rho> (set (pred_names \<psi>)) (preds \<psi>) n2 b2 (preds \<psi>')"
-    using flt_names(1)[of L n1 D ?\<rho> \<psi>] by (simp add: e2)
-  have ok: "flt_ok L n D ?\<rho> ?N (preds \<phi> \<union> preds \<psi>) n2 (b1 @ b2) (preds \<phi>' \<union> preds \<psi>')"
-    by (rule flt_ok_mono[OF flt_ok_binary[OF ok1 ok2]]) auto
-  show ?case
-    unfolding flt_in.simps Let_def e1 e2 prod.case
-  proof (intro allI impI)
-    fix S E
-    assume "S, E \<turnstile> Formula.LetRec p \<phi> \<psi>"
-    then obtain E' where \<phi>: "S((p, Formula.nfv \<phi>) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>)), E' \<turnstile> \<phi>"
-      and \<psi>: "S((p, Formula.nfv \<phi>) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>)), E \<turnstile> \<psi>"
-      by (auto elim: wty_formula.cases)
-    have "typed n D ?\<rho> ?N (preds \<phi> \<union> preds \<psi>) (b1 @ b2) (S((p, Formula.nfv \<phi>) \<mapsto> tabulate E' 0 (Formula.nfv \<phi>)))
-      (\<lambda>S'. (S', E' \<turnstile> \<phi>') \<and> (S', E \<turnstile> \<psi>'))"
-      by (rule typed_mono[OF typed_binary[OF ih1[rule_format, OF \<phi>] ih2[rule_format, OF \<psi>] ok1 ok2,
-            where Q="\<lambda>S'. (S', E' \<turnstile> \<phi>') \<and> (S', E \<turnstile> \<psi>')"]]) auto
-    from typed_bind[OF this ok insertI1]
-    show "typed n D \<rho> (set (pred_names (Formula.LetRec p \<phi> \<psi>))) (preds (Formula.LetRec p \<phi> \<psi>)) (b1 @ b2) S
-      (\<lambda>S'. S', E \<turnstile> Formula.LetRec p \<phi>' \<psi>')"
-      by (rule typed_mono) (auto simp: nfv intro: wty_formula.LetRec[where E'=E'])
-  qed
-next
-  case (7 n D \<rho> \<phi>)
-  show ?case
-    unfolding flt_in.simps pred_names.simps preds.simps
-    by (rule typed_unary[OF 7]) (erule wty_formula.cases, simp_all, blast intro: wty_formula.Neg)
-next
-  case (11 n D \<rho> t \<phi>)
-  show ?case
-    unfolding flt_in.simps pred_names.simps preds.simps
-    by (rule typed_unary[OF 11]) (erule wty_formula.cases, simp_all, blast intro: wty_formula.Exists)
-next
-  case (12 n D \<rho> y \<omega> tys f \<phi>)
-  show ?case
-    unfolding flt_in.simps pred_names.simps preds.simps
-    by (rule typed_unary[OF 12]) (erule wty_formula.cases, simp_all, blast intro: wty_formula.Agg)
-next
-  case (13 n D \<rho> I \<phi>)
-  show ?case
-    unfolding flt_in.simps pred_names.simps preds.simps
-    by (rule typed_unary[OF 13]) (erule wty_formula.cases, simp_all, blast intro: wty_formula.Prev)
-next
-  case (14 n D \<rho> I \<phi>)
-  show ?case
-    unfolding flt_in.simps pred_names.simps preds.simps
-    by (rule typed_unary[OF 14]) (erule wty_formula.cases, simp_all, blast intro: wty_formula.Next)
-next
-  case (8 n D \<rho> \<phi> \<psi>)
-  show ?case
-    unfolding flt_in.simps pred_names.simps preds.simps set_append
-    by (rule typed_pair[OF 8]) (assumption+, erule (1) wty_formula.Or, erule wty_formula.cases, simp_all)
-next
-  case (9 n D \<rho> \<phi> \<psi>)
-  show ?case
-    unfolding flt_in.simps pred_names.simps preds.simps set_append
-    by (rule typed_pair[OF 9]) (assumption+, erule (1) wty_formula.And, erule wty_formula.cases, simp_all)
-next
-  case (15 n D \<rho> \<phi> I \<psi>)
-  show ?case
-    unfolding flt_in.simps pred_names.simps preds.simps set_append
-    by (rule typed_pair[OF 15]) (assumption+, erule (1) wty_formula.Since, erule wty_formula.cases, simp_all)
-next
-  case (16 n D \<rho> \<phi> I \<psi>)
-  show ?case
-    unfolding flt_in.simps pred_names.simps preds.simps set_append
-    by (rule typed_pair[OF 16]) (assumption+, erule (1) wty_formula.Until, erule wty_formula.cases, simp_all)
-next
-  case (17 n D \<rho> \<phi> I \<psi>)
-  show ?case
-    unfolding flt_in.simps pred_names.simps preds.simps set_append
-    by (rule typed_pair[OF 17]) (assumption+, erule (1) wty_formula.Trigger, erule wty_formula.cases, simp_all)
-next
-  case (18 n D \<rho> \<phi> I \<psi>)
-  show ?case
-    unfolding flt_in.simps pred_names.simps preds.simps set_append
-    by (rule typed_pair[OF 18]) (assumption+, erule (1) wty_formula.Release, erule wty_formula.cases, simp_all)
-next
-  case (10 n D \<rho> l)
-  obtain n1 b1 l' where e: "flt_list L n D \<rho> l = (n1, b1, l')"
-    by (cases "flt_list L n D \<rho> l")
-  show ?case
-    unfolding flt_in.simps e Let_def prod.case
-  proof (intro allI impI)
-    fix S E
-    assume "S, E \<turnstile> Formula.Ands l"
-    then have "\<forall>\<phi>\<in>set l. S, E \<turnstile> \<phi>"
-      by (cases rule: wty_formula.cases) simp_all
-    from 10[unfolded e prod.case, THEN spec, THEN spec, THEN mp, OF this]
-    show "typed n D \<rho> (set (pred_names (Formula.Ands l))) (preds (Formula.Ands l)) b1 S (\<lambda>S'. S', E \<turnstile> Formula.Ands l')"
-      by (rule typed_mono) (simp_all add: wty_formula.Ands)
-  qed
-next
-  case (19 n D \<rho> I r)
-  obtain n1 b1 r' where e: "flt_regex L n D \<rho> r = (n1, b1, r')"
-    by (cases "flt_regex L n D \<rho> r")
-  show ?case
-    unfolding flt_in.simps e Let_def prod.case
-  proof (intro allI impI)
-    fix S E
-    assume "S, E \<turnstile> Formula.MatchF I r"
-    then have "Regex.pred_regex (\<lambda>\<phi>. S, E \<turnstile> \<phi>) r"
-      by (cases rule: wty_formula.cases) simp_all
-    from 19[unfolded e prod.case, THEN spec, THEN spec, THEN mp, OF this]
-    show "typed n D \<rho> (set (pred_names (Formula.MatchF I r))) (preds (Formula.MatchF I r)) b1 S (\<lambda>S'. S', E \<turnstile> Formula.MatchF I r')"
-      by (rule typed_mono) (simp_all add: wty_formula.MatchF)
-  qed
-next
-  case (20 n D \<rho> I r)
-  obtain n1 b1 r' where e: "flt_regex L n D \<rho> r = (n1, b1, r')"
-    by (cases "flt_regex L n D \<rho> r")
-  show ?case
-    unfolding flt_in.simps e Let_def prod.case
-  proof (intro allI impI)
-    fix S E
-    assume "S, E \<turnstile> Formula.MatchP I r"
-    then have "Regex.pred_regex (\<lambda>\<phi>. S, E \<turnstile> \<phi>) r"
-      by (cases rule: wty_formula.cases) simp_all
-    from 20[unfolded e prod.case, THEN spec, THEN spec, THEN mp, OF this]
-    show "typed n D \<rho> (set (pred_names (Formula.MatchP I r))) (preds (Formula.MatchP I r)) b1 S (\<lambda>S'. S', E \<turnstile> Formula.MatchP I r')"
-      by (rule typed_mono) (simp_all add: wty_formula.MatchP)
-  qed
-next
-  case (23 n D \<rho> \<phi> l)
-  obtain n1 b1 \<phi>' where e1: "flt L n D \<rho> \<phi> = (n1, b1, \<phi>')"
-    by (cases "flt L n D \<rho> \<phi>")
-  obtain n2 b2 l' where e2: "flt_list L n1 D \<rho> l = (n2, b2, l')"
-    by (cases "flt_list L n1 D \<rho> l")
-  show ?case
-    unfolding flt_list.simps flt_regex.simps e1 e2 Let_def prod.case
-  proof (intro allI impI)
-    fix S E
-    assume "\<forall>\<phi>\<in>set (\<phi> # l). S, E \<turnstile> \<phi>"
-    then have a: "S, E \<turnstile> \<phi>" and b: "\<forall>\<phi>\<in>set l. S, E \<turnstile> \<phi>"
-      by simp_all
-    note t = typed_binary[OF 23(1)[unfolded e1 prod.case, THEN spec, THEN spec, THEN mp, OF a] 23(2)[OF e1[symmetric] refl refl, unfolded e2 prod.case, THEN spec, THEN spec, THEN mp, OF b]
-        flt_names(1)[of L n D \<rho> \<phi>, unfolded e1 prod.case] flt_names(3)[of L n1 D \<rho> l, unfolded e2 prod.case],
-        where Q="\<lambda>S'. \<forall>\<phi>\<in>set (\<phi>' # l'). S', E \<turnstile> \<phi>"]
-    show "typed n D \<rho> (\<Union>\<phi>\<in>set (\<phi> # l). set (pred_names \<phi>)) (\<Union>\<phi>\<in>set (\<phi> # l). preds \<phi>) (b1 @ b2) S (\<lambda>S'. \<forall>\<phi>\<in>set (\<phi>' # l'). S', E \<turnstile> \<phi>)"
-      by (rule typed_mono[OF t]) simp_all
-  qed
-next
-  case (26 n D \<rho> r s)
-  obtain n1 b1 r' where e1: "flt_regex L n D \<rho> r = (n1, b1, r')"
-    by (cases "flt_regex L n D \<rho> r")
-  obtain n2 b2 s' where e2: "flt_regex L n1 D \<rho> s = (n2, b2, s')"
-    by (cases "flt_regex L n1 D \<rho> s")
-  show ?case
-    unfolding flt_list.simps flt_regex.simps e1 e2 Let_def prod.case
-  proof (intro allI impI)
-    fix S E
-    assume "Regex.pred_regex (\<lambda>\<phi>. S, E \<turnstile> \<phi>) (Regex.Plus r s)"
-    then have a: "Regex.pred_regex (\<lambda>\<phi>. S, E \<turnstile> \<phi>) r" and b: "Regex.pred_regex (\<lambda>\<phi>. S, E \<turnstile> \<phi>) s"
-      by simp_all
-    note t = typed_binary[OF 26(1)[unfolded e1 prod.case, THEN spec, THEN spec, THEN mp, OF a] 26(2)[OF e1[symmetric] refl refl, unfolded e2 prod.case, THEN spec, THEN spec, THEN mp, OF b]
-        flt_names(4)[of L n D \<rho> r, unfolded e1 prod.case] flt_names(4)[of L n1 D \<rho> s, unfolded e2 prod.case],
-        where Q="\<lambda>S'. Regex.pred_regex (\<lambda>\<phi>. S', E \<turnstile> \<phi>) (Regex.Plus r' s')"]
-    show "typed n D \<rho> (\<Union>\<phi>\<in>Regex.atms (Regex.Plus r s). set (pred_names \<phi>)) (Regex.fv_regex preds (Regex.Plus r s)) (b1 @ b2) S (\<lambda>S'. Regex.pred_regex (\<lambda>\<phi>. S', E \<turnstile> \<phi>) (Regex.Plus r' s'))"
-      by (rule typed_mono[OF t]) simp_all
-  qed
-next
-  case (27 n D \<rho> r s)
-  obtain n1 b1 r' where e1: "flt_regex L n D \<rho> r = (n1, b1, r')"
-    by (cases "flt_regex L n D \<rho> r")
-  obtain n2 b2 s' where e2: "flt_regex L n1 D \<rho> s = (n2, b2, s')"
-    by (cases "flt_regex L n1 D \<rho> s")
-  show ?case
-    unfolding flt_list.simps flt_regex.simps e1 e2 Let_def prod.case
-  proof (intro allI impI)
-    fix S E
-    assume "Regex.pred_regex (\<lambda>\<phi>. S, E \<turnstile> \<phi>) (Regex.Times r s)"
-    then have a: "Regex.pred_regex (\<lambda>\<phi>. S, E \<turnstile> \<phi>) r" and b: "Regex.pred_regex (\<lambda>\<phi>. S, E \<turnstile> \<phi>) s"
-      by simp_all
-    note t = typed_binary[OF 27(1)[unfolded e1 prod.case, THEN spec, THEN spec, THEN mp, OF a] 27(2)[OF e1[symmetric] refl refl, unfolded e2 prod.case, THEN spec, THEN spec, THEN mp, OF b]
-        flt_names(4)[of L n D \<rho> r, unfolded e1 prod.case] flt_names(4)[of L n1 D \<rho> s, unfolded e2 prod.case],
-        where Q="\<lambda>S'. Regex.pred_regex (\<lambda>\<phi>. S', E \<turnstile> \<phi>) (Regex.Times r' s')"]
-    show "typed n D \<rho> (\<Union>\<phi>\<in>Regex.atms (Regex.Times r s). set (pred_names \<phi>)) (Regex.fv_regex preds (Regex.Times r s)) (b1 @ b2) S (\<lambda>S'. Regex.pred_regex (\<lambda>\<phi>. S', E \<turnstile> \<phi>) (Regex.Times r' s'))"
-      by (rule typed_mono[OF t]) simp_all
-  qed
-qed (auto simp: Let_def typed_def tdefs_def split: prod.splits
-    intro: wty_formula.Eq wty_formula.Less wty_formula.LessEq wty_formula.TP wty_formula.TS)
-
-end
-
-subsection \<open>The rewriting\<close>
-
-lemma env_ok_start: "env_ok (Max (insert 0 (set (map name_len (pred_names \<phi>))))) 0 0 [] (set (pred_names \<phi>)) (preds \<phi>)"
-  by (auto simp: env_ok_def dest: preds_pred_names)
-
-lemma bnds_ok_0: "bnds_ok L n n' 0 bs \<Longrightarrow> bs = []"
-  by (cases bs) (auto simp: bnds_ok_def)
-
-lemma float_rw_obtain:
-  obtains L n' where "flt L 0 0 [] \<phi> = (n', [], float_rw \<phi>)" "env_ok L 0 0 [] (set (pred_names \<phi>)) (preds \<phi>)"
-proof -
-  let ?L = "Max (insert 0 (set (map name_len (pred_names \<phi>))))"
-  obtain n' bs \<phi>' where e: "flt ?L 0 0 [] \<phi> = (n', bs, \<phi>')"
-    by (cases "flt ?L 0 0 [] \<phi>")
-  then have "bs = []"
-    using flt_names(1)[of ?L 0 0 "[]" \<phi>] env_ok_start[of \<phi>] by (auto simp: flt_ok_def dest: bnds_ok_0)
-  with e show ?thesis
-    using that[OF _ env_ok_start[of \<phi>]] by (simp add: float_rw_def)
-qed
-
-lemma link_start: "link [] 0 A V (\<lambda>_. V)"
-  by (auto simp: link_def)
-
-lemma fvi_float_rw: "Formula.fvi b (float_rw \<phi>) = Formula.fvi b \<phi>"
-proof (rule float_rw_obtain[of \<phi>])
-  fix L n'
-  assume "flt L 0 0 [] \<phi> = (n', [], float_rw \<phi>)"
-  then show ?thesis
-    using fvi_flt(1)[of \<phi> L 0 0 "[]"] by simp
-qed
-
-lemma (in compositional) val_float_rw: "val V (float_rw \<phi>) = val V \<phi>"
-proof (rule float_rw_obtain[of \<phi>])
-  fix L n'
-  assume "flt L 0 0 [] \<phi> = (n', [], float_rw \<phi>)" "env_ok L 0 0 [] (set (pred_names \<phi>)) (preds \<phi>)"
-  then show ?thesis
-    using val_flt(1)[of L 0 0 "[]" \<phi>] link_start[of "preds \<phi>" V] by (fastforce simp: same_def)
+    using wty_movable_LetPast unfolding movable_def by (simp add: wty_iffs(7,10))
 qed
 
 lemma wty_float_rw: "S, E \<turnstile> \<phi> \<Longrightarrow> S, E \<turnstile> float_rw \<phi>"
-proof (rule float_rw_obtain[of \<phi>])
-  fix L n'
-  assume "S, E \<turnstile> \<phi>" "flt L 0 0 [] \<phi> = (n', [], float_rw \<phi>)" "env_ok L 0 0 [] (set (pred_names \<phi>)) (preds \<phi>)"
-  then show ?thesis
-    using typed_flt(1)[of \<phi> L 0 0 "[]"] link_start[of "preds \<phi>" S] by (fastforce simp: typed_def)
-qed
+  by (rule wty.ev_float_rw)
 
 lemma fvi_float_opt[simp]: "Formula.fvi b (float_opt \<phi>) = Formula.fvi b \<phi>"
   by (simp add: float_opt_def Let_def fvi_float_rw)

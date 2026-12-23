@@ -82,16 +82,13 @@ lemma size_map_vars[simp]: "size (map_vars f \<phi>) = size \<phi>"
 subsection \<open>Names\<close>
 
 text \<open>@{text "float_name L k"}, the name of the @{text k}-th definition, is @{text L} underscores and
-  the digits of @{text k}.  It is longer than @{text L}, the length of the longest name that the
-  formula mentions or binds, and so differs from all of them.\<close>
+  the digits of @{text k}.  It is longer than @{text L}, which is the length of the longest name that
+  the formula mentions or binds (@{const max_name_len}), and so differs from all of them.\<close>
 
 fun digits :: "nat \<Rightarrow> string" where
   "digits n = (if n < 10 then [char_of (48 + n)] else digits (n div 10) @ [char_of (48 + n mod 10)])"
 
 declare digits.simps[simp del]
-
-definition name_len :: "Formula.name \<Rightarrow> nat" where
-  "name_len e = length (String.explode (literal_string8 e))"
 
 definition float_name :: "nat \<Rightarrow> nat \<Rightarrow> Formula.name" where
   "float_name L k = string8_literal (String.implode (replicate L CHR ''_'' @ digits k))"
@@ -157,8 +154,7 @@ text \<open>@{text "cand D \<rho> \<phi>"} decides whether @{text \<phi>} become
 definition cand :: "nat \<Rightarrow> lenv \<Rightarrow> 't Formula.formula \<Rightarrow> (nat \<times> 't Formula.formula \<times> nat list) option" where
   "cand D \<rho> \<phi> = (if D = 0 \<or> \<not> stateful \<phi> then None else let m = level \<rho> \<phi> in
      if D \<le> m then None else let vs = sort (Formula.fv_list \<phi>); \<chi> = map_vars (var_pos vs) \<phi> in
-     if safe_formula \<chi> \<and> Formula.nfv \<chi> = length vs \<and> {0..<length vs} \<subseteq> Formula.fv \<chi>
-     then Some (m, \<chi>, vs) else None)"
+     if safe_formula \<chi> then Some (m, \<chi>, vs) else None)"
 
 lemma cand_size[termination_simp]: "cand D \<rho> \<phi> = Some (m, \<chi>, vs) \<Longrightarrow> size \<chi> = size \<phi>"
   by (auto simp: cand_def Let_def split: if_splits)
@@ -248,10 +244,14 @@ termination
 end
 
 definition float_rw :: "'t Formula.formula \<Rightarrow> 't Formula.formula" where
-  "float_rw \<phi> = snd (snd (flt (Max (insert 0 (set (map name_len (pred_names \<phi>))))) 0 0 [] \<phi>))"
+  "float_rw \<phi> = snd (snd (flt (max_name_len (pred_names \<phi>)) 0 0 [] \<phi>))"
 
-text \<open>Like the other rewrites of the preparation, floating keeps the original if the result were not
-  monitorable.\<close>
+text \<open>Floating can lose monitorability below a @{const Formula.LetRec}.  Its boundedness check accepts
+  the result of an aggregation as a column of the recursive predicate only if the aggregation refers to that
+  predicate at earlier time points alone.  A definition with such a reference counts as a reference at the
+  current time point where it is used.  So @{text "LETREC p(x) = P(x) OR (FRZ q(y) = Q(y) IN
+  ((q(x) AND p(x)) OR (x <- CNT y; (q(y) AND PREVIOUS p(y))))) IN p(x)"} is monitorable, but not with
+  @{text "PREVIOUS p(y)"} bound outside the freeze.  The original is kept in this case.\<close>
 
 definition float_opt :: "ty Formula.formula \<Rightarrow> ty Formula.formula" where
   "float_opt \<phi> = (let \<phi>' = float_rw \<phi> in if mmonitorable \<phi>' then \<phi>' else \<phi>)"

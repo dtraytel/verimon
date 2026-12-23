@@ -22,9 +22,15 @@ timestamp, monitored by the verified kernel (-dense is accepted and has no effec
   @3 (time point 2): (6)
   @5 (time point 3): (2) (8)
   $ verimon -sig dense_nodes.sig -formula assign3.mfotl -log dense_nodes.log
-  The formula is NOT monitorable. Use the -check or -verbose flags.
+  @1 (time point 0): (1,3) (2,4)
+  @2 (time point 1): (2,4) (3,5)
+  @3 (time point 2): (3,5)
+  @5 (time point 3): (1,3) (4,6)
   $ verimon -dense -sig dense_nodes.sig -formula assign3.mfotl -log dense_nodes.log
-  The formula is NOT monitorable. Use the -check or -verbose flags.
+  @1 (time point 0): (1,3) (2,4)
+  @2 (time point 1): (2,4) (3,5)
+  @3 (time point 2): (3,5)
+  @5 (time point 3): (1,3) (4,6)
   $ verimon -sig dense_nodes.sig -formula assign4.mfotl -log dense_nodes.log
   @1 (time point 0): (1,10) (2,20)
   @2 (time point 1): (2,20) (3,30)

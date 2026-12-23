@@ -13,7 +13,10 @@ subsection \<open>Safety check\<close>
 text \<open>The preparation checks the safety of its intermediate formulas. In
   @{const Formula.Ands}, a conjunct that is not safe and not a negation makes the conjunction not
   safe; the code equation says so without checking that conjunct a second time, which would take
-  time exponential in the nesting depth of such conjunctions.\<close>
+  time exponential in the nesting depth of such conjunctions.  Likewise, a release with 0 in its
+  interval is safe if the conjunction of its operands is, and the right operand is the first
+  conjunct; @{text "safe_conjunct V"} is the condition on the other conjunct, which leaves the first
+  one, with the free variables @{text V}, unvisited.\<close>
 
 lemma safe_formula_remove_neg_unsafe: "\<not> safe_formula \<phi> \<Longrightarrow>
   safe_formula (remove_neg \<phi>) = (case \<phi> of Formula.Neg \<phi>' \<Rightarrow> safe_formula \<phi>' | _ \<Rightarrow> False)"
@@ -31,8 +34,27 @@ proof -
     by simp
 qed
 
+definition safe_conjunct :: "nat set \<Rightarrow> 't Formula.formula \<Rightarrow> bool" where
+  "safe_conjunct V \<psi> = (safe_assignment V \<psi> \<or> safe_formula \<psi> \<or> Formula.fv \<psi> \<subseteq> V \<and> (is_constraint \<psi> \<or>
+     (case \<psi> of
+        Formula.Neg \<psi>' \<Rightarrow> safe_formula \<psi>'
+      | Formula.Trigger \<phi>' I \<psi>' \<Rightarrow> safe_dual True safe_formula \<phi>' I \<psi>'
+      | Formula.Release \<phi>' I \<psi>' \<Rightarrow> bounded I \<and> \<not> mem I 0 \<and>
+          safe_formula \<phi>' \<and> safe_formula \<psi>' \<and> Formula.fv \<phi>' = Formula.fv \<psi>'
+      | _ \<Rightarrow> False)))"
+
+lemma safe_formula_And_code:
+  "safe_formula (Formula.And \<phi> \<psi>) \<longleftrightarrow> safe_formula \<phi> \<and> safe_conjunct (Formula.fv \<phi>) \<psi>"
+  unfolding safe_formula.simps safe_conjunct_def ..
+
+lemma safe_formula_Release_code:
+  "safe_formula (Formula.Release \<phi> I \<psi>) \<longleftrightarrow> mem I 0 \<and> bounded I \<and> safe_formula \<psi> \<and>
+     Formula.fv \<phi> \<subseteq> Formula.fv \<psi> \<and> safe_conjunct (Formula.fv \<psi>) \<phi>"
+  unfolding safe_formula.simps(19) safe_formula_And_code by blast
+
 declare [[code drop: safe_formula]]
-lemmas safe_formula_code[code] = safe_formula.simps(1-10) safe_formula_Ands_code safe_formula.simps(12-)
+lemmas safe_formula_code[code] = safe_formula.simps(1-9) safe_formula_And_code safe_formula_Ands_code
+  safe_formula.simps(12-18) safe_formula_Release_code safe_formula.simps(20-)
 
 subsection \<open>Quantifiers and comparisons moved inward\<close>
 
@@ -179,14 +201,14 @@ subsection \<open>Prepared formula and initial state\<close>
 
 text \<open>With rewriting on, the monitor starts on @{term "eprep True \<phi>"}, which evaluates a
   transitive closure written by squaring as the linear one, hoists frozen predicates, moves
-  quantifiers and equalities with constants inward, floats subformulas out of the freezes on which
-  they do not depend and shares the right operands of releases.  Floating comes after
+  quantifiers and equalities with constants inward and floats subformulas out of the freezes on which
+  they do not depend.  Floating comes after
   @{const frz_opt}, which turns some freezes into definitions, and after @{const push_ex}, whose
   targets a definition would hide.
   With rewriting off (option @{text "-no_rw"}), @{term "eprep False \<phi>"} is @{text \<phi>} itself.\<close>
 
 definition eprep :: "bool \<Rightarrow> ty Formula.formula \<Rightarrow> ty Formula.formula" where
-  "eprep rw \<phi> = (if rw then share_opt (float_opt (push_ex (frz_opt (sq_opt \<phi>)))) else \<phi>)"
+  "eprep rw \<phi> = (if rw then float_opt (push_ex (frz_opt (sq_opt \<phi>))) else \<phi>)"
 
 definition eminit_push :: "bool \<Rightarrow> ty Formula.formula \<Rightarrow> emstate" where
   "eminit_push rw \<phi> = eminit_safe (eprep rw \<phi>)"
@@ -203,13 +225,14 @@ next
     by (induction r) auto
 qed (auto simp: fold_map comp_def cong: fold_cong)
 
-text \<open>With rewriting on, @{const share_opt} also precedes the multiway conversion, which copies a
-  release's right operand.\<close>
+text \<open>With rewriting on, @{const share_opt} comes first: the multiway conversion copies a release's
+  right operand, and @{const float_opt} moves the definitions that it introduces out of the freezes on
+  which they do not depend.\<close>
 
 definition eminit_verimon where
   "eminit_verimon ix mw rw sig \<phi> =
      map_sum id (\<lambda>\<psi>. eindex ix (eminit_push rw
-       (if mw then convert_multiway (if rw then share_opt \<psi> else \<psi>) else \<psi>)))
+       ((if mw then convert_multiway else id) (if rw then share_opt \<psi> else \<psi>))))
        (prepare_verimon rw sig \<phi>)"
 
 subsection \<open>Monitoring without rewriting\<close>

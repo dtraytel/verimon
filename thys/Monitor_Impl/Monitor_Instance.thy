@@ -422,6 +422,16 @@ lemma Sup_rec_mode_atms[code_unfold]:
       linorder.set_sorted_list_of_set[OF comparator.linorder] comparator_rec_mode
       flip: comp_fun_idem_on.fold_set_fold[OF comp_fun_idem_sup[unfolded comp_fun_idem_def']])
 
+text \<open>The preparation of a formula computes free variables over and over.  Collecting them in a
+  list avoids the sets of sets in the defining equations of @{const Formula.fvi}.\<close>
+
+lemma cols_union_code[code]: "cols_union xs ys = xs @ filter (\<lambda>y. \<not> List.member xs y) ys"
+  by (simp add: cols_union_def)
+
+declare [[code drop: Formula.fvi]]
+lemma fvi_code[code]: "Formula.fvi b \<phi> = set (Formula.fvi_list b \<phi>)"
+  by simp
+
 subsection \<open>Indexed joins of tables\<close>
 
 text \<open>The general join of two tables, which @{const bin_join} and the multiway join fall back to,

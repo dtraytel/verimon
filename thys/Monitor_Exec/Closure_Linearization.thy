@@ -1,6 +1,6 @@
 (*<*)
 theory Closure_Linearization
-  imports "Monitor_Algorithm.Monitor" "MFODL_Logic.Typing" Freeze_Hoisting Release_Sharing
+  imports "Monitor_Algorithm.Monitor" "MFODL_Logic.Typing" "MFODL_Logic.Multiway" Freeze_Hoisting
 begin
 (*>*)
 
@@ -55,7 +55,7 @@ definition sq_body :: "Formula.name \<Rightarrow> 't Formula.formula \<Rightarro
           | None \<Rightarrow> \<phi>))
     | _ \<Rightarrow> \<phi>)"
 
-text \<open>The rewrite reaches the definitions that @{const frz_rw} and @{const share_rw} reach.\<close>
+text \<open>The rewrite reaches the definitions that @{const frz_rw} reaches.\<close>
 
 fun sq_rw :: "'t Formula.formula \<Rightarrow> 't Formula.formula" where
   "sq_rw (Formula.LetRec p \<phi> \<psi>) = Formula.LetRec p (sq_body p (sq_rw \<phi>)) (sq_rw \<psi>)"
