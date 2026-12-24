@@ -44,8 +44,8 @@ definition fv_text :: "string list \<Rightarrow> string" where
 subsection \<open>MonPoly's checks of the input formula\<close>
 
 text \<open>MonPoly checks the intervals, the bounds of future operators and the declarations of the input
-  formula; the checks of @{text LET} and aggregations are left to the conversion and the type
-  checker.\<close>
+  formula. The parser checks the variables of aggregations (@{const ok_f}), and the conversion the
+  parameters of definitions (@{const def_params}).\<close>
 
 fun bnd_ok :: "bound \<Rightarrow> bool" where
   "bnd_ok (OBnd a) = (0 \<le> a)"

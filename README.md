@@ -14,9 +14,13 @@ formalization in Isabelle/HOL (`thys/`):
   formula (with `-no_rw`, it is monitored as given);
 - the log is read by a verified parser and monitored by the verified monitor.
 
-The correctness theorem covers this whole pipeline: the verdicts output on a log are exactly
-those that the semantics of MFODL prescribes for the formula on the trace prefix the log
-denotes (see [Correctness](#correctness)).
+The correctness theorems relate the bytes of the three files to the verdicts output. Each verdict is a
+tuple of values that satisfies the formula, by the semantics of MFODL, on every well-typed trace that
+begins with the log and, if the formula has a future operator, the time point that VeriMon adds at the
+end of the log (not with `-nonewlastts`, see [Usage](#usage)). Conversely, each tuple that satisfies the
+formula on a trace is output once enough of the trace has been read. The conversion of the parsed
+formula, the parsing of the options and the printing of the verdicts belong to what the theorems take as
+given (see [Correctness](#correctness)).
 
 VeriMon reads MonPoly's command line and input formats and words its messages as MonPoly does,
 so it can be used where [MonPoly](https://bitbucket.org/jshs/monpoly) was. VeriMon 1 was a mode
@@ -76,7 +80,7 @@ The main options are:
 -sigout                show the signature of the output (and exit)
 -verbose               print the free variables and every time point
 -unix                  timestamps are Unix time, printed as dates
--nonewlastts           do not add a last maximal timestamp at the end of the log
+-nonewlastts           do not add a last time point at the end of the log (see below)
 -nofilterrel           do not skip the events of predicates the formula does not use
 -ignore_parse_errors   skip ill-formed entries of the log instead of stopping
 -stop_at_first_viol    stop at the first verdict
@@ -85,6 +89,14 @@ The main options are:
 -gc_minor_heap <n>     the OCaml GC's minor heap size in words
 -gc_space_overhead <n> the OCaml GC's space overhead in percent
 ```
+
+If the formula has a future operator, VeriMon, like MonPoly, adds at the end of the log a time point
+without events with the timestamp 2^64. It completes the future windows that the log leaves open, so that
+their verdicts are output (`NEXT NEXT phi` at the last time point of the log remains undecided). It is
+monitored as a part of the trace: `NOT NEXT R()` holds at the last time point of a log because the
+added one has no `R()`, and the added time point may have verdicts itself, printed with the timestamp
+`MaxTS`. With `-nonewlastts`, it is not added, and time points whose windows the log does not complete
+have no verdicts.
 
 `verimon -help` lists all options. MonPoly's options that do not apply to VeriMon are accepted
 and ignored, except `-load` and `-combine`, which are refused.
@@ -135,8 +147,14 @@ future temporal operators with intervals (`PREV`, `NEXT`, `ONCE`, `EVENTUALLY`, 
 `ALWAYS`, `SINCE`, `UNTIL`, `TRIGGER`, `RELEASE`; future intervals must be bounded), the regular
 expressions of `MATCHF` and `MATCHP`, aggregations (`CNT`, `SUM`, `AVG`, `MIN`, `MAX`, `MED`), and
 `LET`, `LETPAST` and `LETREC` definitions (the last is VeriMon's own, see "Recursive definitions"
-below). A formula is monitorable if VeriMon can compute its finite set of satisfying valuations at
-each time point. Otherwise VeriMon tries equivalent formulas in turn (`prepare_verimon` in
+below). The parameters of a definition must be distinct variables and exactly the free variables of
+its body, so other variables of the body are bound with `EXISTS` or written `_`. Integers are
+unbounded; `/` and `MOD` on them round towards zero, with `x / 0 = 0` and `x MOD 0 = x`. Floating-point
+numbers are IEEE doubles. `i2f` gives the nearest one, on a tie the one with the even mantissa, and
+infinity for integers from 2^1024 - 2^970 on (minus infinity for their negations);
+`f2i` truncates, and gives 0 for NaN and the infinities. A formula is monitorable if VeriMon can
+compute its finite set of satisfying valuations at each time point. Otherwise VeriMon tries
+equivalent formulas in turn (`prepare_verimon` in
 `MFODL_Logic/Preparation`): the normalized formula (negations pushed inwards, conjunctions nested
 to the left), the normalized formula with the temporal operators that have a negated right operand
 and 0 in their interval replaced by their duals (if the left operand has no further variables and
@@ -191,6 +209,10 @@ variables and the operators above that atom do not look much further than the in
 (`small`); `ONCE S(x)` and `P(x) AND S(y)` are large there. The sizes of the relations are not
 known: with a small left operand and a rare conjunct directly outside the operator, the freeze
 would take about half the time, and with a frequent conjunct or a large window many times as much.
+
+A related rule is in Raszyk's thesis [6, Section 4.3], in the translation of arbitrary MFOTL queries
+into ones that can be evaluated with finite relations: for an interval from 0 without an upper bound,
+Lemma 4.24 splits a since by when a variable is first bound, also with `PREVIOUS`.
 
 In `alpha AND NOT beta` and `alpha AND (beta OR gamma)`, `alpha` moves into `beta` and `gamma` if they
 need it. In each of the cases above in which a formula occurs twice, it is bound once with `LET` to a
@@ -291,44 +313,80 @@ the inputs differs from MonPoly's.
 Correctness
 -----------
 
-Theorem `verimon_correct` (theory `CLI_Correctness` in `thys/VeriMon_CLI_Proof`) states that
-whenever VeriMon starts monitoring:
+The section "Main results" of the theory `CLI_Correctness` (`thys/VeriMon_CLI_Proof`) states the
+correctness in six parts. The first three are about the specification `verdict_spec L phi pi` of the
+verdicts for a prefix `pi` of a trace, a set of triples of a time point, its timestamp and a tuple of
+values of the free variables of `phi`:
 
-- the formula file and the signature file denote the formula and the signature that VeriMon
-  monitors (with `-negate`, the formula's negation), and are derived by the grammars of
-  MonPoly's formulas and signatures (`monitored_Some_iff`);
-- on every log, an error is reported exactly when the log does not denote a trace prefix, and
-  otherwise the verdicts output are exactly the time points below the monitor's progress, with
-  the tuples of values of the free variables that satisfy the formula there on every trace that
-  extends the prefix.
+1. it is monotone in the prefix (`verdict_spec_mono`);
+2. it is sound: on every well-typed trace that extends the prefix, the tuple satisfies the formula at
+   the time point (`verdict_spec_sound`);
+3. it is eventually complete: every tuple that satisfies the formula at a time point of a well-typed
+   trace is a verdict for some prefix of the trace (`verdict_spec_complete`).
+
+The other three are about the program:
+
+4. when VeriMon starts monitoring, the formula file and the signature file denote the formula `phi`
+   and the signature `L` (with `-negate`, the formula's negation), the state represents the empty log,
+   and a time point is added at the end of the log exactly as described above (`verimon_start`);
+5. each chunk of the log outputs exactly the verdicts that the prefix read has in addition to those of
+   the prefix read before, or an error if the bytes no longer begin a log (`verimon_chunk`);
+6. the end of the log outputs the remaining ones (`verimon_end`), so that all outputs together are the
+   verdicts of the prefix that the log denotes, however it is split into chunks (`verimon_whole_log`).
+
+Moreover, the time points of the verdicts output strictly increase (`verimon_increasing`): each is
+output at most once, in order. Conversely, VeriMon starts on every formula that is converted, passes
+MonPoly's checks of the input, type checks and is monitorable already before any rewriting
+(`verimon_starts`). The formula and the signature are derived by the grammars of MonPoly's formulas and
+signatures (`monitored_Some_iff`).
+
+The theorems do not promise a verdict at the earliest possible moment. The entry of a time point is read
+once a `;`, the next `@` or `>`, or the end of the log follows (`read_prefix_prompt` states this for an
+`@` on the next line), and a verdict is output once the monitor's *progress* passes its time point. The
+progress depends on the formula and the timestamps, not on the events, so a verdict that the events
+decide earlier waits for it.
 
 The progress of a release (theory `Progress` in `thys/Monitor_Algorithm_Proof`) is that of an
 until for every interval: a time point is decided once a later time point lies past its window.
 For a release with a nonzero lower bound this is, by an informal argument (no lemma states
 it), never below the progress of the encoding by bounded future operators that earlier versions
-of the monitor evaluated instead, so the theorem promises these verdicts earlier, and at the end of
+of the monitor evaluated instead, so these verdicts come earlier, and at the end of
 a log also those the encoding never reached; random testing against such a version agrees.
 
 The log is read without the events that VeriMon skips, those of declared predicates that do
 not occur in the formula (with `-nofilterrel`, no event is skipped); the verdicts do not depend
-on them (`verimon_correct_log`).
+on them (`whole_prefix_verdicts`). The prefix that the log denotes includes the time point that
+VeriMon adds at the end (above).
 
-`verimon_correct_online` states the same for the log read in chunks: after each chunk, the
-outputs so far are those of the prefix read so far, so that each verdict is output as soon as
-the bytes that determine it have been read (`verimon_correct_chunk`, `verimon_correct_end`).
-The time points of the verdicts output strictly increase (`verimon_increasing`): each is output
-at most once, in order.
+The following is trusted, not verified:
 
-The unverified parts are small: the OCaml driver (`src/verimon.ml`, `src/verimon_io.ml`), which
-reads the files and the log, prints the texts and verdicts the generated code gives it, and
-locates errors in the log by line and column; the code printings, which map types and
-operations of the logic to OCaml's: characters, byte strings, the literals of natural numbers,
-the machine words of the AFP entry Native_Word, floating-point numbers, Zarith's integer
-comparison, and four functions of `CLI_Export`
-(byte strings of character lists, the decimal representation of integers, implemented in
-`src/verimon_runtime.ml`, and the test whether a string is quoted), none of which relies on
-how Zarith represents integers; and the code generator of Isabelle, the OCaml compiler and the
-libraries used. `thys/VeriMon_CLI/README.md` describes the theorems in detail.
+- the conversion of the parse tree into the core syntax (`conv_formula`, which numbers the variables,
+  expands the abbreviations and evaluates ground terms, and `postprocess`, which precedes it): the
+  theorems are about its result, and no theorem relates that to the meaning of the formula as written.
+  Proved are only that its free variables are the columns of the output, that the parameters of a
+  definition are the free variables of its body (`fv_conv_formula`, `conv_definition`), and that
+  evaluating the ground terms changes neither the meaning nor the types (`sat_fold_ground`,
+  `wty_fold_ground`);
+- the parsing of the options (`parse_command`), MonPoly's checks of the input (`input_error`), which
+  only decide whether VeriMon starts, and the messages;
+- the printing of the verdicts (`rows_of`, which orders the tuples, `verdict_out` and the names and the
+  number of the columns): the theorems end at the sets of tuples;
+- the OCaml driver (`src/verimon.ml`, `src/verimon_io.ml`): it reads the files and the log, prints the
+  texts and verdicts that the generated code gives it, ends the run at the first time point with a
+  verdict with `-stop_at_first_viol` (the output is then only the beginning of what the theorems
+  describe), stops at the first error or, with `-ignore_parse_errors`, continues after it, finds the
+  outputs that precede the first error of a chunk by running the monitor on parts of the chunk again,
+  and locates errors by line and column. The theorems say nothing about the outputs of a chunk with an
+  error, except that there is one;
+- the code printings, which map types and operations of the logic to OCaml's: characters, byte strings,
+  the literals of natural numbers, the machine words of the AFP entry Native_Word, floating-point
+  numbers, Zarith's integer comparison, and four functions of `CLI_Export` (byte strings of character
+  lists, the decimal representation of integers, implemented in `src/verimon_runtime.ml`, and the test
+  whether a string is quoted), none of which relies on how Zarith represents integers;
+- the reading of floating-point numbers, a parameter of the theorems about which nothing is assumed;
+- the code generator of Isabelle, the OCaml compiler and the libraries used.
+
+`thys/VeriMon_CLI/README.md` describes the theorems in detail.
 
 
 The formalization
@@ -512,18 +570,18 @@ time point, for 400 time points, 0.29 s (0.91 s).
 Performance
 -----------
 
-`evaluation/perf` is a suite of 349 formulas in 36 groups on synthetic logs, each chosen to
+`evaluation/perf` is a suite of 357 formulas in 37 groups on synthetic logs, each chosen to
 exercise one operator or one shape of formula. It times VeriMon, and, for comparison, an
 installed MonPoly (`--monpoly`) or another build of VeriMon (`--bins`), and compares their
 verdicts; see `evaluation/perf/README.md`. On its latest recorded run, against VeriMon 2.0, the
-current version takes 0.80 of the CPU time (geometric mean over the 320 formulas both finish;
-none more than 1.03x slower; 0.12 on `andrelease`, 0.19 on `restrict`, 0.32 on `ceq`), and finishes
-the 29 formulas VeriMon 2.0 does not (LETREC, five timeouts, two then unmonitorable), with the same
-verdicts except at the last time point of three releases, which only the current version
-outputs. On the recorded run against MonPoly, with the 285 formulas the suite had then, VeriMon
-2.0 took 0.81 times the time of MonPoly's own algorithm (geometric mean over the 264 formulas
-both finish; faster on 236, none more than 2x slower), with the same verdicts everywhere; the
-other 21 formulas are ones MonPoly does not monitor. Against VeriMon 1 (`monpoly -verified`)
+current version takes 0.78 of the CPU time (geometric mean over the 328 formulas both finish;
+none more than 1.08x slower; 0.11 on `andrelease`, 0.19 on `restrict`, 0.32 on `ceq`, 0.47 on
+`cyclic`), and finishes the 29 formulas VeriMon 2.0 does not (LETREC, five timeouts, two then
+unmonitorable), with the same verdicts except at the last time point of three releases, which only
+the current version outputs. On the recorded run against MonPoly, with the 285 formulas the suite
+had then, VeriMon 2.0 took 0.81 times the time of MonPoly's own algorithm (geometric mean over the
+264 formulas both finish; faster on 236, none more than 2x slower), with the same verdicts
+everywhere; the other 21 formulas are ones MonPoly does not monitor. Against VeriMon 1 (`monpoly -verified`)
 the geometric mean was 0.98, on an earlier run.
 
 Since that run, VeriMon evaluates the time points of a chunk of the log in one step of the
@@ -560,6 +618,34 @@ argument (`cstr_into` and `ands_push` in `Monitor_Exec/Exec_Preparation`; not wi
 the suite before the `ceq` group was added, the geometric mean is 1.00 against the version before;
 `(ONCE[0,50] A(x,y)) AND x = 5` takes 0.15 of the time (1.39 s before, 0.21 s after) and
 `(ONCE[0,50] A(x,y)) AND x = y` 0.12, with the same verdicts.
+
+A conjunction is joined in an order planned from its operands' columns, not in that of the formula
+(`Monitor_Exec/Multiway_Join`, proved equal to the algorithm's join in
+`Monitor_Exec_Proof/Multiway_Join_Correctness`). Operands connected by shared columns are joined
+first, each connected component on its own; the results are combined by cross products last. The
+smallest table of a component at the time point starts, and every next operand shares columns with
+the ones joined before. Operands that add the same columns are joined in one step, which extends
+each tuple by the shortest of their lists of matching tuples and tests the others. Cycles such as
+`A(x,y) AND B(y,z) AND C(z,x)` are thus joined without the intermediate results of pairwise joins,
+which can be much larger than the result. This holds for tables of similar sizes: an operand with
+more than 16 times the tuples joined so far is only tested, and where all operands of a step are
+that large, the first of them is joined pairwise. With one time point of 4000 tuples per predicate
+that all share a hub the triangle takes 0.03 s against 9.8 s in the order of the formula, with
+30 000 tuples of Zipf-distributed values 0.5 against 7.2 s, and with 10 000 uniform tuples over 1000
+values 0.11 against 0.16 s; `A(x,y) AND B(z,w) AND D(y,z,x)` with 800 tuples each takes 0.01 s
+against 1.0 s. A tiny table next to large ones is joined pairwise, through the index of a window
+where there is one: `(ONCE B(y,z)) AND (ONCE C(z,x)) AND A(x,y)` takes 0.8 s for 1000 time points,
+and more than 60 s in the order of the formula. A window keeps an index for every operand of its
+component that can come before it, which costs time where another one is always the smallest: `E(x)
+AND (ONCE D(x,y,z)) AND (ONCE A(x,y)) AND (ONCE B(y,z)) AND (ONCE C(z,x))` with one E tuple per time
+point takes 0.8 s for 5000 time points, against 0.5 s in the order of the formula. On the suite,
+the geometric mean is 0.96 against the version before, with the same verdicts: 0.48 on the
+`cyclic` group and 0.98 on the others. Cycles over tables of 40 tuples are slower (1.13 to 1.22):
+the pairwise join is small there, and most likely the step that closes the cycle, which indexes two
+operands, costs more than it saves.
+
+The functions that build tables, lists of time points and queues are tail-recursive
+(`Monitor_Exec/Tail_Recursive_Code`), so tables of several 100 000 tuples need no larger stack.
 
 
 Repository layout
@@ -605,3 +691,7 @@ References
     "The MonPoly Monitoring Tool".
     In: International Workshop on Competitions, Usability, Benchmarks, Evaluation, and
     Standardisation for Runtime Verification Tools (RV-CuBES 2017).
+
+[6] M. Raszyk:
+    "Efficient, Expressive, and Verified Temporal Query Evaluation".
+    PhD thesis, ETH Zurich, 2022. https://doi.org/10.3929/ethz-b-000553221

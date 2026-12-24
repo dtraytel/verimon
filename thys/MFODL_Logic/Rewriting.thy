@@ -1113,7 +1113,12 @@ have the same timestamp, so the interval of that since cannot just lose 0. An un
 way, and as @{text "PREVIOUS \<phi>"} is false at the first time point, its interval remains as it is.
 Only @{text "\<alpha> \<and> \<psi>"} depends on @{text \<alpha>}, so no operand is frozen. The
 rewriting visits @{text \<psi>} twice; to avoid that nested operators double their size each time, it
-must be @{const static}. The left operand of a since must be small, as above.\<close>
+must be @{const static}. The left operand of a since must be small, as above.
+
+A related rule is in Raszyk's PhD thesis (Efficient, Expressive, and Verified Temporal Query
+Evaluation, ETH Zurich, 2022, DOI 10.3929/ethz-b-000553221), Section 4.3: for an interval from 0
+without an upper bound, Lemma 4.24 splits a since by when a variable is first bound, also with
+@{text PREVIOUS}.\<close>
 
 definition split_0 :: "bool \<Rightarrow> 'a formula \<Rightarrow> \<I> \<Rightarrow> 'a formula \<Rightarrow> bool" where
   "split_0 l \<phi> I \<psi> = (sh \<and> mem I 0 \<and> static \<psi> \<and> {0..<nfv \<phi>} \<subseteq> fvi 0 \<phi> \<and>

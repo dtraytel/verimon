@@ -424,7 +424,7 @@ text \<open>Specialised at @{typ event_data}, the evaluator's operations take no
 ML \<open>
 val exec_elem_consts =
   ["gbin_join", "gbin_join0", "ggen_join", "gindex", "gindex_step",
-   "gprobe_step", "gprobe_step_l", "gands_pos", "gands_neg", "gmulti_join",
+   "gprobe_step", "gprobe_step_l", "gands_neg",
    "esemi", "esemi_idx",
    "ginit_dq", "geval_step_dq", "gshift_dq", "geval_dq",
    "guntil_step_dq", "guntil_elem_step_dq", "gadd_new_dq",
@@ -446,7 +446,8 @@ fun mono_name pre c = pre ^ String.translate (fn #"'" => "a" | ch => String.str 
    fixes the dictionaries of the operations they call, and must happen in the same call as the
    rest, before the operations they call are redirected to their own specialisations. *)
 val iwindow_consts =
-  ["icnt_add1", "icnt_del1", "icnt_add", "icnt_del",
+  ["key_index_step", "key_index", "extenders", "in_operands", "extend_tuple", "join_step",
+   "icnt_add1", "icnt_del1", "icnt_add", "icnt_del",
    "isw_move", "isw_expire", "isw_add_new_ts", "isw_join", "isw_add_new_table", "isw_result",
    "isw_ensure",
    "ieshift_end", "ieadd_new_ts_msaux'", "ieadd_new_ts_msaux", "iegc_msaux",

@@ -279,18 +279,31 @@ lemma compare_double_le_0: "compare_double x y \<le> 0 \<longleftrightarrow>
   by (rule linorder_cases[of "compare_double x y" 0]; simp)
     (auto simp: compare_double_simps nan_fcompare_double)
 
+text \<open>The double nearest to an integer; of two nearest ones, the one with the even mantissa, as for
+  the arithmetic operations. The integers from @{term "2 ^ 1024 - 2 ^ 970 :: int"} on become
+  infinity, their negations minus infinity. The entry's @{const intround} does not fit: its
+  @{const roundNearestTiesToAway} is the directed rounding away from zero, and its
+  @{const roundNearestTiesToEven} asks for an even value, which both nearest doubles have whenever
+  an integer lies halfway between them.\<close>
+
 lift_definition double_of_integer :: "integer \<Rightarrow> double" is
-  "\<lambda>x. zerosign 0 (intround RNA (int_of_integer x))" .
+  "\<lambda>x. float_round RNE False (real_of_int (int_of_integer x))" .
 
 definition double_of_int where [code drop]: "double_of_int x = double_of_integer (integer_of_int x)"
 
 lemma [code]: "double_of_int (int_of_integer x) = double_of_integer x"
   unfolding double_of_int_def by simp
 
-lift_definition integer_of_double :: "double \<Rightarrow> integer" is
+text \<open>Rounding to an integer towards zero. NaN and the infinities have no integer value;
+  @{text integer_of_double} maps them to 0.\<close>
+
+lift_definition truncate_double :: "double \<Rightarrow> integer" is
   "\<lambda>x. if IEEE.is_nan x \<or> IEEE.is_infinity x then undefined
      else integer_of_int \<lfloor>valof (intround RTZ (valof x) :: (11, 52) float)\<rfloor>"
   by auto
+
+definition integer_of_double :: "double \<Rightarrow> integer" where
+  "integer_of_double x = (if is_nan x \<or> is_infinite x then 0 else truncate_double x)"
 
 definition int_of_double: "int_of_double x = int_of_integer (integer_of_double x)"
 
@@ -470,11 +483,12 @@ declare [[code drop:
       "divide :: double \<Rightarrow> _"
       "Code_Evaluation.term_of :: double \<Rightarrow> _"
       sqrt_double infinity nan is_zero is_infinite is_nan copysign_double fcompare_double
-      double_of_integer integer_of_double
+      double_of_integer truncate_double
       ]]
 
 text \<open>The OCaml adaptation relies on OCaml's @{text float} being IEEE double precision and on
-  Zarith's conversions rounding as @{const double_of_integer} and @{const integer_of_double}.\<close>
+  Zarith's conversions rounding as @{const double_of_integer} and, for finite doubles,
+  @{const truncate_double}; for NaN and the infinities, @{text Z.of_float} raises an exception.\<close>
 
 code_printing
   code_module FloatUtil \<rightharpoonup> (OCaml)
@@ -514,7 +528,7 @@ code_printing
   | constant "copysign_double :: double \<Rightarrow> double \<Rightarrow> double" \<rightharpoonup> (OCaml) "FloatUtil.copysign"
   | constant "compare_double :: double \<Rightarrow> double \<Rightarrow> integer" \<rightharpoonup> (OCaml) "FloatUtil.compare"
   | constant "double_of_integer :: integer \<Rightarrow> double" \<rightharpoonup> (OCaml) "Z.to'_float"
-  | constant "integer_of_double :: double \<Rightarrow> integer" \<rightharpoonup> (OCaml) "Z.of'_float"
+  | constant "truncate_double :: double \<Rightarrow> integer" \<rightharpoonup> (OCaml) "Z.of'_float"
 
 text \<open>The Eval adaptation relies on Standard ML's @{text real} being IEEE double precision.\<close>
 
@@ -533,15 +547,18 @@ signature REALUTIL = sig
   val toTerm : real -> term
 end
 structure RealUtil : REALUTIL = struct
-  val nan = 1.0 / 0.0;
+  val nan = 0.0 / 0.0;
   fun iszero x = (Real.class x = IEEEReal.ZERO);
   fun isinfinite x = (Real.class x = IEEEReal.INF);
   fun copysign x y = if Real.isNan y then nan else Real.copySign (x, y);
 
-  fun compare x y = (case Real.compare (x, y) of
-      LESS => ~1
-    | EQUAL => 0
-    | GREATER => 1);
+  fun compare x y =
+    if Real.isNan x then (if Real.isNan y then 0 else ~1)
+    else if Real.isNan y then 1
+    else (case Real.compare (x, y) of
+        LESS => ~1
+      | EQUAL => 0
+      | GREATER => 1);
 
   fun toInt x = Real.toInt IEEEReal.TO_ZERO x;
 
@@ -580,7 +597,7 @@ code_printing
   | constant "copysign_double :: double \<Rightarrow> double \<Rightarrow> double" \<rightharpoonup> (Eval) "RealUtil.copysign"
   | constant "compare_double :: double \<Rightarrow> double \<Rightarrow> integer" \<rightharpoonup> (Eval) "RealUtil.compare"
   | constant "double_of_integer :: integer \<Rightarrow> double" \<rightharpoonup> (Eval) "Real.fromInt"
-  | constant "integer_of_double :: double \<Rightarrow> integer" \<rightharpoonup> (Eval) "RealUtil.toInt"
+  | constant "truncate_double :: double \<Rightarrow> integer" \<rightharpoonup> (Eval) "RealUtil.toInt"
   | constant "Code_Evaluation.term_of :: double \<Rightarrow> term" \<rightharpoonup> (Eval) "RealUtil.toTerm"
 
 hide_const (open) fcompare_double

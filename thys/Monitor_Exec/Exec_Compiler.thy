@@ -79,7 +79,7 @@ function (sequential) eof ::
          if k = ks \<and> cs = eands_cols c0 css \<and> length L = length kpos + length kneg \<and>
             length buf = length L \<and> (\<forall>b \<in> set buf. b = []) \<and>
             (\<forall>c \<in> set nss. set c \<subseteq> set (eands_cols c0 css))
-         then EAnds (eands_plans c0 css) (eands_plans (eands_cols c0 css) nss)
+         then EAnds (join_plan (c0 # css)) (map (mk_djoin (eands_cols c0 css)) nss)
                 (map (\<lambda>(k, \<phi>). eof n k (ecols k) \<phi>) (zip (kpos @ kneg) L)) (map (\<lambda>_. mbuf_t_empty) L)
          else EFail))"
 | "eof n ks cs (MAgg args \<phi>) =

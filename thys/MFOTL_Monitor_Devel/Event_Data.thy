@@ -83,6 +83,18 @@ definition mod_to_zero :: "integer \<Rightarrow> integer \<Rightarrow> integer" 
   "mod_to_zero x y = (let z = snd (Code_Numeral.divmod_abs x y) in
     if x < 0 then - z else z)"
 
+text \<open>For a divisor 0, the quotient is 0 and the remainder is the dividend. Isabelle's OCaml
+  implementation of @{const Code_Numeral.divmod_abs} returns the remainder 0 in this case, so the
+  code does not call it.\<close>
+
+lemma div_to_zero_code [code]: "div_to_zero x y = (if y = 0 then 0 else
+    let z = fst (Code_Numeral.divmod_abs x y) in if (x < 0) \<noteq> (y < 0) then - z else z)"
+  by (simp add: div_to_zero_def divmod_abs_def)
+
+lemma mod_to_zero_code [code]: "mod_to_zero x y = (if y = 0 then x else
+    let z = snd (Code_Numeral.divmod_abs x y) in if x < 0 then - z else z)"
+  by (simp add: mod_to_zero_def divmod_abs_def Let_def)
+
 subsection \<open>Hash codes\<close>
 
 text \<open>Named constants keep the numerals of the code equations below from being converted from
@@ -140,7 +152,7 @@ instantiation double :: hashable
 begin
 
 definition hashcode_double :: "double \<Rightarrow> hashcode" where
-  "hashcode_double x = (if is_nan x \<or> is_infinite x then 0 else hashcode (integer_of_double x))"
+  "hashcode_double x = hashcode (integer_of_double x)"
 
 definition def_hashmap_size_double :: "double itself \<Rightarrow> nat" where
   "def_hashmap_size_double _ = 16"

@@ -775,6 +775,81 @@ definition verdict_spec :: "lsig \<Rightarrow> ty Formula.formula \<Rightarrow> 
        (\<forall>\<sigma>. wty_trace (lsig_lookup L) \<sigma> \<longrightarrow> prefix_of \<pi> \<sigma> \<longrightarrow>
          Formula.sat \<sigma> Map.empty (val (Formula.nfv \<phi>) cs v) i \<phi>)})"
 
+text \<open>The satisfactions of a formula on a trace, in the form of verdicts: a time point @{text i}, its
+  timestamp, and a tuple of values of the free variables under which the formula holds at @{text i}.\<close>
+
+definition satisfactions :: "Formula.trace \<Rightarrow> ty Formula.formula \<Rightarrow> (nat \<times> nat \<times> event_data tuple) set" where
+  "satisfactions \<sigma> \<phi> = (let cs = sorted_list_of_set (Formula.fv \<phi>) in
+     {(i, \<tau> \<sigma> i, v) | i v. wf_tuple cs v \<and> Formula.sat \<sigma> Map.empty (val (Formula.nfv \<phi>) cs v) i \<phi>})"
+
+lemma verdict_spec_pnil: "verdict_spec L \<phi> pnil = {}"
+  using progress_le[of _ \<phi> 0] by (simp add: verdict_spec_def pprogress_eq)
+
+text \<open>A longer prefix has more verdicts, a verdict of a prefix is a satisfaction on every well-typed
+  trace that extends the prefix, and every satisfaction on such a trace is a verdict of some prefix of
+  the trace.\<close>
+
+theorem verdict_spec_mono:
+  assumes "\<pi> \<le> \<pi>'"
+  shows "verdict_spec L \<phi> \<pi> \<subseteq> verdict_spec L \<phi> \<pi>'"
+proof -
+  obtain \<sigma> where p': "prefix_of \<pi>' \<sigma>"
+    using ex_prefix_of ..
+  have p: "prefix_of \<pi> \<sigma>"
+    using prefix_of_antimono[OF assms p'] .
+  have "pprogress \<phi> \<pi> \<le> pprogress \<phi> \<pi>'"
+    by (simp add: pprogress_eq[OF p] pprogress_eq[OF p'] plen_mono[OF assms] progress_mono)
+  moreover have "pprogress \<phi> \<pi> \<le> plen \<pi>"
+    by (simp add: pprogress_eq[OF p] progress_le)
+  ultimately show ?thesis
+    using nth_pts_prefix_cong[OF assms] prefix_of_antimono[OF assms]
+    by (fastforce simp: verdict_spec_def Let_def)
+qed
+
+theorem verdict_spec_sound:
+  assumes "wty_trace (lsig_lookup L) \<sigma>" and p: "prefix_of \<pi> \<sigma>"
+  shows "verdict_spec L \<phi> \<pi> \<subseteq> satisfactions \<sigma> \<phi>"
+proof -
+  have "pprogress \<phi> \<pi> \<le> plen \<pi>"
+    by (simp add: pprogress_eq[OF p] progress_le)
+  then show ?thesis
+    using assms nth_pts_eq_\<tau>[OF p] by (fastforce simp: verdict_spec_def satisfactions_def Let_def)
+qed
+
+theorem verdict_spec_complete:
+  assumes "wty_trace (lsig_lookup L) \<sigma>" and "Safety.future_bounded \<phi>" and x: "x \<in> satisfactions \<sigma> \<phi>"
+  shows "\<exists>\<pi>. prefix_of \<pi> \<sigma> \<and> x \<in> verdict_spec L \<phi> \<pi>"
+proof -
+  from x obtain i v where i: "x = (i, \<tau> \<sigma> i, v)" "wf_tuple (sorted_list_of_set (Formula.fv \<phi>)) v"
+      "Formula.sat \<sigma> Map.empty (val (Formula.nfv \<phi>) (sorted_list_of_set (Formula.fv \<phi>)) v) i \<phi>"
+    by (auto simp: satisfactions_def Let_def)
+  obtain j where j: "Suc i \<le> progress \<sigma> Map.empty \<phi> j"
+    using progress_ge assms(2) by blast
+  let ?\<pi> = "take_prefix j \<sigma>"
+  have p: "prefix_of ?\<pi> \<sigma>"
+    by simp
+  have "i < pprogress \<phi> ?\<pi>" and i': "i < progress \<sigma> Map.empty \<phi> (plen ?\<pi>)"
+    using j by (simp_all add: pprogress_eq[OF p])
+  moreover have "i < plen ?\<pi>"
+    using i' progress_le[of \<sigma> \<phi> "plen ?\<pi>"] by (rule order.strict_trans2)
+  ultimately have "x \<in> verdict_spec L \<phi> ?\<pi>"
+    using i sat_prefix_conv[OF p _ i'] by (auto simp: verdict_spec_def Let_def nth_pts_eq_\<tau>[OF p])
+  with p show ?thesis
+    by blast
+qed
+
+text \<open>In the limit, the verdicts are exactly the satisfactions.\<close>
+
+corollary verdict_spec_limit:
+  assumes "wty_trace (lsig_lookup L) \<sigma>" and "Safety.future_bounded \<phi>"
+  shows "(\<Union>\<pi> \<in> {\<pi>. prefix_of \<pi> \<sigma>}. verdict_spec L \<phi> \<pi>) = satisfactions \<sigma> \<phi>"
+proof
+  show "(\<Union>\<pi> \<in> {\<pi>. prefix_of \<pi> \<sigma>}. verdict_spec L \<phi> \<pi>) \<subseteq> satisfactions \<sigma> \<phi>"
+    using verdict_spec_sound[OF assms(1)] by (intro UN_least) simp
+  show "satisfactions \<sigma> \<phi> \<subseteq> (\<Union>\<pi> \<in> {\<pi>. prefix_of \<pi> \<sigma>}. verdict_spec L \<phi> \<pi>)"
+    using verdict_spec_complete[OF assms] by (intro subsetI) simp
+qed
+
 subsection \<open>Locale of the log monitor\<close>
 
 locale verimon_log = verimon_prepare rw "lsig_tsig S" \<phi>

@@ -189,48 +189,6 @@ definition gbin_join :: "ejoin_plan \<Rightarrow> 'b :: ccompare list set \<Righ
      else if Set.is_empty B then (if pos then {} else A)
      else gbin_join0 pl A pos B)"
 
-subsection \<open>Multi-way join\<close>
-
-text \<open>
-  The kernel's @{const mmulti_join} picks a strategy at run time; the executable one joins left to
-  right along a plan list computed once.
-\<close>
-
-fun eands_plans :: "cols \<Rightarrow> cols list \<Rightarrow> ejoin_plan list" where
-  "eands_plans acc [] = []"
-| "eands_plans acc (c # cs) = mk_djoin acc c # eands_plans (merge_cols acc c) cs"
-
-fun eands_cols :: "cols \<Rightarrow> cols list \<Rightarrow> cols" where
-  "eands_cols acc [] = acc"
-| "eands_cols acc (c # cs) = eands_cols (merge_cols acc c) cs"
-
-fun gands_pos :: "ejoin_plan list \<Rightarrow> 'b :: ccompare list set \<Rightarrow> 'b list set list \<Rightarrow>
-    'b list set" where
-  "gands_pos [] t us = t"
-| "gands_pos (p # ps) t [] = t"
-| "gands_pos (p # ps) t (u # us) = gands_pos ps (gbin_join p t True u) us"
-
-fun gands_neg :: "ejoin_plan list \<Rightarrow> 'b :: ccompare list set \<Rightarrow> 'b list set list \<Rightarrow>
-    'b list set" where
-  "gands_neg [] t us = t"
-| "gands_neg (p # ps) t [] = t"
-| "gands_neg (p # ps) t (u # us) = gands_neg ps (gbin_join p t False u) us"
-
-fun kands_cols :: "cols \<Rightarrow> cols list \<Rightarrow> cols" where
-  "kands_cols acc [] = acc"
-| "kands_cols acc (k # ks) = kands_cols (cols_union acc k) ks"
-
-fun kands_pos :: "cols \<Rightarrow> 'a table \<Rightarrow> (cols \<times> 'a table) list \<Rightarrow> 'a table" where
-  "kands_pos acc t [] = t"
-| "kands_pos acc t ((k, u) # us) = kands_pos (cols_union acc k) (join acc t True k u) us"
-
-fun kands_neg :: "cols \<Rightarrow> 'a table \<Rightarrow> (cols \<times> 'a table) list \<Rightarrow> 'a table" where
-  "kands_neg acc t [] = t"
-| "kands_neg acc t ((k, u) # us) = kands_neg acc (join acc t False k u) us"
-
-definition wf_operand :: "cols \<Rightarrow> cols \<Rightarrow> event_data table \<Rightarrow> bool" where
-  "wf_operand k c U \<longleftrightarrow> eframe k c \<and> table k U \<and> finite U"
-
 subsection \<open>Aggregation\<close>
 
 subsubsection \<open>Reindexed terms\<close>
@@ -531,16 +489,6 @@ lemma length_map2_map[simp]: "length hs = length buf \<Longrightarrow> length (m
 
 lemma etabc_empty_table[simp]: "etabc ks cs empty_table = empty_table"
   by (simp add: empty_table_def)
-
-subsection \<open>Multi-way join of the evaluator\<close>
-
-definition gmulti_join :: "ejoin_plan list \<Rightarrow> ejoin_plan list \<Rightarrow> 'b :: ccompare list set list \<Rightarrow>
-    'b list set" where
-  "gmulti_join ps ns us = (case us of [] \<Rightarrow> {}
-     | t # r \<Rightarrow> gands_neg ns (gands_pos ps t (take (length ps) r)) (drop (length ps) r))"
-
-lemma length_eands_plans[simp]: "length (eands_plans acc css) = length css"
-  by (induct css arbitrary: acc) auto
 
 subsection \<open>Constraints\<close>
 
