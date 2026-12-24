@@ -1,8 +1,8 @@
 # VeriMon: the verified monitor with MonPoly's command line
 
 This session composes the verified parts of VeriMon into one program, VeriMon 2.0
-(`verimon`), whose decisions are made in Isabelle/HOL and which reads MonPoly's
-command line:
+(`verimon`), most of whose decisions are made in Isabelle/HOL and which reads
+MonPoly's command line:
 
 - the formula file is parsed by the verified parser (session `MFODL_Parser`);
 - the signature file is read by a verified reader (theory `Signature_Reader`);
@@ -14,88 +14,135 @@ command line:
   `CLI_Options` and `CLI_Output`).
 
 The OCaml driver (`src/verimon.ml`, `src/verimon_io.ml`) only reads the files that
-`cli_main` asks for, prints the texts it is given, runs the loop over the log, and locates
-errors in the log by line and column.
+`cli_main` asks for, prints the texts it is given, runs the loop over the log, stops at
+the first error (or continues, with `-ignore_parse_errors`), and locates errors in the log
+by line and column.
 
 ## Theories
 
 | Theory | Content |
 |---|---|
 | `Signature_Reader` (session `Log_Parser`) | Signature files: grammar `G_sig` over the log lexer's tokens, its language `sig_lang`, the reader `read_sig` with MonPoly's messages, and `read_sig_correct` |
-| `Surface_Conversion` (session `MFODL_Frontend`) | MonPoly's free-variable order (`MFOTL.free_vars`), its syntactic sugar (`normalize_syntax`, as MonPoly's front end applied it for VeriMon 1), the conversion `conv_formula` into `Formula.formula`, the folding of ground terms, and `sat_fold_ground` |
+| `Surface_Conversion` (session `MFODL_Frontend`) | MonPoly's free-variable order (`MFOTL.free_vars`), its syntactic sugar (`normalize_syntax`, as MonPoly's front end applied it for VeriMon 1), the conversion `conv_formula` into `Formula.formula`, the check of the parameters of definitions (`def_params`), the free variables of the result (`conv_definition`, `fv_conv_formula`), and the folding of ground terms, which keeps the meaning and the types (`sat_fold_ground`, `wty_fold_ground`) |
 | `CLI_Options` | MonPoly's options and `Arg.parse`'s messages: `parse_command`, `config` |
 | `CLI_Output` | Verdicts (`show_results`), timestamps (`-unix`), MonPoly's tuple order, and the messages for errors in the log |
 | `CLI` | `cli_main` |
 | `Log_Monitor_Correctness` (session `Monitor_Exec_Proof`) | The prefix that a log denotes (`log_prefix`) and the specification of the verdicts (`verdict_spec`) |
-| `CLI_Correctness` (session `VeriMon_CLI_Proof`) | What the input files denote (`monitored`) and the correctness theorems `verimon_correct`, `verimon_correct_online` and `verimon_increasing` |
+| `CLI_Correctness` (session `VeriMon_CLI_Proof`) | What the input files denote (`monitored`) and the correctness theorems (section "Main results") |
 | `CLI_Export` | The code export (`src/verimon_code.ml`) |
 
 ## Correctness
 
-`CLI_Correctness.verimon_correct`: if the program starts the monitor on the contents of the
-formula file and the signature file (`cli_start prog args pf ftext stext = Run …`), then
+The section "Main results" of `CLI_Correctness` has the same structure as the kernel's main
+results (`Monitor_Correctness`): theorems about the specification of the verdicts, and
+theorems about the program that implements it.
 
-- the two files denote a signature `L` and a formula `φ`
-  (`monitored conf pf ftext stext = Some (L, φ)`): the parsed formula (its negation with
-  `-negate`), converted, with the types that the type checker infers;
-- on every log, given in chunks `ss`, the outputs are those that `φ` prescribes for the prefix
-  that the log denotes:
+The specification `verdict_spec L φ π` (theory `Log_Monitor_Correctness`) is a set of triples
+`(i, t, v)` of a time point, its timestamp, and a tuple `v` of values of the free variables of
+`φ`, in ascending order of the variables (the order in which a verdict lists them).
+`satisfactions σ φ` are the triples with `Formula.sat σ Map.empty (val … v) i φ` on the trace `σ`.
+The specification is defined with the monitor's progress, but these theorems characterize it
+without:
+
+- `verdict_spec_mono`: `π ≤ π' ⟹ verdict_spec L φ π ⊆ verdict_spec L φ π'`;
+- `verdict_spec_sound`: a verdict for `π` is a satisfaction on every well-typed trace that
+  extends `π`; no other assumption is needed;
+- `verdict_spec_complete`: if the intervals of the future operators of `φ` are bounded, every
+  satisfaction on a well-typed trace is a verdict for some prefix of it.
+  So, in the limit, the verdicts are exactly the satisfactions (`verdict_spec_limit`).
+
+The program reads bytes. `read_prefix conf pf L φ s` is the trace prefix that the bytes `s` read
+so far denote, and `whole_prefix conf pf L φ fin s` the one that a whole log denotes, where `fin`
+is the timestamp of the time point added at the end; both are `None` if the bytes denote none.
+Every such prefix begins a well-typed trace (`read_prefix_extends`), so soundness is never
+vacuous. `vresult` is `None` if the outputs contain an error, and otherwise their verdicts.
+`represents conf pf L φ cf z s π` says that the monitor's state `z` represents the bytes `s`,
+which denote `π`.
+
+- `verimon_start`: if the program starts the monitor on the contents of the formula file and
+  the signature file (`cli_start prog args pf ftext stext = Run …`), the files denote a
+  signature `L` and a formula `φ` (`monitored conf pf ftext stext = Some (L, φ)`: the parsed
+  formula, its negation with `-negate`, converted, with the types that the type checker
+  infers), `φ` is well typed, its future operators are bounded, the initial state
+  represents the empty log, and `fin` is `last_ts conf ftext` (see below).
+- `represents_read_prefix`: if a state represents `s` and `π`, then `π` is the prefix that `s`
+  denotes: `read_prefix conf pf L φ s = Some π`.
+- `verimon_chunk`: in a state that represents `s` and `π`, the outputs of a chunk `c` are
 
   ```
-  vresult (vrun cf fin z ss) = map_option (verdict_spec L φ)
-    (log_prefix (keep_spec (c_filter conf) φ L) (sf pf) L fin (concat (map Rep_bytes ss)))
+  vresult outs = map_option (λπ'. verdict_spec L φ π' - verdict_spec L φ π)
+    (read_prefix conf pf L φ (s @ Rep_bytes c))
   ```
 
-  `vresult` is `None` if the outputs contain an error and otherwise their verdicts. So the run
-  reports an error exactly when the log denotes no prefix, and on a log that denotes a prefix
-  `π` the verdicts are exactly `verdict_spec L φ π`: the time points `i` below the progress on
-  `π`, with their timestamps, and the tuples `v` of values of the free variables of `φ`, in
-  ascending order of the variables (the order in which a verdict lists them), such that
-  `Formula.sat σ Map.empty (val … v) i φ` holds on every well-typed trace `σ` that extends `π`.
-  The verdicts are compared as the monitor outputs them, without a conversion.
+  so they contain an error exactly if the longer input denotes no prefix, and otherwise they
+  are exactly the verdicts that the longer prefix `π'` adds; the next state represents `π'`.
+- `verimon_end`: the end of the log outputs, in the same way, the verdicts that the prefix
+  of the whole log adds.
+- `verimon_whole_log`: from the initial state, all outputs together are therefore
+  `verdict_spec L φ` of the prefix that the log denotes, however the log is split into chunks.
+- `verimon_increasing`: whatever the log, the time points of the verdicts output strictly
+  increase, so each time point is output at most once, in order, also within a chunk.
+- `verimon_starts`: conversely, the program starts on every formula that converts, type checks
+  and is monitorable, already before any rewriting, if the command line asks for monitoring
+  and MonPoly's checks of the input pass. The compiler to the executable monitor covers all
+  monitorable formulas (`eminit_verimon_nofail` in `Exec_Compiler_Total`).
+
+Two things delay a verdict. The entry of a time point is read when a `;`, the next `@` or
+`>`, or the end of the log follows (`read_prefix_prompt` states this for an `@` on the next
+line). And a verdict is output when the progress of the formula passes its time point. The
+progress depends on the timestamps, not on the events: the verdicts of `P(x) AND
+EVENTUALLY[0,5] R()` at a time point wait for a time point more than 5 later, also if `R()`
+holds at once. No theorem states that a verdict comes at the earliest possible moment.
+
+If the formula has a future operator, `fin` is `Some (2^64)`, and `None` otherwise or with
+`-nonewlastts` (`last_ts`, by `verimon_start`). The added time point has no events and is a
+part of the prefix that the theorems are about, so it takes part in the verdicts of the
+others (`NOT NEXT R()` holds at the last time point of the log) and can have verdicts
+itself, which are printed with the timestamp `MaxTS`. Without it, the time points whose
+windows the log does not complete have no verdicts.
 
 The log is read without the events that the monitor skips (`keep_spec`): those of declared
 predicates that do not occur in the formula, and none with `-nofilterrel`. A malformed event of
 such a predicate is not an error. The verdicts do not depend on the skipped events
-(`verimon_correct_log`): if the whole log denotes a prefix `π`, they are `verdict_spec L φ π`.
+(`whole_prefix_verdicts`).
+
+The earlier forms of the theorems (`verimon_correct`, `verimon_correct_log`,
+`verimon_correct_online`, `verimon_correct_chunk`, `verimon_correct_end`) are stated directly for
+`verdict_spec` and the parsers.
 
 `monitored_Some_iff` characterizes `monitored` by the grammars: the formula file is lexed into
 tokens that the grammar of MonPoly's formulas derives (`mfodl_Formula`), and the signature file
 into tokens that the grammar of signatures derives (`sig_lang`).
-
-`CLI_Correctness.verimon_correct_online` states the same online, as the driver runs the
-monitor: after the chunks `ss` read so far,
-
-```
-vresult (fst (vfeed_chunks cf ss z)) = map_option (verdict_spec L φ)
-  (stream_prefix (keep_spec (c_filter conf) φ L) (sf pf) L (concat (map Rep_bytes ss)))
-```
-
-so the outputs so far contain an error exactly when the bytes read so far denote no prefix, and
-otherwise their verdicts are exactly those of the prefix `π` that these bytes denote. Since the
-outputs of a further chunk are appended, it outputs an error if the bytes then no longer denote
-a prefix, and otherwise the verdicts `verdict_spec L φ π' - verdict_spec L φ π` that the longer
-prefix `π'` adds (`verimon_correct_chunk`), and so does the end of the log, for the prefix that
-the whole log denotes (`verimon_correct_end`). Every verdict is thus output as soon as the
-bytes that determine it have been read, and not again by a later chunk.
 
 Within a chunk, the time points read are evaluated in one step of the monitor (`vitemsb`; one
 step per time point with `-verbose`, which reports each). The theorems hold for both: the
 verdicts are the same, only grouped differently (`vitemsb_ok` in `Log_Monitor_Correctness`,
 `egood_vrunb` in `Log_Monitor_Online` for the invariant between chunks).
 
-`CLI_Correctness.verimon_increasing` (`vrun_increasing` in `Log_Monitor_Online`): whatever the
-log, the time points of the verdicts output strictly increase, so each time point is output at
-most once, in order, also within a chunk.
-
 The types matter for aggregations (an aggregation's type annotation decides,
 for example, whether `SUM` is an integer or a floating point sum), so `φ` carries
 the inferred types.
 
-Not covered: the driver's printing of the verdicts (`verdict_out`), the
-location of errors in the log, what is output after the first error, and the four functions that `CLI_Export` implements in OCaml (strings of
-characters as byte strings, decimal representation of integers, and the test
-whether a string is quoted).
+Not covered by the theorems, and hence trusted:
+
+- the conversion of the parsed formula to the core syntax (`postprocess`, `conv_formula`): it
+  occurs in the definition of `monitored`, and no theorem relates its result to a semantics of
+  the parse tree (what is proved about it is listed under `Surface_Conversion` above);
+- the parsing of the options (`parse_command`), and MonPoly's checks of the input
+  (`input_error`), which only decide whether the monitor starts;
+- the texts: the order of the tuples (`rows_of`), the verdicts as text (`verdict_out`; proved is
+  only that `verdict_fold`, which the driver uses, gives the same text), the names and the number of
+  the columns, and the messages;
+- the driver, which is not generated: its loop, which with `-stop_at_first_viol` ends the
+  run at the first time point with a verdict, so that the rest is not output, the location
+  of errors in the log, and the search for the outputs before the first error of a chunk
+  (`first_error` in `src/verimon.ml`, which runs the monitor on parts of the chunk again).
+  The theorems say of a chunk with an error only that there is one, and nothing about what
+  follows it with `-ignore_parse_errors`;
+- the reading of floating-point numbers, the parameter `pf`, about which nothing is assumed;
+- the code printings, among them the four functions that `CLI_Export` implements in OCaml (strings
+  of characters as byte strings, decimal representation of integers, and the test whether a string
+  is quoted), Isabelle's code generator, the OCaml compiler and the libraries.
 
 ## Building
 
@@ -185,9 +232,11 @@ In detail:
   `thys/MFODL_Parser/README.md`), and reports a rejection with its own message.
 - MonPoly's checks of the input formula (`Rewriting.check_wff` and
   `check_syntax`) are done with MonPoly's messages for intervals, unbounded
-  future operators and undeclared predicates; the checks of `LET` and of
-  aggregations, whose messages print subformulas, and type errors are left to
-  the conversion and to the verified type checker.
+  future operators and undeclared predicates. The parser checks the variables of
+  aggregations, the conversion the parameters of definitions, and the verified
+  type checker the types, each with its own messages.
+- The parameters of `LET`, `LETPAST`, `LETREC` and `FRZ` must be distinct
+  variables and exactly the free variables of the definition's body.
 - `-check` and `-verbose` do not print the input or the analyzed formula.
 - `EQUIV` is `(φ IMPLIES ψ) AND (ψ IMPLIES φ)`; MonPoly's conversion without
   rewriting has `(φ IMPLIES ψ) AND (ψ IMPLIES ψ)`.

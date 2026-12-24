@@ -91,14 +91,22 @@
   $ echo '(r <- MIN x (F(x))) AND t = f2i(r)' > test29_10.mfotl
   $ verimon -sig test29.sig -formula test29_10.mfotl -log test29.log -verbose -nonewlastts
   The sequence of free variables is: (r,t)
-  Fatal error: exception Z.Overflow
-  [2]
+  At time point 0:
+  @0 (time point 0): ((inf,0))
+  At time point 1:
+  @0 (time point 1): ((7,7))
+  At time point 2:
+  @0 (time point 2): ((inf,0))
 
   $ echo '(r <- MAX x (F(x))) AND t = f2i(r)' > test29_11.mfotl
   $ verimon -sig test29.sig -formula test29_11.mfotl -log test29.log -verbose -nonewlastts
   The sequence of free variables is: (r,t)
-  Fatal error: exception Z.Overflow
-  [2]
+  At time point 0:
+  @0 (time point 0): ((-inf,0))
+  At time point 1:
+  @0 (time point 1): ((8,8))
+  At time point 2:
+  @0 (time point 2): ((-inf,0))
 
   $ echo '(r <- MED x (F(x))) AND t = f2i(r)' > test29_12.mfotl
   $ verimon -sig test29.sig -formula test29_12.mfotl -log test29.log -verbose -nonewlastts

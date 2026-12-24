@@ -8,6 +8,7 @@ session Monitor_Exec_Proof = Monitor_Impl_Proof +
   theories
     Good_Kernel_Calls
     Exec_Tables_Simulation
+    Multiway_Join_Correctness
     Exec_Since_Simulation
     Exec_Until_Simulation
     Closed_Left_Windows_Valid
@@ -30,5 +31,6 @@ session Monitor_Exec_Proof = Monitor_Impl_Proof +
     Release_Sharing_Correctness
     Closure_Linearization_Correctness
     Exec_Preparation_Correctness
+    Exec_Compiler_Total
     Log_Monitor_Correctness
     Log_Monitor_Online

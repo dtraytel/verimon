@@ -11,8 +11,10 @@ session Monitor_Exec = Monitor_Impl +
     Monitor_Data_Structures
     Log_Parser
   theories
+    Tail_Recursive_Code
     Short_Tuples
     Exec_Tables
+    Multiway_Join
     Exec_Since
     Exec_Until
     Closed_Left_Windows

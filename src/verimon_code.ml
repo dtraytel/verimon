@@ -771,9 +771,16 @@ let rec rbt_init x = ([], x);;
 
 let rec init _A xa = rbt_init (impl_ofa _A xa);;
 
-let rec filtera
-  p x1 = match p, x1 with p, [] -> []
-    | p, x :: xs -> (if p x then x :: filtera p xs else filtera p xs);;
+let rec filter_rev
+  p x1 ys = match p, x1, ys with p, [], ys -> ys
+    | p, x :: xs, ys -> filter_rev p xs (if p x then x :: ys else ys);;
+
+let rec rev_prepend x0 ys = match x0, ys with [], ys -> ys
+                      | x :: xs, ys -> rev_prepend xs (x :: ys);;
+
+let rec rev xs = rev_prepend xs [];;
+
+let rec filtera p xs = rev (filter_rev p xs []);;
 
 let rec collect _A
   p = (match cEnum _A with None -> Collect_set p
@@ -1093,6 +1100,8 @@ let rec foldc _A x xc = fold x (list_of_dlist _A xc);;
 
 let rec union _A = foldc _A (inserta _A);;
 
+let rec append xs ys = rev_prepend (rev xs) ys;;
+
 let rec id x = (fun xa -> xa) x;;
 
 let rec is_none = function None -> true
@@ -1160,21 +1169,22 @@ and rbtreeify_f
 
 let rec rbtreeify kvs = fst (rbtreeify_g (suc (size_lista kvs)) kvs);;
 
-let rec gen_entries
-  kvts x1 = match kvts, x1 with [], Empty -> []
-    | (kv, t) :: kvts, Empty -> kv :: gen_entries kvts t
-    | kvts, Branch (c, l, k, v, r) -> gen_entries (((k, v), r) :: kvts) l;;
+let rec entries_onto
+  x0 xs = match x0, xs with Empty, xs -> xs
+    | Branch (c, l, k, v, r), xs ->
+        entries_onto l ((k, v) :: entries_onto r xs);;
 
-let rec entries x = gen_entries [] x;;
+let rec entries t = entries_onto t [];;
 
 let rec filtere _A
   xb xc = Mapping_RBTa (rbtreeify (filtera xb (entries (impl_ofa _A xc))));;
 
-let rec map_filter
-  f x1 = match f, x1 with f, [] -> []
-    | f, x :: xs ->
-        (match f x with None -> map_filter f xs
-          | Some y -> y :: map_filter f xs);;
+let rec map_filter_rev
+  f x1 ys = match f, x1, ys with f, [], ys -> ys
+    | f, x :: xs, ys ->
+        map_filter_rev f xs (match f x with None -> ys | Some y -> y :: ys);;
+
+let rec map_filter g xs = rev (map_filter_rev g xs []);;
 
 let rec map_filter_comp_inter
   c f t1 t2 =
@@ -1390,7 +1400,7 @@ and sup_seta (_A1, _A2)
             failwith "union DList_set Set_Monad: ceq = None"
               (fun _ -> sup_seta (_A1, _A2) (DList_set dxs1) (Set_Monad ws))
           | Some _ -> DList_set (fold (inserta _A1) ws dxs1))
-    | Set_Monad xs, Set_Monad ys -> Set_Monad (xs @ ys)
+    | Set_Monad xs, Set_Monad ys -> Set_Monad (append xs ys)
     | b, Collect_set a -> Collect_set (fun x -> a x || member (_A1, _A2) x b)
     | Collect_set a, b -> Collect_set (fun x -> a x || member (_A1, _A2) x b);;
 
@@ -1576,7 +1586,7 @@ let rec quicksort_acc
 and quicksort_part
   less ac x lts eqs gts xa6 = match less, ac, x, lts, eqs, gts, xa6 with
     less, ac, x, lts, eqs, gts, [] ->
-      quicksort_acc less (eqs @ x :: quicksort_acc less ac gts) lts
+      quicksort_acc less (append eqs (x :: quicksort_acc less ac gts)) lts
     | less, ac, x, lts, eqs, gts, z :: zs ->
         (if less x z then quicksort_part less ac x lts eqs (z :: gts) zs
           else (if less z x then quicksort_part less ac x (z :: lts) eqs gts zs
@@ -1584,11 +1594,11 @@ and quicksort_part
 
 let rec quicksort less = quicksort_acc less [];;
 
-let rec gen_keys kts x1 = match kts, x1 with [], Empty -> []
-                   | (k, t) :: kts, Empty -> k :: gen_keys kts t
-                   | kts, Branch (c, l, k, v, r) -> gen_keys ((k, r) :: kts) l;;
+let rec keys_onto
+  x0 xs = match x0, xs with Empty, xs -> xs
+    | Branch (c, l, k, v, r), xs -> keys_onto l (k :: keys_onto r xs);;
 
-let rec keysa x = gen_keys [] x;;
+let rec keysa t = keys_onto t [];;
 
 let rec keysb _A xa = keysa (impl_ofa _A xa);;
 
@@ -2868,11 +2878,14 @@ let rec set_impl_proda _A _B
 let rec set_impl_prod _A _B =
   ({set_impl = set_impl_proda _A _B} : ('a * 'b) set_impl);;
 
-let rec mapa f x1 = match f, x1 with f, [] -> []
-               | f, x21 :: x22 -> f x21 :: mapa f x22;;
+let rec map_rev f x1 ys = match f, x1, ys with f, [], ys -> ys
+                  | f, x :: xs, ys -> map_rev f xs (f x :: ys);;
 
-let rec product x0 uu = match x0, uu with [], uu -> []
-                  | x :: xs, ys -> mapa (fun a -> (x, a)) ys @ product xs ys;;
+let rec mapa f xs = rev (map_rev f xs []);;
+
+let rec product
+  x0 uu = match x0, uu with [], uu -> []
+    | x :: xs, ys -> append (mapa (fun a -> (x, a)) ys) (product xs ys);;
 
 let rec cEnum_prod _A _B
   = (match cEnum _A with None -> None
@@ -3127,8 +3140,10 @@ type ('a, 'b, 'c, 'd, 'e, 'f) geformula = EFail | ERel of (event_data list) set
         (event_data list) set mbuf_t * nat mbuf_t
   | ENext of i * ('a, 'b, 'c, 'd, 'e, 'f) geformula * bool * nat mbuf_t |
   EAnds of
-    ejoin_plan list * ejoin_plan list *
-      ('a, 'b, 'c, 'd, 'e, 'f) geformula list * 'b
+    (((bool list) list) list *
+      (((nat * ((nat * (ejoin_plan * bool list)) list) list) list) list *
+        (nat * ((nat * (ejoin_plan * bool list)) list) list) list)) *
+      ejoin_plan list * ('a, 'b, 'c, 'd, 'e, 'f) geformula list * 'b
   | ESince of
       unit args_ext * ('a, 'b, 'c, 'd, 'e, 'f) geformula *
         ('a, 'b, 'c, 'd, 'e, 'f) geformula *
@@ -3355,8 +3370,7 @@ let rec size_geformulaa
                (size_geformulaa x306))
              (suc zero_nata);;
 
-let rec foldr f x1 = match f, x1 with f, [] -> id
-                | f, x :: xs -> comp (f x) (foldr f xs);;
+let rec foldr h xs = fold h (rev_prepend xs []);;
 
 let rec nat_sum_list xs = foldr plus_nata xs zero_nata;;
 
@@ -8898,9 +8912,11 @@ let rec hashcode_integer
   i = (let ia = Z.logand i hc_mask in
         Z.to_int32 (if Z.leq hc_half ia then Z.sub ia hc_wrap else ia));;
 
-let rec hashcode_double
-  x = (if FloatUtil.isnan x || FloatUtil.isinfinite x then Int32.zero
-        else hashcode_integer (Z.of_float x));;
+let rec integer_of_double
+  x = (if FloatUtil.isnan x || FloatUtil.isinfinite x then Z.zero
+        else Z.of_float x);;
+
+let rec hashcode_double x = hashcode_integer (integer_of_double x);;
 
 let rec hashcode_event_data
   = function EInt i -> hashcode_integer i
@@ -8954,8 +8970,9 @@ let rec equal_wf_wbt (_A1, _A2)
     equal_tree (equal_prod _A1 equal_nat) (rep_wf_wbt _A2 xa)
       (rep_wf_wbt _A2 xc);;
 
-let rec inorder = function Leaf -> []
-                  | Node (l, (a, uu), r) -> inorder l @ a :: inorder r;;
+let rec inorder
+  = function Leaf -> []
+    | Node (l, (a, uu), r) -> append (inorder l) (a :: inorder r);;
 
 let rec tree_inorder _A xa = inorder (rep_wf_wbt _A xa);;
 
@@ -9363,16 +9380,21 @@ let rec nth
   (x :: xs) n =
     (if equal_nata n zero_nata then x else nth xs (minus_nata n one_nata));;
 
-let rec rev_prepend x0 ys = match x0, ys with [], ys -> ys
-                      | x :: xs, ys -> rev_prepend xs (x :: ys);;
+let rec upt_onto
+  i j ys =
+    (if less_nat i j
+      then upt_onto i (minus_nata j one_nata) (minus_nata j one_nata :: ys)
+      else ys);;
 
-let rec rev xs = rev_prepend xs [];;
+let rec upt i j = upt_onto i j [];;
 
-let rec upt i j = (if less_nat i j then i :: upt (suc i) j else []);;
+let rec zip_rev
+  xs ys zs = match xs, ys, zs with
+    x :: xs, y :: ys, zs -> zip_rev xs ys ((x, y) :: zs)
+    | [], ys, zs -> zs
+    | xs, [], zs -> zs;;
 
-let rec zip xs ys = match xs, ys with [], ys -> []
-              | xs, [] -> []
-              | x :: xs, y :: ys -> (x, y) :: zip xs ys;;
+let rec zip xs zs = rev (zip_rev xs zs []);;
 
 let rec rBT_Impl_rbt_all
   p x1 = match p, x1 with p, Empty -> true
@@ -9452,13 +9474,15 @@ let rec find uu x1 = match uu, x1 with uu, [] -> None
 let rec last (x :: xs) = (if null xs then x else last xs);;
 
 let rec maps f x1 = match f, x1 with f, [] -> []
-               | f, x :: xs -> f x @ maps f xs;;
+               | f, x :: xs -> append (f x) (maps f xs);;
 
-let rec take
-  n x1 = match n, x1 with n, [] -> []
-    | n, x :: xs ->
-        (if equal_nata n zero_nata then []
-          else x :: take (minus_nata n one_nata) xs);;
+let rec take_rev
+  n x1 ys = match n, x1, ys with n, [], ys -> ys
+    | n, x :: xs, ys ->
+        (if equal_nata n zero_nata then ys
+          else take_rev (minus_nata n one_nata) xs (x :: ys));;
+
+let rec take n xs = rev (take_rev n xs []);;
 
 let rec fun_upda equal f aa b a = (if equal aa a then b else f a);;
 
@@ -9864,7 +9888,7 @@ let rec membera _A x0 y = match x0, y with [], y -> false
                      | x :: xs, y -> eq _A x y || membera _A xs y;;
 
 let rec cols_union
-  xs ys = xs @ filtera (fun y -> not (membera equal_nat xs y)) ys;;
+  xs ys = append xs (filtera (fun y -> not (membera equal_nat xs y)) ys);;
 
 let rec fv_regex_list
   f x1 = match f, x1 with f, Skip n -> []
@@ -10094,9 +10118,12 @@ let rec eq_stat
     gmin (if equal_trma t1 (Var x) then tstat a t2 else GNone)
       (if equal_trma t2 (Var x) then tstat a t1 else GNone);;
 
-let rec replicate
-  n x = (if equal_nata n zero_nata then []
-          else x :: replicate (minus_nata n one_nata) x);;
+let rec replicate_onto
+  n x ys =
+    (if equal_nata n zero_nata then ys
+      else replicate_onto (minus_nata n one_nata) x (x :: ys));;
+
+let rec replicate n x = replicate_onto n x [];;
 
 let rec memR x = fst (snd (rep_I x));;
 
@@ -10336,14 +10363,14 @@ let rec join1 _A
             (set (ceq_nat, ccompare_nat, set_impl_nat) cs)
             (set (ceq_nat, ccompare_nat, set_impl_nat) ds))
           (fun c -> eq _A (tup_get cs x c) (tup_get ds y c))
-      then Some (x @ restrict
-                       (filtera
-                         (fun d ->
-                           not (nat_member d
-                                 (set (ceq_nat, ccompare_nat, set_impl_nat)
-                                   cs)))
-                         ds)
-                       ds y)
+      then Some (append x
+                  (restrict
+                    (filtera
+                      (fun d ->
+                        not (nat_member d
+                              (set (ceq_nat, ccompare_nat, set_impl_nat) cs)))
+                      ds)
+                    ds y))
       else None);;
 
 let rec join (_A1, _A2, _A3)
@@ -10431,15 +10458,16 @@ let rec between s x1 = match s, x1 with s, [] -> []
 
 let nl : char list = ['\010'];;
 
-let rec concat xss = foldr (fun a b -> a @ b) xss [];;
+let rec concat xss = foldr append xss [];;
 
 let rec fv_text
-  vs = ['\084'; '\104'; '\101'; '\032'; '\115'; '\101'; '\113'; '\117'; '\101';
-         '\110'; '\099'; '\101'; '\032'; '\111'; '\102'; '\032'; '\102'; '\114';
-         '\101'; '\101'; '\032'; '\118'; '\097'; '\114'; '\105'; '\097'; '\098';
-         '\108'; '\101'; '\115'; '\032'; '\105'; '\115'; '\058'; '\032';
-         '\040'] @
-         concat (between ['\044'] vs) @ ['\041'] @ nl;;
+  vs = append
+         ['\084'; '\104'; '\101'; '\032'; '\115'; '\101'; '\113'; '\117';
+           '\101'; '\110'; '\099'; '\101'; '\032'; '\111'; '\102'; '\032';
+           '\102'; '\114'; '\101'; '\101'; '\032'; '\118'; '\097'; '\114';
+           '\105'; '\097'; '\098'; '\108'; '\101'; '\115'; '\032'; '\105';
+           '\115'; '\058'; '\032'; '\040']
+         (append (concat (between ['\044'] vs)) (append ['\041'] nl));;
 
 let rec less_int k l = Z.lt (integer_of_int k) (integer_of_int l);;
 
@@ -10528,54 +10556,56 @@ let rec escaped_char
 let rec escaped s = maps escaped_char s;;
 
 let rec unsupported
-  msg = ['\070'; '\097'; '\116'; '\097'; '\108'; '\032'; '\101'; '\114'; '\114';
-          '\111'; '\114'; '\058'; '\032'; '\101'; '\120'; '\099'; '\101';
-          '\112'; '\116'; '\105'; '\111'; '\110'; '\032'; '\076'; '\105';
-          '\098'; '\109'; '\111'; '\110'; '\112'; '\111'; '\108'; '\121';
-          '\046'; '\086'; '\101'; '\114'; '\105'; '\102'; '\105'; '\101';
-          '\100'; '\095'; '\097'; '\100'; '\097'; '\112'; '\116'; '\101';
-          '\114'; '\046'; '\085'; '\110'; '\115'; '\117'; '\112'; '\112';
-          '\111'; '\114'; '\116'; '\101'; '\100'; '\070'; '\114'; '\097';
-          '\103'; '\109'; '\101'; '\110'; '\116'; '\040'] @
-          '\034' :: escaped msg @ ['\034'; '\041'];;
+  msg = append
+          ['\070'; '\097'; '\116'; '\097'; '\108'; '\032'; '\101'; '\114';
+            '\114'; '\111'; '\114'; '\058'; '\032'; '\101'; '\120'; '\099';
+            '\101'; '\112'; '\116'; '\105'; '\111'; '\110'; '\032'; '\076';
+            '\105'; '\098'; '\109'; '\111'; '\110'; '\112'; '\111'; '\108';
+            '\121'; '\046'; '\086'; '\101'; '\114'; '\105'; '\102'; '\105';
+            '\101'; '\100'; '\095'; '\097'; '\100'; '\097'; '\112'; '\116';
+            '\101'; '\114'; '\046'; '\085'; '\110'; '\115'; '\117'; '\112';
+            '\112'; '\111'; '\114'; '\116'; '\101'; '\100'; '\070'; '\114';
+            '\097'; '\103'; '\109'; '\101'; '\110'; '\116'; '\040']
+          ('\034' :: append (escaped msg) ['\034'; '\041']);;
 
-let rec regex_list f x1 = match f, x1 with f, Skip n -> []
-                     | f, Test phi -> f phi
-                     | f, Plusa (r, s) -> regex_list f r @ regex_list f s
-                     | f, Times (r, s) -> regex_list f r @ regex_list f s
-                     | f, Star r -> regex_list f r;;
+let rec regex_list
+  f x1 = match f, x1 with f, Skip n -> []
+    | f, Test phi -> f phi
+    | f, Plusa (r, s) -> append (regex_list f r) (regex_list f s)
+    | f, Times (r, s) -> append (regex_list f r) (regex_list f s)
+    | f, Star r -> regex_list f r;;
 
 let rec free_preds
   = function Pred (e, ts) -> [(e, size_lista ts)]
     | Let (p, phi, psi) ->
-        free_preds phi @
-          filtera
+        append (free_preds phi)
+          (filtera
             (fun x -> not (equal_proda equal_string8 equal_nat x (p, nfv phi)))
-            (free_preds psi)
+            (free_preds psi))
     | Frz (p, phi, psi) ->
-        free_preds phi @
-          filtera
+        append (free_preds phi)
+          (filtera
             (fun x -> not (equal_proda equal_string8 equal_nat x (p, nfv phi)))
-            (free_preds psi)
+            (free_preds psi))
     | LetPast (p, phi, psi) ->
         filtera
           (fun x -> not (equal_proda equal_string8 equal_nat x (p, nfv phi)))
-          (free_preds phi @ free_preds psi)
+          (append (free_preds phi) (free_preds psi))
     | Eq (t1, t2) -> []
     | Less (t1, t2) -> []
     | LessEq (t1, t2) -> []
     | Neg phi -> free_preds phi
-    | Or (phi, psi) -> free_preds phi @ free_preds psi
-    | And (phi, psi) -> free_preds phi @ free_preds psi
+    | Or (phi, psi) -> append (free_preds phi) (free_preds psi)
+    | And (phi, psi) -> append (free_preds phi) (free_preds psi)
     | Ands phi_s -> maps free_preds phi_s
     | Exists (t, phi) -> free_preds phi
     | Agg (y, omega, tys, f, phi) -> free_preds phi
     | Prev (i, phi) -> free_preds phi
     | Next (i, phi) -> free_preds phi
-    | Since (phi, i, psi) -> free_preds phi @ free_preds psi
-    | Until (phi, i, psi) -> free_preds phi @ free_preds psi
-    | Trigger (phi, i, psi) -> free_preds phi @ free_preds psi
-    | Release (phi, i, psi) -> free_preds phi @ free_preds psi
+    | Since (phi, i, psi) -> append (free_preds phi) (free_preds psi)
+    | Until (phi, i, psi) -> append (free_preds phi) (free_preds psi)
+    | Trigger (phi, i, psi) -> append (free_preds phi) (free_preds psi)
+    | Release (phi, i, psi) -> append (free_preds phi) (free_preds psi)
     | MatchF (i, r) -> regex_list free_preds r
     | MatchP (i, r) -> regex_list free_preds r
     | TP t -> []
@@ -10583,7 +10613,7 @@ let rec free_preds
     | LetRec (p, phi, psi) ->
         filtera
           (fun x -> not (equal_proda equal_string8 equal_nat x (p, nfv phi)))
-          (free_preds phi @ free_preds psi);;
+          (append (free_preds phi) (free_preds psi));;
 
 let rec ty_of_sty = function SInt -> TInt
                     | SStr -> TString
@@ -10703,33 +10733,37 @@ let rec string_of_bytes
         (upt zero_nata (nat_of_integer ((Z.of_int (String.length b)))));;
 
 let rec fatal_failure
-  msg = ['\070'; '\097'; '\116'; '\097'; '\108'; '\032'; '\101'; '\114'; '\114';
-          '\111'; '\114'; '\058'; '\032'; '\101'; '\120'; '\099'; '\101';
-          '\112'; '\116'; '\105'; '\111'; '\110'; '\032'; '\070'; '\097';
-          '\105'; '\108'; '\117'; '\114'; '\101'; '\040'] @
-          '\034' :: escaped msg @ ['\034'; '\041'];;
+  msg = append
+          ['\070'; '\097'; '\116'; '\097'; '\108'; '\032'; '\101'; '\114';
+            '\114'; '\111'; '\114'; '\058'; '\032'; '\101'; '\120'; '\099';
+            '\101'; '\112'; '\116'; '\105'; '\111'; '\110'; '\032'; '\070';
+            '\097'; '\105'; '\108'; '\117'; '\114'; '\101'; '\040']
+          ('\034' :: append (escaped msg) ['\034'; '\041']);;
 
 let rec sig_error_msg
   e = fatal_failure
         (match e
           with SE_PARSE a ->
-            ['\069'; '\114'; '\114'; '\111'; '\114'; '\032'; '\119'; '\104';
-              '\105'; '\108'; '\101'; '\032'; '\112'; '\097'; '\114'; '\115';
-              '\105'; '\110'; '\103'; '\032'; '\115'; '\105'; '\103'; '\110';
-              '\097'; '\116'; '\117'; '\114'; '\101'; '\058'; '\032'] @
+            append
+              ['\069'; '\114'; '\114'; '\111'; '\114'; '\032'; '\119'; '\104';
+                '\105'; '\108'; '\101'; '\032'; '\112'; '\097'; '\114'; '\115';
+                '\105'; '\110'; '\103'; '\032'; '\115'; '\105'; '\103'; '\110';
+                '\097'; '\116'; '\117'; '\114'; '\101'; '\058'; '\032']
               a
           | SE_TWICE p ->
-            ['\091'; '\068'; '\098'; '\046'; '\097'; '\100'; '\100'; '\095';
-              '\112'; '\114'; '\101'; '\100'; '\105'; '\099'; '\097'; '\116';
-              '\101'; '\093'; '\032'; '\080'; '\114'; '\101'; '\100'; '\105';
-              '\099'; '\097'; '\116'; '\101'; '\032'] @
-              p @ ['\032'; '\119'; '\097'; '\115'; '\032'; '\100'; '\101';
-                    '\102'; '\105'; '\110'; '\101'; '\100'; '\032'; '\109';
-                    '\111'; '\114'; '\101'; '\032'; '\116'; '\104'; '\097';
-                    '\110'; '\032'; '\111'; '\110'; '\099'; '\101'; '\032';
-                    '\105'; '\110'; '\032'; '\116'; '\104'; '\101'; '\032';
-                    '\115'; '\105'; '\103'; '\110'; '\097'; '\116'; '\117';
-                    '\114'; '\101'; '\046']
+            append
+              ['\091'; '\068'; '\098'; '\046'; '\097'; '\100'; '\100'; '\095';
+                '\112'; '\114'; '\101'; '\100'; '\105'; '\099'; '\097'; '\116';
+                '\101'; '\093'; '\032'; '\080'; '\114'; '\101'; '\100'; '\105';
+                '\099'; '\097'; '\116'; '\101'; '\032']
+              (append p
+                ['\032'; '\119'; '\097'; '\115'; '\032'; '\100'; '\101'; '\102';
+                  '\105'; '\110'; '\101'; '\100'; '\032'; '\109'; '\111';
+                  '\114'; '\101'; '\032'; '\116'; '\104'; '\097'; '\110';
+                  '\032'; '\111'; '\110'; '\099'; '\101'; '\032'; '\105';
+                  '\110'; '\032'; '\116'; '\104'; '\101'; '\032'; '\115';
+                  '\105'; '\103'; '\110'; '\097'; '\116'; '\117'; '\114';
+                  '\101'; '\046'])
           | SE_INTERNAL ->
             ['\091'; '\076'; '\111'; '\103'; '\095'; '\112'; '\097'; '\114';
               '\115'; '\101'; '\114'; '\046'; '\099'; '\111'; '\110'; '\118';
@@ -11179,7 +11213,7 @@ let rec equal_trmb
 let rec digits_of_nat
   n = (if less_nat n (Nat (Z.of_int 10))
         then [char_of_nat (plus_nata (Nat (Z.of_int 48)) n)]
-        else digits_of_nat (divide_nat n (Nat (Z.of_int 10))) @
+        else append (digits_of_nat (divide_nat n (Nat (Z.of_int 10))))
                [char_of_nat
                   (plus_nata (Nat (Z.of_int 48))
                     (modulo_nat n (Nat (Z.of_int 10))))]);;
@@ -11354,11 +11388,11 @@ let rec tvars = function TVar v -> [v]
                 | TR2s t -> tvars t
                 | TS2r t -> tvars t
                 | TUMinus t -> tvars t
-                | TPlus (t, u) -> tvars t @ tvars u
-                | TMinus (t, u) -> tvars t @ tvars u
-                | TMult (t, u) -> tvars t @ tvars u
-                | TDiv (t, u) -> tvars t @ tvars u
-                | TMod (t, u) -> tvars t @ tvars u;;
+                | TPlus (t, u) -> append (tvars t) (tvars u)
+                | TMinus (t, u) -> append (tvars t) (tvars u)
+                | TMult (t, u) -> append (tvars t) (tvars u)
+                | TDiv (t, u) -> append (tvars t) (tvars u)
+                | TMod (t, u) -> append (tvars t) (tvars u);;
 
 let rec pvars
   p = maps (fun a ->
@@ -11372,21 +11406,22 @@ let rec pvars
         (snd p);;
 
 let rec fv_f
-  = function FEqual (t, u) -> tvars t @ tvars u
-    | FLess (t, u) -> tvars t @ tvars u
-    | FLessEq (t, u) -> tvars t @ tvars u
-    | FSubstring (t, u) -> tvars t @ tvars u
-    | FMatches (t, u, ts) -> tvars t @ tvars u @ maps tvars (map_filter id ts)
+  = function FEqual (t, u) -> append (tvars t) (tvars u)
+    | FLess (t, u) -> append (tvars t) (tvars u)
+    | FLessEq (t, u) -> append (tvars t) (tvars u)
+    | FSubstring (t, u) -> append (tvars t) (tvars u)
+    | FMatches (t, u, ts) ->
+        append (tvars t) (append (tvars u) (maps tvars (map_filter id ts)))
     | FPred p -> pvars p
     | FLet (uu, uv, g) -> fv_f g
     | FLetPast (uw, ux, g) -> fv_f g
     | FLetRec (uy, uz, g) -> fv_f g
     | FFrz (va, vb, g) -> fv_f g
     | FNeg f -> fv_f f
-    | FAnd (f, g) -> fv_f f @ fv_f g
-    | FOr (f, g) -> fv_f f @ fv_f g
-    | FImplies (f, g) -> fv_f f @ fv_f g
-    | FEquiv (f, g) -> fv_f f @ fv_f g
+    | FAnd (f, g) -> append (fv_f f) (fv_f g)
+    | FOr (f, g) -> append (fv_f f) (fv_f g)
+    | FImplies (f, g) -> append (fv_f f) (fv_f g)
+    | FEquiv (f, g) -> append (fv_f f) (fv_f g)
     | FExists (vs, f) ->
         filtera (fun v -> not (membera (equal_list equal_char) vs v)) (fv_f f)
     | FForAll (vs, f) ->
@@ -11398,16 +11433,16 @@ let rec fv_f
     | FOnce (vi, f) -> fv_f f
     | FAlways (vj, f) -> fv_f f
     | FPastAlways (vk, f) -> fv_f f
-    | FSince (vl, f, g) -> fv_f f @ fv_f g
-    | FTrigger (vm, f, g) -> fv_f f @ fv_f g
-    | FUntil (vn, f, g) -> fv_f f @ fv_f g
-    | FRelease (vo, f, g) -> fv_f f @ fv_f g
+    | FSince (vl, f, g) -> append (fv_f f) (fv_f g)
+    | FTrigger (vm, f, g) -> append (fv_f f) (fv_f g)
+    | FUntil (vn, f, g) -> append (fv_f f) (fv_f g)
+    | FRelease (vo, f, g) -> append (fv_f f) (fv_f g)
     | FFrex (vp, r) -> fv_r r
     | FPrex (vq, r) -> fv_r r
 and fv_r = function RSkip vr -> []
            | RTest f -> fv_f f
-           | RConcat (r, s) -> fv_r r @ fv_r s
-           | RPlus (r, s) -> fv_r r @ fv_r s
+           | RConcat (r, s) -> append (fv_r r) (fv_r s)
+           | RPlus (r, s) -> append (fv_r r) (fv_r s)
            | RStar r -> fv_r r;;
 
 let rec superset _A xs = list_all (membera _A xs);;
@@ -11482,7 +11517,7 @@ let rec mfodl_dec_VarList1
                            then (match c_3
                                   with Leafa dz_VarList1b ->
                                     (if equal_mtoka (toka dz_VarList1b) NAME
-                                      then Some (dz_VarList1 @
+                                      then Some (append dz_VarList1
           [lexeme dz_VarList1b])
                                       else None)
                                   | Nodea (_, _) -> None)
@@ -12221,7 +12256,7 @@ let rec mfodl_dec_OptTerms
                          (if equal_mtoka (toka dz_OptTermsa) COM
                            then binda (mfodl_dec_OptTerm c_3)
                                   (fun dz_OptTermsb ->
-                                    Some (dz_OptTerms @ [dz_OptTermsb]))
+                                    Some (append dz_OptTerms [dz_OptTermsb]))
                            else None)
                        | Nodea (_, _) -> None))
                | _ :: _ :: _ :: _ :: _ -> None)
@@ -53225,7 +53260,7 @@ let rec sort_key _B
            part _B f
              (f (nth xs (divide_nat (size_lista xs) (Nat (Z.of_int 2))))) xs
            in
-          sort_key _B f lts @ eqs @ sort_key _B f gts));;
+          append (sort_key _B f lts) (append eqs (sort_key _B f gts))));;
 
 let rec ed_max_nat a b = (if less_eq_nat a b then b else a);;
 
@@ -53248,7 +53283,7 @@ let rec cp_clip
 
 let rec cp_norm p = cp_merge (sort_key linorder_nat fst (cp_clip p));;
 
-let rec cp_disj p q = cp_norm (p @ q);;
+let rec cp_disj p q = cp_norm (append p q);;
 
 let str_start : (nat * nat) list
   = cp_disj letter (cp_disj digit [(Nat (Z.of_int 95), Nat (Z.of_int 95))]);;
@@ -53264,7 +53299,7 @@ let str_char : (nat * nat) list
 let rec cp_compl_from
   c x1 = match c, x1 with c, [] -> [(c, Nat (Z.of_int 1114111))]
     | c, (l, h) :: p ->
-        (if less_nat c l then [(c, minus_nata l one_nata)] else []) @
+        append (if less_nat c l then [(c, minus_nata l one_nata)] else [])
           (if less_nat h (Nat (Z.of_int 1114111)) then cp_compl_from (suc h) p
             else []);;
 
@@ -54390,7 +54425,8 @@ let rec drive
                         drive r sp is_newline sta (advance_list is_newline p q)
                           (drop (size_lista p) (c :: v))
                         in
-                       (match k with None -> (Lexed (p @ h, ts), (ra, st_f))
+                       (match k
+                         with None -> (Lexed (append p h, ts), (ra, st_f))
                          | Some ka ->
                            (Lexed ([], Token_ext
  (ka, span_at q p, Lex_token_ext (h, ())) ::
@@ -54479,15 +54515,15 @@ let rec lex_init
 let rec lex_step
   c x1 = match c, x1 with c, L_INIT -> lex_init c
     | c, L_SIMPLE s ->
-        (if isSimpleChar c then Some ([], L_SIMPLE (s @ [c]))
+        (if isSimpleChar c then Some ([], L_SIMPLE (append s [c]))
           else (if ((c : char) = '\034') && equal_lista equal_char s ['\114']
                  then Some ([], L_QUOTED [])
                  else map_option (apfst (fun a -> T_STR s :: a)) (lex_init c)))
     | c, L_QUOTED s ->
         (if ((c : char) = '\034') then Some ([T_STR s], L_INIT)
-          else (if ((c : char) = '\092') then Some ([], L_ESCAPE (s @ [c]))
-                 else Some ([], L_QUOTED (s @ [c]))))
-    | c, L_ESCAPE s -> Some ([], L_QUOTED (s @ [c]))
+          else (if ((c : char) = '\092') then Some ([], L_ESCAPE (append s [c]))
+                 else Some ([], L_QUOTED (append s [c]))))
+    | c, L_ESCAPE s -> Some ([], L_QUOTED (append s [c]))
     | c, L_COMMENT ->
         (if isLineCommentEnd c then Some ([], L_INIT)
           else Some ([], L_COMMENT));;
@@ -54496,7 +54532,7 @@ let rec lex_upto
   x0 l = match x0, l with [], l -> []
     | c :: s, l ->
         (match lex_step c l with None -> pend_toks l
-          | Some (ts, la) -> ts @ lex_upto s la);;
+          | Some (ts, la) -> append ts (lex_upto s la));;
 
 let rec lex_finish = function L_INIT -> Some []
                      | L_SIMPLE s -> Some [T_STR s]
@@ -54508,17 +54544,17 @@ let rec lex_run
   x0 l = match x0, l with [], l -> Some ([], l)
     | c :: s, l ->
         (match lex_step c l with None -> None
-          | Some (ts, la) ->
-            map_option (apfst (fun a -> ts @ a)) (lex_run s la));;
+          | Some (ts, la) -> map_option (apfst (append ts)) (lex_run s la));;
 
 let rec sig_tokens
   s = (match lex_run s L_INIT
-        with None -> mapa (fun a -> STok a) (lex_upto s L_INIT) @ [SErr]
+        with None -> append (mapa (fun a -> STok a) (lex_upto s L_INIT)) [SErr]
         | Some (ts, l) ->
-          (match lex_finish l with None -> mapa (fun a -> STok a) ts @ [SErr]
-            | Some tsa -> mapa (fun a -> STok a) (ts @ tsa)));;
+          (match lex_finish l
+            with None -> append (mapa (fun a -> STok a) ts) [SErr]
+            | Some tsa -> mapa (fun a -> STok a) (append ts tsa)));;
 
-let rec squote s = '\039' :: s @ ['\039'];;
+let rec squote s = '\039' :: append s ['\039'];;
 
 let rec tok_str
   = function [] -> ['\060'; '\069'; '\079'; '\070'; '\062']
@@ -54531,57 +54567,58 @@ let rec tok_str
           | T_RANGLE -> squote ['\062'] | T_LBRACE -> squote ['\123']
           | T_RBRACE -> squote ['\125'] | T_COMMA -> squote ['\044']
           | T_SEMICOLON -> squote ['\059']
-          | T_STR s -> '\034' :: escaped s @ ['\034']);;
+          | T_STR s -> '\034' :: append (escaped s) ['\034']);;
 
 let rec expected
   what ts =
     SE_PARSE
-      (['\069'; '\120'; '\112'; '\101'; '\099'; '\116'; '\101'; '\100';
-         '\032'] @
-        what @
-          ['\032'; '\098'; '\117'; '\116'; '\032'; '\115'; '\097'; '\119';
-            '\032'] @
-            tok_str ts);;
+      (append
+        ['\069'; '\120'; '\112'; '\101'; '\099'; '\116'; '\101'; '\100'; '\032']
+        (append what
+          (append
+            ['\032'; '\098'; '\117'; '\116'; '\032'; '\115'; '\097'; '\119';
+              '\032']
+            (tok_str ts))));;
 
 let rec sig_more
   x0 acc = match x0, acc with
     [], acc ->
       Inl (expected
-            (squote ['\044'] @
-              ['\032'; '\111'; '\114'; '\032'] @ squote ['\041'])
+            (append (squote ['\044'])
+              (append ['\032'; '\111'; '\114'; '\032'] (squote ['\041'])))
             [])
     | t :: ts, acc ->
         (match t
           with STok T_AT ->
             Inl (expected
-                  (squote ['\044'] @
-                    ['\032'; '\111'; '\114'; '\032'] @ squote ['\041'])
+                  (append (squote ['\044'])
+                    (append ['\032'; '\111'; '\114'; '\032'] (squote ['\041'])))
                   (t :: ts))
           | STok T_LPAREN ->
             Inl (expected
-                  (squote ['\044'] @
-                    ['\032'; '\111'; '\114'; '\032'] @ squote ['\041'])
+                  (append (squote ['\044'])
+                    (append ['\032'; '\111'; '\114'; '\032'] (squote ['\041'])))
                   (t :: ts))
           | STok T_RPAREN -> Inr (rev acc, ts)
           | STok T_LANGLE ->
             Inl (expected
-                  (squote ['\044'] @
-                    ['\032'; '\111'; '\114'; '\032'] @ squote ['\041'])
+                  (append (squote ['\044'])
+                    (append ['\032'; '\111'; '\114'; '\032'] (squote ['\041'])))
                   (t :: ts))
           | STok T_RANGLE ->
             Inl (expected
-                  (squote ['\044'] @
-                    ['\032'; '\111'; '\114'; '\032'] @ squote ['\041'])
+                  (append (squote ['\044'])
+                    (append ['\032'; '\111'; '\114'; '\032'] (squote ['\041'])))
                   (t :: ts))
           | STok T_LBRACE ->
             Inl (expected
-                  (squote ['\044'] @
-                    ['\032'; '\111'; '\114'; '\032'] @ squote ['\041'])
+                  (append (squote ['\044'])
+                    (append ['\032'; '\111'; '\114'; '\032'] (squote ['\041'])))
                   (t :: ts))
           | STok T_RBRACE ->
             Inl (expected
-                  (squote ['\044'] @
-                    ['\032'; '\111'; '\114'; '\032'] @ squote ['\041'])
+                  (append (squote ['\044'])
+                    (append ['\032'; '\111'; '\114'; '\032'] (squote ['\041'])))
                   (t :: ts))
           | STok T_COMMA ->
             (match ts
@@ -54643,18 +54680,18 @@ let rec sig_more
                       ts))
           | STok T_SEMICOLON ->
             Inl (expected
-                  (squote ['\044'] @
-                    ['\032'; '\111'; '\114'; '\032'] @ squote ['\041'])
+                  (append (squote ['\044'])
+                    (append ['\032'; '\111'; '\114'; '\032'] (squote ['\041'])))
                   (t :: ts))
           | STok (T_STR _) ->
             Inl (expected
-                  (squote ['\044'] @
-                    ['\032'; '\111'; '\114'; '\032'] @ squote ['\041'])
+                  (append (squote ['\044'])
+                    (append ['\032'; '\111'; '\114'; '\032'] (squote ['\041'])))
                   (t :: ts))
           | SErr ->
             Inl (expected
-                  (squote ['\044'] @
-                    ['\032'; '\111'; '\114'; '\032'] @ squote ['\041'])
+                  (append (squote ['\044'])
+                    (append ['\032'; '\111'; '\114'; '\032'] (squote ['\041'])))
                   (t :: ts)));;
 
 let rec sig_tuple
@@ -54664,65 +54701,75 @@ let rec sig_tuple
            (match ts1
              with [] ->
                Inl (expected
-                     (['\097'; '\032'; '\115'; '\116'; '\114'; '\105'; '\110';
-                        '\103'; '\032'; '\111'; '\114'; '\032'] @
-                       squote ['\041'])
+                     (append
+                       ['\097'; '\032'; '\115'; '\116'; '\114'; '\105'; '\110';
+                         '\103'; '\032'; '\111'; '\114'; '\032']
+                       (squote ['\041']))
                      ts1)
              | STok T_AT :: _ ->
                Inl (expected
-                     (['\097'; '\032'; '\115'; '\116'; '\114'; '\105'; '\110';
-                        '\103'; '\032'; '\111'; '\114'; '\032'] @
-                       squote ['\041'])
+                     (append
+                       ['\097'; '\032'; '\115'; '\116'; '\114'; '\105'; '\110';
+                         '\103'; '\032'; '\111'; '\114'; '\032']
+                       (squote ['\041']))
                      ts1)
              | STok T_LPAREN :: _ ->
                Inl (expected
-                     (['\097'; '\032'; '\115'; '\116'; '\114'; '\105'; '\110';
-                        '\103'; '\032'; '\111'; '\114'; '\032'] @
-                       squote ['\041'])
+                     (append
+                       ['\097'; '\032'; '\115'; '\116'; '\114'; '\105'; '\110';
+                         '\103'; '\032'; '\111'; '\114'; '\032']
+                       (squote ['\041']))
                      ts1)
              | STok T_RPAREN :: ts2 -> Inr ([], ts2)
              | STok T_LANGLE :: _ ->
                Inl (expected
-                     (['\097'; '\032'; '\115'; '\116'; '\114'; '\105'; '\110';
-                        '\103'; '\032'; '\111'; '\114'; '\032'] @
-                       squote ['\041'])
+                     (append
+                       ['\097'; '\032'; '\115'; '\116'; '\114'; '\105'; '\110';
+                         '\103'; '\032'; '\111'; '\114'; '\032']
+                       (squote ['\041']))
                      ts1)
              | STok T_RANGLE :: _ ->
                Inl (expected
-                     (['\097'; '\032'; '\115'; '\116'; '\114'; '\105'; '\110';
-                        '\103'; '\032'; '\111'; '\114'; '\032'] @
-                       squote ['\041'])
+                     (append
+                       ['\097'; '\032'; '\115'; '\116'; '\114'; '\105'; '\110';
+                         '\103'; '\032'; '\111'; '\114'; '\032']
+                       (squote ['\041']))
                      ts1)
              | STok T_LBRACE :: _ ->
                Inl (expected
-                     (['\097'; '\032'; '\115'; '\116'; '\114'; '\105'; '\110';
-                        '\103'; '\032'; '\111'; '\114'; '\032'] @
-                       squote ['\041'])
+                     (append
+                       ['\097'; '\032'; '\115'; '\116'; '\114'; '\105'; '\110';
+                         '\103'; '\032'; '\111'; '\114'; '\032']
+                       (squote ['\041']))
                      ts1)
              | STok T_RBRACE :: _ ->
                Inl (expected
-                     (['\097'; '\032'; '\115'; '\116'; '\114'; '\105'; '\110';
-                        '\103'; '\032'; '\111'; '\114'; '\032'] @
-                       squote ['\041'])
+                     (append
+                       ['\097'; '\032'; '\115'; '\116'; '\114'; '\105'; '\110';
+                         '\103'; '\032'; '\111'; '\114'; '\032']
+                       (squote ['\041']))
                      ts1)
              | STok T_COMMA :: _ ->
                Inl (expected
-                     (['\097'; '\032'; '\115'; '\116'; '\114'; '\105'; '\110';
-                        '\103'; '\032'; '\111'; '\114'; '\032'] @
-                       squote ['\041'])
+                     (append
+                       ['\097'; '\032'; '\115'; '\116'; '\114'; '\105'; '\110';
+                         '\103'; '\032'; '\111'; '\114'; '\032']
+                       (squote ['\041']))
                      ts1)
              | STok T_SEMICOLON :: _ ->
                Inl (expected
-                     (['\097'; '\032'; '\115'; '\116'; '\114'; '\105'; '\110';
-                        '\103'; '\032'; '\111'; '\114'; '\032'] @
-                       squote ['\041'])
+                     (append
+                       ['\097'; '\032'; '\115'; '\116'; '\114'; '\105'; '\110';
+                         '\103'; '\032'; '\111'; '\114'; '\032']
+                       (squote ['\041']))
                      ts1)
              | STok (T_STR s) :: ts2 -> sig_more ts2 [s]
              | SErr :: _ ->
                Inl (expected
-                     (['\097'; '\032'; '\115'; '\116'; '\114'; '\105'; '\110';
-                        '\103'; '\032'; '\111'; '\114'; '\032'] @
-                       squote ['\041'])
+                     (append
+                       ['\097'; '\032'; '\115'; '\116'; '\114'; '\105'; '\110';
+                         '\103'; '\032'; '\111'; '\114'; '\032']
+                       (squote ['\041']))
                      ts1))
          | STok T_RPAREN :: _ -> Inl (expected (squote ['\040']) ts)
          | STok T_LANGLE :: _ -> Inl (expected (squote ['\040']) ts)
@@ -54734,8 +54781,11 @@ let rec sig_tuple
          | STok (T_STR _) :: _ -> Inl (expected (squote ['\040']) ts)
          | SErr :: _ -> Inl (expected (squote ['\040']) ts));;
 
-let rec takeWhile p x1 = match p, x1 with p, [] -> []
-                    | p, x :: xs -> (if p x then x :: takeWhile p xs else []);;
+let rec takeWhile_rev
+  p x1 ys = match p, x1, ys with p, [], ys -> ys
+    | p, x :: xs, ys -> (if p x then takeWhile_rev p xs (x :: ys) else ys);;
+
+let rec takeWhile p xs = rev (takeWhile_rev p xs []);;
 
 let rec colon_parts
   s = (let a = takeWhile (fun c -> not (((c : char) = '\058'))) s in
@@ -54757,8 +54807,9 @@ let rec get_type
                                    '\112']
                              then Inr SRegexp
                              else Inl (SE_PARSE
-(['\085'; '\110'; '\107'; '\110'; '\111'; '\119'; '\110'; '\032'; '\116';
-   '\121'; '\112'; '\101'; '\032'] @
+(append
+  ['\085'; '\110'; '\107'; '\110'; '\111'; '\119'; '\110'; '\032'; '\116';
+    '\121'; '\112'; '\101'; '\032']
   t))))));;
 
 let rec map_sum f1 f2 x2 = match f1, f2, x2 with f1, f2, Inl a -> Inl (f1 a)
@@ -54851,427 +54902,445 @@ let rec sig_decls
 let rec read_sig s = sig_decls (sig_tokens s) base_schema;;
 
 let usage_string : char list
-  = ['\085'; '\115'; '\097'; '\103'; '\101'; '\058'; '\032'; '\118'; '\101';
-      '\114'; '\105'; '\109'; '\111'; '\110'; '\032'; '\045'; '\115'; '\105';
-      '\103'; '\032'; '\060'; '\102'; '\105'; '\108'; '\101'; '\062'; '\032';
-      '\045'; '\102'; '\111'; '\114'; '\109'; '\117'; '\108'; '\097'; '\032';
-      '\060'; '\102'; '\105'; '\108'; '\101'; '\062'; '\032'; '\091'; '\045';
-      '\110'; '\101'; '\103'; '\097'; '\116'; '\101'; '\093'; '\032'; '\091';
-      '\045'; '\108'; '\111'; '\103'; '\032'; '\060'; '\102'; '\105'; '\108';
-      '\101'; '\062'; '\093'] @
-      nl @ ['\032'; '\032'; '\032'; '\032'; '\032'; '\032'; '\032'; '\032';
-             '\032'; '\032'; '\032'; '\032'; '\032'; '\032'; '\032'; '\091';
-             '\045'; '\104'; '\101'; '\108'; '\112'; '\093'; '\032'; '\091';
-             '\045'; '\118'; '\101'; '\114'; '\115'; '\105'; '\111'; '\110';
-             '\093'; '\032'; '\091'; '\045'; '\118'; '\101'; '\114'; '\098';
-             '\111'; '\115'; '\101'; '\093'; '\032'; '\091'; '\045'; '\110';
-             '\111'; '\095'; '\114'; '\119'; '\093'; '\032'; '\091'; '\045';
-             '\110'; '\111'; '\095'; '\109'; '\119'; '\093'] @
-             nl @ ['\032'; '\032'; '\032'; '\032'; '\032'; '\032'; '\032';
-                    '\032'; '\032'; '\032'; '\032'; '\032'; '\032'; '\032';
-                    '\032'; '\091'; '\045'; '\099'; '\104'; '\101'; '\099';
-                    '\107'; '\093'; '\032'; '\091'; '\045'; '\115'; '\105';
-                    '\103'; '\111'; '\117'; '\116'; '\093'; '\032'; '\091';
-                    '\045'; '\117'; '\110'; '\105'; '\120'; '\093'; '\032';
-                    '\091'; '\045'; '\109'; '\101'; '\109'; '\093'; '\032';
-                    '\091'; '\045'; '\110'; '\111'; '\110'; '\101'; '\119';
-                    '\108'; '\097'; '\115'; '\116'; '\116'; '\115'; '\093';
-                    '\032'; '\091'; '\045'; '\110'; '\111'; '\102'; '\105';
-                    '\108'; '\116'; '\101'; '\114'; '\114'; '\101'; '\108';
-                    '\093'] @
-                    nl @ ['\032'; '\032'; '\032'; '\032'; '\032'; '\032';
-                           '\032'; '\032'; '\032'; '\032'; '\032'; '\032';
-                           '\032'; '\032'; '\032'; '\091'; '\045'; '\105';
-                           '\103'; '\110'; '\111'; '\114'; '\101'; '\095';
-                           '\112'; '\097'; '\114'; '\115'; '\101'; '\095';
-                           '\101'; '\114'; '\114'; '\111'; '\114'; '\115';
-                           '\093'; '\032'; '\091'; '\045'; '\115'; '\116';
-                           '\111'; '\112'; '\095'; '\097'; '\116'; '\095';
-                           '\102'; '\105'; '\114'; '\115'; '\116'; '\095';
-                           '\118'; '\105'; '\111'; '\108'; '\093'];;
+  = append
+      ['\085'; '\115'; '\097'; '\103'; '\101'; '\058'; '\032'; '\118'; '\101';
+        '\114'; '\105'; '\109'; '\111'; '\110'; '\032'; '\045'; '\115'; '\105';
+        '\103'; '\032'; '\060'; '\102'; '\105'; '\108'; '\101'; '\062'; '\032';
+        '\045'; '\102'; '\111'; '\114'; '\109'; '\117'; '\108'; '\097'; '\032';
+        '\060'; '\102'; '\105'; '\108'; '\101'; '\062'; '\032'; '\091'; '\045';
+        '\110'; '\101'; '\103'; '\097'; '\116'; '\101'; '\093'; '\032'; '\091';
+        '\045'; '\108'; '\111'; '\103'; '\032'; '\060'; '\102'; '\105'; '\108';
+        '\101'; '\062'; '\093']
+      (append nl
+        (append
+          ['\032'; '\032'; '\032'; '\032'; '\032'; '\032'; '\032'; '\032';
+            '\032'; '\032'; '\032'; '\032'; '\032'; '\032'; '\032'; '\091';
+            '\045'; '\104'; '\101'; '\108'; '\112'; '\093'; '\032'; '\091';
+            '\045'; '\118'; '\101'; '\114'; '\115'; '\105'; '\111'; '\110';
+            '\093'; '\032'; '\091'; '\045'; '\118'; '\101'; '\114'; '\098';
+            '\111'; '\115'; '\101'; '\093'; '\032'; '\091'; '\045'; '\110';
+            '\111'; '\095'; '\114'; '\119'; '\093'; '\032'; '\091'; '\045';
+            '\110'; '\111'; '\095'; '\109'; '\119'; '\093']
+          (append nl
+            (append
+              ['\032'; '\032'; '\032'; '\032'; '\032'; '\032'; '\032'; '\032';
+                '\032'; '\032'; '\032'; '\032'; '\032'; '\032'; '\032'; '\091';
+                '\045'; '\099'; '\104'; '\101'; '\099'; '\107'; '\093'; '\032';
+                '\091'; '\045'; '\115'; '\105'; '\103'; '\111'; '\117'; '\116';
+                '\093'; '\032'; '\091'; '\045'; '\117'; '\110'; '\105'; '\120';
+                '\093'; '\032'; '\091'; '\045'; '\109'; '\101'; '\109'; '\093';
+                '\032'; '\091'; '\045'; '\110'; '\111'; '\110'; '\101'; '\119';
+                '\108'; '\097'; '\115'; '\116'; '\116'; '\115'; '\093'; '\032';
+                '\091'; '\045'; '\110'; '\111'; '\102'; '\105'; '\108'; '\116';
+                '\101'; '\114'; '\114'; '\101'; '\108'; '\093']
+              (append nl
+                ['\032'; '\032'; '\032'; '\032'; '\032'; '\032'; '\032'; '\032';
+                  '\032'; '\032'; '\032'; '\032'; '\032'; '\032'; '\032';
+                  '\091'; '\045'; '\105'; '\103'; '\110'; '\111'; '\114';
+                  '\101'; '\095'; '\112'; '\097'; '\114'; '\115'; '\101';
+                  '\095'; '\101'; '\114'; '\114'; '\111'; '\114'; '\115';
+                  '\093'; '\032'; '\091'; '\045'; '\115'; '\116'; '\111';
+                  '\112'; '\095'; '\097'; '\116'; '\095'; '\102'; '\105';
+                  '\114'; '\115'; '\116'; '\095'; '\118'; '\105'; '\111';
+                  '\108'; '\093'])))));;
 
 let tab : char list = ['\009'];;
 
 let opt_table : (char list * (okind * char list)) list
   = [(['\045'; '\115'; '\105'; '\103'],
        (OStr,
-         tab @ tab @ ['\067'; '\104'; '\111'; '\111'; '\115'; '\101'; '\032';
-                       '\116'; '\104'; '\101'; '\032'; '\115'; '\105'; '\103';
-                       '\110'; '\097'; '\116'; '\117'; '\114'; '\101'; '\032';
-                       '\102'; '\105'; '\108'; '\101']));
+         append tab
+           (append tab
+             ['\067'; '\104'; '\111'; '\111'; '\115'; '\101'; '\032'; '\116';
+               '\104'; '\101'; '\032'; '\115'; '\105'; '\103'; '\110'; '\097';
+               '\116'; '\117'; '\114'; '\101'; '\032'; '\102'; '\105'; '\108';
+               '\101'])));
       (['\045'; '\102'; '\111'; '\114'; '\109'; '\117'; '\108'; '\097'],
         (OStr,
-          tab @ ['\067'; '\104'; '\111'; '\111'; '\115'; '\101'; '\032'; '\116';
-                  '\104'; '\101'; '\032'; '\102'; '\111'; '\114'; '\109';
-                  '\117'; '\108'; '\097'; '\032'; '\102'; '\105'; '\108';
-                  '\101']));
+          append tab
+            ['\067'; '\104'; '\111'; '\111'; '\115'; '\101'; '\032'; '\116';
+              '\104'; '\101'; '\032'; '\102'; '\111'; '\114'; '\109'; '\117';
+              '\108'; '\097'; '\032'; '\102'; '\105'; '\108'; '\101']));
       (['\045'; '\110'; '\101'; '\103'; '\097'; '\116'; '\101'],
         (OFlag,
-          tab @ ['\065'; '\110'; '\097'; '\108'; '\121'; '\122'; '\101'; '\032';
-                  '\116'; '\104'; '\101'; '\032'; '\110'; '\101'; '\103';
-                  '\097'; '\116'; '\105'; '\111'; '\110'; '\032'; '\111';
-                  '\102'; '\032'; '\116'; '\104'; '\101'; '\032'; '\105';
-                  '\110'; '\112'; '\117'; '\116'; '\032'; '\102'; '\111';
-                  '\114'; '\109'; '\117'; '\108'; '\097']));
+          append tab
+            ['\065'; '\110'; '\097'; '\108'; '\121'; '\122'; '\101'; '\032';
+              '\116'; '\104'; '\101'; '\032'; '\110'; '\101'; '\103'; '\097';
+              '\116'; '\105'; '\111'; '\110'; '\032'; '\111'; '\102'; '\032';
+              '\116'; '\104'; '\101'; '\032'; '\105'; '\110'; '\112'; '\117';
+              '\116'; '\032'; '\102'; '\111'; '\114'; '\109'; '\117'; '\108';
+              '\097']));
       (['\045'; '\108'; '\111'; '\103'],
         (OStr,
-          tab @ tab @ ['\067'; '\104'; '\111'; '\111'; '\115'; '\101'; '\032';
-                        '\116'; '\104'; '\101'; '\032'; '\108'; '\111'; '\103';
-                        '\032'; '\102'; '\105'; '\108'; '\101']));
+          append tab
+            (append tab
+              ['\067'; '\104'; '\111'; '\111'; '\115'; '\101'; '\032'; '\116';
+                '\104'; '\101'; '\032'; '\108'; '\111'; '\103'; '\032'; '\102';
+                '\105'; '\108'; '\101'])));
       (['\045'; '\118'; '\101'; '\114'; '\115'; '\105'; '\111'; '\110'],
         (OFlag,
-          tab @ ['\068'; '\105'; '\115'; '\112'; '\108'; '\097'; '\121'; '\032';
-                  '\116'; '\104'; '\101'; '\032'; '\118'; '\101'; '\114';
-                  '\115'; '\105'; '\111'; '\110'; '\032'; '\040'; '\097';
-                  '\110'; '\100'; '\032'; '\101'; '\120'; '\105'; '\116';
-                  '\041']));
+          append tab
+            ['\068'; '\105'; '\115'; '\112'; '\108'; '\097'; '\121'; '\032';
+              '\116'; '\104'; '\101'; '\032'; '\118'; '\101'; '\114'; '\115';
+              '\105'; '\111'; '\110'; '\032'; '\040'; '\097'; '\110'; '\100';
+              '\032'; '\101'; '\120'; '\105'; '\116'; '\041']));
       (['\045'; '\100'; '\101'; '\098'; '\117'; '\103'],
         (OStr,
-          tab @ ['\065'; '\099'; '\099'; '\101'; '\112'; '\116'; '\101'; '\100';
-                  '\032'; '\097'; '\110'; '\100'; '\032'; '\105'; '\103';
-                  '\110'; '\111'; '\114'; '\101'; '\100'; '\032'; '\098';
-                  '\121'; '\032'; '\116'; '\104'; '\101'; '\032'; '\118';
-                  '\101'; '\114'; '\105'; '\102'; '\105'; '\101'; '\100';
-                  '\032'; '\109'; '\111'; '\110'; '\105'; '\116'; '\111';
-                  '\114']));
+          append tab
+            ['\065'; '\099'; '\099'; '\101'; '\112'; '\116'; '\101'; '\100';
+              '\032'; '\097'; '\110'; '\100'; '\032'; '\105'; '\103'; '\110';
+              '\111'; '\114'; '\101'; '\100'; '\032'; '\098'; '\121'; '\032';
+              '\116'; '\104'; '\101'; '\032'; '\118'; '\101'; '\114'; '\105';
+              '\102'; '\105'; '\101'; '\100'; '\032'; '\109'; '\111'; '\110';
+              '\105'; '\116'; '\111'; '\114']));
       (['\045'; '\118'; '\101'; '\114'; '\098'; '\111'; '\115'; '\101'],
         (OFlag,
-          tab @ ['\084'; '\117'; '\114'; '\110'; '\032'; '\111'; '\110'; '\032';
-                  '\118'; '\101'; '\114'; '\098'; '\111'; '\115'; '\101';
-                  '\032'; '\109'; '\111'; '\100'; '\101']));
+          append tab
+            ['\084'; '\117'; '\114'; '\110'; '\032'; '\111'; '\110'; '\032';
+              '\118'; '\101'; '\114'; '\098'; '\111'; '\115'; '\101'; '\032';
+              '\109'; '\111'; '\100'; '\101']));
       (['\045'; '\099'; '\104'; '\101'; '\099'; '\107'],
         (OFlag,
-          tab @ ['\067'; '\104'; '\101'; '\099'; '\107'; '\032'; '\105'; '\102';
-                  '\032'; '\102'; '\111'; '\114'; '\109'; '\117'; '\108';
-                  '\097'; '\032'; '\105'; '\115'; '\032'; '\109'; '\111';
-                  '\110'; '\105'; '\116'; '\111'; '\114'; '\097'; '\098';
-                  '\108'; '\101'; '\032'; '\040'; '\097'; '\110'; '\100';
-                  '\032'; '\101'; '\120'; '\105'; '\116'; '\041']));
+          append tab
+            ['\067'; '\104'; '\101'; '\099'; '\107'; '\032'; '\105'; '\102';
+              '\032'; '\102'; '\111'; '\114'; '\109'; '\117'; '\108'; '\097';
+              '\032'; '\105'; '\115'; '\032'; '\109'; '\111'; '\110'; '\105';
+              '\116'; '\111'; '\114'; '\097'; '\098'; '\108'; '\101'; '\032';
+              '\040'; '\097'; '\110'; '\100'; '\032'; '\101'; '\120'; '\105';
+              '\116'; '\041']));
       (['\045'; '\110'; '\111'; '\095'; '\114'; '\119'],
         (OFlag,
-          tab @ ['\077'; '\111'; '\110'; '\105'; '\116'; '\111'; '\114'; '\032';
-                  '\116'; '\104'; '\101'; '\032'; '\102'; '\111'; '\114';
-                  '\109'; '\117'; '\108'; '\097'; '\032'; '\097'; '\115';
-                  '\032'; '\103'; '\105'; '\118'; '\101'; '\110'; '\032';
-                  '\040'; '\110'; '\111'; '\032'; '\114'; '\101'; '\119';
-                  '\114'; '\105'; '\116'; '\105'; '\110'; '\103'; '\041']));
+          append tab
+            ['\077'; '\111'; '\110'; '\105'; '\116'; '\111'; '\114'; '\032';
+              '\116'; '\104'; '\101'; '\032'; '\102'; '\111'; '\114'; '\109';
+              '\117'; '\108'; '\097'; '\032'; '\097'; '\115'; '\032'; '\103';
+              '\105'; '\118'; '\101'; '\110'; '\032'; '\040'; '\110'; '\111';
+              '\032'; '\114'; '\101'; '\119'; '\114'; '\105'; '\116'; '\105';
+              '\110'; '\103'; '\041']));
       (['\045'; '\110'; '\111'; '\095'; '\116'; '\114'; '\105'; '\103'; '\103';
          '\101'; '\114'],
         (OFlag,
-          tab @ ['\065'; '\099'; '\099'; '\101'; '\112'; '\116'; '\101'; '\100';
-                  '\032'; '\097'; '\110'; '\100'; '\032'; '\105'; '\103';
-                  '\110'; '\111'; '\114'; '\101'; '\100'; '\032'; '\098';
-                  '\121'; '\032'; '\116'; '\104'; '\101'; '\032'; '\118';
-                  '\101'; '\114'; '\105'; '\102'; '\105'; '\101'; '\100';
-                  '\032'; '\109'; '\111'; '\110'; '\105'; '\116'; '\111';
-                  '\114']));
+          append tab
+            ['\065'; '\099'; '\099'; '\101'; '\112'; '\116'; '\101'; '\100';
+              '\032'; '\097'; '\110'; '\100'; '\032'; '\105'; '\103'; '\110';
+              '\111'; '\114'; '\101'; '\100'; '\032'; '\098'; '\121'; '\032';
+              '\116'; '\104'; '\101'; '\032'; '\118'; '\101'; '\114'; '\105';
+              '\102'; '\105'; '\101'; '\100'; '\032'; '\109'; '\111'; '\110';
+              '\105'; '\116'; '\111'; '\114']));
       (['\045'; '\115'; '\105'; '\103'; '\111'; '\117'; '\116'],
         (OFlag,
-          tab @ ['\083'; '\104'; '\111'; '\119'; '\032'; '\116'; '\104'; '\101';
-                  '\032'; '\111'; '\117'; '\116'; '\112'; '\117'; '\116';
-                  '\032'; '\115'; '\105'; '\103'; '\110'; '\097'; '\116';
-                  '\117'; '\114'; '\101'; '\032'; '\040'; '\097'; '\110';
-                  '\100'; '\032'; '\101'; '\120'; '\105'; '\116'; '\041']));
+          append tab
+            ['\083'; '\104'; '\111'; '\119'; '\032'; '\116'; '\104'; '\101';
+              '\032'; '\111'; '\117'; '\116'; '\112'; '\117'; '\116'; '\032';
+              '\115'; '\105'; '\103'; '\110'; '\097'; '\116'; '\117'; '\114';
+              '\101'; '\032'; '\040'; '\097'; '\110'; '\100'; '\032'; '\101';
+              '\120'; '\105'; '\116'; '\041']));
       (['\045'; '\117'; '\110'; '\105'; '\120'],
         (OFlag,
-          tab @ ['\084'; '\105'; '\109'; '\101'; '\115'; '\116'; '\097'; '\109';
-                  '\112'; '\115'; '\032'; '\114'; '\101'; '\112'; '\114';
-                  '\101'; '\115'; '\101'; '\110'; '\116'; '\032'; '\085';
-                  '\110'; '\105'; '\120'; '\032'; '\116'; '\105'; '\109';
-                  '\101']));
+          append tab
+            ['\084'; '\105'; '\109'; '\101'; '\115'; '\116'; '\097'; '\109';
+              '\112'; '\115'; '\032'; '\114'; '\101'; '\112'; '\114'; '\101';
+              '\115'; '\101'; '\110'; '\116'; '\032'; '\085'; '\110'; '\105';
+              '\120'; '\032'; '\116'; '\105'; '\109'; '\101']));
       (['\045'; '\109'; '\101'; '\109'],
         (OFlag,
-          tab @ tab @ ['\083'; '\104'; '\111'; '\119'; '\032'; '\116'; '\104';
-                        '\101'; '\032'; '\112'; '\101'; '\097'; '\107'; '\032';
-                        '\114'; '\101'; '\115'; '\105'; '\100'; '\101'; '\110';
-                        '\116'; '\032'; '\115'; '\101'; '\116'; '\032'; '\115';
-                        '\105'; '\122'; '\101'; '\032'; '\111'; '\110'; '\032';
-                        '\115'; '\116'; '\100'; '\101'; '\114'; '\114']));
+          append tab
+            (append tab
+              ['\083'; '\104'; '\111'; '\119'; '\032'; '\116'; '\104'; '\101';
+                '\032'; '\112'; '\101'; '\097'; '\107'; '\032'; '\114'; '\101';
+                '\115'; '\105'; '\100'; '\101'; '\110'; '\116'; '\032'; '\115';
+                '\101'; '\116'; '\032'; '\115'; '\105'; '\122'; '\101'; '\032';
+                '\111'; '\110'; '\032'; '\115'; '\116'; '\100'; '\101'; '\114';
+                '\114'])));
       (['\045'; '\110'; '\111'; '\110'; '\101'; '\119'; '\108'; '\097'; '\115';
          '\116'; '\116'; '\115'],
         (OFlag,
-          tab @ ['\068'; '\111'; '\032'; '\110'; '\111'; '\116'; '\032'; '\097';
-                  '\100'; '\100'; '\032'; '\097'; '\032'; '\108'; '\097';
-                  '\115'; '\116'; '\032'; '\109'; '\097'; '\120'; '\105';
-                  '\109'; '\097'; '\108'; '\032'; '\116'; '\105'; '\109';
-                  '\101'; '\115'; '\116'; '\097'; '\109'; '\112']));
+          append tab
+            ['\068'; '\111'; '\032'; '\110'; '\111'; '\116'; '\032'; '\097';
+              '\100'; '\100'; '\032'; '\097'; '\032'; '\108'; '\097'; '\115';
+              '\116'; '\032'; '\109'; '\097'; '\120'; '\105'; '\109'; '\097';
+              '\108'; '\032'; '\116'; '\105'; '\109'; '\101'; '\115'; '\116';
+              '\097'; '\109'; '\112']));
       (['\045'; '\110'; '\111'; '\102'; '\105'; '\108'; '\116'; '\101'; '\114';
          '\114'; '\101'; '\108'],
         (OFlag,
-          tab @ ['\068'; '\105'; '\115'; '\097'; '\098'; '\108'; '\101'; '\032';
-                  '\102'; '\105'; '\108'; '\116'; '\101'; '\114'; '\095';
-                  '\114'; '\101'; '\108'; '\032'; '\109'; '\111'; '\100';
-                  '\117'; '\108'; '\101']));
+          append tab
+            ['\068'; '\105'; '\115'; '\097'; '\098'; '\108'; '\101'; '\032';
+              '\102'; '\105'; '\108'; '\116'; '\101'; '\114'; '\095'; '\114';
+              '\101'; '\108'; '\032'; '\109'; '\111'; '\100'; '\117'; '\108';
+              '\101']));
       (['\045'; '\110'; '\111'; '\102'; '\105'; '\108'; '\116'; '\101'; '\114';
          '\101'; '\109'; '\112'; '\116'; '\121'; '\116'; '\112'],
         (OFlag,
-          tab @ ['\065'; '\099'; '\099'; '\101'; '\112'; '\116'; '\101'; '\100';
-                  '\032'; '\097'; '\110'; '\100'; '\032'; '\105'; '\103';
-                  '\110'; '\111'; '\114'; '\101'; '\100'; '\032'; '\098';
-                  '\121'; '\032'; '\116'; '\104'; '\101'; '\032'; '\118';
-                  '\101'; '\114'; '\105'; '\102'; '\105'; '\101'; '\100';
-                  '\032'; '\109'; '\111'; '\110'; '\105'; '\116'; '\111';
-                  '\114']));
+          append tab
+            ['\065'; '\099'; '\099'; '\101'; '\112'; '\116'; '\101'; '\100';
+              '\032'; '\097'; '\110'; '\100'; '\032'; '\105'; '\103'; '\110';
+              '\111'; '\114'; '\101'; '\100'; '\032'; '\098'; '\121'; '\032';
+              '\116'; '\104'; '\101'; '\032'; '\118'; '\101'; '\114'; '\105';
+              '\102'; '\105'; '\101'; '\100'; '\032'; '\109'; '\111'; '\110';
+              '\105'; '\116'; '\111'; '\114']));
       (['\045'; '\115'; '\116'; '\097'; '\116'; '\115'],
         (OFlag,
-          tab @ tab @ ['\065'; '\099'; '\099'; '\101'; '\112'; '\116'; '\101';
-                        '\100'; '\032'; '\097'; '\110'; '\100'; '\032'; '\105';
-                        '\103'; '\110'; '\111'; '\114'; '\101'; '\100'; '\032';
-                        '\098'; '\121'; '\032'; '\116'; '\104'; '\101'; '\032';
-                        '\118'; '\101'; '\114'; '\105'; '\102'; '\105'; '\101';
-                        '\100'; '\032'; '\109'; '\111'; '\110'; '\105'; '\116';
-                        '\111'; '\114']));
+          append tab
+            (append tab
+              ['\065'; '\099'; '\099'; '\101'; '\112'; '\116'; '\101'; '\100';
+                '\032'; '\097'; '\110'; '\100'; '\032'; '\105'; '\103'; '\110';
+                '\111'; '\114'; '\101'; '\100'; '\032'; '\098'; '\121'; '\032';
+                '\116'; '\104'; '\101'; '\032'; '\118'; '\101'; '\114'; '\105';
+                '\102'; '\105'; '\101'; '\100'; '\032'; '\109'; '\111'; '\110';
+                '\105'; '\116'; '\111'; '\114'])));
       (['\045'; '\105'; '\103'; '\110'; '\111'; '\114'; '\101'; '\095'; '\112';
          '\097'; '\114'; '\115'; '\101'; '\095'; '\101'; '\114'; '\114'; '\111';
          '\114'; '\115'],
         (OFlag,
-          tab @ ['\073'; '\103'; '\110'; '\111'; '\114'; '\101'; '\032'; '\108';
-                  '\111'; '\103'; '\032'; '\112'; '\097'; '\114'; '\115';
-                  '\101'; '\032'; '\101'; '\114'; '\114'; '\111'; '\114';
-                  '\115']));
+          append tab
+            ['\073'; '\103'; '\110'; '\111'; '\114'; '\101'; '\032'; '\108';
+              '\111'; '\103'; '\032'; '\112'; '\097'; '\114'; '\115'; '\101';
+              '\032'; '\101'; '\114'; '\114'; '\111'; '\114'; '\115']));
       (['\045'; '\111'; '\108'; '\100'; '\095'; '\108'; '\111'; '\103'; '\095';
          '\112'; '\097'; '\114'; '\115'; '\101'; '\114'],
         (OFlag,
-          tab @ ['\065'; '\099'; '\099'; '\101'; '\112'; '\116'; '\101'; '\100';
-                  '\032'; '\097'; '\110'; '\100'; '\032'; '\105'; '\103';
-                  '\110'; '\111'; '\114'; '\101'; '\100'; '\058'; '\032';
-                  '\116'; '\104'; '\101'; '\032'; '\118'; '\101'; '\114';
-                  '\105'; '\102'; '\105'; '\101'; '\100'; '\032'; '\109';
-                  '\111'; '\110'; '\105'; '\116'; '\111'; '\114'; '\032';
-                  '\114'; '\101'; '\097'; '\100'; '\115'; '\032'; '\116';
-                  '\104'; '\101'; '\032'; '\108'; '\111'; '\103'; '\032';
-                  '\119'; '\105'; '\116'; '\104'; '\032'; '\116'; '\104';
-                  '\101'; '\032'; '\118'; '\101'; '\114'; '\105'; '\102';
-                  '\105'; '\101'; '\100'; '\032'; '\112'; '\097'; '\114';
-                  '\115'; '\101'; '\114']));
+          append tab
+            ['\065'; '\099'; '\099'; '\101'; '\112'; '\116'; '\101'; '\100';
+              '\032'; '\097'; '\110'; '\100'; '\032'; '\105'; '\103'; '\110';
+              '\111'; '\114'; '\101'; '\100'; '\058'; '\032'; '\116'; '\104';
+              '\101'; '\032'; '\118'; '\101'; '\114'; '\105'; '\102'; '\105';
+              '\101'; '\100'; '\032'; '\109'; '\111'; '\110'; '\105'; '\116';
+              '\111'; '\114'; '\032'; '\114'; '\101'; '\097'; '\100'; '\115';
+              '\032'; '\116'; '\104'; '\101'; '\032'; '\108'; '\111'; '\103';
+              '\032'; '\119'; '\105'; '\116'; '\104'; '\032'; '\116'; '\104';
+              '\101'; '\032'; '\118'; '\101'; '\114'; '\105'; '\102'; '\105';
+              '\101'; '\100'; '\032'; '\112'; '\097'; '\114'; '\115'; '\101';
+              '\114']));
       (['\045'; '\118'; '\101'; '\114'; '\105'; '\102'; '\105'; '\101'; '\100';
          '\095'; '\108'; '\111'; '\103'; '\095'; '\112'; '\097'; '\114'; '\115';
          '\101'; '\114'],
         (OFlag,
-          tab @ ['\082'; '\101'; '\097'; '\100'; '\032'; '\116'; '\104'; '\101';
-                  '\032'; '\108'; '\111'; '\103'; '\032'; '\119'; '\105';
-                  '\116'; '\104'; '\032'; '\116'; '\104'; '\101'; '\032';
-                  '\118'; '\101'; '\114'; '\105'; '\102'; '\105'; '\101';
-                  '\100'; '\032'; '\112'; '\097'; '\114'; '\115'; '\101';
-                  '\114'; '\032'; '\040'; '\116'; '\104'; '\121'; '\115';
-                  '\047'; '\076'; '\111'; '\103'; '\095'; '\080'; '\097';
-                  '\114'; '\115'; '\101'; '\114'; '\059'; '\032'; '\097';
-                  '\108'; '\119'; '\097'; '\121'; '\115'; '\041']));
+          append tab
+            ['\082'; '\101'; '\097'; '\100'; '\032'; '\116'; '\104'; '\101';
+              '\032'; '\108'; '\111'; '\103'; '\032'; '\119'; '\105'; '\116';
+              '\104'; '\032'; '\116'; '\104'; '\101'; '\032'; '\118'; '\101';
+              '\114'; '\105'; '\102'; '\105'; '\101'; '\100'; '\032'; '\112';
+              '\097'; '\114'; '\115'; '\101'; '\114'; '\032'; '\040'; '\116';
+              '\104'; '\121'; '\115'; '\047'; '\076'; '\111'; '\103'; '\095';
+              '\080'; '\097'; '\114'; '\115'; '\101'; '\114'; '\059'; '\032';
+              '\097'; '\108'; '\119'; '\097'; '\121'; '\115'; '\041']));
       (['\045'; '\115'; '\116'; '\111'; '\112'; '\095'; '\097'; '\116'; '\095';
          '\111'; '\117'; '\116'; '\095'; '\111'; '\102'; '\095'; '\111'; '\114';
          '\100'; '\101'; '\114'; '\095'; '\116'; '\115'],
         (OFlag,
-          tab @ ['\065'; '\099'; '\099'; '\101'; '\112'; '\116'; '\101'; '\100';
-                  '\032'; '\097'; '\110'; '\100'; '\032'; '\105'; '\103';
-                  '\110'; '\111'; '\114'; '\101'; '\100'; '\058'; '\032';
-                  '\116'; '\104'; '\101'; '\032'; '\118'; '\101'; '\114';
-                  '\105'; '\102'; '\105'; '\101'; '\100'; '\032'; '\109';
-                  '\111'; '\110'; '\105'; '\116'; '\111'; '\114'; '\032';
-                  '\115'; '\116'; '\111'; '\112'; '\115'; '\032'; '\097';
-                  '\116'; '\032'; '\097'; '\110'; '\032'; '\111'; '\117';
-                  '\116'; '\045'; '\111'; '\102'; '\045'; '\111'; '\114';
-                  '\100'; '\101'; '\114'; '\032'; '\116'; '\105'; '\109';
-                  '\101'; '\115'; '\116'; '\097'; '\109'; '\112']));
+          append tab
+            ['\065'; '\099'; '\099'; '\101'; '\112'; '\116'; '\101'; '\100';
+              '\032'; '\097'; '\110'; '\100'; '\032'; '\105'; '\103'; '\110';
+              '\111'; '\114'; '\101'; '\100'; '\058'; '\032'; '\116'; '\104';
+              '\101'; '\032'; '\118'; '\101'; '\114'; '\105'; '\102'; '\105';
+              '\101'; '\100'; '\032'; '\109'; '\111'; '\110'; '\105'; '\116';
+              '\111'; '\114'; '\032'; '\115'; '\116'; '\111'; '\112'; '\115';
+              '\032'; '\097'; '\116'; '\032'; '\097'; '\110'; '\032'; '\111';
+              '\117'; '\116'; '\045'; '\111'; '\102'; '\045'; '\111'; '\114';
+              '\100'; '\101'; '\114'; '\032'; '\116'; '\105'; '\109'; '\101';
+              '\115'; '\116'; '\097'; '\109'; '\112']));
       (['\045'; '\115'; '\116'; '\111'; '\112'; '\095'; '\097'; '\116'; '\095';
          '\102'; '\105'; '\114'; '\115'; '\116'; '\095'; '\118'; '\105'; '\111';
          '\108'],
         (OFlag,
-          tab @ ['\083'; '\116'; '\111'; '\112'; '\032'; '\097'; '\116'; '\032';
-                  '\102'; '\105'; '\114'; '\115'; '\116'; '\032'; '\101';
-                  '\110'; '\099'; '\111'; '\117'; '\110'; '\116'; '\101';
-                  '\114'; '\101'; '\100'; '\032'; '\118'; '\105'; '\111';
-                  '\108'; '\097'; '\116'; '\105'; '\111'; '\110']));
+          append tab
+            ['\083'; '\116'; '\111'; '\112'; '\032'; '\097'; '\116'; '\032';
+              '\102'; '\105'; '\114'; '\115'; '\116'; '\032'; '\101'; '\110';
+              '\099'; '\111'; '\117'; '\110'; '\116'; '\101'; '\114'; '\101';
+              '\100'; '\032'; '\118'; '\105'; '\111'; '\108'; '\097'; '\116';
+              '\105'; '\111'; '\110']));
       (['\045'; '\108'; '\111'; '\097'; '\100'],
         (OStr,
-          tab @ ['\078'; '\111'; '\116'; '\032'; '\115'; '\117'; '\112'; '\112';
-                  '\111'; '\114'; '\116'; '\101'; '\100'; '\032'; '\098';
-                  '\121'; '\032'; '\116'; '\104'; '\101'; '\032'; '\118';
-                  '\101'; '\114'; '\105'; '\102'; '\105'; '\101'; '\100';
-                  '\032'; '\109'; '\111'; '\110'; '\105'; '\116'; '\111';
-                  '\114']));
+          append tab
+            ['\078'; '\111'; '\116'; '\032'; '\115'; '\117'; '\112'; '\112';
+              '\111'; '\114'; '\116'; '\101'; '\100'; '\032'; '\098'; '\121';
+              '\032'; '\116'; '\104'; '\101'; '\032'; '\118'; '\101'; '\114';
+              '\105'; '\102'; '\105'; '\101'; '\100'; '\032'; '\109'; '\111';
+              '\110'; '\105'; '\116'; '\111'; '\114']));
       (['\045'; '\099'; '\111'; '\109'; '\098'; '\105'; '\110'; '\101'],
         (OStr,
-          tab @ ['\078'; '\111'; '\116'; '\032'; '\115'; '\117'; '\112'; '\112';
-                  '\111'; '\114'; '\116'; '\101'; '\100'; '\032'; '\098';
-                  '\121'; '\032'; '\116'; '\104'; '\101'; '\032'; '\118';
-                  '\101'; '\114'; '\105'; '\102'; '\105'; '\101'; '\100';
-                  '\032'; '\109'; '\111'; '\110'; '\105'; '\116'; '\111';
-                  '\114']));
+          append tab
+            ['\078'; '\111'; '\116'; '\032'; '\115'; '\117'; '\112'; '\112';
+              '\111'; '\114'; '\116'; '\101'; '\100'; '\032'; '\098'; '\121';
+              '\032'; '\116'; '\104'; '\101'; '\032'; '\118'; '\101'; '\114';
+              '\105'; '\102'; '\105'; '\101'; '\100'; '\032'; '\109'; '\111';
+              '\110'; '\105'; '\116'; '\111'; '\114']));
       (['\045'; '\118'; '\101'; '\114'; '\105'; '\102'; '\105'; '\101'; '\100';
          '\095'; '\112'; '\097'; '\114'; '\115'; '\101'; '\114'],
         (OFlag,
-          tab @ ['\080'; '\097'; '\114'; '\115'; '\101'; '\032'; '\116'; '\104';
-                  '\101'; '\032'; '\102'; '\111'; '\114'; '\109'; '\117';
-                  '\108'; '\097'; '\032'; '\119'; '\105'; '\116'; '\104';
-                  '\032'; '\116'; '\104'; '\101'; '\032'; '\118'; '\101';
-                  '\114'; '\105'; '\102'; '\105'; '\101'; '\100'; '\032';
-                  '\112'; '\097'; '\114'; '\115'; '\101'; '\114'; '\032';
-                  '\040'; '\116'; '\104'; '\121'; '\115'; '\047'; '\077';
-                  '\070'; '\079'; '\068'; '\076'; '\095'; '\080'; '\097';
-                  '\114'; '\115'; '\101'; '\114'; '\059'; '\032'; '\097';
-                  '\108'; '\119'; '\097'; '\121'; '\115'; '\041']));
+          append tab
+            ['\080'; '\097'; '\114'; '\115'; '\101'; '\032'; '\116'; '\104';
+              '\101'; '\032'; '\102'; '\111'; '\114'; '\109'; '\117'; '\108';
+              '\097'; '\032'; '\119'; '\105'; '\116'; '\104'; '\032'; '\116';
+              '\104'; '\101'; '\032'; '\118'; '\101'; '\114'; '\105'; '\102';
+              '\105'; '\101'; '\100'; '\032'; '\112'; '\097'; '\114'; '\115';
+              '\101'; '\114'; '\032'; '\040'; '\116'; '\104'; '\121'; '\115';
+              '\047'; '\077'; '\070'; '\079'; '\068'; '\076'; '\095'; '\080';
+              '\097'; '\114'; '\115'; '\101'; '\114'; '\059'; '\032'; '\097';
+              '\108'; '\119'; '\097'; '\121'; '\115'; '\041']));
       (['\045'; '\118'; '\101'; '\114'; '\105'; '\102'; '\105'; '\101'; '\100'],
         (OFlag,
-          tab @ ['\082'; '\117'; '\110'; '\032'; '\116'; '\104'; '\101'; '\032';
-                  '\118'; '\101'; '\114'; '\105'; '\102'; '\105'; '\101';
-                  '\100'; '\032'; '\109'; '\111'; '\110'; '\105'; '\116';
-                  '\111'; '\114'; '\032'; '\040'; '\097'; '\108'; '\119';
-                  '\097'; '\121'; '\115'; '\041']));
+          append tab
+            ['\082'; '\117'; '\110'; '\032'; '\116'; '\104'; '\101'; '\032';
+              '\118'; '\101'; '\114'; '\105'; '\102'; '\105'; '\101'; '\100';
+              '\032'; '\109'; '\111'; '\110'; '\105'; '\116'; '\111'; '\114';
+              '\032'; '\040'; '\097'; '\108'; '\119'; '\097'; '\121'; '\115';
+              '\041']));
       (['\045'; '\100'; '\101'; '\110'; '\115'; '\101'],
         (OFlag,
-          tab @ ['\068'; '\101'; '\112'; '\114'; '\101'; '\099'; '\097'; '\116';
-                  '\101'; '\100'; '\044'; '\032'; '\097'; '\099'; '\099';
-                  '\101'; '\112'; '\116'; '\101'; '\100'; '\032'; '\097';
-                  '\110'; '\100'; '\032'; '\105'; '\103'; '\110'; '\111';
-                  '\114'; '\101'; '\100']));
+          append tab
+            ['\068'; '\101'; '\112'; '\114'; '\101'; '\099'; '\097'; '\116';
+              '\101'; '\100'; '\044'; '\032'; '\097'; '\099'; '\099'; '\101';
+              '\112'; '\116'; '\101'; '\100'; '\032'; '\097'; '\110'; '\100';
+              '\032'; '\105'; '\103'; '\110'; '\111'; '\114'; '\101'; '\100']));
       (['\045'; '\104'; '\101'; '\097'; '\112'; '\095'; '\109'; '\097'; '\112';
          '\115'],
         (OFlag,
-          tab @ ['\068'; '\101'; '\112'; '\114'; '\101'; '\099'; '\097'; '\116';
-                  '\101'; '\100'; '\044'; '\032'; '\097'; '\099'; '\099';
-                  '\101'; '\112'; '\116'; '\101'; '\100'; '\032'; '\097';
-                  '\110'; '\100'; '\032'; '\105'; '\103'; '\110'; '\111';
-                  '\114'; '\101'; '\100']));
+          append tab
+            ['\068'; '\101'; '\112'; '\114'; '\101'; '\099'; '\097'; '\116';
+              '\101'; '\100'; '\044'; '\032'; '\097'; '\099'; '\099'; '\101';
+              '\112'; '\116'; '\101'; '\100'; '\032'; '\097'; '\110'; '\100';
+              '\032'; '\105'; '\103'; '\110'; '\111'; '\114'; '\101'; '\100']));
       (['\045'; '\118'; '\100'; '\101'; '\110'; '\115'; '\101'],
         (OFlag,
-          tab @ ['\068'; '\101'; '\112'; '\114'; '\101'; '\099'; '\097'; '\116';
-                  '\101'; '\100'; '\044'; '\032'; '\097'; '\099'; '\099';
-                  '\101'; '\112'; '\116'; '\101'; '\100'; '\032'; '\097';
-                  '\110'; '\100'; '\032'; '\105'; '\103'; '\110'; '\111';
-                  '\114'; '\101'; '\100']));
+          append tab
+            ['\068'; '\101'; '\112'; '\114'; '\101'; '\099'; '\097'; '\116';
+              '\101'; '\100'; '\044'; '\032'; '\097'; '\099'; '\099'; '\101';
+              '\112'; '\116'; '\101'; '\100'; '\032'; '\097'; '\110'; '\100';
+              '\032'; '\105'; '\103'; '\110'; '\111'; '\114'; '\101'; '\100']));
       (['\045'; '\104'; '\101'; '\097'; '\112'; '\095'; '\106'; '\111'; '\105';
          '\110'; '\095'; '\109'; '\105'; '\110'],
         (OInt,
-          tab @ ['\068'; '\101'; '\112'; '\114'; '\101'; '\099'; '\097'; '\116';
-                  '\101'; '\100'; '\044'; '\032'; '\097'; '\099'; '\099';
-                  '\101'; '\112'; '\116'; '\101'; '\100'; '\032'; '\097';
-                  '\110'; '\100'; '\032'; '\105'; '\103'; '\110'; '\111';
-                  '\114'; '\101'; '\100']));
+          append tab
+            ['\068'; '\101'; '\112'; '\114'; '\101'; '\099'; '\097'; '\116';
+              '\101'; '\100'; '\044'; '\032'; '\097'; '\099'; '\099'; '\101';
+              '\112'; '\116'; '\101'; '\100'; '\032'; '\097'; '\110'; '\100';
+              '\032'; '\105'; '\103'; '\110'; '\111'; '\114'; '\101'; '\100']));
       (['\045'; '\098'; '\117'; '\108'; '\107'; '\095'; '\109'; '\105'; '\110'],
         (OInt,
-          tab @ ['\068'; '\101'; '\112'; '\114'; '\101'; '\099'; '\097'; '\116';
-                  '\101'; '\100'; '\044'; '\032'; '\097'; '\099'; '\099';
-                  '\101'; '\112'; '\116'; '\101'; '\100'; '\032'; '\097';
-                  '\110'; '\100'; '\032'; '\105'; '\103'; '\110'; '\111';
-                  '\114'; '\101'; '\100']));
+          append tab
+            ['\068'; '\101'; '\112'; '\114'; '\101'; '\099'; '\097'; '\116';
+              '\101'; '\100'; '\044'; '\032'; '\097'; '\099'; '\099'; '\101';
+              '\112'; '\116'; '\101'; '\100'; '\032'; '\097'; '\110'; '\100';
+              '\032'; '\105'; '\103'; '\110'; '\111'; '\114'; '\101'; '\100']));
       (['\045'; '\104'; '\101'; '\097'; '\112'; '\095'; '\115'; '\105'; '\110';
          '\099'; '\101'],
         (OFlag,
-          tab @ ['\068'; '\101'; '\112'; '\114'; '\101'; '\099'; '\097'; '\116';
-                  '\101'; '\100'; '\044'; '\032'; '\097'; '\099'; '\099';
-                  '\101'; '\112'; '\116'; '\101'; '\100'; '\032'; '\097';
-                  '\110'; '\100'; '\032'; '\105'; '\103'; '\110'; '\111';
-                  '\114'; '\101'; '\100']));
+          append tab
+            ['\068'; '\101'; '\112'; '\114'; '\101'; '\099'; '\097'; '\116';
+              '\101'; '\100'; '\044'; '\032'; '\097'; '\099'; '\099'; '\101';
+              '\112'; '\116'; '\101'; '\100'; '\032'; '\097'; '\110'; '\100';
+              '\032'; '\105'; '\103'; '\110'; '\111'; '\114'; '\101'; '\100']));
       (['\045'; '\103'; '\099'; '\095'; '\115'; '\112'; '\097'; '\099'; '\101';
          '\095'; '\111'; '\118'; '\101'; '\114'; '\104'; '\101'; '\097';
          '\100'],
         (OInt,
-          tab @ ['\079'; '\067'; '\097'; '\109'; '\108'; '\032'; '\071'; '\067';
-                  '\032'; '\115'; '\112'; '\097'; '\099'; '\101'; '\095';
-                  '\111'; '\118'; '\101'; '\114'; '\104'; '\101'; '\097';
-                  '\100'; '\032'; '\105'; '\110'; '\032'; '\112'; '\101';
-                  '\114'; '\099'; '\101'; '\110'; '\116'; '\032'; '\040';
-                  '\100'; '\101'; '\102'; '\097'; '\117'; '\108'; '\116';
-                  '\058'; '\032'; '\053'; '\048'; '\048'; '\041'; '\059';
-                  '\032'; '\108'; '\097'; '\114'; '\103'; '\101'; '\114';
-                  '\032'; '\118'; '\097'; '\108'; '\117'; '\101'; '\115';
-                  '\032'; '\116'; '\114'; '\097'; '\100'; '\101'; '\032';
-                  '\109'; '\101'; '\109'; '\111'; '\114'; '\121'; '\032';
-                  '\102'; '\111'; '\114'; '\032'; '\115'; '\112'; '\101';
-                  '\101'; '\100']));
+          append tab
+            ['\079'; '\067'; '\097'; '\109'; '\108'; '\032'; '\071'; '\067';
+              '\032'; '\115'; '\112'; '\097'; '\099'; '\101'; '\095'; '\111';
+              '\118'; '\101'; '\114'; '\104'; '\101'; '\097'; '\100'; '\032';
+              '\105'; '\110'; '\032'; '\112'; '\101'; '\114'; '\099'; '\101';
+              '\110'; '\116'; '\032'; '\040'; '\100'; '\101'; '\102'; '\097';
+              '\117'; '\108'; '\116'; '\058'; '\032'; '\053'; '\048'; '\048';
+              '\041'; '\059'; '\032'; '\108'; '\097'; '\114'; '\103'; '\101';
+              '\114'; '\032'; '\118'; '\097'; '\108'; '\117'; '\101'; '\115';
+              '\032'; '\116'; '\114'; '\097'; '\100'; '\101'; '\032'; '\109';
+              '\101'; '\109'; '\111'; '\114'; '\121'; '\032'; '\102'; '\111';
+              '\114'; '\032'; '\115'; '\112'; '\101'; '\101'; '\100']));
       (['\045'; '\103'; '\099'; '\095'; '\109'; '\105'; '\110'; '\111'; '\114';
          '\095'; '\104'; '\101'; '\097'; '\112'],
         (OInt,
-          tab @ ['\079'; '\067'; '\097'; '\109'; '\108'; '\032'; '\071'; '\067';
-                  '\032'; '\109'; '\105'; '\110'; '\111'; '\114'; '\095';
-                  '\104'; '\101'; '\097'; '\112'; '\095'; '\115'; '\105';
-                  '\122'; '\101'; '\032'; '\105'; '\110'; '\032'; '\119';
-                  '\111'; '\114'; '\100'; '\115'; '\032'; '\040'; '\100';
-                  '\101'; '\102'; '\097'; '\117'; '\108'; '\116'; '\058';
-                  '\032'; '\055'; '\054'; '\056'; '\107'; '\032'; '\117';
-                  '\110'; '\100'; '\101'; '\114'; '\032'; '\079'; '\067';
-                  '\097'; '\109'; '\108'; '\032'; '\052'; '\044'; '\032';
-                  '\052'; '\077'; '\032'; '\117'; '\110'; '\100'; '\101';
-                  '\114'; '\032'; '\079'; '\067'; '\097'; '\109'; '\108';
-                  '\032'; '\053'; '\041']));
+          append tab
+            ['\079'; '\067'; '\097'; '\109'; '\108'; '\032'; '\071'; '\067';
+              '\032'; '\109'; '\105'; '\110'; '\111'; '\114'; '\095'; '\104';
+              '\101'; '\097'; '\112'; '\095'; '\115'; '\105'; '\122'; '\101';
+              '\032'; '\105'; '\110'; '\032'; '\119'; '\111'; '\114'; '\100';
+              '\115'; '\032'; '\040'; '\100'; '\101'; '\102'; '\097'; '\117';
+              '\108'; '\116'; '\058'; '\032'; '\055'; '\054'; '\056'; '\107';
+              '\032'; '\117'; '\110'; '\100'; '\101'; '\114'; '\032'; '\079';
+              '\067'; '\097'; '\109'; '\108'; '\032'; '\052'; '\044'; '\032';
+              '\052'; '\077'; '\032'; '\117'; '\110'; '\100'; '\101'; '\114';
+              '\032'; '\079'; '\067'; '\097'; '\109'; '\108'; '\032'; '\053';
+              '\041']));
       (['\045'; '\110'; '\111'; '\095'; '\109'; '\119'],
         (OFlag,
-          tab @ ['\078'; '\111'; '\032'; '\109'; '\117'; '\108'; '\116'; '\105';
-                  '\045'; '\119'; '\097'; '\121'; '\032'; '\106'; '\111';
-                  '\105'; '\110']));
+          append tab
+            ['\078'; '\111'; '\032'; '\109'; '\117'; '\108'; '\116'; '\105';
+              '\045'; '\119'; '\097'; '\121'; '\032'; '\106'; '\111'; '\105';
+              '\110']));
       (['\045'; '\105'; '\110'; '\100'; '\101'; '\120'],
         (OSym [['\110'; '\111'; '\110'; '\101'];
                 ['\117'; '\110'; '\098'; '\111'; '\117'; '\110'; '\100'; '\101';
                   '\100'];
                 ['\097'; '\108'; '\108']],
-          tab @ ['\087'; '\104'; '\105'; '\099'; '\104'; '\032'; '\083'; '\105';
-                  '\110'; '\099'; '\101'; '\032'; '\097'; '\110'; '\100';
-                  '\032'; '\085'; '\110'; '\116'; '\105'; '\108'; '\032';
-                  '\119'; '\105'; '\110'; '\100'; '\111'; '\119'; '\115';
-                  '\032'; '\107'; '\101'; '\101'; '\112'; '\032'; '\105';
-                  '\110'; '\100'; '\101'; '\120'; '\101'; '\100'; '\032';
-                  '\116'; '\097'; '\098'; '\108'; '\101'; '\115'; '\032';
-                  '\102'; '\111'; '\114'; '\032'; '\116'; '\104'; '\101';
-                  '\032'; '\106'; '\111'; '\105'; '\110'; '\115'; '\032';
-                  '\116'; '\104'; '\097'; '\116'; '\032'; '\112'; '\114';
-                  '\111'; '\098'; '\101'; '\032'; '\116'; '\104'; '\101';
-                  '\109'; '\032'; '\040'; '\100'; '\101'; '\102'; '\097';
-                  '\117'; '\108'; '\116'; '\058'; '\032'; '\117'; '\110';
-                  '\098'; '\111'; '\117'; '\110'; '\100'; '\101'; '\100';
-                  '\041'; '\059'; '\032'; '\110'; '\111'; '\110'; '\101';
-                  '\032'; '\097'; '\108'; '\115'; '\111'; '\032'; '\108';
-                  '\101'; '\097'; '\118'; '\101'; '\115'; '\032'; '\116';
-                  '\104'; '\101'; '\032'; '\106'; '\111'; '\105'; '\110';
-                  '\115'; '\032'; '\105'; '\110'; '\032'; '\076'; '\069';
-                  '\084'; '\082'; '\069'; '\067'; '\032'; '\098'; '\111';
-                  '\100'; '\105'; '\101'; '\115'; '\032'; '\119'; '\105';
-                  '\116'; '\104'; '\111'; '\117'; '\116'; '\032'; '\105';
-                  '\110'; '\100'; '\105'; '\099'; '\101'; '\115']));
+          append tab
+            ['\087'; '\104'; '\105'; '\099'; '\104'; '\032'; '\083'; '\105';
+              '\110'; '\099'; '\101'; '\032'; '\097'; '\110'; '\100'; '\032';
+              '\085'; '\110'; '\116'; '\105'; '\108'; '\032'; '\119'; '\105';
+              '\110'; '\100'; '\111'; '\119'; '\115'; '\032'; '\107'; '\101';
+              '\101'; '\112'; '\032'; '\105'; '\110'; '\100'; '\101'; '\120';
+              '\101'; '\100'; '\032'; '\116'; '\097'; '\098'; '\108'; '\101';
+              '\115'; '\032'; '\102'; '\111'; '\114'; '\032'; '\116'; '\104';
+              '\101'; '\032'; '\106'; '\111'; '\105'; '\110'; '\115'; '\032';
+              '\116'; '\104'; '\097'; '\116'; '\032'; '\112'; '\114'; '\111';
+              '\098'; '\101'; '\032'; '\116'; '\104'; '\101'; '\109'; '\032';
+              '\040'; '\100'; '\101'; '\102'; '\097'; '\117'; '\108'; '\116';
+              '\058'; '\032'; '\117'; '\110'; '\098'; '\111'; '\117'; '\110';
+              '\100'; '\101'; '\100'; '\041'; '\059'; '\032'; '\110'; '\111';
+              '\110'; '\101'; '\032'; '\097'; '\108'; '\115'; '\111'; '\032';
+              '\108'; '\101'; '\097'; '\118'; '\101'; '\115'; '\032'; '\116';
+              '\104'; '\101'; '\032'; '\106'; '\111'; '\105'; '\110'; '\115';
+              '\032'; '\105'; '\110'; '\032'; '\076'; '\069'; '\084'; '\082';
+              '\069'; '\067'; '\032'; '\098'; '\111'; '\100'; '\105'; '\101';
+              '\115'; '\032'; '\119'; '\105'; '\116'; '\104'; '\111'; '\117';
+              '\116'; '\032'; '\105'; '\110'; '\100'; '\105'; '\099'; '\101';
+              '\115']));
       (['\045'; '\103'; '\101'; '\110'; '\101'; '\114'; '\105'; '\099'; '\095';
          '\106'; '\111'; '\105'; '\110'],
         (OFlag,
-          tab @ ['\068'; '\101'; '\112'; '\114'; '\101'; '\099'; '\097'; '\116';
-                  '\101'; '\100'; '\044'; '\032'; '\097'; '\099'; '\099';
-                  '\101'; '\112'; '\116'; '\101'; '\100'; '\032'; '\097';
-                  '\110'; '\100'; '\032'; '\105'; '\103'; '\110'; '\111';
-                  '\114'; '\101'; '\100']));
+          append tab
+            ['\068'; '\101'; '\112'; '\114'; '\101'; '\099'; '\097'; '\116';
+              '\101'; '\100'; '\044'; '\032'; '\097'; '\099'; '\099'; '\101';
+              '\112'; '\116'; '\101'; '\100'; '\032'; '\097'; '\110'; '\100';
+              '\032'; '\105'; '\103'; '\110'; '\111'; '\114'; '\101'; '\100']));
       (['\045'; '\105'; '\109'; '\112'; '\101'; '\114'; '\097'; '\116'; '\105';
          '\118'; '\101'; '\095'; '\106'; '\111'; '\105'; '\110'],
         (OFlag,
-          tab @ ['\068'; '\101'; '\112'; '\114'; '\101'; '\099'; '\097'; '\116';
-                  '\101'; '\100'; '\044'; '\032'; '\097'; '\099'; '\099';
-                  '\101'; '\112'; '\116'; '\101'; '\100'; '\032'; '\097';
-                  '\110'; '\100'; '\032'; '\105'; '\103'; '\110'; '\111';
-                  '\114'; '\101'; '\100']));
+          append tab
+            ['\068'; '\101'; '\112'; '\114'; '\101'; '\099'; '\097'; '\116';
+              '\101'; '\100'; '\044'; '\032'; '\097'; '\099'; '\099'; '\101';
+              '\112'; '\116'; '\101'; '\100'; '\032'; '\097'; '\110'; '\100';
+              '\032'; '\105'; '\103'; '\110'; '\111'; '\114'; '\101'; '\100']));
       (['\045'; '\117'; '\110'; '\102'; '\111'; '\108'; '\100'; '\095'; '\108';
          '\101'; '\116'],
         (OSym [['\110'; '\111']; ['\102'; '\117'; '\108'; '\108'];
                 ['\115'; '\109'; '\097'; '\114'; '\116']],
-          tab @ ['\065'; '\099'; '\099'; '\101'; '\112'; '\116'; '\101'; '\100';
-                  '\032'; '\097'; '\110'; '\100'; '\032'; '\105'; '\103';
-                  '\110'; '\111'; '\114'; '\101'; '\100'; '\032'; '\098';
-                  '\121'; '\032'; '\116'; '\104'; '\101'; '\032'; '\118';
-                  '\101'; '\114'; '\105'; '\102'; '\105'; '\101'; '\100';
-                  '\032'; '\109'; '\111'; '\110'; '\105'; '\116'; '\111';
-                  '\114']));
+          append tab
+            ['\065'; '\099'; '\099'; '\101'; '\112'; '\116'; '\101'; '\100';
+              '\032'; '\097'; '\110'; '\100'; '\032'; '\105'; '\103'; '\110';
+              '\111'; '\114'; '\101'; '\100'; '\032'; '\098'; '\121'; '\032';
+              '\116'; '\104'; '\101'; '\032'; '\118'; '\101'; '\114'; '\105';
+              '\102'; '\105'; '\101'; '\100'; '\032'; '\109'; '\111'; '\110';
+              '\105'; '\116'; '\111'; '\114']));
       (['\045'; '\115'; '\116'; '\114'; '\099'; '\097'; '\099'; '\104'; '\101'],
         (OFlag,
-          tab @ ['\065'; '\099'; '\099'; '\101'; '\112'; '\116'; '\101'; '\100';
-                  '\032'; '\097'; '\110'; '\100'; '\032'; '\105'; '\103';
-                  '\110'; '\111'; '\114'; '\101'; '\100'; '\032'; '\098';
-                  '\121'; '\032'; '\116'; '\104'; '\101'; '\032'; '\118';
-                  '\101'; '\114'; '\105'; '\102'; '\105'; '\101'; '\100';
-                  '\032'; '\109'; '\111'; '\110'; '\105'; '\116'; '\111';
-                  '\114']));
+          append tab
+            ['\065'; '\099'; '\099'; '\101'; '\112'; '\116'; '\101'; '\100';
+              '\032'; '\097'; '\110'; '\100'; '\032'; '\105'; '\103'; '\110';
+              '\111'; '\114'; '\101'; '\100'; '\032'; '\098'; '\121'; '\032';
+              '\116'; '\104'; '\101'; '\032'; '\118'; '\101'; '\114'; '\105';
+              '\102'; '\105'; '\101'; '\100'; '\032'; '\109'; '\111'; '\110';
+              '\105'; '\116'; '\111'; '\114']));
       (['\045'; '\112'; '\114'; '\111'; '\102'; '\105'; '\108'; '\101'],
         (OStr,
-          tab @ ['\065'; '\099'; '\099'; '\101'; '\112'; '\116'; '\101'; '\100';
-                  '\032'; '\097'; '\110'; '\100'; '\032'; '\105'; '\103';
-                  '\110'; '\111'; '\114'; '\101'; '\100'; '\032'; '\098';
-                  '\121'; '\032'; '\116'; '\104'; '\101'; '\032'; '\118';
-                  '\101'; '\114'; '\105'; '\102'; '\105'; '\101'; '\100';
-                  '\032'; '\109'; '\111'; '\110'; '\105'; '\116'; '\111';
-                  '\114']))];;
+          append tab
+            ['\065'; '\099'; '\099'; '\101'; '\112'; '\116'; '\101'; '\100';
+              '\032'; '\097'; '\110'; '\100'; '\032'; '\105'; '\103'; '\110';
+              '\111'; '\114'; '\101'; '\100'; '\032'; '\098'; '\121'; '\032';
+              '\116'; '\104'; '\101'; '\032'; '\118'; '\101'; '\114'; '\105';
+              '\102'; '\105'; '\101'; '\100'; '\032'; '\109'; '\111'; '\110';
+              '\105'; '\116'; '\111'; '\114']))];;
 
 let rec opt_lookup
   k = map_option fst (map_of (equal_list equal_char) opt_table k);;
@@ -55343,14 +55412,23 @@ let rec is_int_arg
 let rec spec_line
   = function
     (k, (OSym l, d)) ->
-      ['\032'; '\032'] @
-        k @ ['\032'; '\123'] @ concat (between ['\124'] l) @ ['\125'] @ d @ nl
+      append ['\032'; '\032']
+        (append k
+          (append ['\032'; '\123']
+            (append (concat (between ['\124'] l))
+              (append ['\125'] (append d nl)))))
     | (k, (OFlag, d)) ->
-        (if null d then [] else ['\032'; '\032'] @ k @ ['\032'] @ d @ nl)
+        (if null d then []
+          else append ['\032'; '\032']
+                 (append k (append ['\032'] (append d nl))))
     | (k, (OStr, d)) ->
-        (if null d then [] else ['\032'; '\032'] @ k @ ['\032'] @ d @ nl)
+        (if null d then []
+          else append ['\032'; '\032']
+                 (append k (append ['\032'] (append d nl))))
     | (k, (OInt, d)) ->
-        (if null d then [] else ['\032'; '\032'] @ k @ ['\032'] @ d @ nl);;
+        (if null d then []
+          else append ['\032'; '\032']
+                 (append k (append ['\032'] (append d nl))));;
 
 let help_doc : char list
   = ['\032'; '\032'; '\068'; '\105'; '\115'; '\112'; '\108'; '\097'; '\121';
@@ -55359,17 +55437,21 @@ let help_doc : char list
       '\111'; '\110'; '\115'];;
 
 let arg_usage : char list
-  = usage_string @
-      nl @ maps spec_line opt_table @
-             spec_line
-               (['\045'; '\104'; '\101'; '\108'; '\112'], (OFlag, help_doc)) @
-               spec_line
-                 (['\045'; '\045'; '\104'; '\101'; '\108'; '\112'],
-                   (OFlag, help_doc));;
+  = append usage_string
+      (append nl
+        (append (maps spec_line opt_table)
+          (append
+            (spec_line
+              (['\045'; '\104'; '\101'; '\108'; '\112'], (OFlag, help_doc)))
+            (spec_line
+              (['\045'; '\045'; '\104'; '\101'; '\108'; '\112'],
+                (OFlag, help_doc))))));;
 
 let rec arg_bad
   prog msg =
-    AExit ([], prog @ ['\058'; '\032'] @ msg @ ['\046'] @ nl @ arg_usage,
+    AExit ([], append prog
+                 (append ['\058'; '\032']
+                   (append msg (append ['\046'] (append nl arg_usage)))),
             Nat (Z.of_int 2));;
 
 let rec parse_args
@@ -55382,7 +55464,8 @@ let rec parse_args
           else (match opt_lookup a
                  with None ->
                    (match a
-                     with [] -> AExit ([], usage_string @ nl, Nat (Z.of_int 2))
+                     with [] ->
+                       AExit ([], append usage_string nl, Nat (Z.of_int 2))
                      | aa :: _ ->
                        case_char
                          (fun bool1 bool2 bool3 bool4 bool5 bool6 bool7 bool8 ->
@@ -55390,48 +55473,54 @@ let rec parse_args
                              with true ->
                                (match bool2
                                  with true ->
-                                   AExit ([], usage_string @ nl,
+                                   AExit ([], append usage_string nl,
    Nat (Z.of_int 2))
                                  | false ->
                                    (match bool3
                                      with true ->
                                        (match bool4
  with true ->
-   (match bool5 with true -> AExit ([], usage_string @ nl, Nat (Z.of_int 2))
+   (match bool5
+     with true -> AExit ([], append usage_string nl, Nat (Z.of_int 2))
      | false ->
        (match bool6
          with true ->
            (match bool7
-             with true -> AExit ([], usage_string @ nl, Nat (Z.of_int 2))
+             with true -> AExit ([], append usage_string nl, Nat (Z.of_int 2))
              | false ->
                (match bool8
-                 with true -> AExit ([], usage_string @ nl, Nat (Z.of_int 2))
+                 with true ->
+                   AExit ([], append usage_string nl, Nat (Z.of_int 2))
                  | false ->
                    arg_bad prog
-                     (['\117'; '\110'; '\107'; '\110'; '\111'; '\119'; '\110';
-                        '\032'; '\111'; '\112'; '\116'; '\105'; '\111'; '\110';
-                        '\032'] @
-                       '\039' :: a @ ['\039'])))
-         | false -> AExit ([], usage_string @ nl, Nat (Z.of_int 2))))
- | false -> AExit ([], usage_string @ nl, Nat (Z.of_int 2)))
+                     (append
+                       ['\117'; '\110'; '\107'; '\110'; '\111'; '\119'; '\110';
+                         '\032'; '\111'; '\112'; '\116'; '\105'; '\111'; '\110';
+                         '\032']
+                       ('\039' :: append a ['\039']))))
+         | false -> AExit ([], append usage_string nl, Nat (Z.of_int 2))))
+ | false -> AExit ([], append usage_string nl, Nat (Z.of_int 2)))
                                      | false ->
                                        AExit
- ([], usage_string @ nl, Nat (Z.of_int 2))))
+ ([], append usage_string nl, Nat (Z.of_int 2))))
                              | false ->
-                               AExit ([], usage_string @ nl, Nat (Z.of_int 2))))
+                               AExit ([], append usage_string nl,
+                                       Nat (Z.of_int 2))))
                          aa)
                  | Some OFlag -> parse_args prog asa ((a, []) :: acc)
                  | Some OStr ->
                    (match asa
                      with [] ->
                        arg_bad prog
-                         (['\111'; '\112'; '\116'; '\105'; '\111'; '\110';
-                            '\032'] @
-                           '\039' ::
-                             a @ ['\039'; '\032'; '\110'; '\101'; '\101';
-                                   '\100'; '\115'; '\032'; '\097'; '\110';
-                                   '\032'; '\097'; '\114'; '\103'; '\117';
-                                   '\109'; '\101'; '\110'; '\116'])
+                         (append
+                           ['\111'; '\112'; '\116'; '\105'; '\111'; '\110';
+                             '\032']
+                           ('\039' ::
+                             append a
+                               ['\039'; '\032'; '\110'; '\101'; '\101'; '\100';
+                                 '\115'; '\032'; '\097'; '\110'; '\032'; '\097';
+                                 '\114'; '\103'; '\117'; '\109'; '\101'; '\110';
+                                 '\116']))
                      | b :: bs ->
                        (match OStr
                          with OFlag -> parse_args prog bs ((a, b) :: acc)
@@ -55440,43 +55529,52 @@ let rec parse_args
                            (if is_int_arg b
                              then parse_args prog bs ((a, b) :: acc)
                              else arg_bad prog
-                                    (['\119'; '\114'; '\111'; '\110'; '\103';
-                                       '\032'; '\097'; '\114'; '\103'; '\117';
-                                       '\109'; '\101'; '\110'; '\116'; '\032'] @
-                                      '\039' ::
-b @ '\039' ::
-      ['\059'; '\032'; '\111'; '\112'; '\116'; '\105'; '\111'; '\110'; '\032'] @
-        '\039' ::
-          a @ ['\039'; '\032'; '\101'; '\120'; '\112'; '\101'; '\099'; '\116';
-                '\115'; '\032'; '\097'; '\110'; '\032'; '\105'; '\110'; '\116';
-                '\101'; '\103'; '\101'; '\114']))
+                                    (append
+                                      ['\119'; '\114'; '\111'; '\110'; '\103';
+'\032'; '\097'; '\114'; '\103'; '\117'; '\109'; '\101'; '\110'; '\116'; '\032']
+                                      ('\039' ::
+append b
+  ('\039' ::
+    append
+      ['\059'; '\032'; '\111'; '\112'; '\116'; '\105'; '\111'; '\110'; '\032']
+      ('\039' ::
+        append a
+          ['\039'; '\032'; '\101'; '\120'; '\112'; '\101'; '\099'; '\116';
+            '\115'; '\032'; '\097'; '\110'; '\032'; '\105'; '\110'; '\116';
+            '\101'; '\103'; '\101'; '\114'])))))
                          | OSym l ->
                            (if membera (equal_list equal_char) l b
                              then parse_args prog bs ((a, b) :: acc)
                              else arg_bad prog
-                                    (['\119'; '\114'; '\111'; '\110'; '\103';
-                                       '\032'; '\097'; '\114'; '\103'; '\117';
-                                       '\109'; '\101'; '\110'; '\116'; '\032'] @
-                                      '\039' ::
-b @ '\039' ::
-      ['\059'; '\032'; '\111'; '\112'; '\116'; '\105'; '\111'; '\110'; '\032'] @
-        '\039' ::
-          a @ '\039' ::
-                ['\032'; '\101'; '\120'; '\112'; '\101'; '\099'; '\116'; '\115';
-                  '\032'; '\111'; '\110'; '\101'; '\032'; '\111'; '\102';
-                  '\058'; '\032'] @
-                  concat (between ['\032'] l)))))
+                                    (append
+                                      ['\119'; '\114'; '\111'; '\110'; '\103';
+'\032'; '\097'; '\114'; '\103'; '\117'; '\109'; '\101'; '\110'; '\116'; '\032']
+                                      ('\039' ::
+append b
+  ('\039' ::
+    append
+      ['\059'; '\032'; '\111'; '\112'; '\116'; '\105'; '\111'; '\110'; '\032']
+      ('\039' ::
+        append a
+          ('\039' ::
+            append
+              ['\032'; '\101'; '\120'; '\112'; '\101'; '\099'; '\116'; '\115';
+                '\032'; '\111'; '\110'; '\101'; '\032'; '\111'; '\102'; '\058';
+                '\032']
+              (concat (between ['\032'] l))))))))))
                  | Some OInt ->
                    (match asa
                      with [] ->
                        arg_bad prog
-                         (['\111'; '\112'; '\116'; '\105'; '\111'; '\110';
-                            '\032'] @
-                           '\039' ::
-                             a @ ['\039'; '\032'; '\110'; '\101'; '\101';
-                                   '\100'; '\115'; '\032'; '\097'; '\110';
-                                   '\032'; '\097'; '\114'; '\103'; '\117';
-                                   '\109'; '\101'; '\110'; '\116'])
+                         (append
+                           ['\111'; '\112'; '\116'; '\105'; '\111'; '\110';
+                             '\032']
+                           ('\039' ::
+                             append a
+                               ['\039'; '\032'; '\110'; '\101'; '\101'; '\100';
+                                 '\115'; '\032'; '\097'; '\110'; '\032'; '\097';
+                                 '\114'; '\103'; '\117'; '\109'; '\101'; '\110';
+                                 '\116']))
                      | b :: bs ->
                        (match OInt
                          with OFlag -> parse_args prog bs ((a, b) :: acc)
@@ -55485,43 +55583,52 @@ b @ '\039' ::
                            (if is_int_arg b
                              then parse_args prog bs ((a, b) :: acc)
                              else arg_bad prog
-                                    (['\119'; '\114'; '\111'; '\110'; '\103';
-                                       '\032'; '\097'; '\114'; '\103'; '\117';
-                                       '\109'; '\101'; '\110'; '\116'; '\032'] @
-                                      '\039' ::
-b @ '\039' ::
-      ['\059'; '\032'; '\111'; '\112'; '\116'; '\105'; '\111'; '\110'; '\032'] @
-        '\039' ::
-          a @ ['\039'; '\032'; '\101'; '\120'; '\112'; '\101'; '\099'; '\116';
-                '\115'; '\032'; '\097'; '\110'; '\032'; '\105'; '\110'; '\116';
-                '\101'; '\103'; '\101'; '\114']))
+                                    (append
+                                      ['\119'; '\114'; '\111'; '\110'; '\103';
+'\032'; '\097'; '\114'; '\103'; '\117'; '\109'; '\101'; '\110'; '\116'; '\032']
+                                      ('\039' ::
+append b
+  ('\039' ::
+    append
+      ['\059'; '\032'; '\111'; '\112'; '\116'; '\105'; '\111'; '\110'; '\032']
+      ('\039' ::
+        append a
+          ['\039'; '\032'; '\101'; '\120'; '\112'; '\101'; '\099'; '\116';
+            '\115'; '\032'; '\097'; '\110'; '\032'; '\105'; '\110'; '\116';
+            '\101'; '\103'; '\101'; '\114'])))))
                          | OSym l ->
                            (if membera (equal_list equal_char) l b
                              then parse_args prog bs ((a, b) :: acc)
                              else arg_bad prog
-                                    (['\119'; '\114'; '\111'; '\110'; '\103';
-                                       '\032'; '\097'; '\114'; '\103'; '\117';
-                                       '\109'; '\101'; '\110'; '\116'; '\032'] @
-                                      '\039' ::
-b @ '\039' ::
-      ['\059'; '\032'; '\111'; '\112'; '\116'; '\105'; '\111'; '\110'; '\032'] @
-        '\039' ::
-          a @ '\039' ::
-                ['\032'; '\101'; '\120'; '\112'; '\101'; '\099'; '\116'; '\115';
-                  '\032'; '\111'; '\110'; '\101'; '\032'; '\111'; '\102';
-                  '\058'; '\032'] @
-                  concat (between ['\032'] l)))))
+                                    (append
+                                      ['\119'; '\114'; '\111'; '\110'; '\103';
+'\032'; '\097'; '\114'; '\103'; '\117'; '\109'; '\101'; '\110'; '\116'; '\032']
+                                      ('\039' ::
+append b
+  ('\039' ::
+    append
+      ['\059'; '\032'; '\111'; '\112'; '\116'; '\105'; '\111'; '\110'; '\032']
+      ('\039' ::
+        append a
+          ('\039' ::
+            append
+              ['\032'; '\101'; '\120'; '\112'; '\101'; '\099'; '\116'; '\115';
+                '\032'; '\111'; '\110'; '\101'; '\032'; '\111'; '\102'; '\058';
+                '\032']
+              (concat (between ['\032'] l))))))))))
                  | Some (OSym lista) ->
                    (match asa
                      with [] ->
                        arg_bad prog
-                         (['\111'; '\112'; '\116'; '\105'; '\111'; '\110';
-                            '\032'] @
-                           '\039' ::
-                             a @ ['\039'; '\032'; '\110'; '\101'; '\101';
-                                   '\100'; '\115'; '\032'; '\097'; '\110';
-                                   '\032'; '\097'; '\114'; '\103'; '\117';
-                                   '\109'; '\101'; '\110'; '\116'])
+                         (append
+                           ['\111'; '\112'; '\116'; '\105'; '\111'; '\110';
+                             '\032']
+                           ('\039' ::
+                             append a
+                               ['\039'; '\032'; '\110'; '\101'; '\101'; '\100';
+                                 '\115'; '\032'; '\097'; '\110'; '\032'; '\097';
+                                 '\114'; '\103'; '\117'; '\109'; '\101'; '\110';
+                                 '\116']))
                      | b :: bs ->
                        (match OSym lista
                          with OFlag -> parse_args prog bs ((a, b) :: acc)
@@ -55530,32 +55637,39 @@ b @ '\039' ::
                            (if is_int_arg b
                              then parse_args prog bs ((a, b) :: acc)
                              else arg_bad prog
-                                    (['\119'; '\114'; '\111'; '\110'; '\103';
-                                       '\032'; '\097'; '\114'; '\103'; '\117';
-                                       '\109'; '\101'; '\110'; '\116'; '\032'] @
-                                      '\039' ::
-b @ '\039' ::
-      ['\059'; '\032'; '\111'; '\112'; '\116'; '\105'; '\111'; '\110'; '\032'] @
-        '\039' ::
-          a @ ['\039'; '\032'; '\101'; '\120'; '\112'; '\101'; '\099'; '\116';
-                '\115'; '\032'; '\097'; '\110'; '\032'; '\105'; '\110'; '\116';
-                '\101'; '\103'; '\101'; '\114']))
+                                    (append
+                                      ['\119'; '\114'; '\111'; '\110'; '\103';
+'\032'; '\097'; '\114'; '\103'; '\117'; '\109'; '\101'; '\110'; '\116'; '\032']
+                                      ('\039' ::
+append b
+  ('\039' ::
+    append
+      ['\059'; '\032'; '\111'; '\112'; '\116'; '\105'; '\111'; '\110'; '\032']
+      ('\039' ::
+        append a
+          ['\039'; '\032'; '\101'; '\120'; '\112'; '\101'; '\099'; '\116';
+            '\115'; '\032'; '\097'; '\110'; '\032'; '\105'; '\110'; '\116';
+            '\101'; '\103'; '\101'; '\114'])))))
                          | OSym l ->
                            (if membera (equal_list equal_char) l b
                              then parse_args prog bs ((a, b) :: acc)
                              else arg_bad prog
-                                    (['\119'; '\114'; '\111'; '\110'; '\103';
-                                       '\032'; '\097'; '\114'; '\103'; '\117';
-                                       '\109'; '\101'; '\110'; '\116'; '\032'] @
-                                      '\039' ::
-b @ '\039' ::
-      ['\059'; '\032'; '\111'; '\112'; '\116'; '\105'; '\111'; '\110'; '\032'] @
-        '\039' ::
-          a @ '\039' ::
-                ['\032'; '\101'; '\120'; '\112'; '\101'; '\099'; '\116'; '\115';
-                  '\032'; '\111'; '\110'; '\101'; '\032'; '\111'; '\102';
-                  '\058'; '\032'] @
-                  concat (between ['\032'] l)))))));;
+                                    (append
+                                      ['\119'; '\114'; '\111'; '\110'; '\103';
+'\032'; '\097'; '\114'; '\103'; '\117'; '\109'; '\101'; '\110'; '\116'; '\032']
+                                      ('\039' ::
+append b
+  ('\039' ::
+    append
+      ['\059'; '\032'; '\111'; '\112'; '\116'; '\105'; '\111'; '\110'; '\032']
+      ('\039' ::
+        append a
+          ('\039' ::
+            append
+              ['\032'; '\101'; '\120'; '\112'; '\101'; '\099'; '\116'; '\115';
+                '\032'; '\111'; '\110'; '\101'; '\032'; '\111'; '\102'; '\058';
+                '\032']
+              (concat (between ['\032'] l))))))))))));;
 
 let rec oindex
   os = (match
@@ -55827,17 +55941,18 @@ let rec parse_command
         (if oflag os ['\045'; '\108'; '\111'; '\097'; '\100'] ||
               oflag os
                 ['\045'; '\099'; '\111'; '\109'; '\098'; '\105'; '\110'; '\101']
-          then CExit ([], fatal_failure
-                            ['\045'; '\108'; '\111'; '\097'; '\100'; '\032';
-                              '\097'; '\110'; '\100'; '\032'; '\045'; '\099';
-                              '\111'; '\109'; '\098'; '\105'; '\110'; '\101';
-                              '\032'; '\097'; '\114'; '\101'; '\032'; '\110';
-                              '\111'; '\116'; '\032'; '\115'; '\117'; '\112';
-                              '\112'; '\111'; '\114'; '\116'; '\101'; '\100';
-                              '\032'; '\098'; '\121'; '\032'; '\116'; '\104';
-                              '\101'; '\032'; '\118'; '\101'; '\114'; '\105';
-                              '\102'; '\105'; '\101'; '\100'; '\032'; '\109';
-                              '\111'; '\110'; '\105'; '\116'; '\111'; '\114'] @
+          then CExit ([], append
+                            (fatal_failure
+                              ['\045'; '\108'; '\111'; '\097'; '\100'; '\032';
+                                '\097'; '\110'; '\100'; '\032'; '\045'; '\099';
+                                '\111'; '\109'; '\098'; '\105'; '\110'; '\101';
+                                '\032'; '\097'; '\114'; '\101'; '\032'; '\110';
+                                '\111'; '\116'; '\032'; '\115'; '\117'; '\112';
+                                '\112'; '\111'; '\114'; '\116'; '\101'; '\100';
+                                '\032'; '\098'; '\121'; '\032'; '\116'; '\104';
+                                '\101'; '\032'; '\118'; '\101'; '\114'; '\105';
+                                '\102'; '\105'; '\101'; '\100'; '\032'; '\109';
+                                '\111'; '\110'; '\105'; '\116'; '\111'; '\114'])
                             nl,
                        Nat (Z.of_int 2))
           else CRun (config_of os))
@@ -55850,28 +55965,132 @@ let rec c_sig
       c_stop_first, c_version, c_gc_space_overhead, c_gc_minor_heap, more))
     = c_sig;;
 
-let rec ground = function Var x -> false
-                 | Const c -> true
-                 | Plus (t, u) -> ground t && ground u
-                 | Minus (t, u) -> ground t && ground u
-                 | UMinus t -> ground t
-                 | Mult (t, u) -> ground t && ground u
-                 | Div (t, u) -> ground t && ground u
-                 | Mod (t, u) -> ground t && ground u
-                 | F2i t -> ground t
-                 | I2f t -> ground t;;
+let rec equal_tysym x0 x1 = match x0, x1 with TNum x2, TCst x3 -> false
+                      | TCst x3, TNum x2 -> false
+                      | TAny x1, TCst x3 -> false
+                      | TCst x3, TAny x1 -> false
+                      | TAny x1, TNum x2 -> false
+                      | TNum x2, TAny x1 -> false
+                      | TCst x3, TCst y3 -> equal_tya x3 y3
+                      | TNum x2, TNum y2 -> equal_nata x2 y2
+                      | TAny x1, TAny y1 -> equal_nata x1 y1;;
+
+let rec new_type_symbol
+  t = (match t with TAny n -> TAny (suc n) | TNum n -> TNum (suc n)
+        | TCst a -> TCst a);;
+
+let rec catch_error m f = (match m with Inl a -> f a | Inr a -> Inr a);;
+
+let rec str_of_tysym = function TCst TInt -> "int"
+                       | TCst TFloat -> "float"
+                       | TCst TString -> "string"
+                       | TNum uu -> "numeric"
+                       | TAny uv -> "any";;
+
+let rec update_env
+  x e = (let (tnew, told) = x in
+          (fun v -> (if equal_tysym v told then tnew else v)));;
+
+let rec bindb m f = (match m with Inl a -> Inl a | Inr a -> f a);;
+
+let rec min_type
+  x0 x1 = match x0, x1 with
+    TNum a, TNum b ->
+      Inr (if less_eq_nat a b then (TNum a, TNum b) else (TNum b, TNum a))
+    | TAny a, TAny b ->
+        Inr (if less_eq_nat a b then (TAny a, TAny b) else (TAny b, TAny a))
+    | TNum v, TAny y -> Inr (TNum v, TAny y)
+    | TCst v, TAny y -> Inr (TCst v, TAny y)
+    | TAny y, TNum v -> Inr (TNum v, TAny y)
+    | TAny y, TCst v -> Inr (TCst v, TAny y)
+    | TCst TString, TNum uu -> Inl ""
+    | TNum uv, TCst TString -> Inl ""
+    | TCst TInt, TNum y -> Inr (TCst TInt, TNum y)
+    | TCst TFloat, TNum y -> Inr (TCst TFloat, TNum y)
+    | TNum y, TCst TInt -> Inr (TCst TInt, TNum y)
+    | TNum y, TCst TFloat -> Inr (TCst TFloat, TNum y)
+    | TCst x, TCst y ->
+        (if equal_tya x y then Inr (TCst x, TCst y) else Inl "");;
+
+let rec clash_propagate
+  t1 t2 e =
+    catch_error (bindb (min_type t1 t2) (fun k -> Inr (update_env k e)))
+      (fun _ ->
+        Inl ((("clash of types " ^ str_of_tysym t1) ^ " and ") ^
+              str_of_tysym t2));;
+
+let rec check_binop
+  check_trm e typ t1 t2 exp_typ =
+    bindb (clash_propagate exp_typ typ e)
+      (fun f ->
+        bindb (check_trm (comp f e) (f typ) t1)
+          (fun fa ->
+            bindb (check_trm (comp (comp fa f) e) (comp fa f typ) t2)
+              (fun fb -> Inr (comp (comp fb fa) f))));;
+
+let rec ty_of = function EInt uu -> TInt
+                | EFloat uv -> TFloat
+                | EString uw -> TString;;
+
+let rec check_trm
+  e typ x2 = match e, typ, x2 with e, typ, Var v -> clash_propagate (e v) typ e
+    | e, typ, Const c -> clash_propagate (TCst (ty_of c)) typ e
+    | e, typ, F2i t ->
+        bindb (clash_propagate typ (TCst TInt) e)
+          (fun f ->
+            bindb (check_trm (comp f e) (TCst TFloat) t)
+              (fun fa ->
+                Inr (fun ta ->
+                      (if equal_tysym ta typ then TCst TInt
+                        else comp fa f ta))))
+    | e, typ, I2f t ->
+        bindb (clash_propagate typ (TCst TFloat) e)
+          (fun f ->
+            bindb (check_trm (comp f e) (TCst TInt) t)
+              (fun fa ->
+                Inr (fun ta ->
+                      (if equal_tysym ta typ then TCst TFloat
+                        else comp fa f ta))))
+    | e, typ, UMinus t ->
+        bindb (clash_propagate (TNum zero_nata) (new_type_symbol typ)
+                (comp new_type_symbol e))
+          (fun f ->
+            bindb (check_trm (comp (comp f new_type_symbol) e)
+                    (f (new_type_symbol typ)) t)
+              (fun fa -> Inr (comp (comp fa f) new_type_symbol)))
+    | e, typ, Plus (t1, t2) ->
+        bindb (check_binop check_trm (comp new_type_symbol e)
+                (new_type_symbol typ) t1 t2 (TNum zero_nata))
+          (fun f -> Inr (comp f new_type_symbol))
+    | e, typ, Minus (t1, t2) ->
+        bindb (check_binop check_trm (comp new_type_symbol e)
+                (new_type_symbol typ) t1 t2 (TNum zero_nata))
+          (fun f -> Inr (comp f new_type_symbol))
+    | e, typ, Mult (t1, t2) ->
+        bindb (check_binop check_trm (comp new_type_symbol e)
+                (new_type_symbol typ) t1 t2 (TNum zero_nata))
+          (fun f -> Inr (comp f new_type_symbol))
+    | e, typ, Div (t1, t2) ->
+        bindb (check_binop check_trm (comp new_type_symbol e)
+                (new_type_symbol typ) t1 t2 (TNum zero_nata))
+          (fun f -> Inr (comp f new_type_symbol))
+    | e, typ, Mod (t1, t2) -> check_binop check_trm e typ t1 t2 (TCst TInt);;
+
+let rec isl = function Inl x1 -> true
+              | Inr x2 -> false;;
 
 let rec uminus_event_data = function EInt x -> EInt (Z.neg x)
                             | EFloat x -> EFloat (Stdlib.(~-.) x)
                             | EString v -> failwith "undefined";;
 
 let rec mod_to_zero
-  x y = (let z =
-           snd ((fun k l -> if Z.equal Z.zero l then (Z.zero, l) else Z.div_rem
-                  (Z.abs k) (Z.abs l))
-                 x y)
-           in
-          (if Z.lt x Z.zero then Z.neg z else z));;
+  x y = (if Z.equal y Z.zero then x
+          else (let z =
+                  snd ((fun k l -> if Z.equal Z.zero l then (Z.zero, l) else
+                         Z.div_rem (Z.abs k) (Z.abs l))
+                        x y)
+                  in
+                 (if Z.lt x Z.zero then Z.neg z else z)));;
 
 let rec modulo_event_data
   uu uv = match uu, uv with EInt x, EInt y -> EInt (mod_to_zero x y)
@@ -55881,13 +56100,14 @@ let rec modulo_event_data
     | uu, EString v -> failwith "undefined";;
 
 let rec div_to_zero
-  x y = (let z =
-           fst ((fun k l -> if Z.equal Z.zero l then (Z.zero, l) else Z.div_rem
-                  (Z.abs k) (Z.abs l))
-                 x y)
-           in
-          (if not (equal_boola (Z.lt x Z.zero) (Z.lt y Z.zero)) then Z.neg z
-            else z));;
+  x y = (if Z.equal y Z.zero then Z.zero
+          else (let z =
+                  fst ((fun k l -> if Z.equal Z.zero l then (Z.zero, l) else
+                         Z.div_rem (Z.abs k) (Z.abs l))
+                        x y)
+                  in
+                 (if not (equal_boola (Z.lt x Z.zero) (Z.lt y Z.zero))
+                   then Z.neg z else z)));;
 
 let rec divide_event_data
   uu uv = match uu, uv with EInt x, EInt y -> EInt (div_to_zero x y)
@@ -55926,7 +56146,7 @@ let rec plus_event_data
     | uu, EString v -> failwith "undefined";;
 
 let rec integer_of_event_data = function EInt uu -> failwith "undefined"
-                                | EFloat x -> Z.of_float x
+                                | EFloat x -> integer_of_double x
                                 | EString uv -> failwith "undefined";;
 
 let rec double_of_event_data = function EInt x -> Z.to_float x
@@ -55945,7 +56165,10 @@ let rec eval_trm
     | v, F2i x -> EInt (integer_of_event_data (eval_trm v x))
     | v, I2f x -> EFloat (double_of_event_data (eval_trm v x));;
 
-let rec fold_trm t = (if ground t then Const (eval_trm [] t) else t);;
+let rec fold_trm
+  t = (if null (fvi_trm_list zero_nata t) &&
+            not (isl (check_trm (fun a -> TAny a) (TAny zero_nata) t))
+        then Const (eval_trm [] t) else t);;
 
 let rec fold_ground
   = function Pred (p, ts) -> Pred (p, mapa fold_trm ts)
@@ -55973,7 +56196,8 @@ let rec fold_ground
     | TP t -> TP (fold_trm t)
     | TS t -> TS (fold_trm t);;
 
-let rec mp_union _A xs ys = xs @ filtera (fun y -> not (membera _A xs y)) ys;;
+let rec mp_union _A
+  xs ys = append xs (filtera (fun y -> not (membera _A xs y)) ys);;
 
 let rec remdups _A
   = function [] -> []
@@ -55982,7 +56206,7 @@ let rec remdups _A
 
 let rec dedup _A xs = rev (remdups _A (rev xs));;
 
-let rec mp_pvars p = dedup (equal_list equal_char) (pvars p);;
+let rec mp_pvars p = dedup (equal_list equal_char) (maps tvars (snd p));;
 
 let rec mp_fv
   = function
@@ -56086,61 +56310,84 @@ let rec string_of_int
         else digits_of_nat (nat i));;
 
 let rec string_of_cst = function CInt i -> string_of_int i
-                        | CStr s -> '\034' :: s @ ['\034']
+                        | CStr s -> '\034' :: append s ['\034']
                         | CFloat s -> s
-                        | CRegexp s -> '\114' :: '\034' :: s @ ['\034'];;
+                        | CRegexp s -> '\114' :: '\034' :: append s ['\034'];;
 
-let rec paren b s = (if b then s else ['\040'] @ s @ ['\041']);;
+let rec paren b s = (if b then s else append ['\040'] (append s ['\041']));;
 
 let rec t2s
   x0 b = match x0, b with TVar v, b -> v
     | TCsta c, b -> string_of_cst c
     | TF2i u, b ->
-        paren b (['\102'; '\050'; '\105'; '\040'] @ t2s u true @ ['\041'])
+        paren b
+          (append ['\102'; '\050'; '\105'; '\040']
+            (append (t2s u true) ['\041']))
     | TI2f u, b ->
-        paren b (['\105'; '\050'; '\102'; '\040'] @ t2s u true @ ['\041'])
+        paren b
+          (append ['\105'; '\050'; '\102'; '\040']
+            (append (t2s u true) ['\041']))
     | TI2s u, b ->
-        paren b (['\105'; '\050'; '\115'; '\040'] @ t2s u true @ ['\041'])
+        paren b
+          (append ['\105'; '\050'; '\115'; '\040']
+            (append (t2s u true) ['\041']))
     | TS2i u, b ->
-        paren b (['\115'; '\050'; '\105'; '\040'] @ t2s u true @ ['\041'])
+        paren b
+          (append ['\115'; '\050'; '\105'; '\040']
+            (append (t2s u true) ['\041']))
     | TF2s u, b ->
-        paren b (['\102'; '\050'; '\115'; '\040'] @ t2s u true @ ['\041'])
+        paren b
+          (append ['\102'; '\050'; '\115'; '\040']
+            (append (t2s u true) ['\041']))
     | TS2f u, b ->
-        paren b (['\115'; '\050'; '\102'; '\040'] @ t2s u true @ ['\041'])
+        paren b
+          (append ['\115'; '\050'; '\102'; '\040']
+            (append (t2s u true) ['\041']))
     | TDayOfMonth u, b ->
         paren b
-          (['\068'; '\065'; '\089'; '\095'; '\079'; '\070'; '\095'; '\077';
-             '\079'; '\078'; '\084'; '\072'; '\040'] @
-            t2s u true @ ['\041'])
+          (append
+            ['\068'; '\065'; '\089'; '\095'; '\079'; '\070'; '\095'; '\077';
+              '\079'; '\078'; '\084'; '\072'; '\040']
+            (append (t2s u true) ['\041']))
     | TMonth u, b ->
         paren b
-          (['\077'; '\079'; '\078'; '\084'; '\072'; '\040'] @
-            t2s u true @ ['\041'])
+          (append ['\077'; '\079'; '\078'; '\084'; '\072'; '\040']
+            (append (t2s u true) ['\041']))
     | TYear u, b ->
         paren b
-          (['\089'; '\069'; '\065'; '\082'; '\040'] @ t2s u true @ ['\041'])
+          (append ['\089'; '\069'; '\065'; '\082'; '\040']
+            (append (t2s u true) ['\041']))
     | TFormatDate u, b ->
         paren b
-          (['\070'; '\079'; '\082'; '\077'; '\065'; '\084'; '\095'; '\068';
-             '\065'; '\084'; '\069'; '\040'] @
-            t2s u true @ ['\041'])
+          (append
+            ['\070'; '\079'; '\082'; '\077'; '\065'; '\084'; '\095'; '\068';
+              '\065'; '\084'; '\069'; '\040']
+            (append (t2s u true) ['\041']))
     | TR2s u, b ->
-        paren b (['\114'; '\050'; '\115'; '\040'] @ t2s u true @ ['\041'])
+        paren b
+          (append ['\114'; '\050'; '\115'; '\040']
+            (append (t2s u true) ['\041']))
     | TS2r u, b ->
-        paren b (['\115'; '\050'; '\114'; '\040'] @ t2s u true @ ['\041'])
+        paren b
+          (append ['\115'; '\050'; '\114'; '\040']
+            (append (t2s u true) ['\041']))
     | TPlus (u, v), b ->
-        paren b (t2s u false @ ['\032'; '\043'; '\032'] @ t2s v false)
+        paren b
+          (append (t2s u false) (append ['\032'; '\043'; '\032'] (t2s v false)))
     | TMinus (u, v), b ->
-        paren b (t2s u false @ ['\032'; '\045'; '\032'] @ t2s v false)
-    | TUMinus u, b -> paren b (['\045'] @ t2s u false)
+        paren b
+          (append (t2s u false) (append ['\032'; '\045'; '\032'] (t2s v false)))
+    | TUMinus u, b -> paren b (append ['\045'] (t2s u false))
     | TMult (u, v), b ->
-        paren b (t2s u false @ ['\032'; '\042'; '\032'] @ t2s v false)
+        paren b
+          (append (t2s u false) (append ['\032'; '\042'; '\032'] (t2s v false)))
     | TDiv (u, v), b ->
-        paren b (t2s u false @ ['\032'; '\047'; '\032'] @ t2s v false)
+        paren b
+          (append (t2s u false) (append ['\032'; '\047'; '\032'] (t2s v false)))
     | TMod (u, v), b ->
         paren b
-          (t2s u false @
-            ['\032'; '\109'; '\111'; '\100'; '\032'] @ t2s v false);;
+          (append (t2s u false)
+            (append ['\032'; '\109'; '\111'; '\100'; '\032'] (t2s v false)));;
 
 let rec string_of_term t = t2s t true;;
 
@@ -56157,6 +56404,67 @@ let rec conv_agg_op = function ACnt -> Agg_Cnt
                       | ASum -> Agg_Sum
                       | AAvg -> Agg_Avg
                       | AMed -> Agg_Med;;
+
+let rec distinct _A = function [] -> true
+                      | x :: xs -> not (membera _A xs x) && distinct _A xs;;
+
+let rec def_params
+  p f = (let vs = pvars p in
+         let ws = out_vars f in
+         let err =
+           (fun s ->
+             Inl (unsupported
+                   (append
+                     ['\085'; '\110'; '\115'; '\117'; '\112'; '\112'; '\111';
+                       '\114'; '\116'; '\101'; '\100'; '\032'; '\100'; '\101';
+                       '\102'; '\105'; '\110'; '\105'; '\116'; '\105'; '\111';
+                       '\110'; '\032'; '\111'; '\102'; '\032']
+                     (append (fst p)
+                       (append ['\047']
+                         (append (digits_of_nat (size_lista (snd p)))
+                           (append ['\058'; '\032'] s)))))))
+           in
+          (if not (equal_nata (size_lista vs) (size_lista (snd p))) ||
+                not (distinct (equal_list equal_char) vs)
+            then err ['\105'; '\116'; '\115'; '\032'; '\112'; '\097'; '\114';
+                       '\097'; '\109'; '\101'; '\116'; '\101'; '\114'; '\115';
+                       '\032'; '\097'; '\114'; '\101'; '\032'; '\110'; '\111';
+                       '\116'; '\032'; '\100'; '\105'; '\115'; '\116'; '\105';
+                       '\110'; '\099'; '\116'; '\032'; '\118'; '\097'; '\114';
+                       '\105'; '\097'; '\098'; '\108'; '\101'; '\115']
+            else (match
+                   filtera (fun v -> not (membera (equal_list equal_char) vs v))
+                     ws
+                   with [] ->
+                     (match
+                       filtera
+                         (fun v -> not (membera (equal_list equal_char) ws v))
+                         vs
+                       with [] -> Inr vs
+                       | v :: _ ->
+                         err (append
+                               ['\116'; '\104'; '\101'; '\032'; '\112'; '\097';
+                                 '\114'; '\097'; '\109'; '\101'; '\116'; '\101';
+                                 '\114'; '\032']
+                               (append v
+                                 ['\032'; '\105'; '\115'; '\032'; '\110';
+                                   '\111'; '\116'; '\032'; '\102'; '\114';
+                                   '\101'; '\101'; '\032'; '\105'; '\110';
+                                   '\032'; '\105'; '\116'; '\115'; '\032';
+                                   '\098'; '\111'; '\100'; '\121'])))
+                   | v :: _ ->
+                     err (append
+                           ['\116'; '\104'; '\101'; '\032'; '\118'; '\097';
+                             '\114'; '\105'; '\097'; '\098'; '\108'; '\101';
+                             '\032']
+                           (append v
+                             ['\032'; '\105'; '\115'; '\032'; '\102'; '\114';
+                               '\101'; '\101'; '\032'; '\105'; '\110'; '\032';
+                               '\105'; '\116'; '\115'; '\032'; '\098'; '\111';
+                               '\100'; '\121'; '\032'; '\098'; '\117'; '\116';
+                               '\032'; '\110'; '\111'; '\116'; '\032'; '\097';
+                               '\032'; '\112'; '\097'; '\114'; '\097'; '\109';
+                               '\101'; '\116'; '\101'; '\114'])))));;
 
 let rec fresh_ty k = Inr (TAny k, suc k);;
 
@@ -56181,10 +56489,11 @@ let rec conv_cst
         (match pf ((fun cs -> String.of_seq (List.to_seq cs)) s)
           with None ->
             Inl (unsupported
-                  (['\085'; '\110'; '\115'; '\117'; '\112'; '\112'; '\111';
-                     '\114'; '\116'; '\101'; '\100'; '\032'; '\102'; '\108';
-                     '\111'; '\097'; '\116'; '\032'; '\099'; '\111'; '\110';
-                     '\115'; '\116'; '\097'; '\110'; '\116'; '\032'] @
+                  (append
+                    ['\085'; '\110'; '\115'; '\117'; '\112'; '\112'; '\111';
+                      '\114'; '\116'; '\101'; '\100'; '\032'; '\102'; '\108';
+                      '\111'; '\097'; '\116'; '\032'; '\099'; '\111'; '\110';
+                      '\115'; '\116'; '\097'; '\110'; '\116'; '\032']
                     s))
           | Some d -> Inr (EFloat d))
     | pf, CRegexp s ->
@@ -56231,64 +56540,74 @@ let rec conv_trm
           | Inr a -> map_sum id (fun b -> Mod (a, b)) (conv_trm pf fvl bvl u))
     | pf, fvl, bvl, TI2s v ->
         Inl (unsupported
-              (['\085'; '\110'; '\115'; '\117'; '\112'; '\112'; '\111'; '\114';
-                 '\116'; '\101'; '\100'; '\032'; '\116'; '\101'; '\114'; '\109';
-                 '\032'] @
-                string_of_term (TI2s v)))
+              (append
+                ['\085'; '\110'; '\115'; '\117'; '\112'; '\112'; '\111'; '\114';
+                  '\116'; '\101'; '\100'; '\032'; '\116'; '\101'; '\114';
+                  '\109'; '\032']
+                (string_of_term (TI2s v))))
     | pf, fvl, bvl, TS2i v ->
         Inl (unsupported
-              (['\085'; '\110'; '\115'; '\117'; '\112'; '\112'; '\111'; '\114';
-                 '\116'; '\101'; '\100'; '\032'; '\116'; '\101'; '\114'; '\109';
-                 '\032'] @
-                string_of_term (TS2i v)))
+              (append
+                ['\085'; '\110'; '\115'; '\117'; '\112'; '\112'; '\111'; '\114';
+                  '\116'; '\101'; '\100'; '\032'; '\116'; '\101'; '\114';
+                  '\109'; '\032']
+                (string_of_term (TS2i v))))
     | pf, fvl, bvl, TF2s v ->
         Inl (unsupported
-              (['\085'; '\110'; '\115'; '\117'; '\112'; '\112'; '\111'; '\114';
-                 '\116'; '\101'; '\100'; '\032'; '\116'; '\101'; '\114'; '\109';
-                 '\032'] @
-                string_of_term (TF2s v)))
+              (append
+                ['\085'; '\110'; '\115'; '\117'; '\112'; '\112'; '\111'; '\114';
+                  '\116'; '\101'; '\100'; '\032'; '\116'; '\101'; '\114';
+                  '\109'; '\032']
+                (string_of_term (TF2s v))))
     | pf, fvl, bvl, TS2f v ->
         Inl (unsupported
-              (['\085'; '\110'; '\115'; '\117'; '\112'; '\112'; '\111'; '\114';
-                 '\116'; '\101'; '\100'; '\032'; '\116'; '\101'; '\114'; '\109';
-                 '\032'] @
-                string_of_term (TS2f v)))
+              (append
+                ['\085'; '\110'; '\115'; '\117'; '\112'; '\112'; '\111'; '\114';
+                  '\116'; '\101'; '\100'; '\032'; '\116'; '\101'; '\114';
+                  '\109'; '\032']
+                (string_of_term (TS2f v))))
     | pf, fvl, bvl, TDayOfMonth v ->
         Inl (unsupported
-              (['\085'; '\110'; '\115'; '\117'; '\112'; '\112'; '\111'; '\114';
-                 '\116'; '\101'; '\100'; '\032'; '\116'; '\101'; '\114'; '\109';
-                 '\032'] @
-                string_of_term (TDayOfMonth v)))
+              (append
+                ['\085'; '\110'; '\115'; '\117'; '\112'; '\112'; '\111'; '\114';
+                  '\116'; '\101'; '\100'; '\032'; '\116'; '\101'; '\114';
+                  '\109'; '\032']
+                (string_of_term (TDayOfMonth v))))
     | pf, fvl, bvl, TMonth v ->
         Inl (unsupported
-              (['\085'; '\110'; '\115'; '\117'; '\112'; '\112'; '\111'; '\114';
-                 '\116'; '\101'; '\100'; '\032'; '\116'; '\101'; '\114'; '\109';
-                 '\032'] @
-                string_of_term (TMonth v)))
+              (append
+                ['\085'; '\110'; '\115'; '\117'; '\112'; '\112'; '\111'; '\114';
+                  '\116'; '\101'; '\100'; '\032'; '\116'; '\101'; '\114';
+                  '\109'; '\032']
+                (string_of_term (TMonth v))))
     | pf, fvl, bvl, TYear v ->
         Inl (unsupported
-              (['\085'; '\110'; '\115'; '\117'; '\112'; '\112'; '\111'; '\114';
-                 '\116'; '\101'; '\100'; '\032'; '\116'; '\101'; '\114'; '\109';
-                 '\032'] @
-                string_of_term (TYear v)))
+              (append
+                ['\085'; '\110'; '\115'; '\117'; '\112'; '\112'; '\111'; '\114';
+                  '\116'; '\101'; '\100'; '\032'; '\116'; '\101'; '\114';
+                  '\109'; '\032']
+                (string_of_term (TYear v))))
     | pf, fvl, bvl, TFormatDate v ->
         Inl (unsupported
-              (['\085'; '\110'; '\115'; '\117'; '\112'; '\112'; '\111'; '\114';
-                 '\116'; '\101'; '\100'; '\032'; '\116'; '\101'; '\114'; '\109';
-                 '\032'] @
-                string_of_term (TFormatDate v)))
+              (append
+                ['\085'; '\110'; '\115'; '\117'; '\112'; '\112'; '\111'; '\114';
+                  '\116'; '\101'; '\100'; '\032'; '\116'; '\101'; '\114';
+                  '\109'; '\032']
+                (string_of_term (TFormatDate v))))
     | pf, fvl, bvl, TR2s v ->
         Inl (unsupported
-              (['\085'; '\110'; '\115'; '\117'; '\112'; '\112'; '\111'; '\114';
-                 '\116'; '\101'; '\100'; '\032'; '\116'; '\101'; '\114'; '\109';
-                 '\032'] @
-                string_of_term (TR2s v)))
+              (append
+                ['\085'; '\110'; '\115'; '\117'; '\112'; '\112'; '\111'; '\114';
+                  '\116'; '\101'; '\100'; '\032'; '\116'; '\101'; '\114';
+                  '\109'; '\032']
+                (string_of_term (TR2s v))))
     | pf, fvl, bvl, TS2r v ->
         Inl (unsupported
-              (['\085'; '\110'; '\115'; '\117'; '\112'; '\112'; '\111'; '\114';
-                 '\116'; '\101'; '\100'; '\032'; '\116'; '\101'; '\114'; '\109';
-                 '\032'] @
-                string_of_term (TS2r v)));;
+              (append
+                ['\085'; '\110'; '\115'; '\117'; '\112'; '\112'; '\111'; '\114';
+                  '\116'; '\101'; '\100'; '\032'; '\116'; '\101'; '\114';
+                  '\109'; '\032']
+                (string_of_term (TS2r v))));;
 
 let rec conv_trms
   pf fvl bvl x3 = match pf, fvl, bvl, x3 with pf, fvl, bvl, [] -> Inr []
@@ -56526,17 +56845,18 @@ let rec conv_pred
                          aa)
               else Pred ((fun cs -> String.of_seq (List.to_seq cs)) n, us)));;
 
-let rec string_of_bound_r = function OBnd a -> string_of_int a @ ['\041']
-                            | CBnd a -> string_of_int a @ ['\093']
-                            | BInf -> ['\042'; '\041'];;
+let rec string_of_bound_r
+  = function OBnd a -> append (string_of_int a) ['\041']
+    | CBnd a -> append (string_of_int a) ['\093']
+    | BInf -> ['\042'; '\041'];;
 
 let rec string_of_bound_l
-  = function OBnd a -> ['\040'] @ string_of_int a @ ['\044']
-    | CBnd a -> ['\091'] @ string_of_int a @ ['\044']
+  = function OBnd a -> append ['\040'] (append (string_of_int a) ['\044'])
+    | CBnd a -> append ['\091'] (append (string_of_int a) ['\044'])
     | BInf -> ['\040'; '\042'; '\044'];;
 
 let rec string_of_interval
-  i = string_of_bound_l (fst i) @ string_of_bound_r (snd i);;
+  i = append (string_of_bound_l (fst i)) (string_of_bound_r (snd i));;
 
 let rec interval
   xb xc =
@@ -56549,10 +56869,11 @@ let rec interval
 let rec conv_intv
   i = (let err =
          Inl (unsupported
-               (['\085'; '\110'; '\115'; '\117'; '\112'; '\112'; '\111'; '\114';
-                  '\116'; '\101'; '\100'; '\032'; '\105'; '\110'; '\116';
-                  '\101'; '\114'; '\118'; '\097'; '\108'; '\032'] @
-                 string_of_interval i))
+               (append
+                 ['\085'; '\110'; '\115'; '\117'; '\112'; '\112'; '\111';
+                   '\114'; '\116'; '\101'; '\100'; '\032'; '\105'; '\110';
+                   '\116'; '\101'; '\114'; '\118'; '\097'; '\108'; '\032']
+                 (string_of_interval i)))
          in
         (match fst i
           with OBnd _ ->
@@ -56599,8 +56920,6 @@ let rec conv_intv
                 | BInf -> Inr (interval (nat l) Infinity_enat)))
           | BInf -> err));;
 
-let rec def_vars p = maps tvars (snd p);;
-
 let rec ex_wrap
   n f = (if equal_nata n zero_nata then cret f
           else cbind fresh_ty
@@ -56626,60 +56945,76 @@ let rec conv_f
                   map_sum id (fun b -> LessEq (a, b)) (conv_trm pf fvl bvl u))
     | pf, fvl, bvl, lets, FSubstring (t, u) ->
         clift (Inl (unsupported
-                     (['\085'; '\110'; '\115'; '\117'; '\112'; '\112'; '\111';
-                        '\114'; '\116'; '\101'; '\100'; '\032'; '\102'; '\111';
-                        '\114'; '\109'; '\117'; '\108'; '\097'; '\032'] @
-                       string_of_term t @
-                         ['\032'; '\083'; '\085'; '\066'; '\083'; '\084';
-                           '\082'; '\073'; '\078'; '\071'; '\032'] @
-                           string_of_term u)))
+                     (append
+                       ['\085'; '\110'; '\115'; '\117'; '\112'; '\112'; '\111';
+                         '\114'; '\116'; '\101'; '\100'; '\032'; '\102'; '\111';
+                         '\114'; '\109'; '\117'; '\108'; '\097'; '\032']
+                       (append (string_of_term t)
+                         (append
+                           ['\032'; '\083'; '\085'; '\066'; '\083'; '\084';
+                             '\082'; '\073'; '\078'; '\071'; '\032']
+                           (string_of_term u))))))
     | pf, fvl, bvl, lets, FMatches (t, u, ts) ->
         clift (Inl (unsupported
-                     (['\085'; '\110'; '\115'; '\117'; '\112'; '\112'; '\111';
-                        '\114'; '\116'; '\101'; '\100'; '\032'; '\102'; '\111';
-                        '\114'; '\109'; '\117'; '\108'; '\097'; '\032'] @
-                       string_of_term t @
-                         ['\032'; '\077'; '\065'; '\084'; '\067'; '\072';
-                           '\069'; '\083'; '\032'] @
-                           string_of_term u @
+                     (append
+                       ['\085'; '\110'; '\115'; '\117'; '\112'; '\112'; '\111';
+                         '\114'; '\116'; '\101'; '\100'; '\032'; '\102'; '\111';
+                         '\114'; '\109'; '\117'; '\108'; '\097'; '\032']
+                       (append (string_of_term t)
+                         (append
+                           ['\032'; '\077'; '\065'; '\084'; '\067'; '\072';
+                             '\069'; '\083'; '\032']
+                           (append (string_of_term u)
                              (if null ts then []
-                               else ['\032'; '\040'] @
-                                      concat
-(between_list ['\044'; '\032'] (mapa string_of_opt_term ts)) @
-['\041']))))
+                               else append ['\032'; '\040']
+                                      (append
+(concat (between_list ['\044'; '\032'] (mapa string_of_opt_term ts)))
+['\041']))))))))
     | pf, fvl, bvl, lets, FPred p -> clift (conv_pred pf fvl bvl lets p)
     | pf, fvl, bvl, lets, FLet (p, f, g) ->
-        cbind (conv_f pf (def_vars p) [] lets f)
-          (fun a ->
-            cbind (conv_f pf fvl bvl ((fst p, size_lista (snd p)) :: lets) g)
-              (fun b ->
-                cret (Let ((fun cs -> String.of_seq (List.to_seq cs)) (fst p),
-                            a, b))))
+        cbind (clift (def_params p f))
+          (fun vs ->
+            cbind (conv_f pf vs [] lets f)
+              (fun a ->
+                cbind (conv_f pf fvl bvl ((fst p, size_lista (snd p)) :: lets)
+                        g)
+                  (fun b ->
+                    cret (Let ((fun cs -> String.of_seq (List.to_seq cs))
+                                 (fst p),
+                                a, b)))))
     | pf, fvl, bvl, lets, FLetPast (p, f, g) ->
-        cbind (conv_f pf (def_vars p) [] ((fst p, size_lista (snd p)) :: lets)
-                f)
-          (fun a ->
-            cbind (conv_f pf fvl bvl ((fst p, size_lista (snd p)) :: lets) g)
-              (fun b ->
-                cret (LetPast
-                       ((fun cs -> String.of_seq (List.to_seq cs)) (fst p), a,
-                         b))))
+        cbind (clift (def_params p f))
+          (fun vs ->
+            cbind (conv_f pf vs [] ((fst p, size_lista (snd p)) :: lets) f)
+              (fun a ->
+                cbind (conv_f pf fvl bvl ((fst p, size_lista (snd p)) :: lets)
+                        g)
+                  (fun b ->
+                    cret (LetPast
+                           ((fun cs -> String.of_seq (List.to_seq cs)) (fst p),
+                             a, b)))))
     | pf, fvl, bvl, lets, FLetRec (p, f, g) ->
-        cbind (conv_f pf (def_vars p) [] ((fst p, size_lista (snd p)) :: lets)
-                f)
-          (fun a ->
-            cbind (conv_f pf fvl bvl ((fst p, size_lista (snd p)) :: lets) g)
-              (fun b ->
-                cret (LetRec
-                       ((fun cs -> String.of_seq (List.to_seq cs)) (fst p), a,
-                         b))))
+        cbind (clift (def_params p f))
+          (fun vs ->
+            cbind (conv_f pf vs [] ((fst p, size_lista (snd p)) :: lets) f)
+              (fun a ->
+                cbind (conv_f pf fvl bvl ((fst p, size_lista (snd p)) :: lets)
+                        g)
+                  (fun b ->
+                    cret (LetRec
+                           ((fun cs -> String.of_seq (List.to_seq cs)) (fst p),
+                             a, b)))))
     | pf, fvl, bvl, lets, FFrz (p, f, g) ->
-        cbind (conv_f pf (def_vars p) [] lets f)
-          (fun a ->
-            cbind (conv_f pf fvl bvl ((fst p, size_lista (snd p)) :: lets) g)
-              (fun b ->
-                cret (Frz ((fun cs -> String.of_seq (List.to_seq cs)) (fst p),
-                            a, b))))
+        cbind (clift (def_params p f))
+          (fun vs ->
+            cbind (conv_f pf vs [] lets f)
+              (fun a ->
+                cbind (conv_f pf fvl bvl ((fst p, size_lista (snd p)) :: lets)
+                        g)
+                  (fun b ->
+                    cret (Frz ((fun cs -> String.of_seq (List.to_seq cs))
+                                 (fst p),
+                                a, b)))))
     | pf, fvl, bvl, lets, FNeg f ->
         cbind (conv_f pf fvl bvl lets f) (fun a -> cret (Neg a))
     | pf, fvl, bvl, lets, FAnd (f, g) ->
@@ -56700,9 +57035,9 @@ let rec conv_f
             cbind (conv_f pf fvl bvl lets g)
               (fun b -> cret (And (Or (Neg a, b), Or (Neg b, a)))))
     | pf, fvl, bvl, lets, FExists (vs, f) ->
-        cbind (conv_f pf fvl (vs @ bvl) lets f) (ex_wrap (size_lista vs))
+        cbind (conv_f pf fvl (append vs bvl) lets f) (ex_wrap (size_lista vs))
     | pf, fvl, bvl, lets, FForAll (vs, f) ->
-        cbind (conv_f pf fvl (vs @ bvl) lets f)
+        cbind (conv_f pf fvl (append vs bvl) lets f)
           (fun a ->
             cbind (ex_wrap (size_lista vs) (Neg a)) (fun b -> cret (Neg b)))
     | pf, fvl, bvl, lets, FAggreg (y, op, x, g, f) ->
@@ -56714,9 +57049,9 @@ let rec conv_f
             (fun t ->
               cbind (fresh_tys (size_lista bound))
                 (fun ts ->
-                  cbind (clift (conv_trm pf fvl (bound @ bvl) (TVar x)))
+                  cbind (clift (conv_trm pf fvl (append bound bvl) (TVar x)))
                     (fun u ->
-                      cbind (conv_f pf fvl (bound @ bvl) lets f)
+                      cbind (conv_f pf fvl (append bound bvl) lets f)
                         (fun a ->
                           cret (Agg (var_idx fvl bvl y, (conv_agg_op op, t), ts,
                                       u, a)))))))
@@ -57528,7 +57863,8 @@ let rec mregex_sort_key
            part linorder_mregex f
              (f (nth xs (divide_nat (size_lista xs) (Nat (Z.of_int 2))))) xs
            in
-          mregex_sort_key f lts @ eqs @ mregex_sort_key f gts));;
+          append (mregex_sort_key f lts)
+            (append eqs (mregex_sort_key f gts))));;
 
 let rec mregex_sorted_list_of_set
   = function
@@ -57810,9 +58146,6 @@ let rec idx_create (_A1, _A2)
       (ccompare_list _A2) (comp (fun a -> Some a) (restrict i cs)) t;;
 
 let rec wf_tuple cs x = equal_nata (size_lista x) (size_lista cs);;
-
-let rec distinct _A = function [] -> true
-                      | x :: xs -> not (membera _A xs x) && distinct _A xs;;
 
 let rec wf_idx_of_set (_A1, _A2)
   xc xd xe =
@@ -58162,7 +58495,7 @@ let rec remove_neg = function Neg phi -> phi
 let rec to_mregex_exec
   x0 xs = match x0, xs with Skip n, xs -> (MSkip n, xs)
     | Test phi, xs ->
-        (if safe_formula phi then (MTestPos (size_lista xs), xs @ [phi])
+        (if safe_formula phi then (MTestPos (size_lista xs), append xs [phi])
           else (match phi with Pred (_, _) -> (MSkip zero_nata, xs)
                  | Let (_, _, _) -> (MSkip zero_nata, xs)
                  | Frz (_, _, _) -> (MSkip zero_nata, xs)
@@ -58170,7 +58503,7 @@ let rec to_mregex_exec
                  | Eq (_, _) -> (MSkip zero_nata, xs)
                  | Less (_, _) -> (MSkip zero_nata, xs)
                  | LessEq (_, _) -> (MSkip zero_nata, xs)
-                 | Neg phia -> (MTestNeg (size_lista xs), xs @ [phia])
+                 | Neg phia -> (MTestNeg (size_lista xs), append xs [phia])
                  | Or (_, _) -> (MSkip zero_nata, xs)
                  | And (_, _) -> (MSkip zero_nata, xs)
                  | Ands _ -> (MSkip zero_nata, xs)
@@ -58459,7 +58792,7 @@ false, fvi_list zero_nata psia, minit0 n psia, ([], []))
          let mneg = mapa (minit0 n) (mapa remove_neg neg) in
          let vpos = mapa (fvi_list zero_nata) pos in
          let vneg = mapa (fvi_list zero_nata) neg in
-          MAnds (fvi_list zero_nata (Ands l), vpos, vneg, mpos @ mneg,
+          MAnds (fvi_list zero_nata (Ands l), vpos, vneg, append mpos mneg,
                   replicate (size_lista l) []))
     | n, Exists (t, phi) -> MExists (fvi_list zero_nata phi, minit0 (suc n) phi)
     | n, Agg (y, omega, tys, f, phi) ->
@@ -58683,6 +59016,8 @@ let rec iudsx_emb
              | UDSX_win w -> IUDSX_win (de_isw_ensure msks (isw_emb w))
              | UDSX_wagg (_, _, _) -> IUDSX_u d));;
 
+let rec eands_req ps n = take n (append (fst ps) (replicate n []));;
+
 let rec jreq_r uu uv = match uu, uv with EJGen (p, lk, rk), true -> [rk]
                  | EJSup msk, true -> [msk]
                  | EJEq, uv -> []
@@ -58698,12 +59033,6 @@ let rec jreq_l uu uv = match uu, uv with EJGen (p, lk, rk), true -> [lk]
                  | EJSub v, false -> []
                  | EJSup v, uv -> []
                  | uu, false -> [];;
-
-let rec eands_req
-  ps n =
-    take n
-      ((match ps with [] -> [[]] | p :: _ -> [jreq_l p true]) @
-        mapa (fun p -> jreq_r p true) ps @ replicate n []);;
 
 let rec is_pred
   pm x1 = match pm, x1 with
@@ -58743,7 +59072,7 @@ let rec is_pred
 let rec preq
   pm x1 = match pm, x1 with
     pm, EAnd (pl, phi, pos, psi, buf) ->
-      (if is_pred pm phi then jreq_l pl pos else preq pm phi) @
+      append (if is_pred pm phi then jreq_l pl pos else preq pm phi)
         (if is_pred pm psi then jreq_r pl pos else preq pm psi)
     | pm, EAndRel (phi, conf) -> preq pm phi
     | pm, ENeg phi -> preq pm phi
@@ -58752,20 +59081,21 @@ let rec preq
     | pm, EAndAssign (p, t, phi) -> preq pm phi
     | pm, EPrev (i, phi, first, buf, nts) -> preq pm phi
     | pm, ENext (i, phi, first, nts) -> preq pm phi
-    | pm, EOr (phi, psi, buf) -> preq pm phi @ preq pm psi
-    | pm, ESince (dags, phi, psi, buf, aux) -> preq pm phi @ preq pm psi
+    | pm, EOr (phi, psi, buf) -> append (preq pm phi) (preq pm psi)
+    | pm, ESince (dags, phi, psi, buf, aux) ->
+        append (preq pm phi) (preq pm psi)
     | pm, EUntil (dags, msk, phi, psi, buf, nts, t, aux) ->
-        preq pm phi @ preq pm psi
+        append (preq pm phi) (preq pm psi)
     | pm, EAnds (ps, ns, ld, b) ->
         maps (fun (q, phi) -> (if is_pred pm phi then q else preq pm phi))
           (zip (eands_req ps (size_lista ld)) ld)
     | pm, ELet (p, m, phi, psi) ->
-        preq pm phi @
+        append (preq pm phi)
           (if equal_proda equal_string8 equal_nat (p, m) pm then []
             else preq pm psi)
     | pm, ELetRec (p, m, lin, phi, psi, i, ybuf) ->
         (if equal_proda equal_string8 equal_nat (p, m) pm then []
-          else preq pm phi @ preq pm psi)
+          else append (preq pm phi) (preq pm psi))
     | pm, EFail -> []
     | pm, ERel v -> []
     | pm, EPredS (v, va) -> []
@@ -58838,11 +59168,7 @@ let rec eands_pins
   s npos ld =
     (let m = mapa (emen s) ld in
       mapa (fun k ->
-             less_eq_nat k npos &&
-               (not (nth m k) &&
-                 (if equal_nata k zero_nata
-                   then less_nat one_nata (size_lista ld) && nth m one_nata
-                   else list_ex id (take k m))))
+             less_nat k npos && (not (nth m k) && list_ex id (take npos m)))
         (upt zero_nata (size_lista ld)));;
 
 let rec ipin
@@ -58853,7 +59179,7 @@ let rec ipin
                buf))
     | s, EAnds (ps, ns, ld, (q, dbuf)) ->
         EAnds (ps, ns, mapa (ipin s) ld,
-                (eands_pins s (size_lista ps) ld, dbuf))
+                (eands_pins s (size_lista (fst ps)) ld, dbuf))
     | s, EOr (phi, psi, b) -> EOr (ipin s phi, ipin s psi, b)
     | s, EExists (phi, b) -> EExists (ipin s phi, b)
     | s, EAndRel (phi, c) -> EAndRel (ipin s phi, c)
@@ -58899,7 +59225,7 @@ let rec ipin
     | s, EAndRelease (v, va, vb, vc, vd, ve, vf, vg, vh, vi) ->
         EAndRelease (v, va, vb, vc, vd, ve, vf, vg, vh, vi);;
 
-let rec linearize x = (let (fs, ls) = rep_queue x in fs @ rev ls);;
+let rec linearize x = (let (fs, ls) = rep_queue x in append fs (rev ls));;
 
 let rec mbuf_t_map
   f (MBuf2_t q) = mbuf_t_append mbuf_t_empty (mapa f (linearize q));;
@@ -59427,7 +59753,7 @@ and ed_union
         DList_set (fold (inserta (ceq_list ceq_event_data)) ws dxs2)
     | DList_set dxs1, Set_Monad ws ->
         DList_set (fold (inserta (ceq_list ceq_event_data)) ws dxs1)
-    | Set_Monad xs, Set_Monad ys -> Set_Monad (xs @ ys)
+    | Set_Monad xs, Set_Monad ys -> Set_Monad (append xs ys)
     | b, Collect_set a -> Collect_set (fun x -> a x || ed_member x b)
     | Collect_set a, b -> Collect_set (fun x -> a x || ed_member x b);;
 
@@ -59722,6 +60048,17 @@ let rec aggargs_f
       aggargs_f, more))
     = aggargs_f;;
 
+let rec merge_cols
+  x0 ds = match x0, ds with [], ds -> ds
+    | c :: cs, [] -> c :: merge_cols cs []
+    | c :: cs, d :: ds ->
+        (if less_nat c d then c :: merge_cols cs (d :: ds)
+          else (if less_nat d c then d :: merge_cols (c :: cs) ds
+                 else c :: merge_cols cs ds));;
+
+let rec eands_cols acc x1 = match acc, x1 with acc, [] -> acc
+                     | acc, c :: cs -> eands_cols (merge_cols acc c) cs;;
+
 let rec set_cols a = csorted_list_of_set (ceq_nat, ccompare_nat) a;;
 
 let rec ecols k = set_cols (set (ceq_nat, ccompare_nat, set_impl_nat) k);;
@@ -59731,23 +60068,24 @@ let rec eagg_gcols
     mapa (fun c -> minus_nata c (size_lista (aggargs_tys args)))
       (drop (size_lista (aggargs_tys args)) (ecols (aggargs_cols args)));;
 
-let rec merge_cols
-  x0 ds = match x0, ds with [], ds -> ds
-    | c :: cs, [] -> c :: merge_cols cs []
-    | c :: cs, d :: ds ->
-        (if less_nat c d then c :: merge_cols cs (d :: ds)
-          else (if less_nat d c then d :: merge_cols (c :: cs) ds
-                 else c :: merge_cols cs ds));;
+let rec mrg_left_key = function [] -> []
+                       | MLft :: p -> false :: mrg_left_key p
+                       | MRgt :: p -> mrg_left_key p
+                       | MBth :: p -> true :: mrg_left_key p;;
+
+let rec join_rank
+  = function EJSup msk -> one_nata
+    | EJGen (p, lk, rk) ->
+        (if membera equal_bool lk true then Nat (Z.of_int 2)
+          else Nat (Z.of_int 3))
+    | EJEq -> zero_nata
+    | EJEmp -> zero_nata
+    | EJSub v -> zero_nata;;
 
 let rec mrg_right_key = function [] -> []
                         | MLft :: p -> mrg_right_key p
                         | MRgt :: p -> false :: mrg_right_key p
                         | MBth :: p -> true :: mrg_right_key p;;
-
-let rec mrg_left_key = function [] -> []
-                       | MLft :: p -> false :: mrg_left_key p
-                       | MRgt :: p -> mrg_left_key p
-                       | MBth :: p -> true :: mrg_left_key p;;
 
 let rec equal_mrg x0 x1 = match x0, x1 with MRgt, MBth -> false
                     | MBth, MRgt -> false
@@ -59781,14 +60119,84 @@ let rec mk_djoin
                              else EJGen (p, mrg_left_key p,
   mrg_right_key p))))));;
 
-let rec eands_plans
+let rec arg_min_list _B
+  f x1 = match f, x1 with f, [x] -> x
+    | f, x :: y :: zs ->
+        (let m = arg_min_list _B f (y :: zs) in
+          (if less_eq _B.order_linorder.preorder_order.ord_preorder (f x) (f m)
+            then x else m));;
+
+let rec join_next
+  acc ops =
+    (let rank = (fun (_, c) -> join_rank (mk_djoin acc c)) in
+     let newa = (fun (_, a) -> merge_cols acc a) in
+     let x = arg_min_list linorder_nat rank ops in
+      (newa x,
+        partition
+          (fun y ->
+            equal_proda equal_nat (equal_list equal_nat) y x ||
+              equal_nata (rank x) (Nat (Z.of_int 2)) &&
+                (equal_nata (rank y) (Nat (Z.of_int 2)) &&
+                  equal_lista equal_nat (newa y) (newa x)))
+          ops));;
+
+let rec join_steps
   acc x1 = match acc, x1 with acc, [] -> []
-    | acc, c :: cs -> mk_djoin acc c :: eands_plans (merge_cols acc c) cs;;
+    | acc, v :: va ->
+        (let (m, (now, later)) = join_next acc (v :: va) in
+          mapa (fun (i, c) ->
+                 (i, (mk_djoin acc c, mrg_left_key (mrg_plan m c))))
+            now ::
+            join_steps m later);;
+
+let rec join_group
+  ops = mapa (fun (i, c) ->
+               (i, join_steps c
+                     (removeAll (equal_prod equal_nat (equal_list equal_nat))
+                       (i, c) ops)))
+          ops;;
+
+let rec components
+  = function [] -> []
+    | (i, c) :: ops ->
+        (let (near, a) =
+           partition
+             (list_ex
+               (fun (_, d) ->
+                 list_ex
+                   (fun x ->
+                     nat_member x (set (ceq_nat, ccompare_nat, set_impl_nat) d))
+                   c))
+             (components ops)
+           in
+          ((i, c) :: concat near) :: a);;
+
+let rec start_req = function ((uu, (p, uv)) :: uw) :: ux -> jreq_l p true
+                    | [] -> []
+                    | [] :: va -> [];;
+
+let rec step_req
+  k x1 = match k, x1 with
+    k, (i, (p, uu)) :: uv -> (if equal_nata i k then jreq_r p true else [])
+    | k, [] -> [];;
+
+let rec group_req
+  k g = maps (fun (i, st) ->
+               append (if equal_nata i k then start_req st else [])
+                 (maps (step_req k) st))
+          g;;
+
+let rec join_plan
+  cs = (let comps = components (zip (upt zero_nata (size_lista cs)) cs) in
+        let gs = mapa join_group comps in
+         (mapa (fun k ->
+                 remdups (equal_list equal_bool) (maps (group_req k) gs))
+            (upt zero_nata (size_lista cs)),
+           (gs, join_group
+                  (zip (upt zero_nata (size_lista comps))
+                    (mapa (fun ops -> eands_cols [] (mapa snd ops)) comps)))));;
 
 let rec mtrm_ecols mt = (match mt with MVar v -> [v] | MConst _ -> []);;
-
-let rec eands_cols acc x1 = match acc, x1 with acc, [] -> acc
-                     | acc, c :: cs -> eands_cols (merge_cols acc c) cs;;
 
 let rec args_pos
   (Args_ext (args_ivl, args_n, args_L, args_R, args_pos, args_agg, more)) =
@@ -60049,10 +60457,10 @@ let rec eof
                                   (set (ceq_nat, ccompare_nat, set_impl_nat)
                                     (eands_cols c0 css)))
                               nss))))
-                then EAnds (eands_plans c0 css,
-                             eands_plans (eands_cols c0 css) nss,
+                then EAnds (join_plan (c0 :: css),
+                             mapa (mk_djoin (eands_cols c0 css)) nss,
                              mapa (fun (ka, a) -> eof n ka (ecols ka) a)
-                               (zip (kpos @ kneg) l),
+                               (zip (append kpos kneg) l),
                              mapa (fun _ -> mbuf_t_empty) l)
                 else EFail)))
     | n, ks, cs, MAgg (args, phi) ->
@@ -60063,7 +60471,8 @@ let rec eof
           (if equal_lista equal_nat ks (y :: shift_cols m k0) &&
                 (equal_lista equal_nat cs (merge_cols g [y]) &&
                   (equal_lista equal_nat (ecols k0)
-                     (upt zero_nata m @ mapa (fun c -> plus_nata c m) g) &&
+                     (append (upt zero_nata m)
+                       (mapa (fun c -> plus_nata c m) g)) &&
                     (not (nat_member y
                            (set (ceq_nat, ccompare_nat, set_impl_nat) g)) &&
                       ((if aggargs_g0 args then null g else true) &&
@@ -60071,11 +60480,13 @@ let rec eof
                           (set (ceq_nat, ccompare_nat, set_impl_nat) k0)))))
             then EAgg (aggargs_g0 args, aggargs_omega args,
                         reindex_trm
-                          (upt zero_nata m @ mapa (fun c -> plus_nata c m) g)
+                          (append (upt zero_nata m)
+                            (mapa (fun c -> plus_nata c m) g))
                           (aggargs_f args),
                         m, ins_pos g y,
                         eof (plus_nata m n) k0
-                          (upt zero_nata m @ mapa (fun c -> plus_nata c m) g)
+                          (append (upt zero_nata m)
+                            (mapa (fun c -> plus_nata c m) g))
                           phi)
             else EFail))
     | n, ks, cs, MSince (args, phi, psi, buf, aux) ->
@@ -60134,7 +60545,8 @@ let rec eof
                              (equal_prod (equal_list equal_nat) equal_bool))
                            buf ([], ([], ([], false))) &&
                           (equal_lista equal_nat
-                             (upt zero_nata m @ mapa (fun c -> plus_nata c m) g)
+                             (append (upt zero_nata m)
+                               (mapa (fun c -> plus_nata c m) g))
                              cR &&
                             (equal_lista equal_nat ks (y :: shift_cols m kR) &&
                               (equal_lista equal_nat cs (merge_cols g [y]) &&
@@ -60222,8 +60634,8 @@ kR))))))))
                           (null nts &&
                             (equal_nata t zero_nata &&
                               (equal_lista equal_nat
-                                 (upt zero_nata m @
-                                   mapa (fun c -> plus_nata c m) g)
+                                 (append (upt zero_nata m)
+                                   (mapa (fun c -> plus_nata c m) g))
                                  cR &&
                                 (equal_lista equal_nat ks
                                    (y :: shift_cols m kR) &&
@@ -60261,7 +60673,7 @@ nat_subset (fvi_trm zero_nata (aggargs_f ag))
         (let y = fst conf in
          let t = snd conf in
          let c0 = ecols k0 in
-          (if equal_lista equal_nat ks (k0 @ [y]) &&
+          (if equal_lista equal_nat ks (append k0 [y]) &&
                 (not (nat_member y
                        (set (ceq_nat, ccompare_nat, set_impl_nat) k0)) &&
                   (nat_subset (fvi_trm zero_nata t)
@@ -60641,25 +61053,25 @@ let rec max_name_len ns = foldr (comp (max ord_nat) name_len) ns zero_nata;;
 
 let rec pred_names
   = function Pred (e, ts) -> [e]
-    | Let (p, phi, psi) -> p :: pred_names phi @ pred_names psi
-    | Frz (p, phi, psi) -> p :: pred_names phi @ pred_names psi
-    | LetPast (p, phi, psi) -> p :: pred_names phi @ pred_names psi
-    | LetRec (p, phi, psi) -> p :: pred_names phi @ pred_names psi
+    | Let (p, phi, psi) -> p :: append (pred_names phi) (pred_names psi)
+    | Frz (p, phi, psi) -> p :: append (pred_names phi) (pred_names psi)
+    | LetPast (p, phi, psi) -> p :: append (pred_names phi) (pred_names psi)
+    | LetRec (p, phi, psi) -> p :: append (pred_names phi) (pred_names psi)
     | Eq (t1, t2) -> []
     | Less (t1, t2) -> []
     | LessEq (t1, t2) -> []
     | Neg phi -> pred_names phi
-    | Or (phi, psi) -> pred_names phi @ pred_names psi
-    | And (phi, psi) -> pred_names phi @ pred_names psi
+    | Or (phi, psi) -> append (pred_names phi) (pred_names psi)
+    | And (phi, psi) -> append (pred_names phi) (pred_names psi)
     | Ands phi_s -> maps pred_names phi_s
     | Exists (t, phi) -> pred_names phi
     | Agg (y, omega, tys, f, phi) -> pred_names phi
     | Prev (i, phi) -> pred_names phi
     | Next (i, phi) -> pred_names phi
-    | Since (phi, i, psi) -> pred_names phi @ pred_names psi
-    | Until (phi, i, psi) -> pred_names phi @ pred_names psi
-    | Trigger (phi, i, psi) -> pred_names phi @ pred_names psi
-    | Release (phi, i, psi) -> pred_names phi @ pred_names psi
+    | Since (phi, i, psi) -> append (pred_names phi) (pred_names psi)
+    | Until (phi, i, psi) -> append (pred_names phi) (pred_names psi)
+    | Trigger (phi, i, psi) -> append (pred_names phi) (pred_names psi)
+    | Release (phi, i, psi) -> append (pred_names phi) (pred_names psi)
     | MatchF (i, r) -> regex_list pred_names r
     | MatchP (i, r) -> regex_list pred_names r
     | TP t -> []
@@ -60668,7 +61080,7 @@ let rec pred_names
 let rec digits
   n = (if less_nat n (Nat (Z.of_int 10))
         then [char_of_nat (plus_nata (Nat (Z.of_int 48)) n)]
-        else digits (divide_nat n (Nat (Z.of_int 10))) @
+        else append (digits (divide_nat n (Nat (Z.of_int 10))))
                [char_of_nat
                   (plus_nata (Nat (Z.of_int 48))
                     (modulo_nat n (Nat (Z.of_int 10))))]);;
@@ -60677,7 +61089,7 @@ let rec implode
   cs = Str_Literal.literal_of_asciis
          (mapa (fun a -> (Z.of_int (Char.code a))) cs);;
 
-let rec float_name l k = id (implode (replicate l '\095' @ digits k));;
+let rec float_name l k = id (implode (append (replicate l '\095') (digits k)));;
 
 let rec look
   rho pn =
@@ -60816,14 +61228,14 @@ let rec flt
       | Some (m, (chi, vs)) ->
         (let (n1, (b1, chia)) = flt_in l n m rho chi in
           (suc n1,
-            (b1 @ [(m, (n1, chia))],
+            (append b1 [(m, (n1, chia))],
               Pred (float_name l n1, mapa (fun a -> Var a) vs)))))
 and flt_list
   l n d rho x4 = match l, n, d, rho, x4 with l, n, d, rho, [] -> (n, ([], []))
     | la, n, d, rho, phi :: l ->
         (let (n1, (b1, phia)) = flt la n d rho phi in
          let (n2, (b2, lb)) = flt_list la n1 d rho l in
-          (n2, (b1 @ b2, phia :: lb)))
+          (n2, (append b1 b2, phia :: lb)))
 and flt_regex
   l n d rho x4 = match l, n, d, rho, x4 with
     l, n, d, rho, Skip k -> (n, ([], Skip k))
@@ -60832,11 +61244,11 @@ and flt_regex
     | l, n, d, rho, Plusa (r, s) ->
         (let (n1, (b1, ra)) = flt_regex l n d rho r in
          let (n2, (b2, sa)) = flt_regex l n1 d rho s in
-          (n2, (b1 @ b2, Plusa (ra, sa))))
+          (n2, (append b1 b2, Plusa (ra, sa))))
     | l, n, d, rho, Times (r, s) ->
         (let (n1, (b1, ra)) = flt_regex l n d rho r in
          let (n2, (b2, sa)) = flt_regex l n1 d rho s in
-          (n2, (b1 @ b2, Times (ra, sa))))
+          (n2, (append b1 b2, Times (ra, sa))))
     | l, n, d, rho, Star r ->
         (let (n1, (b1, ra)) = flt_regex l n d rho r in (n1, (b1, Star ra)))
 and flt_in
@@ -60851,38 +61263,38 @@ and flt_in
                     flt l (suc n1) d
                       (((p, nfv phi), (float_name l n1, m)) :: rho) psi
                     in
-                   (n2, (b1 @ (m, (n1, phia)) :: b2, psia)))
+                   (n2, (append b1 ((m, (n1, phia)) :: b2), psia)))
             else (let (n1, (b1, phia)) = flt l n d rho phi in
                   let (n2, (b2, psia)) =
                     flt l n1 d (((p, nfv phi), (p, d)) :: rho) psi in
-                   (n2, (b1 @ b2, Let (p, phia, psia))))))
+                   (n2, (append b1 b2, Let (p, phia, psia))))))
     | l, n, d, rho, Frz (p, phi, psi) ->
         (let (n1, (b1, phia)) = flt l n d rho phi in
          let (n2, (b2, psia)) =
            flt l n1 (suc d) (((p, nfv phi), (p, suc d)) :: rho) psi in
-          (n2, (b1 @ filtera (fun (la, _) -> less_nat la d) b2,
+          (n2, (append b1 (filtera (fun (la, _) -> less_nat la d) b2),
                  lets l (filtera (fun (la, _) -> not (less_nat la d)) b2)
                    (Frz (p, phia, psia)))))
     | l, n, d, rho, LetPast (p, phi, psi) ->
         (let rhoa = ((p, nfv phi), (p, d)) :: rho in
          let (n1, (b1, phia)) = flt l n d rhoa phi in
          let (n2, (b2, psia)) = flt l n1 d rhoa psi in
-          (n2, (b1 @ b2, LetPast (p, phia, psia))))
+          (n2, (append b1 b2, LetPast (p, phia, psia))))
     | l, n, d, rho, LetRec (p, phi, psi) ->
         (let rhoa = ((p, nfv phi), (p, d)) :: rho in
          let (n1, (b1, phia)) = flt l n d rhoa phi in
          let (n2, (b2, psia)) = flt l n1 d rhoa psi in
-          (n2, (b1 @ b2, LetRec (p, phia, psia))))
+          (n2, (append b1 b2, LetRec (p, phia, psia))))
     | l, n, d, rho, Neg phi ->
         (let (n1, (b1, phia)) = flt l n d rho phi in (n1, (b1, Neg phia)))
     | l, n, d, rho, Or (phi, psi) ->
         (let (n1, (b1, phia)) = flt l n d rho phi in
          let (n2, (b2, psia)) = flt l n1 d rho psi in
-          (n2, (b1 @ b2, Or (phia, psia))))
+          (n2, (append b1 b2, Or (phia, psia))))
     | l, n, d, rho, And (phi, psi) ->
         (let (n1, (b1, phia)) = flt l n d rho phi in
          let (n2, (b2, psia)) = flt l n1 d rho psi in
-          (n2, (b1 @ b2, And (phia, psia))))
+          (n2, (append b1 b2, And (phia, psia))))
     | la, n, d, rho, Ands l ->
         (let (n1, (b1, lb)) = flt_list la n d rho l in (n1, (b1, Ands lb)))
     | l, n, d, rho, Exists (t, phi) ->
@@ -60898,19 +61310,19 @@ and flt_in
     | l, n, d, rho, Since (phi, i, psi) ->
         (let (n1, (b1, phia)) = flt l n d rho phi in
          let (n2, (b2, psia)) = flt l n1 d rho psi in
-          (n2, (b1 @ b2, Since (phia, i, psia))))
+          (n2, (append b1 b2, Since (phia, i, psia))))
     | l, n, d, rho, Until (phi, i, psi) ->
         (let (n1, (b1, phia)) = flt l n d rho phi in
          let (n2, (b2, psia)) = flt l n1 d rho psi in
-          (n2, (b1 @ b2, Until (phia, i, psia))))
+          (n2, (append b1 b2, Until (phia, i, psia))))
     | l, n, d, rho, Trigger (phi, i, psi) ->
         (let (n1, (b1, phia)) = flt l n d rho phi in
          let (n2, (b2, psia)) = flt l n1 d rho psi in
-          (n2, (b1 @ b2, Trigger (phia, i, psia))))
+          (n2, (append b1 b2, Trigger (phia, i, psia))))
     | l, n, d, rho, Release (phi, i, psi) ->
         (let (n1, (b1, phia)) = flt l n d rho phi in
          let (n2, (b2, psia)) = flt l n1 d rho psi in
-          (n2, (b1 @ b2, Release (phia, i, psia))))
+          (n2, (append b1 b2, Release (phia, i, psia))))
     | l, n, d, rho, MatchF (i, r) ->
         (let (n1, (b1, ra)) = flt_regex l n d rho r in
           (n1, (b1, MatchF (i, ra))))
@@ -63206,7 +63618,7 @@ let rec sched_assign
       | Some (phi_s1, (phi, phi_s2)) ->
         phi ::
           sched_assign (sup_seta (ceq_nat, ccompare_nat) x (fvi zero_nata phi))
-            (phi_s1 @ phi_s2));;
+            (append phi_s1 phi_s2));;
 
 let rec sched_conjuncts
   phi_s =
@@ -63216,9 +63628,9 @@ let rec sched_conjuncts
          (fun phi -> nat_subset (fvi zero_nata phi) (rr true true (embed phi)))
          rest
        in
-      safe @
-        bound @
-          sched_assign
+      append safe
+        (append bound
+          (sched_assign
             (sup_setb
               (finite_UNIV_nat, cenum_nat, ceq_nat, cproper_interval_nat,
                 set_impl_nat)
@@ -63229,38 +63641,39 @@ let rec sched_conjuncts
                        (finite_UNIV_nat, ceq_nat, cproper_interval_nat,
                          set_impl_nat)),
                      set_impl_set)
-                (mapa (fvi zero_nata) (safe @ bound))))
-            resta);;
+                (mapa (fvi zero_nata) (append safe bound))))
+            resta)));;
 
 let rec conj_list
   phi_s =
     (match phi_s with [] -> tt
       | a :: b -> foldl (fun aa ba -> And (aa, ba)) a b);;
 
-let rec conjuncts = function And (phi, psi) -> conjuncts phi @ conjuncts psi
-                    | Pred (v, va) -> [Pred (v, va)]
-                    | Let (v, va, vb) -> [Let (v, va, vb)]
-                    | Frz (v, va, vb) -> [Frz (v, va, vb)]
-                    | LetPast (v, va, vb) -> [LetPast (v, va, vb)]
-                    | Eq (v, va) -> [Eq (v, va)]
-                    | Less (v, va) -> [Less (v, va)]
-                    | LessEq (v, va) -> [LessEq (v, va)]
-                    | Neg v -> [Neg v]
-                    | Or (v, va) -> [Or (v, va)]
-                    | Ands v -> [Ands v]
-                    | Exists (v, va) -> [Exists (v, va)]
-                    | Agg (v, va, vb, vc, vd) -> [Agg (v, va, vb, vc, vd)]
-                    | Prev (v, va) -> [Prev (v, va)]
-                    | Next (v, va) -> [Next (v, va)]
-                    | Since (v, va, vb) -> [Since (v, va, vb)]
-                    | Until (v, va, vb) -> [Until (v, va, vb)]
-                    | Trigger (v, va, vb) -> [Trigger (v, va, vb)]
-                    | Release (v, va, vb) -> [Release (v, va, vb)]
-                    | MatchF (v, va) -> [MatchF (v, va)]
-                    | MatchP (v, va) -> [MatchP (v, va)]
-                    | TP v -> [TP v]
-                    | TS v -> [TS v]
-                    | LetRec (v, va, vb) -> [LetRec (v, va, vb)];;
+let rec conjuncts
+  = function And (phi, psi) -> append (conjuncts phi) (conjuncts psi)
+    | Pred (v, va) -> [Pred (v, va)]
+    | Let (v, va, vb) -> [Let (v, va, vb)]
+    | Frz (v, va, vb) -> [Frz (v, va, vb)]
+    | LetPast (v, va, vb) -> [LetPast (v, va, vb)]
+    | Eq (v, va) -> [Eq (v, va)]
+    | Less (v, va) -> [Less (v, va)]
+    | LessEq (v, va) -> [LessEq (v, va)]
+    | Neg v -> [Neg v]
+    | Or (v, va) -> [Or (v, va)]
+    | Ands v -> [Ands v]
+    | Exists (v, va) -> [Exists (v, va)]
+    | Agg (v, va, vb, vc, vd) -> [Agg (v, va, vb, vc, vd)]
+    | Prev (v, va) -> [Prev (v, va)]
+    | Next (v, va) -> [Next (v, va)]
+    | Since (v, va, vb) -> [Since (v, va, vb)]
+    | Until (v, va, vb) -> [Until (v, va, vb)]
+    | Trigger (v, va, vb) -> [Trigger (v, va, vb)]
+    | Release (v, va, vb) -> [Release (v, va, vb)]
+    | MatchF (v, va) -> [MatchF (v, va)]
+    | MatchP (v, va) -> [MatchP (v, va)]
+    | TP v -> [TP v]
+    | TS v -> [TS v]
+    | LetRec (v, va, vb) -> [LetRec (v, va, vb)];;
 
 let rec order_conjuncts
   = function
@@ -63552,123 +63965,12 @@ let rec convert_tysym = function TCst a -> a
                         | TAny v -> TFloat
                         | TNum v -> TFloat;;
 
-let rec bindb m f = (match m with Inl a -> Inl a | Inr a -> f a);;
-
 let rec check_two_formulas
   check s e phi psi =
     bindb (check s e phi)
       (fun f ->
         bindb (check (map_sig f s) (comp f e) (map_formula f psi))
           (fun fa -> Inr (comp fa f)));;
-
-let rec new_type_symbol
-  t = (match t with TAny n -> TAny (suc n) | TNum n -> TNum (suc n)
-        | TCst a -> TCst a);;
-
-let rec equal_tysym x0 x1 = match x0, x1 with TNum x2, TCst x3 -> false
-                      | TCst x3, TNum x2 -> false
-                      | TAny x1, TCst x3 -> false
-                      | TCst x3, TAny x1 -> false
-                      | TAny x1, TNum x2 -> false
-                      | TNum x2, TAny x1 -> false
-                      | TCst x3, TCst y3 -> equal_tya x3 y3
-                      | TNum x2, TNum y2 -> equal_nata x2 y2
-                      | TAny x1, TAny y1 -> equal_nata x1 y1;;
-
-let rec catch_error m f = (match m with Inl a -> f a | Inr a -> Inr a);;
-
-let rec str_of_tysym = function TCst TInt -> "int"
-                       | TCst TFloat -> "float"
-                       | TCst TString -> "string"
-                       | TNum uu -> "numeric"
-                       | TAny uv -> "any";;
-
-let rec update_env
-  x e = (let (tnew, told) = x in
-          (fun v -> (if equal_tysym v told then tnew else v)));;
-
-let rec min_type
-  x0 x1 = match x0, x1 with
-    TNum a, TNum b ->
-      Inr (if less_eq_nat a b then (TNum a, TNum b) else (TNum b, TNum a))
-    | TAny a, TAny b ->
-        Inr (if less_eq_nat a b then (TAny a, TAny b) else (TAny b, TAny a))
-    | TNum v, TAny y -> Inr (TNum v, TAny y)
-    | TCst v, TAny y -> Inr (TCst v, TAny y)
-    | TAny y, TNum v -> Inr (TNum v, TAny y)
-    | TAny y, TCst v -> Inr (TCst v, TAny y)
-    | TCst TString, TNum uu -> Inl ""
-    | TNum uv, TCst TString -> Inl ""
-    | TCst TInt, TNum y -> Inr (TCst TInt, TNum y)
-    | TCst TFloat, TNum y -> Inr (TCst TFloat, TNum y)
-    | TNum y, TCst TInt -> Inr (TCst TInt, TNum y)
-    | TNum y, TCst TFloat -> Inr (TCst TFloat, TNum y)
-    | TCst x, TCst y ->
-        (if equal_tya x y then Inr (TCst x, TCst y) else Inl "");;
-
-let rec clash_propagate
-  t1 t2 e =
-    catch_error (bindb (min_type t1 t2) (fun k -> Inr (update_env k e)))
-      (fun _ ->
-        Inl ((("clash of types " ^ str_of_tysym t1) ^ " and ") ^
-              str_of_tysym t2));;
-
-let rec check_binop
-  check_trm e typ t1 t2 exp_typ =
-    bindb (clash_propagate exp_typ typ e)
-      (fun f ->
-        bindb (check_trm (comp f e) (f typ) t1)
-          (fun fa ->
-            bindb (check_trm (comp (comp fa f) e) (comp fa f typ) t2)
-              (fun fb -> Inr (comp (comp fb fa) f))));;
-
-let rec ty_of = function EInt uu -> TInt
-                | EFloat uv -> TFloat
-                | EString uw -> TString;;
-
-let rec check_trm
-  e typ x2 = match e, typ, x2 with e, typ, Var v -> clash_propagate (e v) typ e
-    | e, typ, Const c -> clash_propagate (TCst (ty_of c)) typ e
-    | e, typ, F2i t ->
-        bindb (clash_propagate typ (TCst TInt) e)
-          (fun f ->
-            bindb (check_trm (comp f e) (TCst TFloat) t)
-              (fun fa ->
-                Inr (fun ta ->
-                      (if equal_tysym ta typ then TCst TInt
-                        else comp fa f ta))))
-    | e, typ, I2f t ->
-        bindb (clash_propagate typ (TCst TFloat) e)
-          (fun f ->
-            bindb (check_trm (comp f e) (TCst TInt) t)
-              (fun fa ->
-                Inr (fun ta ->
-                      (if equal_tysym ta typ then TCst TFloat
-                        else comp fa f ta))))
-    | e, typ, UMinus t ->
-        bindb (clash_propagate (TNum zero_nata) (new_type_symbol typ)
-                (comp new_type_symbol e))
-          (fun f ->
-            bindb (check_trm (comp (comp f new_type_symbol) e)
-                    (f (new_type_symbol typ)) t)
-              (fun fa -> Inr (comp (comp fa f) new_type_symbol)))
-    | e, typ, Plus (t1, t2) ->
-        bindb (check_binop check_trm (comp new_type_symbol e)
-                (new_type_symbol typ) t1 t2 (TNum zero_nata))
-          (fun f -> Inr (comp f new_type_symbol))
-    | e, typ, Minus (t1, t2) ->
-        bindb (check_binop check_trm (comp new_type_symbol e)
-                (new_type_symbol typ) t1 t2 (TNum zero_nata))
-          (fun f -> Inr (comp f new_type_symbol))
-    | e, typ, Mult (t1, t2) ->
-        bindb (check_binop check_trm (comp new_type_symbol e)
-                (new_type_symbol typ) t1 t2 (TNum zero_nata))
-          (fun f -> Inr (comp f new_type_symbol))
-    | e, typ, Div (t1, t2) ->
-        bindb (check_binop check_trm (comp new_type_symbol e)
-                (new_type_symbol typ) t1 t2 (TNum zero_nata))
-          (fun f -> Inr (comp f new_type_symbol))
-    | e, typ, Mod (t1, t2) -> check_binop check_trm e typ t1 t2 (TCst TInt);;
 
 let rec check_comparison
   e t1 t2 =
@@ -63976,8 +64278,8 @@ let rec convert_multiway
         (if safe_assignment (fvi zero_nata phi) psi
           then And (convert_multiway phi, psi)
           else (if safe_formula psi
-                 then Ands (get_and_list (convert_multiway phi) @
-                             get_and_list (convert_multiway psi))
+                 then Ands (append (get_and_list (convert_multiway phi))
+                             (get_and_list (convert_multiway psi)))
                  else (if is_constraint psi then And (convert_multiway phi, psi)
                         else (if (match psi with Pred (_, _) -> false
                                    | Let (_, _, _) -> false
@@ -64241,17 +64543,19 @@ let rec str_of_ty
 
 let rec sigout_text
   vs f =
-    concat
-      (between ['\044'; '\032']
-        (mapa (fun (i, v) ->
-                v @ ['\058'] @ str_of_ty (convert_tysym (f (TAny i))))
-          (zip (upt zero_nata (size_lista vs)) vs))) @
+    append
+      (concat
+        (between ['\044'; '\032']
+          (mapa (fun (i, v) ->
+                  append v
+                    (append ['\058'] (str_of_ty (convert_tysym (f (TAny i))))))
+            (zip (upt zero_nata (size_lista vs)) vs))))
       nl;;
 
 let rec dec_digits
   n = (if less_nat n (Nat (Z.of_int 10))
         then [char_of_nat (plus_nata (Nat (Z.of_int 48)) n)]
-        else dec_digits (divide_nat n (Nat (Z.of_int 10))) @
+        else append (dec_digits (divide_nat n (Nat (Z.of_int 10))))
                [char_of_nat
                   (plus_nata (Nat (Z.of_int 48))
                     (modulo_nat n (Nat (Z.of_int 10))))]);;
@@ -64412,19 +64716,20 @@ let rec input_error
                          '\097'; '\098'; '\108'; '\101'; '\046']
              else map_option
                     (fun (p, n) ->
-                      ['\091'; '\082'; '\101'; '\119'; '\114'; '\105'; '\116';
-                        '\105'; '\110'; '\103'; '\046'; '\099'; '\104'; '\101';
-                        '\099'; '\107'; '\095'; '\115'; '\121'; '\110'; '\116';
-                        '\097'; '\120'; '\093'; '\032'; '\117'; '\110'; '\107';
-                        '\110'; '\111'; '\119'; '\110'; '\032'; '\112'; '\114';
-                        '\101'; '\100'; '\105'; '\099'; '\097'; '\116'; '\101';
-                        '\032'] @
-                        p @ ['\047'] @
-                              dec_nat n @
-                                ['\032'; '\105'; '\110'; '\032'; '\105'; '\110';
-                                  '\112'; '\117'; '\116'; '\032'; '\102';
-                                  '\111'; '\114'; '\109'; '\117'; '\108';
-                                  '\097'])
+                      append
+                        ['\091'; '\082'; '\101'; '\119'; '\114'; '\105'; '\116';
+                          '\105'; '\110'; '\103'; '\046'; '\099'; '\104';
+                          '\101'; '\099'; '\107'; '\095'; '\115'; '\121';
+                          '\110'; '\116'; '\097'; '\120'; '\093'; '\032';
+                          '\117'; '\110'; '\107'; '\110'; '\111'; '\119';
+                          '\110'; '\032'; '\112'; '\114'; '\101'; '\100';
+                          '\105'; '\099'; '\097'; '\116'; '\101'; '\032']
+                        (append p
+                          (append ['\047']
+                            (append (dec_nat n)
+                              ['\032'; '\105'; '\110'; '\032'; '\105'; '\110';
+                                '\112'; '\117'; '\116'; '\032'; '\102'; '\111';
+                                '\114'; '\109'; '\117'; '\108'; '\097']))))
                     (unknown_pred (mapa (fun (p, fs) -> (p, size_lista fs)) s)
                       psi)));;
 
@@ -64473,10 +64778,10 @@ let rec start_monitor
     (match input_error s psi
       with None ->
         (match conv_formula pf (c_rw conf) psi
-          with Inl msg -> Done ([], otxt (msg @ nl), Nat (Z.of_int 2))
+          with Inl msg -> Done ([], otxt (append msg nl), Nat (Z.of_int 2))
           | Inr phi ->
             (match lsig_of s phi
-              with Inl msg -> Done ([], otxt (msg @ nl), Nat (Z.of_int 2))
+              with Inl msg -> Done ([], otxt (append msg nl), Nat (Z.of_int 2))
               | Inr l ->
                 (let vs = out_vars psi in
                  let info = c_verbose conf || c_check conf in
@@ -64492,19 +64797,20 @@ let rec start_monitor
                         | Inl (VI_PREPARE e) ->
                           (let msg =
                              (if info
-                               then otxt (fv_text vs) @
+                               then append (otxt (fv_text vs))
                                       [(if c_rw conf
  then id "The analyzed formula is NOT monitorable: "
  else id "The formula is NOT monitorable: ");
 id e; id "\010"]
-                               else otxt (['\084'; '\104'; '\101'; '\032';
-    '\102'; '\111'; '\114'; '\109'; '\117'; '\108'; '\097'; '\032'; '\105';
-    '\115'; '\032'; '\078'; '\079'; '\084'; '\032'; '\109'; '\111'; '\110';
-    '\105'; '\116'; '\111'; '\114'; '\097'; '\098'; '\108'; '\101'; '\046';
-    '\032'; '\085'; '\115'; '\101'; '\032'; '\116'; '\104'; '\101'; '\032';
-    '\045'; '\099'; '\104'; '\101'; '\099'; '\107'; '\032'; '\111'; '\114';
-    '\032'; '\045'; '\118'; '\101'; '\114'; '\098'; '\111'; '\115'; '\101';
-    '\032'; '\102'; '\108'; '\097'; '\103'; '\115'; '\046'] @
+                               else otxt (append
+   ['\084'; '\104'; '\101'; '\032'; '\102'; '\111'; '\114'; '\109'; '\117';
+     '\108'; '\097'; '\032'; '\105'; '\115'; '\032'; '\078'; '\079'; '\084';
+     '\032'; '\109'; '\111'; '\110'; '\105'; '\116'; '\111'; '\114'; '\097';
+     '\098'; '\108'; '\101'; '\046'; '\032'; '\085'; '\115'; '\101'; '\032';
+     '\116'; '\104'; '\101'; '\032'; '\045'; '\099'; '\104'; '\101'; '\099';
+     '\107'; '\032'; '\111'; '\114'; '\032'; '\045'; '\118'; '\101'; '\114';
+     '\098'; '\111'; '\115'; '\101'; '\032'; '\102'; '\108'; '\097'; '\103';
+     '\115'; '\046']
    nl))
                              in
                             (if c_sigout conf
@@ -64512,32 +64818,35 @@ id e; id "\010"]
   zero_nata)
                               else Done ([], msg, zero_nata)))
                         | Inl (VI_FRAGMENT _) ->
-                          Done ([], otxt (fatal_failure
-    ['\116'; '\104'; '\101'; '\032'; '\102'; '\111'; '\114'; '\109'; '\117';
-      '\108'; '\097'; '\032'; '\105'; '\115'; '\032'; '\111'; '\117'; '\116';
-      '\115'; '\105'; '\100'; '\101'; '\032'; '\116'; '\104'; '\101'; '\032';
-      '\118'; '\101'; '\114'; '\105'; '\102'; '\105'; '\101'; '\100'; '\032';
-      '\100'; '\101'; '\110'; '\115'; '\101'; '\032'; '\102'; '\114'; '\097';
-      '\103'; '\109'; '\101'; '\110'; '\116'] @
+                          Done ([], otxt (append
+   (fatal_failure
+     ['\116'; '\104'; '\101'; '\032'; '\102'; '\111'; '\114'; '\109'; '\117';
+       '\108'; '\097'; '\032'; '\105'; '\115'; '\032'; '\111'; '\117'; '\116';
+       '\115'; '\105'; '\100'; '\101'; '\032'; '\116'; '\104'; '\101'; '\032';
+       '\118'; '\101'; '\114'; '\105'; '\102'; '\105'; '\101'; '\100'; '\032';
+       '\100'; '\101'; '\110'; '\115'; '\101'; '\032'; '\102'; '\114'; '\097';
+       '\103'; '\109'; '\101'; '\110'; '\116'])
    nl),
                                  Nat (Z.of_int 2))
                         | Inr (cf, z) ->
                           (let msg =
-                             otxt ((if info then fv_text vs else []) @
+                             otxt (append (if info then fv_text vs else [])
                                     (if c_rw conf
                                       then (if c_check conf
-     then ['\084'; '\104'; '\101'; '\032'; '\097'; '\110'; '\097'; '\108';
-            '\121'; '\122'; '\101'; '\100'; '\032'; '\102'; '\111'; '\114';
-            '\109'; '\117'; '\108'; '\097'; '\032'; '\105'; '\115'; '\032';
-            '\109'; '\111'; '\110'; '\105'; '\116'; '\111'; '\114'; '\097';
-            '\098'; '\108'; '\101'; '\046'] @
+     then append
+            ['\084'; '\104'; '\101'; '\032'; '\097'; '\110'; '\097'; '\108';
+              '\121'; '\122'; '\101'; '\100'; '\032'; '\102'; '\111'; '\114';
+              '\109'; '\117'; '\108'; '\097'; '\032'; '\105'; '\115'; '\032';
+              '\109'; '\111'; '\110'; '\105'; '\116'; '\111'; '\114'; '\097';
+              '\098'; '\108'; '\101'; '\046']
             nl
      else [])
                                       else (if info
-     then ['\084'; '\104'; '\101'; '\032'; '\102'; '\111'; '\114'; '\109';
-            '\117'; '\108'; '\097'; '\032'; '\105'; '\115'; '\032'; '\109';
-            '\111'; '\110'; '\105'; '\116'; '\111'; '\114'; '\097'; '\098';
-            '\108'; '\101'; '\046'] @
+     then append
+            ['\084'; '\104'; '\101'; '\032'; '\102'; '\111'; '\114'; '\109';
+              '\117'; '\108'; '\097'; '\032'; '\105'; '\115'; '\032'; '\109';
+              '\111'; '\110'; '\105'; '\116'; '\111'; '\114'; '\097'; '\098';
+              '\108'; '\101'; '\046']
             nl
      else [])))
                              in
@@ -64550,7 +64859,8 @@ id e; id "\010"]
     (msg, conf, cf, z,
       (if c_newlastts conf && is_future psi then Some ts_max else None),
       size_lista vs, l)))))))))
-      | Some e -> Done ([], otxt (fatal_failure e @ nl), Nat (Z.of_int 2)));;
+      | Some e ->
+        Done ([], otxt (append (fatal_failure e) nl), Nat (Z.of_int 2)));;
 
 let rec c_negate
   (Config_ext
@@ -64567,7 +64877,7 @@ let rec cli_main
       with CRun conf ->
         (if c_version conf then Version
           else (if null (c_formula conf)
-                 then Done ([], otxt (usage_string @ nl), Nat (Z.of_int 2))
+                 then Done ([], otxt (append usage_string nl), Nat (Z.of_int 2))
                  else NeedFile
                         ((fun cs -> String.of_seq (List.to_seq cs))
                            (c_formula conf),
@@ -64575,31 +64885,35 @@ let rec cli_main
                             (match parse_formula (string_of_bytes ftext)
                               with None ->
                                 Done ([], otxt
-    (['\091'; '\077'; '\097'; '\105'; '\110'; '\046'; '\109'; '\097'; '\105';
-       '\110'; '\093'; '\032'; '\070'; '\097'; '\105'; '\108'; '\101'; '\100';
-       '\032'; '\116'; '\111'; '\032'; '\112'; '\097'; '\114'; '\115'; '\101';
-       '\032'; '\102'; '\111'; '\114'; '\109'; '\117'; '\108'; '\097'; '\032';
-       '\102'; '\105'; '\108'; '\101'] @
-      nl @ fatal_failure
-             ['\091'; '\077'; '\097'; '\105'; '\110'; '\046'; '\109'; '\097';
-               '\105'; '\110'; '\093'; '\032'; '\116'; '\104'; '\101'; '\032';
-               '\118'; '\101'; '\114'; '\105'; '\102'; '\105'; '\101'; '\100';
-               '\032'; '\112'; '\097'; '\114'; '\115'; '\101'; '\114'; '\032';
-               '\114'; '\101'; '\106'; '\101'; '\099'; '\116'; '\115'; '\032';
-               '\116'; '\104'; '\101'; '\032'; '\102'; '\111'; '\114'; '\109';
-               '\117'; '\108'; '\097'] @
-             nl),
+    (append
+      ['\091'; '\077'; '\097'; '\105'; '\110'; '\046'; '\109'; '\097'; '\105';
+        '\110'; '\093'; '\032'; '\070'; '\097'; '\105'; '\108'; '\101'; '\100';
+        '\032'; '\116'; '\111'; '\032'; '\112'; '\097'; '\114'; '\115'; '\101';
+        '\032'; '\102'; '\111'; '\114'; '\109'; '\117'; '\108'; '\097'; '\032';
+        '\102'; '\105'; '\108'; '\101']
+      (append nl
+        (append
+          (fatal_failure
+            ['\091'; '\077'; '\097'; '\105'; '\110'; '\046'; '\109'; '\097';
+              '\105'; '\110'; '\093'; '\032'; '\116'; '\104'; '\101'; '\032';
+              '\118'; '\101'; '\114'; '\105'; '\102'; '\105'; '\101'; '\100';
+              '\032'; '\112'; '\097'; '\114'; '\115'; '\101'; '\114'; '\032';
+              '\114'; '\101'; '\106'; '\101'; '\099'; '\116'; '\115'; '\032';
+              '\116'; '\104'; '\101'; '\032'; '\102'; '\111'; '\114'; '\109';
+              '\117'; '\108'; '\097'])
+          nl))),
                                        Nat (Z.of_int 2))
                               | Some psi_0 ->
                                 (let psi = input_formula conf psi_0 in
                                   (if null (c_sig conf)
                                     then Done
-   ([], otxt (usage_string @ nl), Nat (Z.of_int 2))
+   ([], otxt (append usage_string nl), Nat (Z.of_int 2))
                                     else NeedFile
    ((fun cs -> String.of_seq (List.to_seq cs)) (c_sig conf),
      (fun stext ->
        (match read_sig (string_of_bytes stext)
-         with Inl e -> Done ([], otxt (sig_error_msg e @ nl), Nat (Z.of_int 2))
+         with Inl e ->
+           Done ([], otxt (append (sig_error_msg e) nl), Nat (Z.of_int 2))
          | Inr a -> start_monitor conf pf psi a))))))))))
       | CExit (out, e, a) -> Done (otxt out, otxt e, a));;
 
@@ -64641,7 +64955,7 @@ let rec keys (_A1, _A2, _A3, _A4)
     | Assoc_List_Mapping al -> keysc (_A2, _A3, _A4) al
     | Mapping m -> collect _A1 (fun k -> not (is_none (m k)));;
 
-let rec mkr p g v = take p g @ v :: drop p g;;
+let rec mkr p g v = append (take p g) (v :: drop p g);;
 
 let rec map_valuesa
   xb xc = Alist (mapa (fun (x, y) -> (x, xb x y)) (impl_of xc));;
@@ -65838,7 +66152,7 @@ let rec ugmr
           (fun _ -> ugmr q p f (RBT_Mapping t))
       | Some _ ->
         fold (fun e a ->
-               (let v = take p (fst e) @ f (snd e) :: drop p (fst e) in
+               (let v = append (take p (fst e)) (f (snd e) :: drop p (fst e)) in
                  (if q v then ed_insert v a else a)))
           (entriesa (ccompare_list ccompare_event_data) t) ed_bot);;
 
@@ -66455,13 +66769,14 @@ let rec de_upd_set_keys
   z (t, x) (m, y) =
     (de_upd_set_nat m (fun _ -> t) (z x t), ed_union y (z x t));;
 
-let rec takedropWhile_queue
-  f q = (match safe_hd q with (None, qa) -> (qa, [])
-          | (Some a, qa) ->
-            (if f a
-              then (let (qb, asa) = takedropWhile_queue f (tl_queue qa) in
-                     (qb, a :: asa))
-              else (qa, [])));;
+let rec takedropWhile_queue_rev
+  f q xs =
+    (match safe_hd q with (None, qa) -> (qa, rev xs)
+      | (Some a, qa) ->
+        (if f a then takedropWhile_queue_rev f (tl_queue qa) (a :: xs)
+          else (qa, rev xs)));;
+
+let rec takedropWhile_queue f q = takedropWhile_queue_rev f q [];;
 
 let rec de_eadd_new_ts_msauxa
   args nt
@@ -67013,8 +67328,8 @@ let rec uagg_gen
                (fun g ->
                  (match ed_lookup_table groups g with None -> g
                    | Some ga ->
-                     take pos g @
-                       eval_agg_op omega (uagg_values f ga) :: drop pos g))
+                     append (take pos g)
+                       (eval_agg_op omega (uagg_values f ga) :: drop pos g)))
                (unbox ed_keys_table_v groups)));;
 
 let rec uagg_mm_or
@@ -67055,7 +67370,7 @@ let rec edl_gmr_rank
     ed_image
       (fun g ->
         (match ed_lookup_rank m g with None -> g
-          | Some i -> take p g @ ij (f i) :: drop p g))
+          | Some i -> append (take p g) (ij (f i) :: drop p g)))
       (unbox ed_keys_rank_v m);;
 
 let rec edl_gmr_sum
@@ -67063,7 +67378,7 @@ let rec edl_gmr_sum
     ed_image
       (fun g ->
         (match ed_lookup_sum m g with None -> g
-          | Some i -> take p g @ ij (f i) :: drop p g))
+          | Some i -> append (take p g) (ij (f i) :: drop p g)))
       (unbox ed_keys_sum_v m);;
 
 let rec edl_gmr_cnt
@@ -67071,7 +67386,7 @@ let rec edl_gmr_cnt
     ed_image
       (fun g ->
         (match ed_lookup_nat m g with None -> g
-          | Some i -> take p g @ ij (f i) :: drop p g))
+          | Some i -> append (take p g) (ij (f i) :: drop p g)))
       (unbox ed_keys_nat_v m);;
 
 let rec edl_gres
@@ -67599,7 +67914,7 @@ let rec de_egc_msaux
                               (cproper_interval_list ccompare_event_data),
                               set_impl_list))),
                         (set_impl_prod set_impl_nat set_impl_set))
-                   (linearize data_prev @ linearize data_in)))
+                   (append (linearize data_prev) (linearize data_in))))
          in
        let tuple_sincea =
          edl_mfilter_nat (fun asa _ -> ed_member asa all_tuples) tuple_since in
@@ -67752,7 +68067,7 @@ let rec sw_popx
           (match bk with [] -> (ys, ([], ([], None)))
             | _ :: _ ->
               (let fl = sw_flip f g bk [] in
-                (ys @ sw_tag None (takeWhile (fun (t, _) -> p t) fl),
+                (append ys (sw_tag None (takeWhile (fun (t, _) -> p t) fl)),
                   (dropWhile (fun (t, _) -> p t) fl, ([], None)))))
         | _ :: _ -> (ys, (fra, (bk, b)))));;
 
@@ -67778,12 +68093,12 @@ let rec de_eraux_shift
        sw_popx (ecomp (ceq_event_data, ccompare_event_data)) id
          (fun t -> not (memR i (minus_nata nt t))) s
        in
-      (cur, (outs @
-               mapa (fun y ->
-                      de_eunion
-                        (sw_out (ecomp (ceq_event_data, ccompare_event_data))
-                          y))
-                 ys,
+      (cur, (append outs
+               (mapa (fun y ->
+                       de_eunion
+                         (sw_out (ecomp (ceq_event_data, ccompare_event_data))
+                           y))
+                 ys),
               sa)));;
 
 let rec de_esum_of
@@ -67805,105 +68120,6 @@ let rec de_eraux_update
       (nt, (outs,
              sw_push (ecomp (ceq_event_data, ccompare_event_data)) id nt
                (de_esum_of args msk l r) s)));;
-
-let ed_impl_of_tuples_v :
-  (((event_data list), ((event_data list) list)) mapping_rbt ->
-    ((event_data list), ((event_data list) list)) rbt)
-    boxed
-  = Box (impl_ofa (ccompare_list ccompare_event_data));;
-
-let rec ed_rbt_lookup_tuples
-  t k = ed_rbtc_lookup (unbox ed_impl_of_tuples_v t) k;;
-
-let rec ed_lookup_tuples
-  = function RBT_Mapping t -> ed_rbt_lookup_tuples t
-    | Assoc_List_Mapping al -> lookup (equal_list equal_event_data) al;;
-
-let rec emerge x0 xs ys = match x0, xs, ys with [], xs, ys -> []
-                 | MLft :: p, x :: xs, ys -> x :: emerge p xs ys
-                 | MRgt :: p, xs, y :: ys -> y :: emerge p xs ys
-                 | MBth :: p, x :: xs, y :: ys -> x :: emerge p xs ys
-                 | MRgt :: p, xs, [] -> []
-                 | MBth :: p, [], ys -> []
-                 | MBth :: p, xs, [] -> []
-                 | MLft :: p, [], ys -> []
-                 | m :: p, [], [] -> [];;
-
-let rec de_gprobe_step_l
-  p rk m y acc =
-    (match ed_lookup_tuples m (eproj rk y) with None -> acc
-      | Some l -> fold (fun x -> ed_insert (emerge p x y)) l acc);;
-
-let rec de_gprobe_step
-  p msk m a acc =
-    (match ed_lookup_tuples m (eproj msk a) with None -> acc
-      | Some l -> fold (fun b -> ed_insert (emerge p a b)) l acc);;
-
-let edl_mempty_tuples : ((event_data list), ((event_data list) list)) mapping
-  = RBT_Mapping (emptyc (ccompare_list ccompare_event_data));;
-
-let rec ed_rbt_insert_tuples
-  xc xd xe =
-    Mapping_RBTa (ed_rbtc_insert xc xd (unbox ed_impl_of_tuples_v xe));;
-
-let rec ed_update_tuples
-  k v x2 = match k, v, x2 with
-    k, v, RBT_Mapping t -> RBT_Mapping (ed_rbt_insert_tuples k v t)
-    | k, v, Assoc_List_Mapping al ->
-        Assoc_List_Mapping (updatea (equal_list equal_event_data) k v al)
-    | k, v, Mapping m ->
-        Mapping (fun_upd (equal_list equal_event_data) m k (Some v));;
-
-let rec de_gindex_step
-  msk b m =
-    (let k = eproj msk b in
-      (match ed_lookup_tuples m k with None -> ed_update_tuples k [b] m
-        | Some l -> ed_update_tuples k (b :: l) m));;
-
-let rec de_gindex
-  msk b = fold (de_gindex_step msk) (edl_csl b) edl_mempty_tuples;;
-
-let rec de_ggen_join
-  p lk rk a b =
-    (if less_eq_nat (edl_card a) (edl_card b)
-      then (let m = de_gindex lk a in
-             fold (de_gprobe_step_l p rk m) (edl_csl b) ed_bot)
-      else (let m = de_gindex rk b in
-             fold (de_gprobe_step p lk m) (edl_csl a) ed_bot));;
-
-let rec de_gbin_join0
-  x0 a pos b = match x0, a, pos, b with
-    EJEq, a, pos, b -> (if pos then ed_inter a b else ed_minus a b)
-    | EJEmp, a, pos, b ->
-        (if equal_boola pos (ed_member [] b) then a else ed_bot)
-    | EJSub msk, a, pos, b -> de_esemi msk pos a b
-    | EJSup msk, a, pos, b ->
-        (if pos then ed_filter (fun ba -> ed_member (eproj msk ba) a) b else a)
-    | EJGen (p, lk, rk), a, pos, b ->
-        (if pos then de_ggen_join p lk rk a b else a);;
-
-let rec de_gbin_join
-  pl a pos b =
-    (if unbox ed_is_empty_v a then ed_bot
-      else (if unbox ed_is_empty_v b then (if pos then ed_bot else a)
-             else de_gbin_join0 pl a pos b));;
-
-let rec de_gands_pos
-  x0 t us = match x0, t, us with [], t, us -> t
-    | p :: ps, t, [] -> t
-    | p :: ps, t, u :: us -> de_gands_pos ps (de_gbin_join p t true u) us;;
-
-let rec de_gands_neg
-  x0 t us = match x0, t, us with [], t, us -> t
-    | p :: ps, t, [] -> t
-    | p :: ps, t, u :: us -> de_gands_neg ps (de_gbin_join p t false u) us;;
-
-let rec de_gmulti_join
-  ps ns us =
-    (match us with [] -> ed_bot
-      | t :: r ->
-        de_gands_neg ns (de_gands_pos ps t (take (size_lista ps) r))
-          (drop (size_lista ps) r));;
 
 let rec de_eraux_eval
   i nt aux =
@@ -68023,18 +68239,18 @@ let rec de_rw_pop
          (sw_query (ecomp (ceq_event_data, ccompare_event_data)) s)
        in
       (msk, (minus_nata c (size_lista ys),
-              (outs @
-                 mapa (fun y ->
-                        map_option
-                          (fun e ->
-                            ed_union e
-                              (sw_out
-                                (sup_seta
-                                  ((ceq_list ceq_event_data),
-                                    (ccompare_list ccompare_event_data)))
-                                y))
-                          v)
-                   ys,
+              (append outs
+                 (mapa (fun y ->
+                         map_option
+                           (fun e ->
+                             ed_union e
+                               (sw_out
+                                 (sup_seta
+                                   ((ceq_list ceq_event_data),
+                                     (ccompare_list ccompare_event_data)))
+                                 y))
+                           v)
+                   ys),
                 (ua, s)))));;
 
 let rec de_rw_shift
@@ -68067,6 +68283,88 @@ let rec de_rw_update
                               (ccompare_list ccompare_event_data)))
                           id nt l u,
                          s))))));;
+
+let ed_impl_of_tuples_v :
+  (((event_data list), ((event_data list) list)) mapping_rbt ->
+    ((event_data list), ((event_data list) list)) rbt)
+    boxed
+  = Box (impl_ofa (ccompare_list ccompare_event_data));;
+
+let rec ed_rbt_lookup_tuples
+  t k = ed_rbtc_lookup (unbox ed_impl_of_tuples_v t) k;;
+
+let rec ed_lookup_tuples
+  = function RBT_Mapping t -> ed_rbt_lookup_tuples t
+    | Assoc_List_Mapping al -> lookup (equal_list equal_event_data) al;;
+
+let rec emerge x0 xs ys = match x0, xs, ys with [], xs, ys -> []
+                 | MLft :: p, x :: xs, ys -> x :: emerge p xs ys
+                 | MRgt :: p, xs, y :: ys -> y :: emerge p xs ys
+                 | MBth :: p, x :: xs, y :: ys -> x :: emerge p xs ys
+                 | MRgt :: p, xs, [] -> []
+                 | MBth :: p, [], ys -> []
+                 | MBth :: p, xs, [] -> []
+                 | MLft :: p, [], ys -> []
+                 | m :: p, [], [] -> [];;
+
+let rec de_gprobe_step_l
+  p rk m y acc =
+    (match ed_lookup_tuples m (eproj rk y) with None -> acc
+      | Some l -> fold (fun x -> ed_insert (emerge p x y)) l acc);;
+
+let rec de_gprobe_step
+  p msk m a acc =
+    (match ed_lookup_tuples m (eproj msk a) with None -> acc
+      | Some l -> fold (fun b -> ed_insert (emerge p a b)) l acc);;
+
+let edl_mempty_tuples : ((event_data list), ((event_data list) list)) mapping
+  = RBT_Mapping (emptyc (ccompare_list ccompare_event_data));;
+
+let rec ed_rbt_insert_tuples
+  xc xd xe =
+    Mapping_RBTa (ed_rbtc_insert xc xd (unbox ed_impl_of_tuples_v xe));;
+
+let rec ed_update_tuples
+  k v x2 = match k, v, x2 with
+    k, v, RBT_Mapping t -> RBT_Mapping (ed_rbt_insert_tuples k v t)
+    | k, v, Assoc_List_Mapping al ->
+        Assoc_List_Mapping (updatea (equal_list equal_event_data) k v al)
+    | k, v, Mapping m ->
+        Mapping (fun_upd (equal_list equal_event_data) m k (Some v));;
+
+let rec de_gindex_step
+  msk b m =
+    (let k = eproj msk b in
+      (match ed_lookup_tuples m k with None -> ed_update_tuples k [b] m
+        | Some l -> ed_update_tuples k (b :: l) m));;
+
+let rec de_gindex
+  msk b = fold (de_gindex_step msk) (edl_csl b) edl_mempty_tuples;;
+
+let rec de_ggen_join
+  p lk rk a b =
+    (if less_eq_nat (edl_card a) (edl_card b)
+      then (let m = de_gindex lk a in
+             fold (de_gprobe_step_l p rk m) (edl_csl b) ed_bot)
+      else (let m = de_gindex rk b in
+             fold (de_gprobe_step p lk m) (edl_csl a) ed_bot));;
+
+let rec de_gbin_join0
+  x0 a pos b = match x0, a, pos, b with
+    EJEq, a, pos, b -> (if pos then ed_inter a b else ed_minus a b)
+    | EJEmp, a, pos, b ->
+        (if equal_boola pos (ed_member [] b) then a else ed_bot)
+    | EJSub msk, a, pos, b -> de_esemi msk pos a b
+    | EJSup msk, a, pos, b ->
+        (if pos then ed_filter (fun ba -> ed_member (eproj msk ba) a) b else a)
+    | EJGen (p, lk, rk), a, pos, b ->
+        (if pos then de_ggen_join p lk rk a b else a);;
+
+let rec de_gbin_join
+  pl a pos b =
+    (if unbox ed_is_empty_v a then ed_bot
+      else (if unbox ed_is_empty_v b then (if pos then ed_bot else a)
+             else de_gbin_join0 pl a pos b));;
 
 let rec mbuf_t_is_empty (MBuf2_t xs) = is_emptya xs;;
 
@@ -68370,13 +68668,14 @@ let rec de_geval_step_dq
                  (minus_nata len one_nata,
                    (result, (a1_map, (a2_dqb, (tstp_dqa, t :: dn)))))))));;
 
-let rec takeWhile_queue
-  f q = (match safe_hd q with (None, qa) -> (qa, qa)
-          | (Some a, qa) ->
-            (if f a
-              then (let (qaa, _) = takeWhile_queue f (tl_queue qa) in
-                     (prepend_queue a qaa, qa))
-              else (empty_queue, qa)));;
+let rec takeWhile_queue_rev
+  f q xs =
+    (match safe_hd q with (None, qa) -> fold prepend_queue xs qa
+      | (Some a, qa) ->
+        (if f a then takeWhile_queue_rev f (tl_queue qa) (a :: xs)
+          else fold prepend_queue xs empty_queue));;
+
+let rec takeWhile_queue f q = (takeWhile_queue_rev f q [], snd (safe_hd q));;
 
 let rec de_gshift_dq
   args nt
@@ -68570,22 +68869,28 @@ let rec sw_null
 
 let rec de_tw_empty ax = sw_null (snd (snd ax));;
 
-let rec meprev_next
-  i xs ts =
-    (match mbuf_t_cases xs with (None, _) -> ([], (mbuf_t_empty, ts))
+let rec meprev_next_rev (_A1, _A2, _A3)
+  i xs ts zs =
+    (match mbuf_t_cases xs with (None, _) -> (rev zs, (mbuf_t_empty, ts))
       | (Some x, xsa) ->
         (match mbuf_t_cases ts
-          with (None, _) -> ([], (mbuf_t_Cons x xsa, mbuf_t_empty))
+          with (None, _) -> (rev zs, (mbuf_t_Cons x xsa, mbuf_t_empty))
           | (Some t, tsa) ->
             (match mbuf_t_cases tsa
               with (None, _) ->
-                ([], (mbuf_t_Cons x xsa, mbuf_t_Cons t mbuf_t_empty))
+                (rev zs, (mbuf_t_Cons x xsa, mbuf_t_Cons t mbuf_t_empty))
               | (Some ta, tsb) ->
-                (let (ys, a) = meprev_next i xsa (mbuf_t_Cons ta tsb) in
+                meprev_next_rev (_A1, _A2, _A3) i xsa (mbuf_t_Cons ta tsb)
                   ((if memL i (minus_nata ta t) && memR i (minus_nata ta t)
-                     then x else ed_bot) ::
-                     ys,
-                    a)))));;
+                     then x else empty_table (_A1, _A2, _A3)) ::
+                    zs))));;
+
+let rec meprev_next
+  i xs ts =
+    meprev_next_rev
+      ((ceq_list ceq_event_data), (ccompare_list ccompare_event_data),
+        set_impl_list)
+      i xs ts [];;
 
 let rec mebufn_take
   f z buf =
@@ -68593,14 +68898,15 @@ let rec mebufn_take
       else mebufn_take f (f (mapa (comp (comp the fst) mbuf_t_cases) buf) z)
              (mapa (comp snd mbuf_t_cases) buf));;
 
-let rec mebuf2_take
-  f (xs, ys) =
-    (match mbuf_t_cases xs with (None, xsa) -> ([], (xsa, ys))
+let rec mebuf2_take_rev
+  f (xs, ys) zs =
+    (match mbuf_t_cases xs with (None, xsa) -> (rev zs, (xsa, ys))
       | (Some x, xsa) ->
         (match mbuf_t_cases ys
-          with (None, ysa) -> ([], (mbuf_t_Cons x xsa, ysa))
-          | (Some y, ysa) ->
-            (let (zs, a) = mebuf2_take f (xsa, ysa) in (f x y :: zs, a))));;
+          with (None, ysa) -> (rev zs, (mbuf_t_Cons x xsa, ysa))
+          | (Some y, ysa) -> mebuf2_take_rev f (xsa, ysa) (f x y :: zs)));;
+
+let rec mebuf2_take h b = mebuf2_take_rev h b [];;
 
 let rec mebuf2S_add
   xsa ysa tsa (xs, (ys, (ts, skew))) =
@@ -68758,6 +69064,128 @@ let rec umatch_table
             (fun x ->
               map_option (fun f -> mapa (fun c -> the (f c)) cs) (umatch tms x))
             (Complement q));;
+
+let rec de_gands_neg
+  x0 t us = match x0, t, us with [], t, us -> t
+    | p :: ps, t, [] -> t
+    | p :: ps, t, u :: us -> de_gands_neg ps (de_gbin_join p t false u) us;;
+
+let rec de_in_operands
+  us ops x =
+    list_all (fun (i, (_, msk)) -> ed_member (eproj msk x) (nth us i)) ops;;
+
+let rec shorter xs ys = match xs, ys with x :: xs, y :: ys -> shorter xs ys
+                  | [], ys -> null []
+                  | xs, [] -> null xs;;
+
+let rec shortest
+  xa0 x = match xa0, x with [], x -> x
+    | y :: ys, x -> shortest ys (if shorter (fst x) (fst y) then x else y);;
+
+let rec bucket
+  m k = (match ed_lookup_tuples m k with None -> [] | Some l -> l);;
+
+let rec de_extend_tuple
+  us ops e es a acc =
+    (let cands = (fun (p, (lk, m)) -> (bucket m (eproj lk a), p)) in
+     let (bs, p) = shortest (mapa cands es) (cands e) in
+      fold (fun b acca ->
+             (let x = emerge p a b in
+               (if de_in_operands us ops x then ed_insert x acca else acca)))
+        bs acc);;
+
+let rec de_key_index_step
+  rk b m =
+    (let k = eproj rk b in
+      (match ed_lookup_tuples m k with None -> m
+        | Some l -> ed_update_tuples k (b :: l) m));;
+
+let rec de_key_index
+  lk rk a b =
+    fold (de_key_index_step rk) (edl_csl b)
+      (fold (fun aa -> ed_update_tuples (eproj lk aa) []) (edl_csl a)
+        edl_mempty_tuples);;
+
+let rec rbt_room
+  n x1 = match n, x1 with n, Empty -> n
+    | n, Branch (c, l, k, v, r) ->
+        (if equal_nata n zero_nata then zero_nata
+          else (let m = rbt_room n l in
+                 (if equal_nata m zero_nata then zero_nata
+                   else rbt_room (minus_nata m one_nata) r)));;
+
+let rec room
+  n x1 = match n, x1 with n, RBT_set t -> rbt_room n (unbox ed_impl_of_v t)
+    | n, DList_set d -> minus_nata n (edl_card (DList_set d))
+    | n, Set_Monad xs -> minus_nata n (edl_card (Set_Monad xs))
+    | n, Collect_set p -> minus_nata n (edl_card (Collect_set p))
+    | n, Complement x -> minus_nata n (edl_card (Complement x));;
+
+let rec de_extenders
+  us ops a =
+    (let n = suc (times_nata (Nat (Z.of_int 16)) (edl_card a)) in
+      map_filter
+        (fun b ->
+          (match b with (_, (EJEq, _)) -> None | (_, (EJEmp, _)) -> None
+            | (_, (EJSub _, _)) -> None | (_, (EJSup _, _)) -> None
+            | (i, (EJGen (p, lk, rk), _)) ->
+              (if less_nat zero_nata (room n (nth us i))
+                then Some (p, (lk, de_key_index lk rk a (nth us i)))
+                else None)))
+        ops);;
+
+let rec de_join_step
+  js us ops a =
+    (match ops with [] -> a
+      | (i, (p, _)) :: opsa ->
+        (if null opsa then nth js i p
+          else (match de_extenders us ops a
+                 with [] -> ed_filter (de_in_operands us opsa) (nth js i p)
+                 | e :: es ->
+                   fold (de_extend_tuple us ops e es) (edl_csl a) ed_bot)));;
+
+let rec smallest
+  n xs =
+    (if less_eq_nat (size_lista xs) (Nat (Z.of_int 2)) then zero_nata
+      else (let rs = mapa (room n) xs in
+            let m = foldr (max ord_nat) rs zero_nata in
+             (if equal_nata m zero_nata && less_nat zero_nata n
+               then smallest (times_nata (Nat (Z.of_int 8)) n) xs
+               else size_lista
+                      (takeWhile (fun r -> not (equal_nata r m)) rs))));;
+
+let rec eval_group
+  st em jn us ts g =
+    (let (i, steps) =
+       nth g (smallest (Nat (Z.of_int 16)) (mapa (fun (i, _) -> nth ts i) g)) in
+      (match drop i us with [] -> ed_bot
+        | u :: _ ->
+          st (fold (fun ops a ->
+                     em (de_join_step (mapa (fun ua p -> jn p a ua) us) ts ops
+                          (st a)))
+               steps u)));;
+
+let rec multi_join
+  st em jn pl ns us =
+    (let (ms, (gs, g)) = pl in
+     let n = size_lista ms in
+     let pos = take n us in
+     let ts = mapa st pos in
+      (if list_ex
+            (is_empty
+              (card_UNIV_list, (ceq_list ceq_event_data),
+                (cproper_interval_list ccompare_event_data)))
+            ts
+        then ed_bot
+        else (let rs = mapa (eval_group st em jn pos ts) gs in
+               de_gands_neg ns
+                 (eval_group (fun t -> t) (fun t -> t)
+                   (fun p a -> de_gbin_join p a true) rs rs g)
+                 (mapa st (drop n us)))));;
+
+let rec gmulti_join
+  x = multi_join (fun t -> t) (fun t -> t) (fun p a -> de_gbin_join p a true)
+        x;;
 
 let rec upd_nested_step_dq (_B1, _B2)
   base d f x dq =
@@ -70573,7 +71001,7 @@ let rec gc_mmsaux (_A1, _A2)
                             (finite_UNIV_list, (ceq_list _A1),
                               (cproper_interval_list _A2), set_impl_list))),
                         (set_impl_prod set_impl_nat set_impl_set))
-                   (linearize data_prev @ linearize data_in)))
+                   (append (linearize data_prev) (linearize data_in))))
          in
        let tuple_sincea =
          filterc (ccompare_list _A2)
@@ -70727,19 +71155,20 @@ let rec eval_constraint
   cs (t1, (p, (c, t2))) x =
     equal_boola (eval_constraint0 c (meval_trm cs t1 x) (meval_trm cs t2 x)) p;;
 
-let rec eval_assignment cs (x, t) y = y @ [meval_trm cs t y];;
+let rec eval_assignment cs (x, t) y = append y [meval_trm cs t y];;
 
 let rec update_release
   args rel1 rel2 nt aux =
-    mapa (fun (t, (a1, a2)) ->
-           (if memR (args_ivl args) (minus_nata nt t)
-             then (t, (join (ceq_event_data, ccompare_event_data,
-                              equal_event_data)
-                         (args_R args) (ed_inter a1 rel2) (not (args_pos args))
-                         (args_L args) rel1,
-                        ed_minus a2 (ed_minus a1 rel2)))
-             else (t, (a1, a2))))
-      aux @
+    append
+      (mapa (fun (t, (a1, a2)) ->
+              (if memR (args_ivl args) (minus_nata nt t)
+                then (t, (join (ceq_event_data, ccompare_event_data,
+                                 equal_event_data)
+                            (args_R args) (ed_inter a1 rel2)
+                            (not (args_pos args)) (args_L args) rel1,
+                           ed_minus a2 (ed_minus a1 rel2)))
+                else (t, (a1, a2))))
+        aux)
       [(nt, (join (ceq_event_data, ccompare_event_data, equal_event_data)
                (args_R args) rel2 (not (args_pos args)) (args_L args) rel1,
               rel2))];;
@@ -70756,13 +71185,13 @@ let rec letpast_meval0 (_B1, _B2) _D
         then ([], (zero_nata, (None, phi)))
         else (match ysa
                with [] ->
-                 (ys @ ysa, (plus_nata i (size_lista xs), (None, phia)))
+                 (append ys ysa, (plus_nata i (size_lista xs), (None, phia)))
                | y :: _ ->
                  (if less_eq_nat j (suc (plus_nata i (size_lista xs)))
-                   then (ys @ ysa,
+                   then (append ys ysa,
                           (plus_nata i (size_lista xs), (Some y, phia)))
                    else letpast_meval0 (_B1, _B2) _D eval j
-                          (plus_nata i (size_lista xs)) (ys @ ysa) ysa p []
+                          (plus_nata i (size_lista xs)) (append ys ysa) ysa p []
                           (map_values _B1 (fun _ _ -> []) db) phia))));;
 
 let rec epsilon_lax (_A1, _A2, _A3)
@@ -71039,13 +71468,14 @@ let rec letrec_meval0 (_B1, _B2) (_C1, _C2, _C3, _C4) _D
                    (if not (equal_nata (size _D phia) (size _D phi))
                      then (xs, (i, (ys, phi)))
                      else letrec_meval0 (_B1, _B2) (_C1, _C2, _C3, _C4) _D lin
-                            eval j p (suc i) zs (xs @ [t]) db phia))
+                            eval j p (suc i) zs (append xs [t]) db phia))
              | y :: ysa ->
                (let (zs, phia) = eval [] (updateb (_B1, _B2) p [y] db) phi in
                  (if not (equal_nata (size _D phia) (size _D phi))
                    then (xs, (i, (ys, phi)))
                    else letrec_meval0 (_B1, _B2) (_C1, _C2, _C3, _C4) _D lin
-                          eval j p (suc i) (ysa @ zs) (xs @ [y]) db phia))));;
+                          eval j p (suc i) (append ysa zs) (append xs [y]) db
+                          phia))));;
 
 let rec letrec_meval1 (_B1, _B2) (_C1, _C2, _C3, _C4) _D
   lin eval j p i ys ts db phi =
@@ -71053,7 +71483,7 @@ let rec letrec_meval1 (_B1, _B2) (_C1, _C2, _C3, _C4) _D
       (if not (equal_nata (size _D phia) (size _D phi))
         then ([], (i, (ys, phi)))
         else letrec_meval0 (_B1, _B2) (_C1, _C2, _C3, _C4) _D lin eval j p i
-               (ys @ ys0) [] (map_values _B1 (fun _ _ -> []) db) phia));;
+               (append ys ys0) [] (map_values _B1 (fun _ _ -> []) db) phia));;
 
 let rec mbufnt_take
   f z buf t0 ts =
@@ -71138,7 +71568,7 @@ let rec mbuf2_take
 
 let rec mbuf2S_add
   xsa ysa tsa (xs, (ys, (ts, skew))) =
-    (xs @ xsa, (ys @ ysa, (ts @ tsa, skew)));;
+    (append xs xsa, (append ys ysa, (append ts tsa, skew)));;
 
 let rec eval_until
   i nt x2 = match i, nt, x2 with i, nt, [] -> ([], [])
@@ -71147,9 +71577,9 @@ let rec eval_until
           then (let (xs, a) = eval_until i nt aux in (a2 :: xs, a))
           else ([], (t, (a1, a2)) :: aux));;
 
-let rec mbufn_add xsa xs = mapa (fun (a, b) -> a @ b) (zip xs xsa);;
+let rec mbufn_add xsa xs = mapa (fun (a, b) -> append a b) (zip xs xsa);;
 
-let rec mbuf2_add xsa ysa (xs, ys) = (xs @ xsa, ys @ ysa);;
+let rec mbuf2_add xsa ysa (xs, ys) = (append xs xsa, append ys ysa);;
 
 let rec map_split
   f x1 = match f, x1 with f, [] -> ([], [])
@@ -71193,7 +71623,7 @@ let rec frz_adv_st (_B1, _B2)
                      drop (minus_nata
                             (ed_min_nat i (plus_nata pR (size_lista rs)))
                             (minus_nata pR (size_lista rb)))
-                       (rb @ rs)))))
+                       (append rb rs)))))
         else s));;
 
 let rec frz_cut
@@ -71214,12 +71644,13 @@ let rec frz_loop (_B1, _B2)
                    dbe)
              rho
            in
-          (match drop (minus_nata i (minus_nata pR (size_lista rb))) (rb @ us)
+          (match
+            drop (minus_nata i (minus_nata pR (size_lista rb))) (append rb us)
             with [] ->
               ([], (alpha :: alpha_s,
                      (Some (minus_nata
                               (minus_nata i (minus_nata pR (size_lista rb)))
-                              (size_lista (rb @ us)),
+                              (size_lista (append rb us)),
                              sigma),
                        (rho, (w, (pR, (tq, rb)))))))
             | y :: _ ->
@@ -71267,7 +71698,7 @@ let rec frz_copies (_B1, _B2)
                         drop (minus_nata
                                (ed_min_nat i (plus_nata pR (size_lista uS)))
                                (minus_nata pR (size_lista rb)))
-                          (zip (rb @ uS) (rb @ uE)))))
+                          (zip (append rb uS) (append rb uE)))))
         else None));;
 
 let rec fo_fr (FrzOps (x1, x2, x3, x4, x5, x6)) = x3;;
@@ -71321,7 +71752,7 @@ let rec frz_stock (_B1, _B2)
        in
      let k = minus_nata j (fst (snd sa)) in
      let ct = frz_cut po (fst (snd sa)) i j in
-     let rsa = take frz_keep (xsr @ rs) in
+     let rsa = take frz_keep (append xsr rs) in
      let rga =
        minus_nata
          (plus_nata rg (times_nata ct (nat_sum_list (mapa (fo_cd ops) xsr))))
@@ -71398,7 +71829,7 @@ let rec frz_step (_B1, _B2)
                                        (plus_nata pX (size_lista uS),
  drop (minus_nata (ed_min_nat i (plus_nata pX (size_lista uS)))
         (minus_nata pX (size_lista buf)))
-   (buf @ zip uS uE))))
+   (append buf (zip uS uE)))))
                          else None)))
             with None ->
               frz_stock (_B1, _B2) sz ev ops pm dbe fl d po j i alpha_s xsr None
@@ -71524,7 +71955,7 @@ let rec meval
                         (upt zero_nata m) cs)
                    xs
                  in
-               let alpha_s0 = alpha_s @ xsr in
+               let alpha_s0 = append alpha_s xsr in
                let alpha_s1 =
                  drop (plus_nata (minus_nata jfrz jphi) (size_lista zs0_out))
                    alpha_s0
@@ -71573,16 +72004,17 @@ let rec meval
                 fl d po j jfrza alpha_sa xsr lr fd sx rho_S rho_E
                 (rhoa,
                   (w, (plus_nata pR (size_lista rs),
-                        ((if equal_enat d Infinity_enat then [] else tq @ ts),
+                        ((if equal_enat d Infinity_enat then []
+                           else append tq ts),
                           drop (minus_nata
                                  (ed_min_nat jfrza
                                    (plus_nata pR (size_lista rs)))
                                  (minus_nata pR (size_lista rb)))
-                            (rb @ rs)))))
+                            (append rb rs)))))
               in
              (let (rhob, (wa, (pRa, (tqa, rba)))) = a in
                (fun (sxa, (rho_Sa, rho_Ea)) ->
-                 (zs0_out @ ys,
+                 (append zs0_out ys,
                    MFrz (p, m, cs, phia, psia, plus_nata jfrza (size_lista ys),
                           plus_nata jpsi0 (size_lista zs0),
                           plus_nata jphi (size_lista xs), alpha_sb, rhob, wa,
@@ -71643,8 +72075,8 @@ let rec meval
                 (fun r1 r2 t (zs, auxa) ->
                   (let auxb = update_mmtaux args t r1 r2 auxa in
                    let (fv_z, z) = result_mmtaux args auxb in
-                    (zs @ [(fv_z, z)], auxb)))
-                ([], aux) (mbuf2_add xs ys buf2) (nts @ ts)
+                    (append zs [(fv_z, z)], auxb)))
+                ([], aux) (mbuf2_add xs ys buf2) (append nts ts)
               in
              (let (zs_trigger, auxa) = a in
                (fun (buf2a, ntsa) ->
@@ -71667,9 +72099,10 @@ let rec meval
          let (zs, bufb) =
            mbufn_take
              (fun xs zs ->
-               zs @ [mmulti_join
-                       (ceq_event_data, ccompare_event_data, equal_event_data)
-                       cs a_pos a_neg xs])
+               append zs
+                 [mmulti_join
+                    (ceq_event_data, ccompare_event_data, equal_event_data) cs
+                    a_pos a_neg xs])
              [] bufa
            in
           (zs, MAnds (cs, a_pos, a_neg, mapa snd r, bufb)))
@@ -71701,8 +72134,9 @@ let rec meval
     | j, n, ts, db, MPrev (i, phi, first, buf, nts) ->
         (let (xs, phia) = meval j n ts db phi in
           (if first && null ts
-            then ([], MPrev (i, phia, true, buf @ xs, nts @ ts))
-            else (let (zs, (bufa, ntsa)) = mprev_next i (buf @ xs) (nts @ ts) in
+            then ([], MPrev (i, phia, true, append buf xs, append nts ts))
+            else (let (zs, (bufa, ntsa)) =
+                    mprev_next i (append buf xs) (append nts ts) in
                    ((if first then ed_bot :: zs else zs),
                      MPrev (i, phia, false, bufa, ntsa)))))
     | j, n, ts, db, MNext (i, phi, first, nts) ->
@@ -71712,7 +72146,7 @@ let rec meval
              | (_ :: xsa, true) -> (xsa, false)
              | (x :: xsa, false) -> (x :: xsa, false))
            in
-         let (zs, (_, ntsa)) = mprev_next i xsa (nts @ ts) in
+         let (zs, (_, ntsa)) = mprev_next i xsa (append nts ts) in
           (zs, MNext (i, phia, firsta, ntsa)))
     | j, n, ts, db, MSince (args, phi, psi, buf, aux) ->
         (let (xs, phia) = meval j (args_n args) ts db phi in
@@ -71725,7 +72159,7 @@ let rec meval
          let (ys, psia) = meval j (args_n args) ts db psi in
          let (auxa, (bufa, (nt, ntsa))) =
            mbuf2t_take (add_new_muaux_dq args) aux (mbuf2_add xs ys buf) t
-             (nts @ ts)
+             (append nts ts)
            in
          let (zs, auxb) = eval_muaux_dq args nt auxa in
           (zs, MUntil (args, phia, psia, bufa, ntsa, nt, auxb)))
@@ -71737,8 +72171,8 @@ let rec meval
              (fun r1 r2 t (zs, auxa) ->
                (let auxb = update_mmtaux args t r1 r2 auxa in
                 let (_, z) = result_mmtaux args auxb in
-                 (zs @ [z], auxb)))
-             ([], aux) (mbuf2_add xs ys buf) (nts @ ts)
+                 (append zs [z], auxb)))
+             ([], aux) (mbuf2_add xs ys buf) (append nts ts)
            in
           (let (zs, auxa) = a in
             (fun (bufa, ntsa) ->
@@ -71749,7 +72183,7 @@ let rec meval
          let (ys, psia) = meval j n ts db psi in
          let (auxa, (bufa, (nt, ntsa))) =
            mbuf2t_take (update_release args) aux (mbuf2_add xs ys buf) t
-             (nts @ ts)
+             (append nts ts)
            in
          let (zs, auxb) = eval_until (args_ivl args) nt auxa in
           (zs, MRelease (args, phia, psia, bufa, ntsa, nt, auxb)))
@@ -71759,8 +72193,8 @@ let rec meval
            mbufnt_take
              (fun rels t (zs, auxa) ->
                (let (z, a) = update_matchP cs dss i mr mrs rels t auxa in
-                 (zs @ [z], a)))
-             ([], aux) (mbufn_add xss buf) zero_nata (nts @ ts)
+                 (append zs [z], a)))
+             ([], aux) (mbufn_add xss buf) zero_nata (append nts ts)
            in
           (let (zs, auxa) = a in
             (fun (bufa, (_, ntsa)) ->
@@ -71770,7 +72204,7 @@ let rec meval
         (let (xss, phi_sa) = map_split id (mapa (meval j n ts db) phi_s) in
          let (auxa, (bufa, (nt, ntsa))) =
            mbufnt_take (update_matchF cs dss i mr mrs) aux (mbufn_add xss buf) t
-             (nts @ ts)
+             (append nts ts)
            in
          let (zs, auxb) = eval_matchF i mr nt auxa in
           (zs, MMatchF (i, cs, dss, mr, mrs, phi_sa, bufa, ntsa, nt, auxb)))
@@ -71810,11 +72244,11 @@ let rec meval
             let (auxa, (buf2a, (nt, ntsa))) =
               mbuf2t_take
                 (fun l r u auxa ->
-                  auxa @
+                  append auxa
                     [(u, (reorder (ceq_event_data, ccompare_event_data)
                             (args_R args) (args_L args) l,
                            r))])
-                aux (mbuf2_add xs ys buf2) t (nts @ ts)
+                aux (mbuf2_add xs ys buf2) t (append nts ts)
               in
             let (zs_rel, auxb) = eval_and_release args nt auxa in
             let (zs, buf1a) =
@@ -71829,7 +72263,7 @@ let rec meval
                     (v_alpha, alphaa, buf1a, args, phia, psia, buf2a, ntsa, nt,
                       auxb)));;
 
-let rec uassign1 p t d = take p d @ umeval_trm t d :: drop p d;;
+let rec uassign1 p t d = append (take p d) (umeval_trm t d :: drop p d);;
 
 let rec uassign p t d = ed_image (uassign1 p t) d;;
 
@@ -71910,8 +72344,7 @@ let rec eeval
     | j, ts, db, EAnds (ps, ns, ld, dbuf) ->
         (let r = mapa (eeval j ts db) ld in
          let (zs, dbufa) =
-           mebufn_take
-             (fun asa zs -> mbuf_t_append zs [de_gmulti_join ps ns asa])
+           mebufn_take (fun asa zs -> mbuf_t_append zs [gmulti_join ps ns asa])
              mbuf_t_empty (mebufn_add (mapa fst r) dbuf)
            in
           (rep_mbuf_t zs, EAnds (ps, ns, mapa snd r, dbufa)))
@@ -71965,14 +72398,14 @@ let rec eeval
               (let zs0_out = drop (minus_nata jfrz jpsi0) zs0 in
                let alpha_s1 =
                  drop (plus_nata (minus_nata jfrz jphi) (size_lista zs0_out))
-                   (alpha_s @ xs)
+                   (append alpha_s xs)
                  in
                 (zs0_out,
                   (plus_nata jfrz (size_lista zs0_out),
                     (frz_fill
                        ((ceq_list ceq_event_data),
                          (ccompare_list ccompare_event_data), set_impl_list)
-                       ng (alpha_s @ xs),
+                       ng (append alpha_s xs),
                       (alpha_s1,
                         ((match lv with None -> None
                            | Some g ->
@@ -72011,16 +72444,17 @@ let rec eeval
                 fl d po j jfrza alpha_sa xs lr fd sx rho_S rho_E
                 (rhoa,
                   (w, (plus_nata pR (size_lista rs),
-                        ((if equal_enat d Infinity_enat then [] else tq @ ts),
+                        ((if equal_enat d Infinity_enat then []
+                           else append tq ts),
                           drop (minus_nata
                                  (ed_min_nat jfrza
                                    (plus_nata pR (size_lista rs)))
                                  (minus_nata pR (size_lista rb)))
-                            (rb @ rs)))))
+                            (append rb rs)))))
               in
              (let (rhob, (wa, (pRa, (tqa, rba)))) = a in
                (fun (sxa, (rho_Sa, rho_Ea)) ->
-                 (zs0_out @ ys,
+                 (append zs0_out ys,
                    EFrz (p, m, phia, psia, plus_nata jfrza (size_lista ys),
                           plus_nata jpsi0 (size_lista zs0),
                           plus_nata jphi (size_lista xs), alpha_sb, rhob, wa,
@@ -72055,7 +72489,7 @@ let rec eeval
            mebuf2T_take
              (fun r1 r2 t (zs, ax) ->
                (let axa = de_tw_update dags t r1 r2 ax in
-                 (zs @ [de_tw_result axa], axa)))
+                 (append zs [de_tw_result axa], axa)))
              ([], daux) (mebuf2_add xs ys dbuf) (mbuf_t_append nts ts)
            in
           (let (zs, dauxa) = a in
@@ -72071,8 +72505,9 @@ let rec eeval
               mebuf2T_take
                 (fun r1 r2 t (ws, ax) ->
                   (let axa = de_tw_update dags t r1 r2 ax in
-                    (ws @ [(if de_tw_empty axa then None
-                             else Some (de_tw_result axa))],
+                    (append ws
+                       [(if de_tw_empty axa then None
+                          else Some (de_tw_result axa))],
                       axa)))
                 ([], daux) (mebuf2_add xs ys ebuf2) (mbuf_t_append nts ts)
               in
@@ -72675,7 +73110,7 @@ let rec de_iegc_msaux
                               (cproper_interval_list ccompare_event_data),
                               set_impl_list))),
                         (set_impl_prod set_impl_nat set_impl_set))
-                   (linearize data_prev @ linearize data_in)))
+                   (append (linearize data_prev) (linearize data_in))))
          in
        let tuple_sincea =
          edl_mfilter_nat (fun asa _ -> ed_member asa all_tuples) tuple_since in
@@ -72938,17 +73373,7 @@ let rec imebufn_take
       else imebufn_take f (f (mapa (comp (comp the fst) mbuf_t_cases) buf) z)
              (mapa (comp snd mbuf_t_cases) buf));;
 
-let rec igands_pos
-  x0 t us = match x0, t, us with [], t, us -> t
-    | p :: ps, t, [] -> t
-    | p :: ps, t, u :: us -> igands_pos ps (de_itab (de_ijoin p t true u)) us;;
-
-let rec igmulti_join
-  ps ns us =
-    (match us with [] -> ed_bot
-      | t :: r ->
-        de_gands_neg ns (de_iset (igands_pos ps t (take (size_lista ps) r)))
-          (mapa iset (drop (size_lista ps) r)));;
+let rec igmulti_join x = multi_join iset itab (fun p a -> de_ijoin p a true) x;;
 
 let rec iidxs a = snd (rep_itab a);;
 
@@ -73157,7 +73582,7 @@ let rec ieval
            mebuf2T_take
              (fun r1 r2 t (zs, ax) ->
                (let axa = de_tw_update dags t r1 r2 ax in
-                 (zs @ [de_tw_result axa], axa)))
+                 (append zs [de_tw_result axa], axa)))
              ([], daux) (mebuf2_add (mapa iset xs) (mapa iset ys) dbuf)
              (mbuf_t_append nts ts)
            in
@@ -73175,8 +73600,9 @@ let rec ieval
               mebuf2T_take
                 (fun r1 r2 t (ws, ax) ->
                   (let axa = de_tw_update dags t r1 r2 ax in
-                    (ws @ [(if de_tw_empty axa then None
-                             else Some (de_tw_result axa))],
+                    (append ws
+                       [(if de_tw_empty axa then None
+                          else Some (de_tw_result axa))],
                       axa)))
                 ([], daux) (mebuf2_add (mapa iset xs) (mapa iset ys) xbuf2)
                 (mbuf_t_append nts ts)
@@ -73260,7 +73686,7 @@ let rec ieval
                     (fun tsa dba w ->
                       map_prod (mapa iset) (fun a -> IWrap a)
                         (ieval [] j tsa (demb dba) (unwrap w)))
-                    j (p, m) i (ybuf @ mapa iset ys0) []
+                    j (p, m) i (append ybuf (mapa iset ys0)) []
                     (map_values (ccompare_prod ccompare_string8 ccompare_nat)
                       (fun _ _ -> []) db)
                     (IWrap phi_0))
@@ -74156,23 +74582,26 @@ let rec unix_str
        let (y, (m, d)) =
          civil_of_days (divide_int s (Int_of_integer (Z.of_int 86400))) in
        let r = modulo_int s (Int_of_integer (Z.of_int 86400)) in
-        dec_nat (nat (minus_int y (Int_of_integer (Z.of_int 1900)))) @
-          ['\045'] @
-            dec_nat (nat (minus_int m one_int)) @
-              ['\045'] @
-                dec_nat (nat d) @
-                  ['\032'] @
-                    dec_nat
-                      (nat (divide_int r (Int_of_integer (Z.of_int 3600)))) @
-                      ['\058'] @
-                        dec_nat
-                          (nat (modulo_int
-                                 (divide_int r (Int_of_integer (Z.of_int 60)))
-                                 (Int_of_integer (Z.of_int 60)))) @
-                          ['\058'] @
-                            dec_nat
+        append (dec_nat (nat (minus_int y (Int_of_integer (Z.of_int 1900)))))
+          (append ['\045']
+            (append (dec_nat (nat (minus_int m one_int)))
+              (append ['\045']
+                (append (dec_nat (nat d))
+                  (append ['\032']
+                    (append
+                      (dec_nat
+                        (nat (divide_int r (Int_of_integer (Z.of_int 3600)))))
+                      (append ['\058']
+                        (append
+                          (dec_nat
+                            (nat (modulo_int
+                                   (divide_int r (Int_of_integer (Z.of_int 60)))
+                                   (Int_of_integer (Z.of_int 60)))))
+                          (append ['\058']
+                            (dec_nat
                               (nat (modulo_int r
-                                     (Int_of_integer (Z.of_int 60)))));;
+                                     (Int_of_integer
+                                       (Z.of_int 60)))))))))))))));;
 
 let rec ts_str unix t = (if unix then unix_str t else dec_nat t);;
 
@@ -74191,8 +74620,8 @@ let rec istep
   x0 acc = match x0, acc with
     (v1, p1) :: (v2, p2) :: xs, acc ->
       istep xs ((Z.add (Z.mul v1 p2) v2, Z.mul p1 p2) :: acc)
-    | [], acc -> rev acc @ []
-    | [v], acc -> rev acc @ [v];;
+    | [], acc -> append (rev acc) []
+    | [v], acc -> append (rev acc) [v];;
 
 let rec icombine = function [] -> Z.zero
                    | [(v, p)] -> v
@@ -74559,7 +74988,7 @@ let rec rows_of
 
 let rec sep_out d x1 = match d, x1 with d, [] -> []
                   | d, [x] -> x
-                  | d, x :: y :: zs -> x @ d :: sep_out d (y :: zs);;
+                  | d, x :: y :: zs -> append x (d :: sep_out d (y :: zs));;
 
 let rec build_dbs
   xss = (let dbs = mapa build_db xss in
@@ -74607,16 +75036,16 @@ let rec vc_batch (VConf (x1, x2, x3, x4, x5)) = x5;;
 let rec vitemsb
   cf x1 z pend acc = match cf, x1, z, pend, acc with
     cf, [], z, pend, acc ->
-      (let (os, a) = vflush (rev pend) z in (rev acc @ os, a))
+      (let (os, a) = vflush (rev pend) z in (append (rev acc) os, a))
     | cf, x :: xs, z, pend, acc ->
         (match vconv cf x (snd z)
           with Inl v ->
             (let (os, z1) = vflush (rev pend) z in
-              vitemsb cf xs z1 [] (v :: rev os @ acc))
+              vitemsb cf xs z1 [] (v :: append (rev os) acc))
           | Inr tp ->
             (if vc_batch cf then vitemsb cf xs (fst z, snd tp) (tp :: pend) acc
               else (let (os, z1) = vflush (rev (tp :: pend)) (fst z, snd tp) in
-                     vitemsb cf xs z1 [] (rev os @ acc))));;
+                     vitemsb cf xs z1 [] (append (rev os) acc))));;
 
 let rec vitems cf xs z = vitemsb cf xs z [] [];;
 
@@ -75009,29 +75438,36 @@ let rec efinish
 let rec vfinish
   cf fin z =
     (let (vs, mst) = vitems cf (efinish (vkeep cf) (fst z)) (snd z) in
-      vs @ (match fin with None -> []
-             | Some t -> [fst (vtp (fst (fst z)) [] t mst)]));;
+      append vs
+        (match fin with None -> []
+          | Some t -> [fst (vtp (fst (fst z)) [] t mst)]));;
 
 let rec string_of_expect
   = function
     X_ENTRY ->
-      squote ['\064'] @ ['\032'; '\111'; '\114'; '\032'] @ squote ['\062']
+      append (squote ['\064'])
+        (append ['\032'; '\111'; '\114'; '\032'] (squote ['\062']))
     | X_TIMESTAMP ->
         ['\097'; '\032'; '\116'; '\105'; '\109'; '\101'; '\045'; '\115'; '\116';
           '\097'; '\109'; '\112']
     | X_PREDICATE ->
-        ['\097'; '\032'; '\112'; '\114'; '\101'; '\100'; '\105'; '\099'; '\097';
-          '\116'; '\101'; '\044'; '\032'] @
-          squote ['\064'] @
-            ['\044'; '\032'] @
-              squote ['\059'] @
-                ['\044'; '\032'; '\111'; '\114'; '\032'] @ squote ['\062']
+        append
+          ['\097'; '\032'; '\112'; '\114'; '\101'; '\100'; '\105'; '\099';
+            '\097'; '\116'; '\101'; '\044'; '\032']
+          (append (squote ['\064'])
+            (append ['\044'; '\032']
+              (append (squote ['\059'])
+                (append ['\044'; '\032'; '\111'; '\114'; '\032']
+                  (squote ['\062'])))))
     | X_FIELD_OR_RPAREN ->
-        ['\097'; '\032'; '\116'; '\117'; '\112'; '\108'; '\101'; '\032'; '\102';
-          '\105'; '\101'; '\108'; '\100'; '\032'; '\111'; '\114'; '\032'] @
-          squote ['\041']
+        append
+          ['\097'; '\032'; '\116'; '\117'; '\112'; '\108'; '\101'; '\032';
+            '\102'; '\105'; '\101'; '\108'; '\100'; '\032'; '\111'; '\114';
+            '\032']
+          (squote ['\041'])
     | X_COMMA_OR_RPAREN ->
-        squote ['\044'] @ ['\032'; '\111'; '\114'; '\032'] @ squote ['\041']
+        append (squote ['\044'])
+          (append ['\032'; '\111'; '\114'; '\032'] (squote ['\041']))
     | X_FIELD ->
         ['\097'; '\032'; '\116'; '\117'; '\112'; '\108'; '\101'; '\032'; '\102';
           '\105'; '\101'; '\108'; '\100']
@@ -75039,10 +75475,11 @@ let rec string_of_expect
         ['\097'; '\032'; '\099'; '\111'; '\109'; '\109'; '\097'; '\110'; '\100';
           '\032'; '\110'; '\097'; '\109'; '\101']
     | X_CMD_ARG ->
-        ['\097'; '\032'; '\099'; '\111'; '\109'; '\109'; '\097'; '\110'; '\100';
-          '\032'; '\097'; '\114'; '\103'; '\117'; '\109'; '\101'; '\110';
-          '\116'; '\032'; '\111'; '\114'; '\032'] @
-          squote ['\060'];;
+        append
+          ['\097'; '\032'; '\099'; '\111'; '\109'; '\109'; '\097'; '\110';
+            '\100'; '\032'; '\097'; '\114'; '\103'; '\117'; '\109'; '\101';
+            '\110'; '\116'; '\032'; '\111'; '\114'; '\032']
+          (squote ['\060']);;
 
 let rec string_of_ltok
   = function T_AT -> squote ['\064']
@@ -75054,7 +75491,7 @@ let rec string_of_ltok
     | T_RBRACE -> squote ['\125']
     | T_COMMA -> squote ['\044']
     | T_SEMICOLON -> squote ['\059']
-    | T_STR s -> '\034' :: escaped (string_of_bytes s) @ ['\034'];;
+    | T_STR s -> '\034' :: append (escaped (string_of_bytes s)) ['\034'];;
 
 let rec char_escaped
   c = (if ((c : char) = '\039') then ['\092'; '\039'] else escaped_char c);;
@@ -75062,26 +75499,31 @@ let rec char_escaped
 let rec perror_msg
   = function
     E_TOKEN (x, Some t) ->
-      ['\069'; '\120'; '\112'; '\101'; '\099'; '\116'; '\101'; '\100'; '\032'] @
-        string_of_expect x @
-          ['\032'; '\098'; '\117'; '\116'; '\032'; '\115'; '\097'; '\119';
-            '\032'] @
-            string_of_ltok t
+      append
+        ['\069'; '\120'; '\112'; '\101'; '\099'; '\116'; '\101'; '\100'; '\032']
+        (append (string_of_expect x)
+          (append
+            ['\032'; '\098'; '\117'; '\116'; '\032'; '\115'; '\097'; '\119';
+              '\032']
+            (string_of_ltok t)))
     | E_TOKEN (x, None) ->
-        ['\069'; '\120'; '\112'; '\101'; '\099'; '\116'; '\101'; '\100';
-          '\032'] @
-          string_of_expect x @
+        append
+          ['\069'; '\120'; '\112'; '\101'; '\099'; '\116'; '\101'; '\100';
+            '\032']
+          (append (string_of_expect x)
             ['\032'; '\098'; '\117'; '\116'; '\032'; '\115'; '\097'; '\119';
-              '\032'; '\060'; '\069'; '\079'; '\070'; '\062']
+              '\032'; '\060'; '\069'; '\079'; '\070'; '\062'])
     | E_CHAR (x, c) ->
-        ['\069'; '\120'; '\112'; '\101'; '\099'; '\116'; '\101'; '\100';
-          '\032'] @
-          string_of_expect x @
-            ['\032'; '\098'; '\117'; '\116'; '\032'; '\115'; '\097'; '\119';
-              '\032'; '\060'; '\117'; '\110'; '\114'; '\101'; '\099'; '\111';
-              '\103'; '\110'; '\105'; '\122'; '\101'; '\100'; '\062'; '\032';
-              '\040'] @
-              char_escaped c @ ['\041']
+        append
+          ['\069'; '\120'; '\112'; '\101'; '\099'; '\116'; '\101'; '\100';
+            '\032']
+          (append (string_of_expect x)
+            (append
+              ['\032'; '\098'; '\117'; '\116'; '\032'; '\115'; '\097'; '\119';
+                '\032'; '\060'; '\117'; '\110'; '\114'; '\101'; '\099'; '\111';
+                '\103'; '\110'; '\105'; '\122'; '\101'; '\100'; '\062'; '\032';
+                '\040']
+              (append (char_escaped c) ['\041'])))
     | E_UNTERMINATED ->
         ['\085'; '\110'; '\116'; '\101'; '\114'; '\109'; '\105'; '\110'; '\097';
           '\116'; '\101'; '\100'; '\032'; '\113'; '\117'; '\111'; '\116';
@@ -75096,61 +75538,72 @@ let rec log_error
     unix, l, VE_PARSE e -> LE_LOC (perror_msg e)
     | unix, l, VE_TIMESTAMP ts ->
         LE_LOC
-          (['\067'; '\097'; '\110'; '\110'; '\111'; '\116'; '\032'; '\099';
-             '\111'; '\110'; '\118'; '\101'; '\114'; '\116'; '\032'] @
-            string_of_bytes ts @
+          (append
+            ['\067'; '\097'; '\110'; '\110'; '\111'; '\116'; '\032'; '\099';
+              '\111'; '\110'; '\118'; '\101'; '\114'; '\116'; '\032']
+            (append (string_of_bytes ts)
               ['\032'; '\105'; '\110'; '\116'; '\111'; '\032'; '\097'; '\032';
                 '\116'; '\105'; '\109'; '\101'; '\115'; '\116'; '\097'; '\109';
-                '\112'])
+                '\112']))
     | unix, l, VE_ORDER (t, p) ->
         LE_ORDER
-          (['\069'; '\082'; '\082'; '\079'; '\082'; '\058'; '\032'; '\079';
-             '\117'; '\116'; '\032'; '\111'; '\102'; '\032'; '\111'; '\114';
-             '\100'; '\101'; '\114'; '\032'; '\116'; '\105'; '\109'; '\101';
-             '\115'; '\116'; '\097'; '\109'; '\112'; '\032'] @
-            ts_str unix t @
-              ['\032'; '\040'; '\112'; '\114'; '\101'; '\118'; '\105'; '\111';
-                '\117'; '\115'; '\058'; '\032'] @
-                ts_str unix p @ ['\041'])
+          (append
+            ['\069'; '\082'; '\082'; '\079'; '\082'; '\058'; '\032'; '\079';
+              '\117'; '\116'; '\032'; '\111'; '\102'; '\032'; '\111'; '\114';
+              '\100'; '\101'; '\114'; '\032'; '\116'; '\105'; '\109'; '\101';
+              '\115'; '\116'; '\097'; '\109'; '\112'; '\032']
+            (append (ts_str unix t)
+              (append
+                ['\032'; '\040'; '\112'; '\114'; '\101'; '\118'; '\105'; '\111';
+                  '\117'; '\115'; '\058'; '\032']
+                (append (ts_str unix p) ['\041']))))
     | unix, l, VE_PREDICATE (p, n) ->
         LE_LOC
           (match lsig_arity l p
             with None ->
-              ['\080'; '\114'; '\101'; '\100'; '\105'; '\099'; '\097'; '\116';
-                '\101'; '\032'] @
-                string_of_bytes p @
+              append
+                ['\080'; '\114'; '\101'; '\100'; '\105'; '\099'; '\097'; '\116';
+                  '\101'; '\032']
+                (append (string_of_bytes p)
                   ['\032'; '\119'; '\097'; '\115'; '\032'; '\110'; '\111';
                     '\116'; '\032'; '\100'; '\101'; '\102'; '\105'; '\110';
                     '\101'; '\100'; '\032'; '\105'; '\110'; '\032'; '\116';
                     '\104'; '\101'; '\032'; '\115'; '\105'; '\103'; '\110';
-                    '\097'; '\116'; '\117'; '\114'; '\101'; '\046']
+                    '\097'; '\116'; '\117'; '\114'; '\101'; '\046'])
             | Some a ->
-              ['\087'; '\114'; '\111'; '\110'; '\103'; '\032'; '\116'; '\117';
-                '\112'; '\108'; '\101'; '\032'; '\108'; '\101'; '\110'; '\103';
-                '\116'; '\104'; '\032'; '\102'; '\111'; '\114'; '\032'; '\112';
-                '\114'; '\101'; '\100'; '\105'; '\099'; '\097'; '\116'; '\101';
-                '\032'] @
-                string_of_bytes p @
-                  ['\032'; '\040'; '\101'; '\120'; '\112'; '\101'; '\099';
-                    '\116'; '\101'; '\100'; '\058'; '\032'] @
-                    dec_nat a @
-                      ['\044'; '\032'; '\097'; '\099'; '\116'; '\117'; '\097';
-                        '\108'; '\058'; '\032'] @
-                        dec_nat n @ ['\041'])
+              append
+                ['\087'; '\114'; '\111'; '\110'; '\103'; '\032'; '\116'; '\117';
+                  '\112'; '\108'; '\101'; '\032'; '\108'; '\101'; '\110';
+                  '\103'; '\116'; '\104'; '\032'; '\102'; '\111'; '\114';
+                  '\032'; '\112'; '\114'; '\101'; '\100'; '\105'; '\099';
+                  '\097'; '\116'; '\101'; '\032']
+                (append (string_of_bytes p)
+                  (append
+                    ['\032'; '\040'; '\101'; '\120'; '\112'; '\101'; '\099';
+                      '\116'; '\101'; '\100'; '\058'; '\032']
+                    (append (dec_nat a)
+                      (append
+                        ['\044'; '\032'; '\097'; '\099'; '\116'; '\117'; '\097';
+                          '\108'; '\058'; '\032']
+                        (append (dec_nat n) ['\041']))))))
     | unix, l, VE_FIELD (p, i, t) ->
         LE_LOC
-          (['\069'; '\120'; '\112'; '\101'; '\099'; '\116'; '\101'; '\100';
-             '\032'; '\116'; '\121'; '\112'; '\101'; '\032'] @
-            (match t with TInt -> ['\105'; '\110'; '\116']
-              | TFloat -> ['\102'; '\108'; '\111'; '\097'; '\116']
-              | TString -> ['\115'; '\116'; '\114'; '\105'; '\110'; '\103']) @
-              ['\032'; '\102'; '\111'; '\114'; '\032'; '\112'; '\114'; '\101';
-                '\100'; '\105'; '\099'; '\097'; '\116'; '\101'; '\032'] @
-                string_of_bytes p @
-                  ['\044'; '\032'; '\102'; '\105'; '\101'; '\108'; '\100';
-                    '\032'; '\110'; '\117'; '\109'; '\098'; '\101'; '\114';
-                    '\032'] @
-                    dec_nat (suc i))
+          (append
+            ['\069'; '\120'; '\112'; '\101'; '\099'; '\116'; '\101'; '\100';
+              '\032'; '\116'; '\121'; '\112'; '\101'; '\032']
+            (append
+              (match t with TInt -> ['\105'; '\110'; '\116']
+                | TFloat -> ['\102'; '\108'; '\111'; '\097'; '\116']
+                | TString -> ['\115'; '\116'; '\114'; '\105'; '\110'; '\103'])
+              (append
+                ['\032'; '\102'; '\111'; '\114'; '\032'; '\112'; '\114'; '\101';
+                  '\100'; '\105'; '\099'; '\097'; '\116'; '\101'; '\032']
+                (append (string_of_bytes p)
+                  (append
+                    ['\044'; '\032'; '\102'; '\105'; '\101'; '\108'; '\100';
+                      '\032'; '\110'; '\117'; '\109'; '\098'; '\101'; '\114';
+                      '\032']
+                    (dec_nat (suc i)))))))
     | unix, l, VE_COMMAND c ->
         LE_CMD
           ['\069'; '\082'; '\082'; '\079'; '\082'; '\058'; '\032'; '\067';
@@ -75162,7 +75615,7 @@ let rec log_error
             '\100'; '\032'; '\107'; '\101'; '\114'; '\110'; '\101'; '\108'];;
 
 let rec tuple_out
-  ff t = id "(" :: sep_out (id ",") (mapa (ed_out ff) t) @ [id ")"];;
+  ff t = id "(" :: append (sep_out (id ",") (mapa (ed_out ff) t)) [id ")"];;
 
 let rec vpending
   z = (match fst z with (b, (E_INIT, _)) -> b
@@ -75199,23 +75652,26 @@ let rec verdict_out
        (if c_stop_first cfg then take one_nata (rows_of x) else rows_of x) in
      let head =
        id "@" ::
-         ts_out (c_unix cfg) t @
+         append (ts_out (c_unix cfg) t)
            [id " (time point "; Verimon_runtime.dec_of_z (integer_of_nat q);
              id "): "]
        in
      let nl8 = id "\010" in
       ((if c_verbose cfg
          then (if equal_nata n zero_nata
-                then head @ [(if null rows then id "false" else id "true"); nl8]
-                else head @
-                       id "(" ::
-                         sep_out (id ",") (mapa (tuple_out ff) rows) @
-                           [id ")"; nl8])
+                then append head
+                       [(if null rows then id "false" else id "true"); nl8]
+                else append head
+                       (id "(" ::
+                         append (sep_out (id ",") (mapa (tuple_out ff) rows))
+                           [id ")"; nl8]))
          else (if null rows then []
-                else (if equal_nata n zero_nata then head @ [id "true"; nl8]
-                       else head @
-                              sep_out (id " ") (mapa (tuple_out ff) rows) @
-                                [nl8]))),
+                else (if equal_nata n zero_nata
+                       then append head [id "true"; nl8]
+                       else append head
+                              (append
+                                (sep_out (id " ") (mapa (tuple_out ff) rows))
+                                [nl8])))),
         not (null rows)));;
 
 let rec verdict_fold
@@ -75224,7 +75680,7 @@ let rec verdict_fold
        (if c_stop_first conf then take one_nata (rows_of x) else rows_of x) in
      let head =
        id "@" ::
-         ts_out (c_unix conf) t @
+         append (ts_out (c_unix conf) t)
            [id " (time point "; Verimon_runtime.dec_of_z (integer_of_nat q);
              id "): "]
        in
@@ -75232,7 +75688,7 @@ let rec verdict_fold
       ((if c_verbose conf
          then (if equal_nata n zero_nata
                 then fold f
-                       (head @
+                       (append head
                          [(if null rows then id "false" else id "true"); nl8])
                        acc
                 else f nl8 (f (id ")")
@@ -75240,7 +75696,7 @@ let rec verdict_fold
                                (f (id "(") (fold f head acc)))))
          else (if null rows then acc
                 else (if equal_nata n zero_nata
-                       then fold f (head @ [id "true"; nl8]) acc
+                       then fold f (append head [id "true"; nl8]) acc
                        else f nl8 (sep_fold (tuple_fold ff fi f) (id " ") f rows
                                     (fold f head acc))))),
         not (null rows)));;

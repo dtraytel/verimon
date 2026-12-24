@@ -123,7 +123,10 @@
           | ( <span class="nt">regex</span> )</code></pre>
 
     <p>An argument <code>_</code> of an event is a variable that occurs nowhere else. The
-      bounds of an interval are distances between timestamps: a plain number is in the log's
+      parameters of <code>LET</code>, <code>LETPAST</code>, <code>LETREC</code> and <code>FRZ</code>
+      are distinct variables and exactly the free variables of the definition; other variables are
+      bound with <code>EXISTS</code> or written <code>_</code>. The bounds of an
+      interval are distances between timestamps: a plain number is in the log's
       timestamp units, and days (<code>d</code>), hours (<code>h</code>), minutes (<code>m</code>)
       and seconds (<code>s</code>) assume that timestamps are seconds; an upper bound
       <code>*</code> is unbounded. Variables and predicate names consist of letters,
@@ -131,6 +134,10 @@
       is not bound by a quantifier, an aggregation or a <code>LET</code> is a free variable: the
       verdicts list its values. <code>(* ... *)</code> and <code>#</code> to the end of the line
       are comments.</p>
+    <p>On integers, <code>/</code> and <code>MOD</code> round towards zero, <i class="m">x</i> / 0
+      is 0 and <i class="m">x</i> <code>MOD</code> 0 is <i class="m">x</i>. <code>i2f</code> gives
+      the nearest floating-point number (on a tie, the one with the even mantissa); <code>f2i</code>
+      truncates, and gives 0 for NaN and the infinities.</p>
 
     <h3>Precedence</h3>
     <table class="ops">
@@ -217,7 +224,11 @@
       <code>|&gt;</code> or <code>FORWARD</code> (for <code>MATCHF</code>), <code>&lt;|</code>
       or <code>BACKWARD</code> (for <code>MATCHP</code>).</p>
     <p>On a log, the verdicts at time point <i class="m">i</i> are the valuations <i class="m">v</i> of the free variables with
-      <i class="m">σ</i>, <i class="m">v</i>, <i class="m">i</i> ⊨ <i class="m">φ</i> for every trace <i class="m">σ</i> that the log begins.</p>
+      <i class="m">σ</i>, <i class="m">v</i>, <i class="m">i</i> ⊨ <i class="m">φ</i> for every well-typed trace <i class="m">σ</i> that begins with the log and, if the formula has a future
+      operator, a last time point without events that is added at the end of the log (not with
+      <code>-nonewlastts</code>). They are output once the time points read complete the windows of the
+      formula's future operators at <i class="m">i</i>. The added time point can have verdicts itself, with the
+      timestamp <code>MaxTS</code>.</p>
 
     <h3>Monitorability</h3>
     <p>VeriMon computes the finite set of satisfying valuations at each time point. This requires

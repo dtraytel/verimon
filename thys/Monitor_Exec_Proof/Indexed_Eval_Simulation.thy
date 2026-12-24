@@ -8,11 +8,21 @@ section \<open>Correctness of indexed evaluation\<close>
 
 subsection \<open>Forgetting the indices\<close>
 
-lemma iset_igands_pos: "iset (igands_pos ps t us) = gands_pos ps (iset t) (map iset us)"
-  by (induct ps t us rule: igands_pos.induct) (simp_all add: ijoin_eq)
+lemma eval_group_iset: "eval_group iset itab (\<lambda>p A B. ijoin p A True B) us ts =
+    eval_group (\<lambda>T. T) (\<lambda>T. T) (\<lambda>p A B. gbin_join p A True B) (map iset us) ts"
+proof (rule ext, goal_cases)
+  case (1 g)
+  have "iset (fold (\<lambda>ops A. itab (join_step (map (\<lambda>u p. ijoin p A True u) us) ts ops (iset A))) sts A) =
+      fold (\<lambda>ops A. join_step (map (\<lambda>u p. gbin_join p A True u) (map iset us)) ts ops A) sts (iset A)"
+    for sts A
+    by (induct sts arbitrary: A) (simp_all add: ijoin_eq comp_def)
+  then show ?case
+    by (auto simp: eval_group_def Let_def drop_map split: prod.split list.split)
+qed
 
 lemma igmulti_join_eq: "igmulti_join ps ns us = gmulti_join ps ns (map iset us)"
-  by (cases us) (simp_all add: igmulti_join_def gmulti_join_def iset_igands_pos take_map drop_map)
+  by (simp add: igmulti_join_def gmulti_join_def multi_join_def Let_def eval_group_iset take_map
+      drop_map split: prod.split)
 
 lemma lookup_dabs: "Mapping.lookup (dabs db) k = map_option (map iset) (Mapping.lookup db k)"
   by (simp add: dabs_def Mapping.lookup_map_values)

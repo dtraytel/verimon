@@ -1,6 +1,6 @@
 (*<*)
 theory Exec_Since_Simulation
-  imports "Monitor_Exec.Exec_Since" Exec_Tables_Simulation "Monitor_Algorithm_Proof.Monitor_Correctness" "Monitor_Impl_Proof.Monitor_Instance_Valid"
+  imports "Monitor_Exec.Exec_Since" Multiway_Join_Correctness "Monitor_Algorithm_Proof.Monitor_Correctness" "Monitor_Impl_Proof.Monitor_Instance_Valid"
 begin
 (*>*)
 

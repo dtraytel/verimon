@@ -1,6 +1,6 @@
 (*<*)
 theory Short_Tuples
-  imports "Monitor_Impl.Efficient_Instance" "Monitor_Impl.Monitor_Instance"
+  imports Tail_Recursive_Code
 begin
 (*>*)
 

@@ -4,8 +4,8 @@
    [cli_main] parses the arguments as MonPoly's front end does, asks for the formula file and
    the signature file ([NeedFile]), parses the formula with the verified parser, reads the
    signature, converts both into the monitor's, prepares the formula and starts the monitor
-   ([Run]), or says what to print and with which code to exit ([Done]).  Theorem verimon_correct
-   (thys/VeriMon_CLI_Proof) states that the outputs of a run are those that the formula and the
+   ([Run]), or says what to print and with which code to exit ([Done]).  The main results of
+   thys/VeriMon_CLI_Proof state that the outputs of a run are those that the formula and the
    signature that the two files denote prescribe for the log.
 
    This driver reads the files, prints the texts it is given, and runs the loop over the log in

@@ -152,33 +152,16 @@ end
 
 subsection \<open>Index requests\<close>
 
-text \<open>A node is asked for the masks at which its consumer probes its result.\<close>
+text \<open>An operand is asked for the masks at which the joins of the plan probe it.\<close>
 
-fun jreq_l :: "ejoin_plan \<Rightarrow> bool \<Rightarrow> bool list list" where
-  "jreq_l (EJGen p lk rk) True = [lk]"
-| "jreq_l (EJSub msk) True = [msk]"
-| "jreq_l _ _ = []"
-
-fun jreq_r :: "ejoin_plan \<Rightarrow> bool \<Rightarrow> bool list list" where
-  "jreq_r (EJGen p lk rk) True = [rk]"
-| "jreq_r (EJSup msk) True = [msk]"
-| "jreq_r _ _ = []"
-
-definition eands_req :: "ejoin_plan list \<Rightarrow> nat \<Rightarrow> bool list list list" where
-  "eands_req ps n = take n ((case ps of [] \<Rightarrow> [[]] | p # _ \<Rightarrow> [jreq_l p True]) @
-     map (\<lambda>p. jreq_r p True) ps @ replicate n [])"
+definition eands_req :: "join_plan \<Rightarrow> nat \<Rightarrow> bool list list list" where
+  "eands_req ps n = take n (fst ps @ replicate n [])"
 
 lemma length_eands_req[simp]: "length (eands_req ps n) = n"
-  by (cases ps) (simp_all add: eands_req_def)
+  by (simp add: eands_req_def)
 
-fun igands_pos :: "ejoin_plan list \<Rightarrow> itable \<Rightarrow> itable list \<Rightarrow> itable" where
-  "igands_pos [] t us = t"
-| "igands_pos (p # ps) t [] = t"
-| "igands_pos (p # ps) t (u # us) = igands_pos ps (itab (ijoin p t True u)) us"
-
-definition igmulti_join :: "ejoin_plan list \<Rightarrow> ejoin_plan list \<Rightarrow> itable list \<Rightarrow> event_data table" where
-  "igmulti_join ps ns us = (case us of [] \<Rightarrow> {}
-     | t # r \<Rightarrow> gands_neg ns (iset (igands_pos ps t (take (length ps) r))) (map iset (drop (length ps) r)))"
+definition igmulti_join :: "join_plan \<Rightarrow> ejoin_plan list \<Rightarrow> itable list \<Rightarrow> event_data table" where
+  "igmulti_join = multi_join iset itab (\<lambda>p A B. ijoin p A True B)"
 
 function imebufn_take :: "(itable list \<Rightarrow> 'b \<Rightarrow> 'b) \<Rightarrow> 'b \<Rightarrow> ibufn \<Rightarrow> 'b \<times> ibufn" where
   "imebufn_take f z buf = (if buf = [] \<or> (\<exists>x \<in> set buf. mbuf_t_is_empty x) then (z, buf)
@@ -260,19 +243,17 @@ fun emen :: "(Formula.name \<times> nat) list \<Rightarrow> ('b2, 'bn, 'ba, 'bs,
      (emen S \<phi> \<or> emen (if emen S \<phi> then (p, m) # S else removeAll (p, m) S) \<psi>)"
 | "emen S \<phi> = True"
 
-text \<open>Operand @{term k} of a multi-way join is joined with the join of the operands before it
-  (operand 0 with operand 1); it is pinned if it does not read the predicates but that partner
-  does.\<close>
+text \<open>A positive operand of a multi-way join is pinned if it does not read the predicates but
+  another one does.\<close>
 
 definition eands_pins :: "(Formula.name \<times> nat) list \<Rightarrow> nat \<Rightarrow> ieformula list \<Rightarrow> bool list" where
   "eands_pins S npos Ld = (let M = map (emen S) Ld in
-     map (\<lambda>k. k \<le> npos \<and> \<not> M ! k \<and> (if k = 0 then 1 < length Ld \<and> M ! 1 else list_ex id (take k M)))
-       [0..<length Ld])"
+     map (\<lambda>k. k < npos \<and> \<not> M ! k \<and> list_ex id (take npos M)) [0..<length Ld])"
 
 fun ipin :: "(Formula.name \<times> nat) list \<Rightarrow> ieformula \<Rightarrow> ieformula" where
   "ipin S (EAnd pl \<phi> pos \<psi> (q, buf)) = EAnd pl (ipin S \<phi>) pos (ipin S \<psi>)
      ((\<not> emen S \<phi> \<and> emen S \<psi>, emen S \<phi> \<and> \<not> emen S \<psi>), buf)"
-| "ipin S (EAnds ps ns Ld (q, dbuf)) = EAnds ps ns (map (ipin S) Ld) (eands_pins S (length ps) Ld, dbuf)"
+| "ipin S (EAnds ps ns Ld (q, dbuf)) = EAnds ps ns (map (ipin S) Ld) (eands_pins S (length (fst ps)) Ld, dbuf)"
 | "ipin S (EOr \<phi> \<psi> b) = EOr (ipin S \<phi>) (ipin S \<psi>) b"
 | "ipin S (EExists \<phi> b) = EExists (ipin S \<phi>) b"
 | "ipin S (EAndRel \<phi> c) = EAndRel (ipin S \<phi>) c"

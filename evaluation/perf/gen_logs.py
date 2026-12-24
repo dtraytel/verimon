@@ -2,7 +2,7 @@
 """Synthetic logs for the performance suite (see README.md).
 
 Every log but the graph logs has one signature, perf.sig:  A(int,int)  B(int,int)  C(int)
-D(int,int,int).  The graph logs (GRAPHS, for the LETREC group) have e(int,int), in <name>.sig.
+D(int,int,int).  The graph logs (GRAPHS, for LETREC and the cyclic joins) have e(int,int), in <name>.sig.
 Each log is a point in a small design space: the number of time points, how many time points
 share a timestamp (burstiness), how many events of each predicate a time point carries (rate)
 and the range the values are drawn from (domain, which sets the selectivity of joins and the
@@ -43,7 +43,8 @@ SIG = "A(int,int)\nB(int,int)\nC(int)\nD(int,int,int)\n"
 # a chain of n edges 0->1->..->n at one time point, a random graph of m distinct edges over n
 # nodes at one time point, a chain of n edges with m disjoint edges beside it at one time point,
 # a graph that grows by k random edges over n nodes per time point, and a chain that grows by
-# the edge t->t+1 at time point t
+# the edge t->t+1 at time point t; for the cyclic joins, m distinct edges over n nodes per time
+# point, whose ends are uniform or skewed (node i with weight 1/(i+1))
 GRAPHS = {
     #  name          kind     n    m/k  tps
     "chain100":   ("chain",  100,   0,    1),
@@ -54,6 +55,8 @@ GRAPHS = {
     "iso100k":    ("iso",    100, 100000, 1),
     "grow":       ("grow",   600,   3,  200),
     "gchain400":  ("gchain", 400,   1,  400),
+    "uni2000":    ("uniform", 400, 2000, 20),
+    "skew2000":   ("skewed",  400, 2000, 20),
 }
 GSIG = "e(int,int)\n"
 
@@ -85,6 +88,13 @@ def write_graph(path, kind, n, m, tps):
             while len(edges) < m:
                 edges.add((rnd.randrange(n), rnd.randrange(n)))
             f.write("@0 " + " ".join("e(%d,%d)" % ed for ed in sorted(edges)) + "\n")
+        elif kind in ("uniform", "skewed"):
+            weights = [1 / (i + 1) if kind == "skewed" else 1 for i in range(n)]
+            for tp in range(tps):
+                edges = set()
+                while len(edges) < m:
+                    edges.add(tuple(rnd.choices(range(n), weights, k=2)))
+                f.write("@%d " % tp + " ".join("e(%d,%d)" % ed for ed in sorted(edges)) + "\n")
         elif kind == "gchain":
             for tp in range(tps):
                 f.write("@%d e(%d,%d)\n" % (tp, tp, tp + 1))

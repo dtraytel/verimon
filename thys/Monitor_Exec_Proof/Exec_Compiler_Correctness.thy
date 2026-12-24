@@ -732,7 +732,7 @@ next
   have d: "eof n (Formula.fv_list (Formula.Ands l)) (ecols (Formula.fv_list (Formula.Ands l)))
       (MAnds (Formula.fv_list (Formula.Ands l)) (Formula.fv_list p # map Formula.fv_list ps)
         (map Formula.fv_list neg) L (replicate (length l) []))
-    = EAnds (eands_plans ?c0 ?css) (eands_plans (eands_cols ?c0 ?css) ?nss) Ld (map (\<lambda>_. mbuf_t_empty) L)"
+    = EAnds (join_plan (?c0 # ?css)) (map (mk_djoin (eands_cols ?c0 ?css)) ?nss) Ld (map (\<lambda>_. mbuf_t_empty) L)"
     using chk lenL lenl pl unfolding Ld_def e1[symmetric] by (simp add: Let_def)
   have zall: "\<forall>x \<in> set Ld. efail_nodes x = 0" using zz unfolding d by simp
   have zi: "\<And>i. i < length L \<Longrightarrow> efail_nodes (eof n (Ks ! i) (ecols (Ks ! i)) (L ! i)) = 0"

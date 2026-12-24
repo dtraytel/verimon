@@ -1,6 +1,6 @@
 (*<*)
 theory Exec_Eval
-  imports Window_Dispatch Release_Window Trigger_Window And_Release_Window
+  imports Multiway_Join Window_Dispatch Release_Window Trigger_Window And_Release_Window
 begin
 (*>*)
 
@@ -37,7 +37,7 @@ datatype ('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula =
   | EAnd ejoin_plan "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" bool "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" 'b2
   | EPrev \<I> "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" bool "event_data table mbuf_t" "ts mbuf_t"
   | ENext \<I> "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" bool "ts mbuf_t"
-  | EAnds "ejoin_plan list" "ejoin_plan list" "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula list" 'bn
+  | EAnds join_plan "ejoin_plan list" "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula list" 'bn
   | ESince args "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" uebuf2S 'bs
   | EUntil args "bool list" "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" uebuf2 "ts mbuf_t" ts 'bu
   | EAndAssign nat Formula.trm "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula"
@@ -549,7 +549,7 @@ inductive esim :: "nat \<Rightarrow> cols \<Rightarrow> cols \<Rightarrow> ts \<
     length kss = length css \<Longrightarrow> length nkss = length nss \<Longrightarrow>
     (\<forall>c \<in> set nss. set c \<subseteq> set (eands_cols c0 css)) \<Longrightarrow>
     cs = eands_cols c0 css \<Longrightarrow>
-    ps = eands_plans c0 css \<Longrightarrow> ns = eands_plans (eands_cols c0 css) nss \<Longrightarrow>
+    ps = join_plan (c0 # css) \<Longrightarrow> ns = map (mk_djoin (eands_cols c0 css)) nss \<Longrightarrow>
     ebufn (k0 # kss @ nkss) (c0 # css @ nss) buf (map Rep_mbuf_t dbuf) \<Longrightarrow>
     esim n ks cs tw (EAnds ps ns Ld dbuf) (mformula.MAnds ks (k0 # kss) nkss L buf)"
 | EsAgg: "eframe ks cs \<Longrightarrow>

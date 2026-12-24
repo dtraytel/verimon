@@ -382,19 +382,6 @@ proof -
     unfolding verdict_spec_Mt by (rule eminit_verimon_mverdicts[OF vinit_Inr_state(4,5)[OF init] w(2)])
 qed
 
-lemma verdict_spec_mono_items:
-  assumes init: "vinit bt ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
-    and p: "prefix_of_items (sf pf) S fin es = Some \<pi>" and p': "prefix_of_items (sf pf) S fin' es' = Some \<pi>'"
-    and le: "\<pi> \<le> \<pi>'"
-  shows "verdict_spec S typed_\<phi> \<pi> \<subseteq> verdict_spec S typed_\<phi> \<pi>'"
-proof -
-  obtain xs where R: "Rep_prefix \<pi>' = Rep_prefix \<pi> @ xs"
-    using less_eq_prefix_Rep[OF le] ..
-  show ?thesis
-    unfolding emonitor_verdict_spec[OF init p, symmetric] emonitor_verdict_spec[OF init p', symmetric]
-    by (auto simp: emonitor_Rep R emsteps0_stateless_append)
-qed
-
 lemma egood_init:
   assumes "vinit bt ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
   shows "egood pnil ust0"
@@ -727,22 +714,6 @@ lemma wf_vstate_stream_prefix:
   "wf_vstate filt pf cf s \<pi> z \<Longrightarrow> stream_prefix (keep_spec filt \<phi> S) (sf pf) S s = Some \<pi>"
   by (auto simp: wf_vstate_def stream_prefix_def)
 
-lemma wf_vstate_verdict_spec_mono:
-  assumes "wf_vstate filt pf cf s \<pi> z" and "wf_vstate filt pf cf s' \<pi>' z'" and "\<pi> \<le> \<pi>'"
-  shows "verdict_spec S typed_\<phi> \<pi> \<subseteq> verdict_spec S typed_\<phi> \<pi>'"
-proof -
-  from assms(1) obtain ust0 es where init: "vinit bt ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
-    and p: "prefix_of_items (sf pf) S None es = Some \<pi>"
-    unfolding wf_vstate_def by blast
-  from assms(2) obtain ust0' es' where init': "vinit bt ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0', 0))"
-    and p': "prefix_of_items (sf pf) S None es' = Some \<pi>'"
-    unfolding wf_vstate_def by blast
-  from init init' have "ust0' = ust0"
-    by simp
-  with verdict_spec_mono_items[OF init p _ assms(3)] p' show ?thesis
-    by blast
-qed
-
 theorem vfeed_chunks_online_step:
   assumes "wf_vstate filt pf cf s \<pi> z" and "vfeed_chunks cf cs z = (outs, z')"
     and "stream_prefix (keep_spec filt \<phi> S) (sf pf) S (s @ concat (map Rep_bytes cs)) = Some \<pi>'"
@@ -770,9 +741,9 @@ next
     flatten_verdicts (vverdicts outs2) = verdict_spec S typed_\<phi> \<pi>' - verdict_spec S typed_\<phi> \<pi>1"
     by (rule Cons.IH) (use O1 s2 Cons.prems(3) in simp_all)
   have m1: "verdict_spec S typed_\<phi> \<pi> \<subseteq> verdict_spec S typed_\<phi> \<pi>1"
-    using wf_vstate_verdict_spec_mono[OF Cons.prems(1)] O1 by blast
+    using O1 by (simp add: verdict_spec_mono)
   have m2: "verdict_spec S typed_\<phi> \<pi>1 \<subseteq> verdict_spec S typed_\<phi> \<pi>'"
-    using wf_vstate_verdict_spec_mono O1 O2 by blast
+    using O2 by (simp add: verdict_spec_mono)
   have V: "flatten_verdicts (vverdicts outs) =
     flatten_verdicts (vverdicts outs1) \<union> flatten_verdicts (vverdicts outs2)"
     by (simp add: outs)
@@ -912,11 +883,6 @@ qed
 
 subsection \<open>Whole input from the initial state\<close>
 
-lemma verdict_spec_pnil:
-  assumes "vinit bt ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
-  shows "verdict_spec S typed_\<phi> pnil = {}"
-  using emonitor_verdict_spec[OF assms prefix_of_items_Nil] by (simp add: emonitor_Rep pnil.rep_eq flatten_verdicts_def)
-
 theorem vfeed_chunks_online:
   fixes ss
   assumes init: "vinit bt ix mw rw filt S pf \<phi> = Inr (cf, z)"
@@ -926,8 +892,6 @@ theorem vfeed_chunks_online:
     and "L = Some \<pi> \<Longrightarrow> flatten_verdicts (vverdicts (fst (vfeed_chunks cf ss z))) = verdict_spec S typed_\<phi> \<pi>"
 proof -
   note wf = wf_vstate_vinit[OF init]
-  then obtain ust0 where init': "vinit bt ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
-    unfolding wf_vstate_def by blast
   obtain outs z' where v: "vfeed_chunks cf ss z = (outs, z')"
     by (cases "vfeed_chunks cf ss z")
   have L: "L = stream_prefix (keep_spec filt \<phi> S) (sf pf) S ([] @ concat (map Rep_bytes ss))"
@@ -935,7 +899,7 @@ proof -
   show "\<not> has_verror (fst (vfeed_chunks cf ss z)) \<longleftrightarrow> L \<noteq> None"
     using vfeed_chunks_online_step[OF wf v] vfeed_chunks_online_error[OF wf v] by (cases L) (auto simp: L v)
   show "L = Some \<pi> \<Longrightarrow> flatten_verdicts (vverdicts (fst (vfeed_chunks cf ss z))) = verdict_spec S typed_\<phi> \<pi>"
-    using vfeed_chunks_online_step[OF wf v] unfolding verdict_spec_pnil[OF init'] by (simp add: L v)
+    using vfeed_chunks_online_step[OF wf v] by (simp add: verdict_spec_pnil L v)
 qed
 
 text \<open>The monitor reports no error exactly on a log whose kept events denote a prefix, and then
@@ -950,8 +914,6 @@ theorem vrun_filtered:
 proof -
   let ?s = "concat (map Rep_bytes ss)" and ?K = "keep_spec filt \<phi> S"
   note wf = wf_vstate_vinit[OF init]
-  then obtain ust0 where init': "vinit bt ix mw rw filt S pf \<phi> = Inr (cf, (einit, ust0, 0))"
-    unfolding wf_vstate_def by blast
   obtain outs z' where v: "vfeed_chunks cf ss z = (outs, z')"
     by (cases "vfeed_chunks cf ss z")
   have r: "vrun cf fin z ss = outs @ vfinish cf fin z'"
@@ -981,14 +943,10 @@ proof -
       have F': "\<not> has_verror (vfinish cf fin z') \<and> \<pi>1 \<le> \<pi>' \<and>
           flatten_verdicts (vverdicts (vfinish cf fin z')) = verdict_spec S typed_\<phi> \<pi>' - verdict_spec S typed_\<phi> \<pi>1"
         using F O Some by (simp add: L_def)
-      obtain es1 where e1: "prefix_of_items (sf pf) S None es1 = Some \<pi>1"
-        using stream_prefix_items[of ?K "sf pf" S ?s \<pi>1] \<open>stream_prefix ?K (sf pf) S ([] @ ?s) = Some \<pi>1\<close> by auto
-      obtain es' where e': "prefix_of_items (sf pf) S fin es' = Some \<pi>'"
-        using log_prefix_items[of ?K "sf pf" S fin ?s \<pi>'] Some by (auto simp: L_def)
       have m: "verdict_spec S typed_\<phi> \<pi>1 \<subseteq> verdict_spec S typed_\<phi> \<pi>'"
-        using verdict_spec_mono_items[OF init' e1 e'] F' by blast
+        using F' by (simp add: verdict_spec_mono)
       show ?thesis
-        using O F' m Some unfolding V verdict_spec_pnil[OF init'] by (auto simp: r)
+        using O F' m Some unfolding V verdict_spec_pnil by (auto simp: r)
     qed
   qed
   then show "\<not> has_verror (vrun cf fin z ss) \<longleftrightarrow> L \<noteq> None"

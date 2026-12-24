@@ -1592,48 +1592,31 @@ lemma eands_step:
     and las: "length (as :: event_data table list) = length (c0 # css @ nss)"
     and mas: "\<forall>i < length (c0 # css @ nss). ftable ((k0 # kss @ nkss) ! i) (as ! i)"
   shows "etabc ks (eands_cols c0 css) (mmulti_join ks (k0 # kss) nkss as)
-    = gmulti_join (eands_plans c0 css) (eands_plans (eands_cols c0 css) nss)
+    = gmulti_join (join_plan (c0 # css)) (map (mk_djoin (eands_cols c0 css)) nss)
         (etabcs (k0 # kss @ nkss) (c0 # css @ nss) as)"
 proof -
-  obtain T0 r where a0: "as = T0 # r" using las by (cases as) auto
-  have lr: "length r = length css + length nss" using las a0 by simp
-  define Us where "Us = take (length css) r"
-  define Vs where "Vs = drop (length css) r"
-  have uv: "r = Us @ Vs" by (simp add: Us_def Vs_def)
-  have lu: "length Us = length css" using lr by (simp add: Us_def)
-  have lv: "length Vs = length nss" using lr by (simp add: Vs_def)
-  have f0: "eframe k0 c0" using fs[rule_format, of 0] by simp
-  have t0: "table k0 T0" and fT0: "finite T0" using mas[rule_format, of 0] a0 by auto
-  have fp: "i < length css \<Longrightarrow> eframe (kss ! i) (css ! i)" for i
-    using fs[rule_format, of "Suc i"] lk by (simp add: nth_append)
-  have fn: "i < length nss \<Longrightarrow> eframe (nkss ! i) (nss ! i)" for i
-    using fs[rule_format, of "Suc (length css + i)"] lk by (simp add: nth_append)
-  have mp: "i < length css \<Longrightarrow> ftable (kss ! i) (Us ! i)" for i
-    using mas[rule_format, of "Suc i"] lk lu unfolding a0 uv by (simp add: nth_append)
-  have mn: "i < length nss \<Longrightarrow> ftable (nkss ! i) (Vs ! i)" for i
-    using mas[rule_format, of "Suc (length css + i)"] lk lu unfolding a0 uv by (simp add: nth_append)
-  have pos: "list_all2 (\<lambda>(k, c) U. wf_operand k c U) (zip kss css) Us"
-    using lk lu fp mp by (auto simp: list_all2_conv_all_nth wf_operand_def)
-  have neg: "list_all2 (\<lambda>(k, c) U. wf_operand k c U) (zip nkss nss) Vs"
-    using lnk lv fn mn by (auto simp: list_all2_conv_all_nth wf_operand_def)
-  have sub: "\<forall>c \<in> set (map snd (zip nkss nss)). set c \<subseteq> set (eands_cols c0 (map snd (zip kss css)))"
-    using sb lk lnk by simp
-  have fd: "eframe (kands_cols k0 kss) (eands_cols c0 css)"
-    by (rule eframe_eands_cols[OF _ f0]) (use lk fp in \<open>auto simp: list_all2_conv_all_nth\<close>)
-  have cs: "distinct ks" "set ks = set (kands_cols k0 (map fst (zip kss css)))"
-    using eframeD(1,3)[OF fK] eframeD(3)[OF fd] lk by simp_all
-  have DJ: "gmulti_join (eands_plans c0 (map snd (zip kss css)))
-        (eands_plans (eands_cols c0 (map snd (zip kss css))) (map snd (zip nkss nss)))
-        (map2 (\<lambda>(k, c). etabc k c) ((k0, c0) # zip kss css @ zip nkss nss) ((T0 # Us) @ Vs))
-      = etabc ks (eands_cols c0 (map snd (zip kss css)))
-          (mmulti_join ks (k0 # map fst (zip kss css)) (map fst (zip nkss nss)) ((T0 # Us) @ Vs))"
-    by (rule gmulti_join_eq[OF f0 t0 fT0 pos neg sub cs])
-  have z: "(k0, c0) # zip kss css @ zip nkss nss = zip (k0 # kss @ nkss) (c0 # css @ nss)"
-    using lk by simp
-  have "map2 (\<lambda>(k, c). etabc k c) ((k0, c0) # zip kss css @ zip nkss nss) as
-      = etabcs (k0 # kss @ nkss) (c0 # css @ nss) as"
-    unfolding z by (rule map2_zip_etabcs) (use las lk lnk in simp_all)
-  then show ?thesis using DJ lk lnk unfolding a0 uv by simp
+  let ?n = "length (c0 # css)" and ?k = "k0 # kss" and ?c = "c0 # css"
+  define Ts where "Ts = take ?n as"
+  define Vs where "Vs = drop ?n as"
+  have as: "as = Ts @ Vs" by (simp add: Ts_def Vs_def)
+  have l: "length Ts = ?n" "length Vs = length nss" using las by (simp_all add: Ts_def Vs_def)
+  let ?e = "map2 (\<lambda>(k, c). etabc k c) :: (cols \<times> cols) list \<Rightarrow> event_data table list \<Rightarrow> _"
+  have f: "list_all2 eframe ?k ?c \<and> list_all2 eframe nkss nss"
+    by (subst list_all2_append[symmetric]) (use fs lk lnk in \<open>simp_all add: list_all2_conv_all_nth\<close>)
+  have t: "list_all2 (\<lambda>k T. table k T \<and> finite T) ?k Ts \<and> list_all2 (\<lambda>k T. table k T \<and> finite T) nkss Vs"
+    by (subst list_all2_append[symmetric])
+      (use mas las lk lnk l in \<open>simp_all add: list_all2_conv_all_nth as[symmetric]\<close>)
+  have "etabcs (?k @ nkss) (?c @ nss) as = ?e (zip (?k @ nkss) (?c @ nss)) as"
+    by (rule map2_zip_etabcs[symmetric]) (use las lk lnk in simp_all)
+  also have "zip (?k @ nkss) (?c @ nss) = zip ?k ?c @ zip nkss nss"
+    by (rule zip_append) (simp add: lk)
+  also have "?e (zip ?k ?c @ zip nkss nss) as = ?e (zip ?k ?c) Ts @ ?e (zip nkss nss) Vs"
+    unfolding as by (subst zip_append) (simp_all add: l lk)
+  finally have e: "etabcs (k0 # kss @ nkss) (c0 # css @ nss) as =
+      ?e (zip ?k ?c) Ts @ ?e (zip nkss nss) Vs" by simp
+  have "set (eands_cols c0 css) = (\<Union>d \<in> set ?c. set d)" by (simp add: set_eands_cols)
+  from gmulti_join_eq[OF _ _ _ _ _ fK this sb] f t show ?thesis
+    unfolding e unfolding as by blast
 qed
 
 lemma etabc_neg:
