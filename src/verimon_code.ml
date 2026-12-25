@@ -72851,13 +72851,7 @@ let rec de_iadd
       (ITab (ed_union (tset (rep_itable xc)) xb,
               cls_upd clu_ins xb (tcls (rep_itable xc))));;
 
-let rec de_wadd
-  x (WTab (a, n, d, t)) =
-    (let ta = de_iset a in
-      WTab (de_iadd x a, n,
-             fold (fun xa da -> (if ed_member xa ta then da else suc da))
-               (edl_csl x) d,
-             t));;
+let rec de_wadd x (WTab (a, n, d, t)) = WTab (de_iadd x a, n, d, t);;
 
 let rec de_ieadd_new_table_msaux
   args x
@@ -72908,7 +72902,7 @@ let rec de_ieadd_new_table_lz
 
 let rec de_iins xb xc = Abs_itable (tins xb (rep_itable xc));;
 
-let rec de_wins x (WTab (a, n, d, t)) = WTab (de_iins x a, n, suc d, t);;
+let rec de_wins x (WTab (a, n, d, t)) = WTab (de_iins x a, n, d, t);;
 
 let rec icnt_add1
   t cc =
@@ -72974,7 +72968,9 @@ let rec de_isub
       (ITab (ed_minus (tset (rep_itable xc)) xb,
               cls_upd clu_del xb (tcls (rep_itable xc))));;
 
-let rec de_wsub da (WTab (a, n, d, t)) = WTab (de_isub da a, n, d, t);;
+let rec de_wsub
+  da (WTab (a, n, d, t)) =
+    WTab (de_isub da a, n, plus_nata d (edl_card da), t);;
 
 let rec de_ieshift_end
   args nt
@@ -73004,7 +73000,7 @@ let rec de_ieadd_new_ts_msaux
 
 let rec de_idel xb xc = Abs_itable (tdel xb (rep_itable xc));;
 
-let rec de_wdel x (WTab (a, n, d, t)) = WTab (de_idel x a, n, d, t);;
+let rec de_wdel x (WTab (a, n, d, t)) = WTab (de_idel x a, n, suc d, t);;
 
 let rec icnt_del1
   t cc =
@@ -73095,12 +73091,13 @@ let rec de_iensure xb xc = Abs_itable (tensure xb (rep_itable xc));;
 let rec de_wtune
   rq (WTab (a, n, d, t)) =
     (let ta = suc t in
-      (if less_eq_nat n d
+      (if less_nat zero_nata d && less_eq_nat n d
         then WTab ((if less_nat ta (Nat (Z.of_int 64)) then de_itab (de_iset a)
-                     else a),
-                    edl_card (de_iset a), zero_nata, zero_nata)
-        else WTab ((if less_nat ta (Nat (Z.of_int 64)) then a
                      else de_iensure rq a),
+                    ed_max_nat one_nata (edl_card (de_iset a)), zero_nata,
+                    zero_nata)
+        else WTab ((if less_nat zero_nata n && less_nat ta (Nat (Z.of_int 64))
+                     then a else de_iensure rq a),
                     n, d, ta)));;
 
 let rec de_iems_tune
@@ -73117,6 +73114,23 @@ let rec iudsx_tune
     | rq, IUDSX_gen g -> IUDSX_gen (de_iems_tune rq g)
     | rq, IUDSX_u d -> IUDSX_u d;;
 
+let rec de_bucket_sizes
+  (RBT_Mapping t) =
+    foldd (ccompare_list ccompare_event_data)
+      (fun _ x n -> plus_nata n (edl_card x)) t zero_nata;;
+
+let rec de_wsub_idx
+  m (WTab (a, n, d, t)) =
+    WTab (de_isub
+            (set_of_idx
+              ((ceq_list ceq_event_data), (ccompare_list ccompare_event_data),
+                set_impl_list)
+              (finite_UNIV_list, cenum_list, (ceq_list ceq_event_data),
+                (cproper_interval_list ccompare_event_data), set_impl_list)
+              m)
+            a,
+           n, plus_nata d (de_bucket_sizes m), t);;
+
 let rec de_igjoin_idx_nat
   pos y (RBT_Mapping t) acc =
     (if pos
@@ -73132,14 +73146,7 @@ let rec de_igjoin_idx_nat
                  d acc))
       else (de_mfilter_keys_table pos y (RBT_Mapping t),
              (let (a, tm) = acc in
-               (de_wsub
-                  (set_of_idx
-                    ((ceq_list ceq_event_data),
-                      (ccompare_list ccompare_event_data), set_impl_list)
-                    (finite_UNIV_list, cenum_list, (ceq_list ceq_event_data),
-                      (cproper_interval_list ccompare_event_data),
-                      set_impl_list)
-                    (de_mfilter_keys_table (not pos) y (RBT_Mapping t)))
+               (de_wsub_idx (de_mfilter_keys_table (not pos) y (RBT_Mapping t))
                   a,
                  edl_mapping_delete_set tm
                    (set_of_idx
@@ -73149,6 +73156,10 @@ let rec de_igjoin_idx_nat
                        (cproper_interval_list ccompare_event_data),
                        set_impl_list)
                      (de_mfilter_keys_table (not pos) y (RBT_Mapping t)))))));;
+
+let rec de_wclear
+  (WTab (a, n, d, t)) =
+    WTab (de_itab ed_bot, n, plus_nata d (edl_card (de_iset a)), t);;
 
 let rec de_iejoin_msaux
   args y
@@ -73162,7 +73173,7 @@ let rec de_iejoin_msaux
                  (t, (gc, (msk, (data_prev,
                                   (data_in,
                                     ((if take_all then table_in
-                                       else de_wtab ed_bot),
+                                       else de_wclear table_in),
                                       ((if take_all then idx_in
  else ed_mempty_table),
 ((if take_all then tuple_in else ed_mempty_nat),
@@ -73272,12 +73283,11 @@ let rec de_iegc_join_lz
 
 let rec de_isw_join
   args x aux =
-    (let (t, (_, (_, _))) = aux in
+    (let (t, (_, (_, (_, s)))) = aux in
       (if (if args_pos args then not (unbox ed_is_empty_v x)
             else unbox ed_is_empty_v x)
         then aux
-        else (t, (empty_queue,
-                   (empty_queue, (ed_mempty_nat, de_wtab ed_bot))))));;
+        else (t, (empty_queue, (empty_queue, (ed_mempty_nat, de_wclear s))))));;
 
 let rec iudsx_join
   args x xa2 = match args, x, xa2 with

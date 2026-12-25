@@ -14,9 +14,9 @@ text \<open>A window keeps its union as an indexed table, which a join probes di
 subsection \<open>Which windows keep their indices\<close>
 
 text \<open>A window's table comes with a gauge, three numbers @{text n}, @{text d} and @{text t}: its
-  size at the last count, and the numbers of tuples that have entered it and of time points that
-  have passed since.  A tuple that is in the table already does not enter it.  The table is counted
-  again when as many tuples have entered as it had.  Only the choice of indices depends on the
+  size at the last count, and the numbers of tuples that have left it and of time points that have
+  passed since.  The table is counted when the first tuple leaves (until then @{text n} is 0), and
+  again when as many tuples have left as it had.  Only the choice of indices depends on the
   gauge.\<close>
 
 datatype wtab = WTab (wit: itable) nat nat nat
@@ -28,17 +28,19 @@ definition wset :: "wtab \<Rightarrow> utable" where
   "wset A = iset (wit A)"
 
 fun wins :: "event_data tuple \<Rightarrow> wtab \<Rightarrow> wtab" where
-  "wins x (WTab A n d t) = WTab (iins x A) n (Suc d) t"
+  "wins x (WTab A n d t) = WTab (iins x A) n d t"
 
 fun wdel :: "event_data tuple \<Rightarrow> wtab \<Rightarrow> wtab" where
-  "wdel x (WTab A n d t) = WTab (idel x A) n d t"
+  "wdel x (WTab A n d t) = WTab (idel x A) n (Suc d) t"
 
 fun wadd :: "utable \<Rightarrow> wtab \<Rightarrow> wtab" where
-  "wadd X (WTab A n d t) = (let T = iset A in
-     WTab (iadd X A) n (fold (\<lambda>x d. if x \<in> T then d else Suc d) (csl X) d) t)"
+  "wadd X (WTab A n d t) = WTab (iadd X A) n d t"
 
 fun wsub :: "utable \<Rightarrow> wtab \<Rightarrow> wtab" where
-  "wsub D (WTab A n d t) = WTab (isub D A) n d t"
+  "wsub D (WTab A n d t) = WTab (isub D A) n (d + card D) t"
+
+fun wclear :: "wtab \<Rightarrow> wtab" where
+  "wclear (WTab A n d t) = WTab (itab {}) n (d + card (iset A)) t"
 
 lemma wset_wtab[simp]: "wset (wtab T) = T"
   by (simp add: wset_def wtab_def)
@@ -50,30 +52,78 @@ lemma wset_wdel[simp]: "wset (wdel x A) = Set.remove x (wset A)"
   by (cases A) (simp add: wset_def)
 
 lemma wset_wadd[simp]: "wset (wadd X A) = wset A \<union> X"
-  by (cases A) (simp add: wset_def Let_def)
+  by (cases A) (simp add: wset_def)
 
 lemma wset_wsub[simp]: "wset (wsub D A) = wset A - D"
   by (cases A) (simp add: wset_def)
 
-lemma wsub_wsub: "wsub D2 (wsub D1 A) = wsub (D1 \<union> D2) A"
-  by (cases A) (simp add: isub_isub)
+lemma wset_wclear[simp]: "wset (wclear A) = {}"
+  by (cases A) (simp add: wset_def)
 
-lemma wsub_empty[simp]: "wsub {} A = A"
-  by (cases A) simp
+text \<open>The buckets of an index leave together.  Their number of tuples is counted bucket by bucket,
+  as they are removed.\<close>
+
+definition bucket_sizes :: "('k, utable) mapping \<Rightarrow> nat" where
+  "bucket_sizes M = (\<Sum>k \<in> Mapping.keys M. card (the (Mapping.lookup M k)))"
+
+fun wsub_idx :: "('k, utable) mapping \<Rightarrow> wtab \<Rightarrow> wtab" where
+  "wsub_idx M (WTab A n d t) = WTab (isub (set_of_idx M) A) n (d + bucket_sizes M) t"
+
+lemma wset_wsub_idx[simp]: "wset (wsub_idx M A) = wset A - set_of_idx M"
+  by (cases A) (simp add: wset_def)
+
+lemma bucket_sizes_RBT:
+  fixes t :: "('k :: ccompare, utable) mapping_rbt"
+  assumes "ID CCOMPARE('k) \<noteq> None"
+  shows "bucket_sizes (RBT_Mapping t) = (\<Sum>p\<leftarrow>RBT_Mapping2.entries t. card (snd p))"
+proof -
+  let ?es = "RBT_Mapping2.entries t"
+  have d: "distinct (map fst ?es)" using assms
+    by transfer (auto simp: ord.is_rbt_rbt_sorted
+        intro!: linorder.distinct_entries[OF comparator.linorder[OF ID_ccompare']])
+  have l: "Mapping.lookup (RBT_Mapping t) = map_of ?es"
+    using assms by (simp add: lookup_Mapping_code(1) fun_eq_iff del: RBT_Mapping_def)
+  have k: "Mapping.keys (RBT_Mapping t) = set (map fst ?es)"
+    by (simp add: Mapping.keys_dom_lookup l dom_map_of_conv_image_fst del: RBT_Mapping_def)
+  have "bucket_sizes (RBT_Mapping t) = (\<Sum>k\<leftarrow>map fst ?es. card (the (map_of ?es k)))"
+    unfolding bucket_sizes_def k l using d by (rule sum.distinct_set_conv_list)
+  also have "\<dots> = (\<Sum>p\<leftarrow>?es. card (snd p))"
+    using d by (auto simp: comp_def intro!: arg_cong[of _ _ sum_list] map_cong)
+  finally show ?thesis .
+qed
+
+lemma bucket_sizes_code[code]:
+  fixes t :: "('k :: ccompare, utable) mapping_rbt"
+  shows "bucket_sizes (RBT_Mapping t) = (case ID CCOMPARE('k) of
+      None \<Rightarrow> Code.abort (STR ''bucket_sizes RBT_Mapping: ccompare = None'')
+        (\<lambda>_. bucket_sizes (RBT_Mapping t))
+    | Some _ \<Rightarrow> RBT_Mapping2.fold (\<lambda>_ X n. n + card X) t 0)"
+proof (cases "ID CCOMPARE('k)")
+  case (Some c)
+  have "RBT_Mapping2.fold (\<lambda>_ X n. n + card X) t a = a + (\<Sum>p\<leftarrow>RBT_Mapping2.entries t. card (snd p))" for a
+  proof -
+    have "fold (\<lambda>(_, X) n. n + card X) xs a = a + (\<Sum>p\<leftarrow>xs. card (snd p))" for xs :: "('k \<times> utable) list"
+      by (induct xs arbitrary: a) auto
+    then show ?thesis by transfer (simp add: RBT_Impl.fold_def case_prod_beta')
+  qed
+  with Some show ?thesis by (simp add: bucket_sizes_RBT del: RBT_Mapping_def)
+qed simp
 
 text \<open>An index saves a join the scan of the window, and costs an update for each tuple that enters
-  or leaves.  It pays if the window takes many time points to change as much as it is large.  So the
-  indices that the consumer asks for are built when 64 time points have passed since the last
-  count, and forgotten when a count comes sooner than that.  Where every time point probes the
-  window, an index pays from about 30 time points on; the larger number bounds what an index costs
-  that few joins probe.  After indices are forgotten, 64 time points pass before they are built
-  again, and as many tuples have entered as the window had.  So the cost of building stays within a
+  or leaves.  It pays if the window takes many time points to exchange its tuples.  What counts is
+  the tuples that leave: as long as none do, each tuple enters an index once, so a window that
+  grows keeps its indices from the start.  They are forgotten when a count comes less than 64 time
+  points after the one before or after the start, and built again when 64 time points have passed
+  since a count.  Where every time point probes the window, an index pays from about 30 time points
+  on; the larger number bounds what an index costs that few joins probe.  Between two times that the
+  indices are built, as many tuples leave as the window had.  So the cost of building stays within a
   constant factor of the window's own changes, however the rate of change varies.\<close>
 
 fun wtune :: "ireq list \<Rightarrow> wtab \<Rightarrow> wtab" where
   "wtune rq (WTab A n d t) = (let t = Suc t in
-     if n \<le> d then WTab (if t < 64 then itab (iset A) else A) (card (iset A)) 0 0
-     else WTab (if t < 64 then A else iensure rq A) n d t)"
+     if 0 < d \<and> n \<le> d then
+       WTab (if t < 64 then itab (iset A) else iensure rq A) (max 1 (card (iset A))) 0 0
+     else WTab (if 0 < n \<and> t < 64 then A else iensure rq A) n d t)"
 
 lemma wset_wtune[simp]: "wset (wtune rq A) = wset A"
   by (cases A) (simp add: wset_def Let_def)
@@ -157,9 +207,9 @@ definition isw_add_new_ts :: "args \<Rightarrow> ts \<Rightarrow> iswaux \<Right
       (case isw_expire args nt win' cc' of (win'', cc'') \<Rightarrow> (nt, pend', win'', cc''))))"
 
 definition isw_join :: "args \<Rightarrow> event_data table \<Rightarrow> iswaux \<Rightarrow> iswaux" where
-  "isw_join args X aux = (case aux of (t, pend, win, cc) \<Rightarrow>
+  "isw_join args X aux = (case aux of (t, pend, win, c, s) \<Rightarrow>
      (if (if args_pos args then \<not> Set.is_empty X else Set.is_empty X) then aux
-      else (t, empty_queue, empty_queue, Mapping.empty, wtab {})))"
+      else (t, empty_queue, empty_queue, Mapping.empty, wclear s)))"
 
 definition isw_add_new_table :: "args \<Rightarrow> event_data table \<Rightarrow> iswaux \<Rightarrow> iswaux" where
   "isw_add_new_table args X aux = (case aux of (t, pend, win, cc) \<Rightarrow>
@@ -248,7 +298,7 @@ fun iejoin_msaux :: "args \<Rightarrow> event_data table \<Rightarrow> iemsaux \
      (if \<forall>i \<in> set msk. \<not> i then
         (let take_all = (([] \<in> Y) = pos) in
          (t, gc, msk, data_prev, data_in,
-          if take_all then table_in else wtab {},
+          if take_all then table_in else wclear table_in,
           if take_all then idx_in else Mapping.empty,
           if take_all then tuple_in else Mapping.empty,
           if take_all then idx_since else Mapping.empty,
@@ -260,9 +310,9 @@ fun iejoin_msaux :: "args \<Rightarrow> event_data table \<Rightarrow> iemsaux \
          (t, gc, msk, data_prev, data_in, wsub in_del table_in, Mapping.empty, tuple_in',
           Mapping.empty, tuple_since'))
       else
-        (let in_del = esemi_idx msk (\<not> pos) idx_in Y;
+        (let del = Mapping.filter (\<lambda>k _. (k \<in> Y) = (\<not> pos)) idx_in; in_del = set_of_idx del;
          since_del = esemi_idx msk (\<not> pos) idx_since Y in
-         (t, gc, msk, data_prev, data_in, wsub in_del table_in,
+         (t, gc, msk, data_prev, data_in, wsub_idx del table_in,
           Mapping.filter (\<lambda>k _. (k \<in> Y) = pos) idx_in, mapping_delete_set tuple_in in_del,
           Mapping.filter (\<lambda>k _. (k \<in> Y) = pos) idx_since,
           mapping_delete_set tuple_since since_del))))"
@@ -296,14 +346,27 @@ definition igjoin_idx :: "bool \<Rightarrow> 'k set \<Rightarrow> ('k, utable) m
     wtab \<times> (event_data tuple, 'v) mapping \<Rightarrow>
     ('k, utable) mapping \<times> wtab \<times> (event_data tuple, 'v) mapping" where
   "igjoin_idx pos Y M acc = (mfilter_keys pos Y M,
-     (case acc of (A, tm) \<Rightarrow> (wsub (set_of_idx (mfilter_keys (\<not> pos) Y M)) A,
+     (case acc of (A, tm) \<Rightarrow> (wsub_idx (mfilter_keys (\<not> pos) Y M) A,
         mapping_delete_set tm (set_of_idx (mfilter_keys (\<not> pos) Y M)))))"
 
 lemma fold_wsub_buckets:
-  "fold (\<lambda>p (A, tm). (wsub (snd p) A, mapping_delete_set tm (snd p))) xs (A, tm)
-   = (wsub (\<Union>(snd ` set xs)) A, mapping_delete_set tm (\<Union>(snd ` set xs)))"
-  by (induct xs arbitrary: A tm)
-    (auto simp: wsub_wsub mapping_delete_set_Un[symmetric] mapping_delete_set_empty)
+  "fold (\<lambda>p (A, tm). (wsub (snd p) A, mapping_delete_set tm (snd p))) xs (WTab A n d t, tm)
+   = (WTab (isub (\<Union>(snd ` set xs)) A) n (d + (\<Sum>p\<leftarrow>xs. card (snd p))) t,
+      mapping_delete_set tm (\<Union>(snd ` set xs)))"
+  by (induct xs arbitrary: A d tm)
+    (auto simp: isub_isub mapping_delete_set_Un[symmetric] mapping_delete_set_empty)
+
+lemma bucket_sizes_mfilter_keys_False_RBT:
+  fixes t :: "('k :: ccompare, utable) mapping_rbt"
+  assumes "ID CCOMPARE('k) \<noteq> None"
+  shows "bucket_sizes (mfilter_keys False Y (RBT_Mapping t)) =
+    (\<Sum>p\<leftarrow>List.filter (\<lambda>p. fst p \<notin> Y) (RBT_Mapping2.entries t). card (snd p))"
+proof -
+  have "mfilter_keys False Y (RBT_Mapping t) = RBT_Mapping (RBT_Mapping2.filter (\<lambda>p. fst p \<notin> Y) t)"
+    using assms by (intro mapping_eqI) (simp add: lookup_mfilter_keys Mapping.lookup.abs_eq split: option.splits)
+  then show ?thesis
+    using assms by (simp add: bucket_sizes_RBT entries_filter_RBT del: RBT_Mapping_def)
+qed
 
 lemma igjoin_idx_code[code]:
   fixes t :: "('k :: ccompare, utable) mapping_rbt"
@@ -316,15 +379,15 @@ lemma igjoin_idx_code[code]:
           foldr (\<lambda>p (A, tm). (wsub (snd p) A, mapping_delete_set tm (snd p))) D acc))
       else (mfilter_keys pos Y (RBT_Mapping t),
         (case acc of (A, tm) \<Rightarrow>
-          (wsub (set_of_idx (mfilter_keys (\<not> pos) Y (RBT_Mapping t))) A,
+          (wsub_idx (mfilter_keys (\<not> pos) Y (RBT_Mapping t)) A,
            mapping_delete_set tm (set_of_idx (mfilter_keys (\<not> pos) Y (RBT_Mapping t))))))))"
 proof (cases "ID CCOMPARE('k)")
   case (Some c)
   then have n: "ID CCOMPARE('k) \<noteq> None" by simp
-  obtain A tm where acc: "acc = (A, tm)" by (cases acc)
+  obtain A n d u tm where acc: "acc = (WTab A n d u, tm)" by (metis surj_pair wtab.exhaust)
   show ?thesis
     using Some by (simp add: acc igjoin_idx_def mfilter_keys_True_RBT[OF n]
-        set_of_idx_mfilter_keys_False_RBT[OF n] fold_wsub_buckets
+        set_of_idx_mfilter_keys_False_RBT[OF n] bucket_sizes_mfilter_keys_False_RBT[OF n] fold_wsub_buckets
         Let_def entries_fails_fold foldr_conv_fold del: RBT_Mapping_def)
 qed simp
 
@@ -337,7 +400,7 @@ lemma iejoin_msaux_code[code]:
      (if \<forall>i \<in> set msk. \<not> i then
         (let take_all = (([] \<in> Y) = pos) in
          (t, gc, msk, data_prev, data_in,
-          if take_all then table_in else wtab {},
+          if take_all then table_in else wclear table_in,
           if take_all then idx_in else Mapping.empty,
           if take_all then tuple_in else Mapping.empty,
           if take_all then idx_since else Mapping.empty,
