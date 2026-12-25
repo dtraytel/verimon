@@ -60,7 +60,8 @@ qed
 lemma gands_neg_eq:
   assumes "sorted_wrt (<) c" and "table c (A :: event_data table)" "finite A"
     and "list_all2 (\<lambda>d B. sorted_wrt (<) d \<and> set d \<subseteq> set c \<and> table d B \<and> finite B) ds Bs"
-  shows "gands_neg (map (mk_djoin c) ds) A Bs = {x \<in> A. list_all2 (\<lambda>d B. restrict d c x \<notin> B) ds Bs}"
+  shows "fold (\<lambda>(p, u) A. gbin_join p A False u) (zip (map (mk_djoin c) ds) Bs) A =
+    {x \<in> A. list_all2 (\<lambda>d B. restrict d c x \<notin> B) ds Bs}"
   using assms(4,2,3)
 proof (induct ds Bs arbitrary: A rule: list_all2_induct)
   case (Cons d ds B Bs)
@@ -136,8 +137,8 @@ lemma bucket_key_index_step:
       split: option.split if_split_asm)
 
 lemma bucket_key_index:
-  assumes "finite A" "finite B" "a \<in> A"
-  shows "set (bucket (key_index lk rk A B) (eproj lk a)) = {b \<in> B. eproj rk b = eproj lk a}"
+  assumes "a \<in> set (csl A)"
+  shows "bucket (key_index lk rk A B) (eproj lk a) = rev (filter (\<lambda>b. eproj rk b = eproj lk a) (csl B))"
 proof -
   let ?m = "fold (\<lambda>a. Mapping.update (eproj lk a) []) (csl A) Mapping.empty"
   have 1: "Mapping.keys (fold (\<lambda>a. Mapping.update (eproj lk a) []) xs m) = eproj lk ` set xs \<union> Mapping.keys m"
@@ -150,12 +151,12 @@ proof -
     show ?case unfolding fold.simps comp_def
       by (rule Cons(1)) (use Cons(2) in \<open>auto simp: bucket_def Mapping.lookup_update'\<close>)
   qed simp
-  have 3: "k \<in> Mapping.keys m \<Longrightarrow> set (bucket (fold (key_index_step rk) ys m) k) =
-      {b \<in> set ys. eproj rk b = k} \<union> set (bucket m k)" for ys m k
+  have 3: "k \<in> Mapping.keys m \<Longrightarrow> bucket (fold (key_index_step rk) ys m) k =
+      rev (filter (\<lambda>b. eproj rk b = k) ys) @ bucket m k" for ys m k
     by (induct ys arbitrary: m) (auto simp: bucket_key_index_step)
   have "bucket ?m (eproj lk a) = []" by (rule 2) (simp add: bucket_def)
   then show ?thesis unfolding key_index_def
-    using assms by (subst 3) (simp_all add: 1 set_csl_ed)
+    using assms by (subst 3) (simp_all add: 1)
 qed
 
 lemma fold_insert_if: "fold (\<lambda>b acc. let x = f b in if P x then Set.insert x acc else acc) bs acc =
@@ -185,10 +186,21 @@ lemma in_operands_iff:
   shows "in_operands us (step_of c m ops) x \<longleftrightarrow> in_ops us ops m x"
   using assms by (fastforce simp: in_operands_def in_ops_def step_of_def wf_ops_def list_all_iff eproj_restrict)
 
+text \<open>The join's functions on sets.\<close>
+
+abbreviation set_step :: "utable list \<Rightarrow> join_step \<Rightarrow> utable \<Rightarrow> utable" where
+  "set_step us \<equiv> join_step (\<lambda>T. T) (\<lambda>T. T) gbin_join (\<lambda>_ _. None) us us"
+
+abbreviation set_extenders where
+  "set_extenders \<equiv> extenders (\<lambda>T. T) (\<lambda>T. T) (\<lambda>_ _. None)"
+
+lemma operand_nth: "i < length us \<Longrightarrow> operand em us i = us ! i"
+  by (simp add: operand_def Cons_nth_drop_Suc[symmetric])
+
 lemma join_step_eq:
   assumes c: "sorted_wrt (<) c" and A: "table c A" "finite A" and ops: "wf_ops us ops" "ops \<noteq> []"
     and m: "\<And>i d. (i, d) \<in> set ops \<Longrightarrow> merge_cols c d = m"
-  shows "join_step (map (\<lambda>u p. gbin_join p A True u) us) us (step_of c m ops) A =
+  shows "set_step us (step_of c m ops) A =
     {x. wf_tuple m x \<and> restrict c m x \<in> A \<and> in_ops us ops m x}"
 proof -
   obtain i d ops' where o: "ops = (i, d) # ops'" using ops(2) by (cases ops) auto
@@ -202,11 +214,11 @@ proof -
     using gbin_join_iff[OF c _ A, of d "us ! i" x] ops(1) unfolding md by (simp add: o wf_ops_def)
   have i: "i < length us" using ops(1) by (simp add: o wf_ops_def)
   show ?thesis
-  proof (cases "ops' = [] \<or> extenders us (step_of c m ops) A = []")
+  proof (cases "ops' = [] \<or> 0 < room 64 (us ! i) \<or> set_extenders us (step_of c m ops) A = []")
     case True
-    have "x \<in> join_step (map (\<lambda>u p. gbin_join p A True u) us) us (step_of c m ops) A \<longleftrightarrow>
+    have "x \<in> set_step us (step_of c m ops) A \<longleftrightarrow>
         x \<in> gbin_join (mk_djoin c d) A True (us ! i) \<and> in_operands us (step_of c m ops') x" for x
-      using True i by (auto simp: join_step_def o step_of_def in_operands_def)
+      using True i by (auto simp: join_step_def o step_of_def in_operands_def operand_nth)
     moreover have "in_operands us (step_of c m ops') x \<longleftrightarrow> in_ops us ops' m x" if "wf_tuple m x" for x
     proof (rule in_operands_iff[OF sm _ _ that])
       show "wf_ops us ops'" using ops(1) by (simp add: o wf_ops_def)
@@ -215,23 +227,25 @@ proof -
     ultimately show ?thesis by (auto simp: first o in_ops_def)
   next
     case False
-    then obtain e es where e: "extenders us (step_of c m ops) A = e # es" and ne: "ops' \<noteq> []"
-      by (cases "extenders us (step_of c m ops) A") auto
+    then obtain e es where e: "set_extenders us (step_of c m ops) A = e # es" and ne: "ops' \<noteq> []"
+      and large: "\<not> 0 < room 64 (us ! i)"
+      by (cases "set_extenders us (step_of c m ops) A") auto
     have ext: "extend_tuple us (step_of c m ops) e es a acc =
         {x. wf_tuple m x \<and> restrict c m x = a \<and> in_ops us ops m x} \<union> acc" if a: "a \<in> A" for a acc
     proof -
-      let ?cand = "\<lambda>(p, lk, ix). (bucket ix (eproj lk a), p :: mrg list)"
+      let ?cand = "\<lambda>(p, lk, h). (h (eproj lk a), p :: mrg list)"
       obtain bs p where sh: "shortest (map ?cand es) (?cand e) = (bs, p)" by fastforce
-      then have "(bs, p) \<in> set (map ?cand (extenders us (step_of c m ops) A))"
+      then have "(bs, p) \<in> set (map ?cand (set_extenders us (step_of c m ops) A))"
         using shortest_in[of "map ?cand es" "?cand e"] by (simp add: e)
       then obtain j d' lk rk where j: "(j, d') \<in> set ops" "mk_djoin c d' = EJGen p lk rk"
-        "bs = bucket (key_index lk rk A (us ! j)) (eproj lk a)"
+        "bs = bucket (key_index lk rk A (operand (\<lambda>T. T) us j)) (eproj lk a)"
         by (auto simp: extenders_def set_map_filter step_of_def Let_def split: ejoin_plan.splits if_splits)
       note p = mk_djoin_EJGen[OF j(2)]
       have d': "sorted_wrt (<) d'" "table d' (us ! j)" "finite (us ! j)" "merge_cols c d' = m"
         using j(1) ops(1) m[OF j(1)] by (simp_all add: wf_ops_def)
-      have bs: "set bs = {b \<in> us ! j. eproj rk b = eproj lk a}"
-        unfolding j(3) by (rule bucket_key_index[OF A(2) d'(3) a])
+      have "operand (\<lambda>T. T) us j = us ! j" using j(1) ops(1) by (intro operand_nth) (simp add: wf_ops_def)
+      then have bs: "set bs = {b \<in> us ! j. eproj rk b = eproj lk a}"
+        using a by (auto simp: j(3) bucket_key_index set_csl_ed A(2) d'(3))
       have wa: "wf_tuple c a" using A(1) a by (auto simp: table_def)
       have em: "wf_tuple m (emerge p a b) \<and> restrict c m (emerge p a b) = a \<and> restrict d' m (emerge p a b) = b"
         if "b \<in> set bs" for b
@@ -257,16 +271,16 @@ proof -
       if "set as \<subseteq> A" for as acc
       using that by (induct as arbitrary: acc) (auto simp: ext)
     from this[of "csl A" "{}"] show ?thesis
-      using e ne by (simp add: join_step_def o step_of_def set_csl_ed[OF A(2)])
+      using e ne large by (simp add: join_step_def o step_of_def set_csl_ed[OF A(2)])
   qed
 qed
 
 lemma join_steps_eq:
   assumes "sorted_wrt (<) c" "table c A" "finite A" "wf_ops us ops"
     and "sorted_wrt (<) K" "set K = set c \<union> (\<Union>(i, d) \<in> set ops. set d)"
-  shows "fold (\<lambda>st A. join_step (map (\<lambda>u p. gbin_join p A True u) us) us st A) (join_steps c ops) A =
+  shows "fold (set_step us) (join_steps c ops) A =
     {x. wf_tuple K x \<and> restrict c K x \<in> A \<and> in_ops us ops K x} \<and>
-    finite (fold (\<lambda>st A. join_step (map (\<lambda>u p. gbin_join p A True u) us) us st A) (join_steps c ops) A)"
+    finite (fold (set_step us) (join_steps c ops) A)"
     (is "?F c ops A = _ \<and> _")
   using assms(1-4,6)
 proof (induct c ops arbitrary: A rule: join_steps.induct)
@@ -284,7 +298,7 @@ next
   obtain i d where id: "(i, d) \<in> set now" using nd(1) by (cases now) auto
   then have sm: "sorted_wrt (<) m"
     using wn sorted_merge_cols[OF 2(2), of d] unfolding mm[OF id] by (simp add: wf_ops_def)
-  let ?B = "join_step (map (\<lambda>u p. gbin_join p A True u) us) us (step_of c m now) A"
+  let ?B = "set_step us (step_of c m now) A"
   have B: "?B = {x. wf_tuple m x \<and> restrict c m x \<in> A \<and> in_ops us now m x}"
     by (rule join_step_eq[OF 2(2-4) wn _ mm]) (use nd(1) in simp)
   have setm: "set m = set c \<union> set d'" if "(j, d') \<in> set now" for j d'
@@ -354,7 +368,7 @@ lemma sorted_eands_cols: "sorted_wrt (<) c \<Longrightarrow> \<forall>d \<in> se
   by (induct cs arbitrary: c) (auto simp: sorted_merge_cols)
 
 abbreviation eval_tables :: "utable list \<Rightarrow> join_group \<Rightarrow> utable" where
-  "eval_tables us \<equiv> eval_group (\<lambda>T. T) (\<lambda>T. T) (\<lambda>p A B. gbin_join p A True B) us us"
+  "eval_tables us \<equiv> eval_group (\<lambda>T. T) (\<lambda>T. T) gbin_join (\<lambda>_ _. None) us us"
 
 lemma eval_group_eq:
   assumes ops: "wf_ops us ops" "ops \<noteq> []"
@@ -373,9 +387,9 @@ proof -
   have g: "join_group ops ! ?k = (i, join_steps c (removeAll (i, c) ops))"
     using k ic by (simp add: join_group_def)
   have e: "eval_tables us (join_group ops) =
-      fold (\<lambda>st A. join_step (map (\<lambda>u p. gbin_join p A True u) us) us st A)
+      fold (set_step us)
         (join_steps c (removeAll (i, c) ops)) (us ! i)"
-    by (simp add: eval_group_def g Cons_nth_drop_Suc[OF i(1), symmetric])
+    by (simp add: eval_group_def g operand_nth[OF i(1)])
   have wf: "wf_ops us (removeAll (i, c) ops)" using ops(1) by (auto simp: wf_ops_def)
   have sK: "set K = set c \<union> (\<Union>(i, d) \<in> set (removeAll (i, c) ops). set d)"
     unfolding K(2) using mem by auto
@@ -468,7 +482,8 @@ proof -
     then show ?thesis using True by (auto simp: list_all2_conv_all_nth in_set_conv_nth)
   next
     case False
-    then have "gmulti_join (join_plan cs) (map (mk_djoin K) ds) (Us @ Vs) = gands_neg (map (mk_djoin K) ds) ?R Vs"
+    then have "gmulti_join (join_plan cs) (map (mk_djoin K) ds) (Us @ Vs) =
+        fold (\<lambda>(p, u) A. gbin_join p A False u) (zip (map (mk_djoin K) ds) Vs) ?R"
       using G by (auto simp: gmulti_join_def multi_join_def join_plan_def Let_def l list_ex_iff ops_def comp_def)
     also have "\<dots> = {x \<in> ?R. list_all2 (\<lambda>d V. restrict d K x \<notin> V) ds Vs}"
       using G by (intro gands_neg_eq[OF K(1) _ _ neg]) (auto simp: table_def)

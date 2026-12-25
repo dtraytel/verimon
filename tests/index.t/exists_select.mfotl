@@ -1,0 +1,1 @@
+LET r(x,y) = ONCE[0,99] A(x,y) IN (EXISTS y. r(x,y) AND x < y) AND B(x,z)

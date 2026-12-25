@@ -8,7 +8,7 @@ MonPoly's command line:
 - the signature file is read by a verified reader (theory `Signature_Reader`);
 - the parsed formula is converted into the monitor's formula as MonPoly's front
   end does (theory `Surface_Conversion`);
-- the monitor is started (`vinit`, theory `MFODL_Monitor_Exec.Log_Monitor`)
+- the monitor is started (`vinit`, theory `Monitor_Exec.Log_Monitor`)
   and runs on the log in chunks (`vfeed_chunk`, `vfinish`);
 - the verdicts and messages are worded as MonPoly words them (theories
   `CLI_Options` and `CLI_Output`).
@@ -23,9 +23,9 @@ by line and column.
 | Theory | Content |
 |---|---|
 | `Signature_Reader` (session `Log_Parser`) | Signature files: grammar `G_sig` over the log lexer's tokens, its language `sig_lang`, the reader `read_sig` with MonPoly's messages, and `read_sig_correct` |
-| `Surface_Conversion` (session `MFODL_Frontend`) | MonPoly's free-variable order (`MFOTL.free_vars`), its syntactic sugar (`normalize_syntax`, as MonPoly's front end applied it for VeriMon 1), the conversion `conv_formula` into `Formula.formula`, the check of the parameters of definitions (`def_params`), the free variables of the result (`conv_definition`, `fv_conv_formula`), and the folding of ground terms, which keeps the meaning and the types (`sat_fold_ground`, `wty_fold_ground`) |
+| `Surface_Conversion` (session `MFODL_Frontend`) | MonPoly's free-variable order (`MFOTL.free_vars`), its syntactic sugar (`elim_sugar`, as MonPoly's front end applied it for VeriMon 1), the conversion `conv_formula` into `Formula.formula`, the check of the parameters of definitions (`def_params`), the free variables of the result (`conv_definition`, `fv_conv_formula`), and the folding of ground terms, which keeps the meaning and the types (`sat_fold_ground`, `wty_fold_ground`) |
 | `CLI_Options` | MonPoly's options and `Arg.parse`'s messages: `parse_command`, `config` |
-| `CLI_Output` | Verdicts (`show_results`), timestamps (`-unix`), MonPoly's tuple order, and the messages for errors in the log |
+| `CLI_Output` | Verdicts (`verdict_out`, `verdict_fold`), timestamps (`-unix`), MonPoly's tuple order, and the messages for errors in the log |
 | `CLI` | `cli_main` |
 | `Log_Monitor_Correctness` (session `Monitor_Exec_Proof`) | The prefix that a log denotes (`log_prefix`) and the specification of the verdicts (`verdict_spec`) |
 | `CLI_Correctness` (session `VeriMon_CLI_Proof`) | What the input files denote (`monitored`) and the correctness theorems (section "Main results") |
@@ -105,10 +105,6 @@ The log is read without the events that the monitor skips (`keep_spec`): those o
 predicates that do not occur in the formula, and none with `-nofilterrel`. A malformed event of
 such a predicate is not an error. The verdicts do not depend on the skipped events
 (`whole_prefix_verdicts`).
-
-The earlier forms of the theorems (`verimon_correct`, `verimon_correct_log`,
-`verimon_correct_online`, `verimon_correct_chunk`, `verimon_correct_end`) are stated directly for
-`verdict_spec` and the parsers.
 
 `monitored_Some_iff` characterizes `monitored` by the grammars: the formula file is lexed into
 tokens that the grammar of MonPoly's formulas derives (`mfodl_Formula`), and the signature file

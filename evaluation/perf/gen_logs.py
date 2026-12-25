@@ -27,6 +27,10 @@ LOGS = {
     "tp250":     (250,    1,    40, 40, 10, 10,  200),
     "tp500":     (500,    1,    40, 40, 10, 10,  200),
     "tp1000":   (1000,    1,    40, 40, 10, 10,  200),
+    # a large domain, for windows whose contents change slowly or fast (the state group)
+    "slow":     (1500,    1,    10,  2,  1,  0, 10000),
+    "mid":       (600,    1,   100,  5,  5,  0, 10000),
+    "fast":      (400,    1,   300, 300, 30, 0, 10000),
 }
 
 # logs whose B, C and D values are shifted out of A's range (by the domain), so that a guard
@@ -35,6 +39,17 @@ LOGS = {
 MISS = {
     #  name       tps    tps/ts  nA  nB  nC  nD  domain
     "miss":     (1000,    1,    40, 40, 10, 10,  200),
+}
+
+# logs whose number of A tuples varies from one time point to the next (the state group): it is taken
+# from the list in turn, or drawn from it where the kind is "draw"
+VARY = {
+    #  name       tps   kind    nA          nB  nC  domain
+    "alt":      (600,  "turn", (0, 400),    2,  1, 10000),
+    "altidle":  (600,  "turn", (0, 400),    0,  1, 10000),
+    "jitter":  (3000,  "draw", (20, 40),    2,  1, 10000),
+    # nearly all of A's 9409 possible tuples come again and again
+    "satur":   (1500,  "turn", (300,),      2,  1,    97),
 }
 
 SIG = "A(int,int)\nB(int,int)\nC(int)\nD(int,int,int)\n"
@@ -73,6 +88,17 @@ def write_log(path, tps, per_ts, nA, nB, nC, nD, dom, shift=0):
             parts += ["C(%d)" % (shift + r(dom)) for _ in range(nC)]
             parts += ["D(%d,%d,%d)" % (shift + r(dom), shift + r(dom), shift + r(dom)) for _ in range(nD)]
             f.write(" ".join(parts) + "\n")
+
+
+def write_vary(path, tps, kind, nA, nB, nC, dom):
+    rnd = random.Random("%s-%s-%d-%d" % (kind, nA, nB, dom))
+    r = rnd.randrange
+    with open(path, "w") as f:
+        for tp in range(tps):
+            n = rnd.choice(nA) if kind == "draw" else nA[tp % len(nA)]
+            f.write(" ".join(["@%d" % tp] + ["A(%d,%d)" % (r(dom), r(dom)) for _ in range(n)] +
+                             ["B(%d,%d)" % (r(dom), r(dom)) for _ in range(nB)] +
+                             ["C(%d)" % r(dom) for _ in range(nC)]) + "\n")
 
 
 def write_graph(path, kind, n, m, tps):
@@ -115,6 +141,12 @@ if __name__ == "__main__":
         if os.path.exists(path):
             continue
         write_log(path, *params, shift=shift)
+        print("wrote", path, "%.1f MB" % (os.path.getsize(path) / 1e6), flush=True)
+    for name, params in VARY.items():
+        path = os.path.join(out, name + ".log")
+        if os.path.exists(path):
+            continue
+        write_vary(path, *params)
         print("wrote", path, "%.1f MB" % (os.path.getsize(path) / 1e6), flush=True)
     for name, params in GRAPHS.items():
         with open(os.path.join(out, name + ".sig"), "w") as f:

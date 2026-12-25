@@ -1,0 +1,1 @@
+LETPAST r(x,y) = A(x,y) OR (PREVIOUS (r(x,y) AND NOT C(x))) IN B(x,z) AND NOT (EXISTS y. r(x,y))

@@ -1,0 +1,1 @@
+LETREC p(x) = C(x) OR (EXISTS z. p(z) AND (ONCE[0,99] A(z,x))) IN p(x)

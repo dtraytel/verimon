@@ -55,9 +55,9 @@ lemma emstep_eforget:
   shows "fst (emstep tdb s1) = fst (emstep tdb s2) \<and>
     eforget (snd (emstep tdb s1)) = eforget (snd (emstep tdb s2))"
 proof -
-  obtain xs1 m1 where e1: "ieval [] (emstate_j s1 + 1) [snd tdb] (demb (fst tdb)) (emstate_m s1) = (xs1, m1)"
+  obtain xs1 m1 where e1: "ieval (emstate_j s1 + 1) [snd tdb] (demb (fst tdb)) (emstate_m s1) = (xs1, m1)"
     by fastforce
-  obtain xs2 m2 where e2: "ieval [] (emstate_j s2 + 1) [snd tdb] (demb (fst tdb)) (emstate_m s2) = (xs2, m2)"
+  obtain xs2 m2 where e2: "ieval (emstate_j s2 + 1) [snd tdb] (demb (fst tdb)) (emstate_m s2) = (xs2, m2)"
     by fastforce
   have "map iset xs1 = map iset xs2 \<and> eabs m1 = eabs m2"
     using ieval_eeval[OF e1] ieval_eeval[OF e2] assms by (simp add: eforget_def)
@@ -104,8 +104,8 @@ proof -
       = (map (etabc ks cs) xs, dm)"
     and sim': "esim n ks cs (enext tw ts) dm m"
     using esim_deval[OF sim le e kg] by auto
-  obtain ixs im where iev: "ieval [] (mstate_j st + length ts) ts (demb db) (emstate_m dst) = (ixs, im)"
-    by (cases "ieval [] (mstate_j st + length ts) ts (demb db) (emstate_m dst)")
+  obtain ixs im where iev: "ieval (mstate_j st + length ts) ts (demb db) (emstate_m dst) = (ixs, im)"
+    by (cases "ieval (mstate_j st + length ts) ts (demb db) (emstate_m dst)")
   have ixs: "map iset ixs = map (etabc ks cs) xs" and dm: "dm = eabs im"
     using ieval_eeval[OF iev] d by simp_all
   have tb: "list_all (ftable ks) xs"

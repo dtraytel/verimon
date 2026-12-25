@@ -1,0 +1,1 @@
+(ONCE[0,99] A(x,y)) AND B(y,z) AND C(w) AND (ONCE[0,99] B(w,v))

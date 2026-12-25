@@ -24,51 +24,52 @@ text \<open>
   definition with this evaluator.
 \<close>
 
-datatype ('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula =
+datatype ('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula =
     EFail
   | ERel "event_data table"
   | EPredS Formula.name nat
   | EPredM Formula.name nat "Formula.trm list" cols
-  | EAndRel "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" "Formula.trm \<times> bool \<times> mconstraint \<times> Formula.trm"
-  | ENeg "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula"
-  | EExists "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" bool
-  | EAgg bool "ty Formula.agg_op" Formula.trm nat nat "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula"
-  | EOr "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" 'b2
-  | EAnd ejoin_plan "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" bool "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" 'b2
-  | EPrev \<I> "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" bool "event_data table mbuf_t" "ts mbuf_t"
-  | ENext \<I> "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" bool "ts mbuf_t"
-  | EAnds join_plan "ejoin_plan list" "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula list" 'bn
-  | ESince args "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" uebuf2S 'bs
-  | EUntil args "bool list" "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" uebuf2 "ts mbuf_t" ts 'bu
-  | EAndAssign nat Formula.trm "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula"
+  | EAndRel "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula" "Formula.trm \<times> bool \<times> mconstraint \<times> Formula.trm"
+  | ENeg "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula"
+  | EExists "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula" bool
+  | EAgg bool "ty Formula.agg_op" Formula.trm nat nat "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula"
+  | EOr "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula" "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula" 'b2
+  | EAnd ejoin_plan "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula" bool "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula" 'b2
+  | EPrev \<I> "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula" bool 'bp "ts mbuf_t"
+  | ENext \<I> "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula" bool "ts mbuf_t"
+  | EAnds join_plan "ejoin_plan list" "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula list" 'bn
+  | ESince args "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula" "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula" uebuf2S 'bs
+  | EUntil args "bool list" "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula" "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula" uebuf2 "ts mbuf_t" ts 'bu
+  | EAndAssign nat Formula.trm "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula"
   | ETP mtrm nat
   | ETS mtrm
-  | ELet Formula.name nat "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula"
-  | EFrz Formula.name nat "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" nat nat nat "event_data table list"
-      "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" nat nat "ts list" "event_data table list" enat bool bool "nat option" "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula"
-      "(event_data list set, event_data table) frz_sep" "nat list" "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula"
-  | ELetPast Formula.name nat "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" nat "event_data table option"
-  | ETrigger args "nat option list" "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" uebuf2 "ts mbuf_t" "event_data twaux"
-  | ERelease args "bool list" "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" uebuf2 "ts mbuf_t" ts "event_data eraux"
-  | EAndTrigger ejoin_plan "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" 'ba
-      args "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" uebuf2 "ts mbuf_t" "event_data twaux"
-  | EMatchP nat \<I> mregex "mregex list" "nat option list list" "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula list"
+  | ELet Formula.name nat "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula" "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula"
+  | EFrz Formula.name nat "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula" "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula" nat nat nat "event_data table list"
+      "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula" nat nat "ts list" "event_data table list" enat bool bool "nat option" "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula"
+      "(event_data list set, event_data table) frz_sep" "nat list" "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula" "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula"
+  | ELetPast Formula.name nat "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula" "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula" nat 'bl
+  | ETrigger args "nat option list" "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula" "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula" uebuf2 "ts mbuf_t" "event_data twaux"
+  | ERelease args "bool list" "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula" "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula" uebuf2 "ts mbuf_t" ts "event_data eraux"
+  | EAndTrigger ejoin_plan "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula" 'ba
+      args "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula" "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula" uebuf2 "ts mbuf_t" "event_data twaux"
+  | EMatchP nat \<I> mregex "mregex list" "nat option list list" "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula list"
       uebufn "ts mbuf_t" "event_data mr\<delta>aux"
-  | EMatchF nat \<I> mregex "mregex list" "nat option list list" "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula list"
+  | EMatchF nat \<I> mregex "mregex list" "nat option list list" "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula list"
       uebufn "ts mbuf_t" ts "event_data ml\<delta>aux"
   | EPlain 'p
   | EKernel nat cols cols "(mmasaux, muaux_dq, event_data mmtaux) mformula"
-  | ELetRec Formula.name nat bool "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula"
-      "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" nat "event_data table list"
-  | EAndRelease ejoin_plan "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" 'ba
-      args "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" "('b2, 'bn, 'ba, 'bs, 'bu, 'p) geformula" uebuf2 "ts mbuf_t" ts
+  | ELetRec Formula.name nat bool "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula"
+      "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula" nat "event_data table list"
+  | EAndRelease ejoin_plan "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula" 'ba
+      args "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula" "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl, 'p) geformula" uebuf2 "ts mbuf_t" ts
       "event_data rwaux"
 
 text \<open>The buffers are type parameters so that they do not count towards a formula's size, which
   evaluation preserves: @{text "LET PAST"} compares it across a step, and the termination of the
   evaluator goes by it.\<close>
 
-type_synonym eformula = "(uebuf2, uebufn, event_data table mbuf_t \<times> event_data table option mbuf_t, udsaux_x, uduaux_x, unit) geformula"
+type_synonym eformula = "(uebuf2, uebufn, event_data table mbuf_t \<times> event_data table option mbuf_t, udsaux_x, uduaux_x,
+  event_data table mbuf_t, event_data table option, unit) geformula"
 
 text \<open>The compiler answers @{const EFail} at a node it does not cover; its caller checks with this
   count that there is none.  In a compiled freeze node the fields for the copies of the body

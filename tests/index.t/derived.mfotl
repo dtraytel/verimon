@@ -1,0 +1,1 @@
+LET r(x,y) = ONCE[0,99] A(x,y) IN (r(x,y) AND x < y AND B(y,z)) OR (r(y,x) AND B(y,z)) OR (r(x,5) AND B(x,z) AND y = 5)

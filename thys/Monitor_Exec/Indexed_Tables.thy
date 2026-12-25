@@ -1,6 +1,6 @@
 (*<*)
 theory Indexed_Tables
-  imports Efficient_Index
+  imports Efficient_Index Table_Sizes
 begin
 (*>*)
 
@@ -8,262 +8,414 @@ begin
 
 section \<open>Tables with indices\<close>
 
-text \<open>A table with a cache of indices, each its clustering at a column mask (@{const eidx}).
-  By the invariant every operation equals the one on the table: indices change cost, not results.\<close>
+text \<open>A clustering of a table maps a key to the tuples that have this key, where a key is a partial
+  function of the tuple.  An index is the clustering by the projection to some columns (@{const
+  eidx}).  The other keys are what an operator computes from a tuple: the match of a predicate's
+  arguments, a selection, an assignment, and the projection of an existential quantifier.  The keys
+  that occur are then the operator's result, and a clustering can keep them as a table of its own,
+  the derived table, which again has clusterings.\<close>
 
-type_synonym 'b eindex = "('b list, 'b list set) mapping"
+type_synonym eindex = "(event_data tuple, utable) mapping"
 
-definition iinv :: "'b list set \<times> (bool list, 'b eindex) mapping \<Rightarrow> bool" where
-  "iinv TI \<longleftrightarrow> (\<forall>msk m. Mapping.lookup (snd TI) msk = Some m \<longrightarrow> m = eidx msk (fst TI))"
+datatype tkey = KProj "bool list" | KMatch "Formula.trm list" cols
+  | KSel "Formula.trm \<times> bool \<times> mconstraint \<times> Formula.trm" | KAssign nat Formula.trm | KTail
 
-typedef 'b itab = "{TI :: 'b list set \<times> (bool list, 'b eindex) mapping. iinv TI}"
-  morphisms Rep_itab Abs_itab
-  by (rule exI[of _ "({}, Mapping.empty)"]) (simp add: iinv_def)
+fun kapp :: "tkey \<Rightarrow> event_data tuple \<Rightarrow> event_data tuple option" where
+  "kapp (KProj msk) x = Some (eproj msk x)"
+| "kapp (KMatch tms cs) x = map_option (\<lambda>f. map (\<lambda>c. the (f c)) cs) (umatch tms x)"
+| "kapp (KSel c) x = (if ueval_constraint c x then Some x else None)"
+| "kapp (KAssign p t) x = Some (uassign1 p t x)"
+| "kapp KTail x = Some (tl x)"
 
-lemma Abs_itab_Rep_itab_code[code abstype]: "Abs_itab (Rep_itab A) = A"
-  by (fact Rep_itab_inverse)
+definition kimg :: "tkey \<Rightarrow> utable \<Rightarrow> utable" where
+  "kimg f T = Option.these (kapp f ` T)"
 
-definition iset :: "'b itab \<Rightarrow> 'b list set" where
-  "iset A = fst (Rep_itab A)"
+lemma kimg_iff: "y \<in> kimg f T \<longleftrightarrow> (\<exists>x \<in> T. kapp f x = Some y)"
+  by (force simp: kimg_def in_these_eq image_iff)
 
-definition iidxs :: "'b itab \<Rightarrow> (bool list, 'b eindex) mapping" where
-  "iidxs A = snd (Rep_itab A)"
+lemma kimg_simps[simp, code]:
+  "kimg (KProj msk) T = eproj msk ` T"
+  "kimg (KMatch tms cs) T = umatch_table tms cs T"
+  "kimg (KSel c) T = Set.filter (ueval_constraint c) T"
+  "kimg (KAssign p t) T = uassign p t T"
+  "kimg KTail T = tl ` T"
+proof -
+  show "kimg (KMatch tms cs) T = umatch_table tms cs T" by (simp add: kimg_def umatch_table_def)
+  show "kimg (KSel c) T = Set.filter (ueval_constraint c) T" by (auto simp: kimg_iff split: if_splits)
+qed (auto simp: kimg_iff uassign_def)
 
-lemma iidxs_eidx: "Mapping.lookup (iidxs A) msk = Some m \<Longrightarrow> m = eidx msk (iset A)"
-  using Rep_itab[of A] by (auto simp: iinv_def iset_def iidxs_def)
+lemma keys_cluster_kapp[simp]: "Mapping.keys (cluster (kapp f) T) = kimg f T"
+  by (auto simp: Mapping.keys_dom_lookup lookup_cluster kimg_iff dom_def image_iff eq_commute
+      split: if_splits)
 
-lemma Rep_itab_inverse': "iinv TI \<Longrightarrow> Rep_itab (Abs_itab TI) = TI"
-  by (simp add: Abs_itab_inverse)
+lemma cluster_KProj: "cluster (kapp (KProj msk)) T = eidx msk T"
+  unfolding eidx_def by (rule arg_cong2[of _ _ _ _ cluster]) auto
 
-subsection \<open>Construction and index creation\<close>
+text \<open>Clusterings and derived tables change cost, not results.  A request names a key and, where
+  the derived table is wanted, the requests for that table.\<close>
 
-definition itab :: "'b list set \<Rightarrow> 'b itab" where
-  "itab T = Abs_itab (T, Mapping.empty)"
+datatype itb = ITab (tset: utable) (tcls: "icl list")
+  and icl = ICl tkey eindex "itb option"
 
-lemma Rep_itab_itab[code abstract]: "Rep_itab (itab T) = (T, Mapping.empty)"
-  by (simp add: itab_def Rep_itab_inverse' iinv_def)
+datatype ireq = IReq tkey "ireq list option"
+
+function clu :: "utable \<Rightarrow> ireq \<Rightarrow> icl" where
+  "clu T (IReq f q) = (let m = cluster (kapp f) T in
+     ICl f m (map_option (\<lambda>q. let K = Mapping.keys m in ITab K (map (clu K) q)) q))"
+  by pat_completeness auto
+termination
+  by (relation "measure (\<lambda>(_, r). size r)") (auto simp: less_Suc_eq_le intro!: le_SucI size_list_estimation')
+
+declare clu.simps[simp del]
+
+text \<open>The invariant: every clustering is the one that its request asks for.\<close>
+
+definition iok :: "itb \<Rightarrow> bool" where
+  "iok A \<longleftrightarrow> (\<exists>rq. tcls A = map (clu (tset A)) rq)"
+
+typedef itable = "{A. iok A}" morphisms Rep_itable Abs_itable
+  by (rule exI[of _ "ITab {} []"]) (simp add: iok_def)
+
+setup_lifting type_definition_itable
+
+lift_definition itab :: "utable \<Rightarrow> itable" is "\<lambda>T. ITab T []" by (simp add: iok_def)
+
+lift_definition iset :: "itable \<Rightarrow> utable" is tset .
+
+lift_definition ibare :: "itable \<Rightarrow> bool" is "\<lambda>A. tcls A = []" .
 
 lemma iset_itab[simp]: "iset (itab T) = T"
-  by (simp add: iset_def Rep_itab_itab)
+  by transfer simp
 
-definition iindex :: "bool list \<Rightarrow> 'b itab \<Rightarrow> 'b eindex" where
-  "iindex msk A = (case Mapping.lookup (iidxs A) msk of Some m \<Rightarrow> m | None \<Rightarrow> eidx msk (iset A))"
+subsection \<open>Reading\<close>
 
-lemma iindex_eidx[simp]: "iindex msk A = eidx msk (iset A)"
-  by (auto simp: iindex_def dest: iidxs_eidx split: option.splits)
+fun cfind :: "tkey \<Rightarrow> icl list \<Rightarrow> (eindex \<times> itb option) option" where
+  "cfind f [] = None"
+| "cfind f (ICl g m B # V) = (if g = f then Some (m, B) else cfind f V)"
 
-definition iensure1 :: "'b list set \<Rightarrow> bool list \<Rightarrow> (bool list, 'b eindex) mapping \<Rightarrow>
-    (bool list, 'b eindex) mapping" where
-  "iensure1 T msk I = (case Mapping.lookup I msk of
-     None \<Rightarrow> Mapping.update msk (eidx msk T) I | Some _ \<Rightarrow> I)"
+lemma cfind_clu: "cfind f (map (clu T) rq) = Some (m, B) \<Longrightarrow> \<exists>q. clu T (IReq f q) = ICl f m B"
+proof (induct rq)
+  case (Cons r rq)
+  then show ?case by (cases r) (auto simp: clu.simps Let_def split: if_splits)
+qed simp
 
-lemma lookup_fold_iensure1:
-  "Mapping.lookup (fold (iensure1 T) msks I) msk =
-     (if msk \<in> set msks \<and> Mapping.lookup I msk = None then Some (eidx msk T)
-      else Mapping.lookup I msk)"
-  by (induct msks arbitrary: I)
-    (auto simp: iensure1_def Mapping.lookup_update' split: option.splits)
+lift_definition iidx :: "itable \<Rightarrow> bool list \<Rightarrow> eindex option" is
+  "\<lambda>A msk. map_option fst (cfind (KProj msk) (tcls A))" .
 
-definition iensure :: "bool list list \<Rightarrow> 'b itab \<Rightarrow> 'b itab" where
-  "iensure msks A = Abs_itab (iset A, fold (iensure1 (iset A)) msks (iidxs A))"
+lemma iidx_eidx: "iidx A msk = Some m \<Longrightarrow> m = eidx msk (iset A)"
+  by transfer (auto simp: iok_def clu.simps Let_def cluster_KProj dest!: cfind_clu)
 
-lemma Rep_itab_iensure[code abstract]:
-  "Rep_itab (iensure msks A) = (iset A, fold (iensure1 (iset A)) msks (iidxs A))"
-  unfolding iensure_def
-  by (rule Rep_itab_inverse') (auto simp: iinv_def lookup_fold_iensure1 dest: iidxs_eidx)
+text \<open>The table of the keys: the derived table if there is one.\<close>
 
-lemma iset_iensure[simp]: "iset (iensure msks A) = iset A"
-  by (simp add: iset_def Rep_itab_iensure)
+definition tview :: "tkey \<Rightarrow> itb \<Rightarrow> itb" where
+  "tview f A = (case cfind f (tcls A) of Some (_, Some B) \<Rightarrow> B | _ \<Rightarrow> ITab (kimg f (tset A)) [])"
+
+lemma tview_ok:
+  assumes "iok A"
+  shows "iok (tview f A)" "tset (tview f A) = kimg f (tset A)"
+  using assms by (auto simp: tview_def iok_def clu.simps Let_def simp del: map_map
+      dest!: cfind_clu split: option.split) blast+
+
+lift_definition iview :: "tkey \<Rightarrow> itable \<Rightarrow> itable" is tview by (rule tview_ok)
+
+lemma iset_iview[simp]: "iset (iview f A) = kimg f (iset A)"
+  by transfer (rule tview_ok)
+
+subsection \<open>Requests\<close>
+
+function (sequential) cadd_req :: "utable \<Rightarrow> ireq \<Rightarrow> icl list \<Rightarrow> icl list" where
+  "cadd_req T r [] = [clu T r]"
+| "cadd_req T (IReq f q) (ICl g m B # V) = (if g \<noteq> f then ICl g m B # cadd_req T (IReq f q) V
+     else ICl g m (case q of None \<Rightarrow> B | Some q \<Rightarrow>
+       (let B = (case B of None \<Rightarrow> ITab (Mapping.keys m) [] | Some B \<Rightarrow> B)
+        in Some (ITab (tset B) (fold (cadd_req (tset B)) q (tcls B))))) # V)"
+  by pat_completeness auto
+termination
+  by (relation "measures [\<lambda>(_, r, _). size r, \<lambda>(_, _, V). length V]")
+    (auto simp: less_Suc_eq_le not_less intro!: le_SucI size_list_estimation')
+
+lemma cadd_req_ok: "\<exists>rq'. cadd_req T r (map (clu T) rq) = map (clu T) rq'"
+proof (induct r arbitrary: T rq)
+  case (IReq f q)
+  have fold: "\<exists>rq'. fold (cadd_req K) l (map (clu K) rq) = map (clu K) rq'" if q: "q = Some q'" and l: "set l \<subseteq> set q'"
+    for q' l K rq
+    using l
+  proof (induct l arbitrary: rq)
+    case (Cons r l)
+    obtain rq1 where "cadd_req K r (map (clu K) rq) = map (clu K) rq1"
+      using IReq[of q' r K rq] q Cons(2) by auto
+    then show ?case using Cons by simp
+  qed auto
+  show ?case
+  proof (induct rq)
+    case Nil
+    show ?case by (rule exI[of _ "[IReq f q]"]) simp
+  next
+    case (Cons r rq)
+    obtain g p where r: "r = IReq g p" by (cases r)
+    let ?K = "kimg f T"
+    obtain rq1 where rest: "cadd_req T (IReq f q) (map (clu T) rq) = map (clu T) rq1" using Cons by blast
+    show ?case
+    proof (cases "g = f")
+      case False
+      with rest show ?thesis by (intro exI[of _ "r # rq1"]) (simp add: r clu.simps Let_def)
+    next
+      case True
+      show ?thesis
+      proof (cases q)
+        case None
+        with True show ?thesis by (intro exI[of _ "r # rq"]) (simp add: r clu.simps Let_def)
+      next
+        case (Some q')
+        obtain rq2 where "fold (cadd_req ?K) q' (map (clu ?K) (case p of None \<Rightarrow> [] | Some p \<Rightarrow> p)) = map (clu ?K) rq2"
+          using fold[OF Some subset_refl] by blast
+        with True Some show ?thesis
+          by (intro exI[of _ "IReq f (Some rq2) # rq"]) (cases p; simp add: r clu.simps Let_def)
+      qed
+    qed
+  qed
+qed
+
+definition tensure :: "ireq list \<Rightarrow> itb \<Rightarrow> itb" where
+  "tensure rq A = ITab (tset A) (fold (cadd_req (tset A)) rq (tcls A))"
+
+lemma iok_tensure: "iok A \<Longrightarrow> iok (tensure rq A)"
+proof -
+  have "\<exists>rq'. fold (cadd_req T) rq (map (clu T) rq0) = map (clu T) rq'" for T rq0
+  proof (induct rq arbitrary: rq0)
+    case (Cons r rq)
+    obtain rq1 where "cadd_req T r (map (clu T) rq0) = map (clu T) rq1" using cadd_req_ok by blast
+    then show ?case using Cons by simp
+  qed auto
+  then show "iok A \<Longrightarrow> iok (tensure rq A)" by (auto simp: iok_def tensure_def)
+qed
+
+lift_definition iensure :: "ireq list \<Rightarrow> itable \<Rightarrow> itable" is tensure by (rule iok_tensure)
+
+lemma iset_iensure[simp]: "iset (iensure rq A) = iset A"
+  by transfer (simp add: tensure_def)
 
 subsection \<open>Updates\<close>
 
-definition iupd :: "'b list set \<Rightarrow> 'b list set \<Rightarrow> 'b itab \<Rightarrow> 'b itab" where
-  "iupd X D A = Abs_itab ((iset A \<union> X) - D,
-     Mapping.map_values (\<lambda>msk m. eidx_minus (eidx_union m (eidx msk X)) (eidx msk D)) (iidxs A))"
+text \<open>A tuple that enters or leaves the table changes one entry of each clustering.  The derived
+  table changes if a key appears or disappears.\<close>
 
-lemma Rep_itab_iupd[code abstract]: "Rep_itab (iupd X D A) = ((iset A \<union> X) - D,
-     Mapping.map_values (\<lambda>msk m. eidx_minus (eidx_union m (eidx msk X)) (eidx msk D)) (iidxs A))"
-  unfolding iupd_def
-  by (rule Rep_itab_inverse')
-    (auto simp: iinv_def Mapping.lookup_map_values eidx_union_eq eidx_minus_eq dest: iidxs_eidx)
+fun tins :: "event_data tuple \<Rightarrow> itb \<Rightarrow> itb" and clu_ins :: "event_data tuple \<Rightarrow> icl \<Rightarrow> icl" where
+  "tins x (ITab T V) = ITab (Set.insert x T) (map (clu_ins x) V)"
+| "clu_ins x (ICl f m B) = (case kapp f x of
+     None \<Rightarrow> ICl f m B
+   | Some k \<Rightarrow> ICl f (Mapping.update k (Set.insert x (ebucket m k)) m) (map_option (tins k) B))"
 
-lemma iset_iupd[simp]: "iset (iupd X D A) = (iset A \<union> X) - D"
-  by (simp add: iset_def Rep_itab_iupd)
+fun tdel :: "event_data tuple \<Rightarrow> itb \<Rightarrow> itb" and clu_del :: "event_data tuple \<Rightarrow> icl \<Rightarrow> icl" where
+  "tdel x (ITab T V) = ITab (Set.remove x T) (map (clu_del x) V)"
+| "clu_del x (ICl f m B) = (case kapp f x of
+     None \<Rightarrow> ICl f m B
+   | Some k \<Rightarrow> (let b = Set.remove x (ebucket m k) in
+       if Set.is_empty b then ICl f (Mapping.delete k m) (map_option (tdel k) B)
+       else ICl f (Mapping.update k b m) B))"
 
-lemma eidx_insert: "eidx msk (Set.insert x T) = eidx_add1 msk x (eidx msk T)"
-  by (rule mapping_eqI) (auto simp: lookup_eidx lookup_eidx_add1 ebucket_def image_iff)
+lemma ebucket_cluster: "ebucket (cluster f T) k = {y \<in> T. f y = Some k}"
+  by (auto simp: ebucket_def lookup_cluster image_iff eq_commute)
 
-lemma eidx_remove: "eidx msk (T - {x}) = eidx_del1 msk x (eidx msk T)"
+lemma cluster_insert: "cluster f (Set.insert x T) = (case f x of None \<Rightarrow> cluster f T
+    | Some k \<Rightarrow> Mapping.update k (Set.insert x (ebucket (cluster f T) k)) (cluster f T))"
+  by (rule mapping_eqI)
+    (auto simp: lookup_cluster ebucket_cluster Mapping.lookup_update' image_iff split: option.split)
+
+lemma cluster_remove: "cluster f (T - {x}) = (case f x of None \<Rightarrow> cluster f T
+    | Some k \<Rightarrow> (let b = ebucket (cluster f T) k - {x} in
+        if b = {} then Mapping.delete k (cluster f T) else Mapping.update k b (cluster f T)))"
 proof (rule mapping_eqI)
   fix k
-  have b: "ebucket (eidx msk T) k = {y \<in> T. eproj msk y = k}"
-    by (auto simp: ebucket_def lookup_eidx)
-  show "Mapping.lookup (eidx msk (T - {x})) k = Mapping.lookup (eidx_del1 msk x (eidx msk T)) k"
-  proof (cases "k = eproj msk x")
-    case True
-    have "{y \<in> T. eproj msk y = k} - {x} = {y \<in> T - {x}. eproj msk y = k}"
-      and "(k \<in> eproj msk ` (T - {x})) = ({y \<in> T - {x}. eproj msk y = k} \<noteq> {})"
-      by auto
-    then show ?thesis using True by (simp add: lookup_eidx lookup_eidx_del1 b[unfolded True])
-  next
-    case False
-    have "(k \<in> eproj msk ` (T - {x})) = (k \<in> eproj msk ` T)"
-      and "{y \<in> T - {x}. eproj msk y = k} = {y \<in> T. eproj msk y = k}"
-      using False by auto
-    then show ?thesis using False by (simp add: lookup_eidx lookup_eidx_del1)
-  qed
+  have l: "Mapping.lookup (cluster f X) k =
+      (if {y \<in> X. f y = Some k} = {} then None else Some {y \<in> X. f y = Some k})" for X
+    by (auto simp: lookup_cluster image_iff eq_commute)
+  have "f x \<noteq> Some k \<Longrightarrow> {y \<in> T - {x}. f y = Some k} = {y \<in> T. f y = Some k}"
+    and "{y \<in> T - {x}. f y = Some k} = {y \<in> T. f y = Some k} - {x}" by auto
+  then show "Mapping.lookup (cluster f (T - {x})) k = Mapping.lookup (case f x of None \<Rightarrow> cluster f T
+    | Some k \<Rightarrow> (let b = ebucket (cluster f T) k - {x} in
+        if b = {} then Mapping.delete k (cluster f T) else Mapping.update k b (cluster f T))) k"
+    by (cases "f x"; cases "f x = Some k")
+      (simp_all add: l ebucket_cluster Let_def Mapping.lookup_update' Mapping_lookup_delete
+        del: Collect_empty_eq Diff_eq_empty_iff)
 qed
 
-definition iins :: "'b list \<Rightarrow> 'b itab \<Rightarrow> 'b itab" where
-  "iins x A = Abs_itab (Set.insert x (iset A), Mapping.map_values (\<lambda>msk m. eidx_add1 msk x m) (iidxs A))"
+lemma clu_ins_clu: "clu_ins x (clu T r) = clu (Set.insert x T) r"
+proof (induct r arbitrary: x T)
+  case (IReq f q)
+  have "kimg f (Set.insert x T) = (case kapp f x of None \<Rightarrow> kimg f T | Some k \<Rightarrow> Set.insert k (kimg f T))"
+    by (auto simp: kimg_iff split: option.split)
+  then show ?case
+    using IReq by (auto simp: clu.simps Let_def cluster_insert option.map_comp intro!: option.map_cong0
+        split: option.split)
+qed
 
-lemma Rep_itab_iins[code abstract]:
-  "Rep_itab (iins x A) = (Set.insert x (iset A), Mapping.map_values (\<lambda>msk m. eidx_add1 msk x m) (iidxs A))"
-  unfolding iins_def
-  by (rule Rep_itab_inverse') (auto simp: iinv_def Mapping.lookup_map_values eidx_insert dest: iidxs_eidx)
-
-lemma iset_iins[simp]: "iset (iins x A) = Set.insert x (iset A)"
-  by (simp add: iset_def Rep_itab_iins)
-
-definition idel :: "'b list \<Rightarrow> 'b itab \<Rightarrow> 'b itab" where
-  "idel x A = Abs_itab (Set.remove x (iset A), Mapping.map_values (\<lambda>msk m. eidx_del1 msk x m) (iidxs A))"
-
-lemma Rep_itab_idel[code abstract]:
-  "Rep_itab (idel x A) = (Set.remove x (iset A), Mapping.map_values (\<lambda>msk m. eidx_del1 msk x m) (iidxs A))"
-  unfolding idel_def
-  by (rule Rep_itab_inverse') (auto simp: iinv_def Mapping.lookup_map_values eidx_remove dest: iidxs_eidx)
-
-lemma iset_idel[simp]: "iset (idel x A) = Set.remove x (iset A)"
-  by (simp add: iset_def Rep_itab_idel)
-
-text \<open>The code skips the empty map of indices of an unindexed table.\<close>
-
-lemma map_values_no_keys: "Mapping.keys m = {} \<Longrightarrow> Mapping.map_values f m = m"
-  by (rule mapping_eqI) (auto simp: Mapping.lookup_map_values Mapping.keys_dom_lookup split: option.splits)
-
-lemma Rep_itab_iins_code[code abstract]:
-  "Rep_itab (iins x A) = (Set.insert x (iset A), if Mapping.keys (iidxs A) = {} then iidxs A
-     else Mapping.map_values (\<lambda>msk m. eidx_add1 msk x m) (iidxs A))"
-  by (simp add: Rep_itab_iins map_values_no_keys)
-
-lemma Rep_itab_idel_code[code abstract]:
-  "Rep_itab (idel x A) = (Set.remove x (iset A), if Mapping.keys (iidxs A) = {} then iidxs A
-     else Mapping.map_values (\<lambda>msk m. eidx_del1 msk x m) (iidxs A))"
-  by (simp add: Rep_itab_idel map_values_no_keys)
-
-definition iadd :: "'b list set \<Rightarrow> 'b itab \<Rightarrow> 'b itab" where
-  "iadd X A = Abs_itab (iset A \<union> X, Mapping.map_values (\<lambda>msk m. eidx_union m (eidx msk X)) (iidxs A))"
-
-lemma Rep_itab_iadd: "Rep_itab (iadd X A) =
-    (iset A \<union> X, Mapping.map_values (\<lambda>msk m. eidx_union m (eidx msk X)) (iidxs A))"
-  unfolding iadd_def
-  by (rule Rep_itab_inverse')
-    (auto simp: iinv_def Mapping.lookup_map_values eidx_union_eq dest: iidxs_eidx)
-
-lemma Rep_itab_iadd_code[code abstract]: "Rep_itab (iadd X A) =
-    (iset A \<union> X, if Mapping.keys (iidxs A) = {} then iidxs A
-      else Mapping.map_values (\<lambda>msk m. eidx_union m (eidx msk X)) (iidxs A))"
-  by (simp add: Rep_itab_iadd map_values_no_keys)
-
-lemma iset_iadd[simp]: "iset (iadd X A) = iset A \<union> X"
-  by (simp add: iset_def Rep_itab_iadd)
-
-definition isub :: "'b list set \<Rightarrow> 'b itab \<Rightarrow> 'b itab" where
-  "isub D A = Abs_itab (iset A - D, Mapping.map_values (\<lambda>msk m. eidx_minus m (eidx msk D)) (iidxs A))"
-
-lemma Rep_itab_isub: "Rep_itab (isub D A) =
-    (iset A - D, Mapping.map_values (\<lambda>msk m. eidx_minus m (eidx msk D)) (iidxs A))"
-  unfolding isub_def
-  by (rule Rep_itab_inverse')
-    (auto simp: iinv_def Mapping.lookup_map_values eidx_minus_eq dest: iidxs_eidx)
-
-lemma Rep_itab_isub_code[code abstract]: "Rep_itab (isub D A) =
-    (iset A - D, if Mapping.keys (iidxs A) = {} then iidxs A
-      else Mapping.map_values (\<lambda>msk m. eidx_minus m (eidx msk D)) (iidxs A))"
-  by (simp add: Rep_itab_isub map_values_no_keys)
-
-lemma iset_isub[simp]: "iset (isub D A) = iset A - D"
-  by (simp add: iset_def Rep_itab_isub)
-
-lemma itab_eqI:
-  assumes "iset A = iset B" "Mapping.keys (iidxs A) = Mapping.keys (iidxs B)"
-  shows "A = B"
-proof -
-  have "iidxs A = iidxs B"
-  proof (rule mapping_eqI)
-    fix msk
-    show "Mapping.lookup (iidxs A) msk = Mapping.lookup (iidxs B) msk"
-    proof (cases "msk \<in> Mapping.keys (iidxs A)")
+lemma clu_del_clu: "clu_del x (clu T r) = clu (T - {x}) r"
+proof (induct r arbitrary: x T)
+  case (IReq f q)
+  have k: "kimg f (T - {x}) = (case kapp f x of None \<Rightarrow> kimg f T
+      | Some k \<Rightarrow> if ebucket (cluster (kapp f) T) k - {x} = {} then kimg f T - {k} else kimg f T)"
+  proof (cases "kapp f x")
+    case None
+    then show ?thesis by (force simp: kimg_iff)
+  next
+    case (Some k)
+    show ?thesis
+    proof (cases "ebucket (cluster (kapp f) T) k - {x} = {}")
       case True
-      then have "Mapping.lookup (iidxs A) msk \<noteq> None" "Mapping.lookup (iidxs B) msk \<noteq> None"
-        using assms(2) by (auto simp: Mapping.keys_dom_lookup)
-      then obtain m m' where a: "Mapping.lookup (iidxs A) msk = Some m"
-        and b: "Mapping.lookup (iidxs B) msk = Some m'" by blast
-      show ?thesis using a b iidxs_eidx[OF a] iidxs_eidx[OF b] assms(1) by simp
+      then have "\<forall>y \<in> T. y \<noteq> x \<longrightarrow> kapp f y \<noteq> Some k" by (auto simp: ebucket_cluster)
+      then have "kimg f (T - {x}) = kimg f T - {k}"
+        unfolding set_eq_iff kimg_iff Diff_iff using Some by (metis DiffE DiffI option.inject singleton_iff)
+      with True Some show ?thesis by simp
     next
       case False
-      then show ?thesis using assms(2) by (auto simp: Mapping.keys_dom_lookup)
+      then obtain y where "y \<in> T - {x}" "kapp f y = Some k" by (auto simp: ebucket_cluster)
+      then have "kimg f (T - {x}) = kimg f T"
+        unfolding set_eq_iff kimg_iff using Some by (metis DiffE DiffI option.inject singleton_iff)
+      with False Some show ?thesis by simp
     qed
   qed
-  then show ?thesis using assms(1)
-    by (metis Rep_itab_inject iidxs_def iset_def prod.expand)
+  show ?case
+    using IReq unfolding clu.simps Let_def keys_cluster_kapp k
+    by (auto simp: Let_def cluster_remove option.map_comp intro!: option.map_cong0 split: option.split)
 qed
 
-lemma keys_iidxs_isub[simp]: "Mapping.keys (iidxs (isub D A)) = Mapping.keys (iidxs A)"
-  by (simp add: iidxs_def Rep_itab_isub)
+lift_definition iins :: "event_data tuple \<Rightarrow> itable \<Rightarrow> itable" is tins
+  subgoal for x A by (cases A) (auto simp: iok_def comp_def clu_ins_clu)
+  done
+
+lift_definition idel :: "event_data tuple \<Rightarrow> itable \<Rightarrow> itable" is tdel
+  subgoal for x A by (cases A) (auto simp: iok_def comp_def clu_del_clu)
+  done
+
+lemma iset_iins[simp]: "iset (iins x A) = Set.insert x (iset A)"
+  by transfer (metis itb.exhaust itb.sel(1) tins.simps)
+
+lemma iset_idel[simp]: "iset (idel x A) = Set.remove x (iset A)"
+  by transfer (metis itb.exhaust itb.sel(1) tdel.simps)
+
+definition cls_upd :: "(event_data tuple \<Rightarrow> icl \<Rightarrow> icl) \<Rightarrow> utable \<Rightarrow> icl list \<Rightarrow> icl list" where
+  "cls_upd f X V = (if V = [] \<or> \<not> finite X then [] else let xs = csl X in map (fold f xs) V)"
+
+lemma cls_upd_ins: "finite X \<Longrightarrow> cls_upd clu_ins X (map (clu T) rq) = map (clu (T \<union> X)) rq"
+proof -
+  have "fold clu_ins xs (clu T r) = clu (T \<union> set xs) r" for xs r
+    by (induct xs arbitrary: T) (simp_all add: clu_ins_clu)
+  then show "finite X \<Longrightarrow> ?thesis"
+    by (auto simp: cls_upd_def set_csl_ed)
+qed
+
+lemma cls_upd_del: "finite D \<Longrightarrow> cls_upd clu_del D (map (clu T) rq) = map (clu (T - D)) rq"
+proof -
+  have "fold clu_del xs (clu T r) = clu (T - set xs) r" for xs r
+    by (induct xs arbitrary: T) (simp_all add: clu_del_clu Diff_insert2[symmetric])
+  then show "finite D \<Longrightarrow> ?thesis"
+    by (auto simp: cls_upd_def set_csl_ed)
+qed
+
+lemma cls_upd_infinite: "\<not> finite X \<Longrightarrow> cls_upd f X V = []"
+  by (simp add: cls_upd_def)
+
+lift_definition iadd :: "utable \<Rightarrow> itable \<Rightarrow> itable" is
+  "\<lambda>X A. ITab (tset A \<union> X) (cls_upd clu_ins X (tcls A))"
+  subgoal for X A by (cases "finite X") (auto simp: iok_def cls_upd_ins cls_upd_infinite)
+  done
+
+lift_definition isub :: "utable \<Rightarrow> itable \<Rightarrow> itable" is
+  "\<lambda>D A. ITab (tset A - D) (cls_upd clu_del D (tcls A))"
+  subgoal for D A by (cases "finite D") (auto simp: iok_def cls_upd_del cls_upd_infinite)
+  done
+
+lemma iset_iadd[simp]: "iset (iadd X A) = iset A \<union> X"
+  by transfer simp
+
+lemma iset_isub[simp]: "iset (isub D A) = iset A - D"
+  by transfer simp
 
 lemma isub_isub: "isub D2 (isub D1 A) = isub (D1 \<union> D2) A"
-  by (rule itab_eqI) auto
+proof (transfer, goal_cases)
+  case (1 D2 D1 A)
+  then obtain rq where "tcls A = map (clu (tset A)) rq" by (auto simp: iok_def)
+  then show ?case
+    by (cases "finite D1"; cases "finite D2") (simp_all add: cls_upd_del cls_upd_infinite Diff_Un Diff_Int2 Diff_Diff_Int
+      Diff_eq Int_ac, simp_all add: cls_upd_def)
+qed
 
 lemma isub_empty[simp]: "isub {} A = A"
-  by (rule itab_eqI) auto
+proof (transfer, goal_cases)
+  case (1 A)
+  then obtain rq where "tcls A = map (clu (tset A)) rq" by (auto simp: iok_def)
+  then show ?case by (cases A) (simp add: cls_upd_del)
+qed
 
-subsection \<open>Union\<close>
+text \<open>The clusterings outlive a union or a difference that changes at most a sixteenth of the table.
+  Their update then costs less than the scan of the table that they save a later join.  For a
+  larger change they are dropped.  Without clusterings, nothing is compared.\<close>
 
-definition iunion :: "'b itab \<Rightarrow> 'b itab \<Rightarrow> 'b itab" where
-  "iunion A B = Abs_itab (iset A \<union> iset B,
-     Mapping.map_values (\<lambda>msk m. eidx_union m (iindex msk B)) (iidxs A))"
+definition iunion :: "itable \<Rightarrow> itable \<Rightarrow> itable" where
+  "iunion A B = (if \<not> ibare A \<and> few 16 (iset B) (\<lambda>n. room n (iset A)) then iadd (iset B) A
+     else if \<not> ibare B \<and> few 16 (iset A) (\<lambda>n. room n (iset B)) then iadd (iset A) B
+     else itab (iset A \<union> iset B))"
 
-lemma Rep_itab_iunion[code abstract]: "Rep_itab (iunion A B) = (iset A \<union> iset B,
-     Mapping.map_values (\<lambda>msk m. eidx_union m (iindex msk B)) (iidxs A))"
-  unfolding iunion_def
-  by (rule Rep_itab_inverse')
-    (auto simp: iinv_def Mapping.lookup_map_values eidx_union_eq dest: iidxs_eidx)
+definition iminus :: "itable \<Rightarrow> utable \<Rightarrow> itable" where
+  "iminus A D = (if \<not> ibare A \<and> few 16 D (\<lambda>n. room n (iset A)) then isub D A else itab (iset A - D))"
 
 lemma iset_iunion[simp]: "iset (iunion A B) = iset A \<union> iset B"
-  by (simp add: iset_def Rep_itab_iunion)
+  by (auto simp: iunion_def)
+
+lemma iset_iminus[simp]: "iset (iminus A D) = iset A - D"
+  by (simp add: iminus_def)
 
 subsection \<open>Joins through indices\<close>
 
-definition iprobe :: "mrg list \<Rightarrow> bool list \<Rightarrow> 'b eindex \<Rightarrow> 'b :: ccompare list set \<Rightarrow>
-    'b list set" where
+definition iprobe :: "mrg list \<Rightarrow> bool list \<Rightarrow> eindex \<Rightarrow> utable \<Rightarrow> utable" where
   "iprobe p lk m A = fold (\<lambda>a acc. acc \<union> emerge p a ` ebucket m (eproj lk a)) (csl A) {}"
 
-definition iprobe_l :: "mrg list \<Rightarrow> bool list \<Rightarrow> 'b eindex \<Rightarrow> 'b :: ccompare list set \<Rightarrow>
-    'b list set" where
+definition iprobe_l :: "mrg list \<Rightarrow> bool list \<Rightarrow> eindex \<Rightarrow> utable \<Rightarrow> utable" where
   "iprobe_l p rk m B = fold (\<lambda>b acc. acc \<union> (\<lambda>a. emerge p a b) ` ebucket m (eproj rk b)) (csl B) {}"
 
-text \<open>An operand with an index at the mask the plan probes is probed through it; otherwise the
-  join is that of the underlying tables.\<close>
+definition ihits :: "eindex \<Rightarrow> utable \<Rightarrow> utable" where
+  "ihits m K = fold (\<lambda>k acc. acc \<union> ebucket m k) (csl K) {}"
 
-fun ijoin0 :: "ejoin_plan \<Rightarrow> 'b :: ccompare itab \<Rightarrow> bool \<Rightarrow> 'b itab \<Rightarrow> 'b list set" where
-  "ijoin0 (EJSub msk) A pos B = (case (pos, Mapping.lookup (iidxs A) msk) of
-       (True, Some m) \<Rightarrow> esemi_idx msk True m (iset B)
-     | _ \<Rightarrow> gbin_join0 (EJSub msk) (iset A) pos (iset B))"
-| "ijoin0 (EJSup msk) A pos B = (case (pos, Mapping.lookup (iidxs B) msk) of
-       (True, Some m) \<Rightarrow> esemi_idx msk True m (iset A)
-     | _ \<Rightarrow> gbin_join0 (EJSup msk) (iset A) pos (iset B))"
-| "ijoin0 (EJGen p lk rk) A pos B = (if pos \<and> finite (iset A) \<and> finite (iset B) then
-       (case (Mapping.lookup (iidxs B) rk, Mapping.lookup (iidxs A) lk) of
-         (Some m, _) \<Rightarrow> iprobe p lk m (iset A)
-       | (None, Some m) \<Rightarrow> iprobe_l p rk m (iset B)
-       | _ \<Rightarrow> gbin_join0 (EJGen p lk rk) (iset A) pos (iset B))
-     else gbin_join0 (EJGen p lk rk) (iset A) pos (iset B))"
-| "ijoin0 pl A pos B = gbin_join0 pl (iset A) pos (iset B)"
+text \<open>Where both sides contribute columns, a join without an index builds one of the smaller side.
+  An existing index is thus always used; if both sides have one, the smaller side probes the other.
+  Where one side only selects tuples of the other, the index is used if that side has at most a
+  quarter of its keys: a larger part of the table is cheaper to select by reading the table.
+  Without an index, the join is that of the underlying tables.  An anti-join removes tuples from its
+  left operand, which keeps its clusterings if they are few.\<close>
 
-definition ijoin :: "ejoin_plan \<Rightarrow> 'b :: ccompare itab \<Rightarrow> bool \<Rightarrow> 'b itab \<Rightarrow> 'b list set" where
-  "ijoin pl A pos B = (if Set.is_empty (iset A) then {}
-     else if Set.is_empty (iset B) then (if pos then {} else iset A)
+definition iuse :: "utable \<Rightarrow> bool list \<Rightarrow> itable \<Rightarrow> eindex option" where
+  "iuse X msk A = (case iidx A msk of
+     None \<Rightarrow> None
+   | Some m \<Rightarrow> if finite X \<and> finite (iset A) then Some m else None)"
+
+definition iuse_semi :: "utable \<Rightarrow> bool list \<Rightarrow> itable \<Rightarrow> eindex option" where
+  "iuse_semi X msk A = (case iuse X msk A of
+     None \<Rightarrow> None
+   | Some m \<Rightarrow> if few 4 X (\<lambda>n. key_room n m) then Some m else None)"
+
+fun ijoin0 :: "ejoin_plan \<Rightarrow> itable \<Rightarrow> bool \<Rightarrow> itable \<Rightarrow> itable" where
+  "ijoin0 EJEq A pos B = (if pos then itab (iset A \<inter> iset B) else iminus A (iset B))"
+| "ijoin0 EJEmp A pos B = (if pos = ([] \<in> iset B) then A else itab {})"
+| "ijoin0 (EJSub msk) A pos B = (case iuse_semi (iset B) msk A of
+       Some m \<Rightarrow> (let D = ihits m (iset B) in if pos then itab D else iminus A D)
+     | None \<Rightarrow> itab (gbin_join0 (EJSub msk) (iset A) pos (iset B)))"
+| "ijoin0 (EJSup msk) A True B = (case iuse_semi (iset A) msk B of
+       Some m \<Rightarrow> itab (ihits m (iset A))
+     | None \<Rightarrow> itab (gbin_join0 (EJSup msk) (iset A) True (iset B)))"
+| "ijoin0 (EJGen p lk rk) A True B = (case iuse (iset A) rk B of
+       Some m \<Rightarrow> (case iuse (iset B) lk A of
+           Some m' \<Rightarrow> if few 1 (iset A) (\<lambda>n. room n (iset B)) then itab (iprobe p lk m (iset A))
+             else itab (iprobe_l p rk m' (iset B))
+         | None \<Rightarrow> itab (iprobe p lk m (iset A)))
+     | None \<Rightarrow> (case iuse (iset B) lk A of
+         Some m \<Rightarrow> itab (iprobe_l p rk m (iset B))
+       | None \<Rightarrow> itab (gbin_join0 (EJGen p lk rk) (iset A) True (iset B))))"
+| "ijoin0 pl A pos B = A"
+
+definition ijoin :: "ejoin_plan \<Rightarrow> itable \<Rightarrow> bool \<Rightarrow> itable \<Rightarrow> itable" where
+  "ijoin pl A pos B = (if Set.is_empty (iset A) then A
+     else if Set.is_empty (iset B) then (if pos then itab {} else A)
      else ijoin0 pl A pos B)"
 
 (*<*)

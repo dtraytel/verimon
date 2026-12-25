@@ -9,6 +9,10 @@
 # (their own signatures): chainN a chain of N edges at one time point, rand200 300 random edges
 # over 200 nodes at one time point, grow 3 random edges over 600 nodes per time point for 200;
 # uni2000 and skew2000 (the cyclic group) 2000 edges over 400 nodes at each of 20 time points.
+# slow, mid and fast (the state group) have values in 0..9999 and per time point 10 A, 2 B and
+# 1 C (slow, 1500 time points), 100 A, 5 B and 5 C (mid, 600) or 300 A, 300 B and 30 C (fast, 400);
+# alt (600 time points) has 0 and 400 A in turn, 2 B and 1 C, altidle is alt without B, jitter (3000)
+# has 20 or 40 A at random, and satur (1500) 300 A with values in 0..96.
 
 ## join: what a conjunction costs by its shape, at one time point
 join-both     | base | A(x,y) AND B(x,y)                            | equi-join on both columns: a set intersection
@@ -440,3 +444,43 @@ ceq-since20    | base  | (C(x) SINCE[0,20] A(x,y)) AND x = 7      | into the rig
 ceq-ev5        | base  | (EVENTUALLY[0,5] B(x,y)) AND y = 9       | the future: instantiated before it enters the window
 ceq-join       | base  | A(x,y) AND B(y,z) AND x = 5              | in a multiway conjunction, into the predicate binding x
 ceq-varvar50   | base  | (ONCE[0,50] A(x,y)) AND x = y            | an equality of two variables filters like x < y
+
+## state: a large slowly changing or a small fast changing window joined with a few events per time point, directly or through the operators between the window and the join; the join needs only the window's tuples that match the events
+state-flat       | slow | (ONCE[0,1000] A(x,y)) AND B(y,z)  | the window itself: 10 of its 10000 tuples change per time point, 2 events probe it
+state-flat-f     | fast | (ONCE[0,4] A(x,y)) AND B(y,z)     | a fifth of 1500 tuples changes, 300 events probe
+state-flat-m     | mid  | (ONCE[0,39] A(x,y)) AND B(y,z)    | in between: 100 of 4000 tuples change, 5 events probe
+state-fraud      | slow | LET r(x,y) = ONCE[0,1000] A(x,y) IN (r(x,y) AND B(x,z)) OR (r(x,y) AND B(y,z)) | a LET whose two uses probe different columns
+state-fraud-f    | fast | LET r(x,y) = ONCE[0,4] A(x,y) IN (r(x,y) AND B(x,z)) OR (r(x,y) AND B(y,z))    | the same, changing fast
+state-fraud-m    | mid  | LET r(x,y) = ONCE[0,39] A(x,y) IN (r(x,y) AND B(x,z)) OR (r(x,y) AND B(y,z))   | the same, in between
+state-ev         | slow | (EVENTUALLY[0,1000] A(x,y)) AND B(y,z)               | a future window
+state-since      | slow | ((NOT C(x)) SINCE[0,1000] A(x,y)) AND B(y,z)         | a window with removals by the left operand
+state-or         | slow | ((ONCE[0,1000] A(x,y)) OR A(y,x)) AND B(y,z)         | a union of the window with a few events
+state-or-f       | fast | ((ONCE[0,4] A(x,y)) OR A(y,x)) AND B(y,z)            | the same, changing fast
+state-prev       | slow | (PREVIOUS ONCE[0,1000] A(x,y)) AND B(y,z)            | the window of the previous time point
+state-sel        | slow | LET r(x,y) = ONCE[0,1000] A(x,y) IN r(x,y) AND x < y AND B(y,z) | a comparison between the LET and the join
+state-swap       | slow | LET r(y,x) = ONCE[0,1000] A(x,y) IN r(y,x) AND B(y,z)           | a LET that permutes the window's columns
+state-perm       | slow | LET r(x,y) = ONCE[0,300] A(x,y) IN EXISTS z. r(x,z) AND B(z,y)  | a use that permutes the LET's parameters: the bound variable is the first column
+state-perm-f     | fast | LET r(x,y) = ONCE[0,4] A(x,y) IN EXISTS z. r(x,z) AND B(z,y)    | the same, changing fast
+state-both       | slow | LET r(x,y) = ONCE[0,200] A(x,y) IN (EXISTS z. r(x,z) AND B(z,y)) OR (EXISTS z. r(z,x) AND B(x,y)) | uses in both orders
+state-neg        | slow | LET r(x,y) = (ONCE[0,1000] A(x,y)) AND NOT C(x) IN r(x,y) AND B(y,z) | an anti-join that removes few tuples, in the LET's body
+state-neg-f      | fast | LET r(x,y) = (ONCE[0,4] A(x,y)) AND NOT C(x) IN r(x,y) AND B(y,z)    | the same, changing fast
+state-negwin     | slow | LET r(x,y) = (ONCE[0,1000] A(x,y)) AND NOT ONCE[0,20] C(x) IN r(x,y) AND B(y,z) | an anti-join with a small window
+state-negflat    | slow | (ONCE[0,1000] A(x,y)) AND NOT C(x) AND B(y,z)        | the anti-join in the same conjunction as the join
+state-semi       | slow | LET r(x,y) = (ONCE[0,1000] A(x,y)) AND (ONCE[0,1000] C(x)) IN r(x,y) AND B(y,z) | nested joins: two large windows in the LET's body
+state-two        | slow | (ONCE[0,150] A(x,y)) AND (ONCE[0,150] A(y,z))        | two large windows joined: both sides are the result's size
+state-two-f      | fast | (ONCE[0,4] A(x,y)) AND (ONCE[0,4] A(y,z))            | the same, changing fast
+state-three      | slow | (ONCE[0,300] A(x,y)) AND (ONCE[0,300] A(y,z)) AND B(z,w) | two large windows and a few events
+state-tri        | slow | (ONCE[0,150] A(x,y)) AND (ONCE[0,150] B(y,z)) AND (ONCE[0,150] A(z,x)) | a triangle over windows: the closing step probes two of them
+state-letpast    | slow | LETPAST r(x,y) = A(x,y) OR (PREVIOUS (r(x,y) AND NOT C(x))) IN r(x,y) AND B(y,z) | a state kept by a recursive definition
+state-letpast-m  | mid  | LETPAST r(x,y) = A(x,y) OR (PREVIOUS (r(x,y) AND NOT B(x,x))) IN r(x,y) AND C(y) | the same with 100 insertions per time point
+state-alt        | alt     | (ONCE[0,49] A(x,y)) AND B(y,z)     | 400 tuples enter at every second time point, none at the others
+state-alt-idle   | altidle | LET r(x,y) = ONCE[0,49] A(x,y) IN (r(x,y) AND B(x,z)) OR (r(x,y) AND B(y,z)) | the same with two uses and no event that probes them: an index is a pure loss
+state-jitter     | jitter  | LET r(x,y) = ONCE[0,33] A(x,y) IN (r(x,y) AND B(x,z)) OR (r(x,y) AND B(y,z)) | the change varies around the rate at which an index pays
+state-sat        | satur   | (ONCE A(x,y)) AND B(y,z)           | 300 tuples per time point that are nearly all in the window already
+state-sat-semi   | satur   | (ONCE A(x,y)) AND C(x)             | the same, selected by an event
+state-ex         | slow | LET r(x,y) = ONCE[0,300] A(x,y) IN (EXISTS y. r(x,y)) AND B(x,z)       | the first column of a window: 10 of 3000 tuples change
+state-notex      | slow | LET r(x,y) = ONCE[0,300] A(x,y) IN B(x,z) AND NOT (EXISTS y. r(x,y))   | the same, negated
+state-notex-f    | fast | LET r(x,y) = ONCE[0,4] A(x,y) IN B(x,z) AND NOT (EXISTS y. r(x,y))     | the same, changing fast
+state-ex-sel     | slow | LET r(x,y) = ONCE[0,300] A(x,y) IN (EXISTS y. r(x,y) AND x < y) AND B(x,z) | the first column of the tuples that satisfy a comparison: a derived table of a derived table
+state-assign     | slow | LET r(x,y) = ONCE[0,300] A(x,y) IN r(x,y) AND w = x + 1 AND B(w,z)     | an assignment between the LET and the join
+state-idle-key   | slow | LET r(x,y) = ONCE[0,1000] A(x,y) IN (r(y,x) AND D(x,y,z)) OR (r(x,y) AND x < y AND D(y,z,x)) | derived tables and no event that probes them

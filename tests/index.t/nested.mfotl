@@ -1,0 +1,1 @@
+LET r(x,y) = ONCE[0,99] A(x,y) IN LET s(x,y) = r(y,x) AND x < y IN (EXISTS z. s(x,z) AND B(z,y)) OR (EXISTS y. s(x,y) AND B(x,y)) AND C(y)

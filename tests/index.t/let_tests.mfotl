@@ -1,0 +1,1 @@
+LET r(x,y) = ONCE[0,99] A(x,y) IN r(x,y) AND r(y,x) AND B(y,z)

@@ -32,7 +32,7 @@ fun eannotate :: "nat \<Rightarrow> ts mbuf_t \<Rightarrow> 'a list \<Rightarrow
 definition emstep :: "database \<times> ts \<Rightarrow> emstate \<Rightarrow>
     (nat \<times> ts \<times> event_data table) list \<times> emstate" where
   "emstep tdb st =
-    (case ieval [] (emstate_j st + 1) [snd tdb] (demb (fst tdb)) (emstate_m st) of
+    (case ieval (emstate_j st + 1) [snd tdb] (demb (fst tdb)) (emstate_m st) of
       (xs, m) \<Rightarrow>
       (case eannotate (emstate_i st) (emstate_t st @@ [snd tdb]) (map iset xs) [] of
         (i', tq, vs) \<Rightarrow> (vs,
@@ -48,7 +48,7 @@ text \<open>Several time points at once, with a database that has a table per ti
 definition emstepn :: "database \<times> ts list \<Rightarrow> emstate \<Rightarrow>
     (nat \<times> ts \<times> event_data table) list \<times> emstate" where
   "emstepn dbts st =
-    (case ieval [] (emstate_j st + length (snd dbts)) (snd dbts) (demb (fst dbts)) (emstate_m st) of
+    (case ieval (emstate_j st + length (snd dbts)) (snd dbts) (demb (fst dbts)) (emstate_m st) of
       (xs, m) \<Rightarrow>
       (case eannotate (emstate_i st) (emstate_t st @@ snd dbts) (map iset xs) [] of
         (i', tq, vs) \<Rightarrow> (vs,
@@ -74,7 +74,7 @@ definition emonitor :: "emstate \<Rightarrow> Formula.prefix \<Rightarrow> (nat 
   "emonitor st \<pi> = emsteps_stateless \<pi> st"
 
 definition eindex :: "ipolicy \<Rightarrow> emstate \<Rightarrow> emstate" where
-  "eindex ix st = st\<lparr>emstate_m := eemb ix [] (eabs (emstate_m st))\<rparr>"
+  "eindex ix st = st\<lparr>emstate_m := eemb ix None (eabs (emstate_m st))\<rparr>"
 
 definition emsim_state :: "nat \<Rightarrow> cols \<Rightarrow> cols \<Rightarrow> ts \<Rightarrow> (mmasaux, muaux_dq, event_data mmtaux) mstate \<Rightarrow>
     emstate \<Rightarrow> bool" where

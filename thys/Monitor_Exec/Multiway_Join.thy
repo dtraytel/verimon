@@ -1,6 +1,6 @@
 (*<*)
 theory Multiway_Join
-  imports Exec_Tables "Monitor_Impl.Monomorphic_Instance"
+  imports Table_Sizes
 begin
 (*>*)
 
@@ -80,24 +80,23 @@ lemma set_components: "(\<Union>ops \<in> set (components ops0). set ops) = set 
 lemma components_ne: "ops \<in> set (components ops0) \<Longrightarrow> ops \<noteq> []"
   by (induct ops0 rule: components.induct) auto
 
-text \<open>A node is asked for the masks at which its consumer probes its result.\<close>
+text \<open>The masks at which a join probes its operands.\<close>
 
-fun jreq_l :: "ejoin_plan \<Rightarrow> bool \<Rightarrow> bool list list" where
-  "jreq_l (EJGen p lk rk) True = [lk]"
-| "jreq_l (EJSub msk) True = [msk]"
-| "jreq_l _ _ = []"
+fun jreq_l :: "ejoin_plan \<Rightarrow> bool list list" where
+  "jreq_l (EJGen p lk rk) = [lk]"
+| "jreq_l (EJSub msk) = [msk]"
+| "jreq_l _ = []"
 
-fun jreq_r :: "ejoin_plan \<Rightarrow> bool \<Rightarrow> bool list list" where
-  "jreq_r (EJGen p lk rk) True = [rk]"
-| "jreq_r (EJSup msk) True = [msk]"
-| "jreq_r _ _ = []"
+fun jreq_r :: "ejoin_plan \<Rightarrow> bool list list" where
+  "jreq_r (EJGen p lk rk) = [rk]"
+| "jreq_r (EJSup msk) = [msk]"
+| "jreq_r _ = []"
 
-fun step_req :: "nat \<Rightarrow> join_step \<Rightarrow> bool list list" where
-  "step_req k ((i, p, _) # _) = (if i = k then jreq_r p True else [])"
-| "step_req k [] = []"
+definition step_req :: "nat \<Rightarrow> join_step \<Rightarrow> bool list list" where
+  "step_req k ops = concat (map (\<lambda>(i, p, _). if i = k then jreq_r p else []) ops)"
 
 fun start_req :: "join_step list \<Rightarrow> bool list list" where
-  "start_req (((_, p, _) # _) # _) = jreq_l p True"
+  "start_req (((_, p, _) # _) # _) = jreq_l p"
 | "start_req _ = []"
 
 definition group_req :: "nat \<Rightarrow> join_group \<Rightarrow> bool list list" where
@@ -115,31 +114,9 @@ definition join_plan :: "cols list \<Rightarrow> join_plan" where
       in (map (\<lambda>k. remdups (concat (map (group_req k) gs))) [0..<length cs], gs,
           join_group (zip [0..<length comps] (map (\<lambda>ops. eands_cols [] (map snd ops)) comps))))"
 
-subsection \<open>Comparing sizes\<close>
+subsection \<open>The smallest operand\<close>
 
-text \<open>Sizes are compared by counting up to a bound, so a large table next to a small one costs
-  no more than the small one.  Two tables are not compared: their join is the same from either
-  side.\<close>
-
-definition room :: "nat \<Rightarrow> utable \<Rightarrow> nat" where
-  "room n X = n - card X"
-
-fun rbt_room :: "nat \<Rightarrow> ('a, 'b) rbt \<Rightarrow> nat" where
-  "rbt_room n RBT_Impl.Empty = n"
-| "rbt_room n (Branch c l k v r) =
-     (if n = 0 then 0 else let m = rbt_room n l in if m = 0 then 0 else rbt_room (m - 1) r)"
-
-lemma rbt_room_eq: "rbt_room n t = n - length (RBT_Impl.keys t)"
-  by (induct t arbitrary: n) (simp_all add: Let_def)
-
-lemma room_code[code]:
-  "room n (RBT_set t) = rbt_room n (RBT_Mapping2.impl_of t)"
-  "room n (DList_set d) = n - card (DList_set d)"
-  "room n (Set_Monad xs) = n - card (Set_Monad xs)"
-  "room n (Collect_set P) = n - card (Collect_set P)"
-  "room n (Complement X) = n - card (Complement X)"
-  by (simp_all add: room_def rbt_room_eq RBT_Set2.keys_def RBT_Mapping2.keys.rep_eq ID_ccompare_etuple
-      card_code)
+text \<open>Two tables are not compared: their join is the same from either side.\<close>
 
 function smallest :: "nat \<Rightarrow> utable list \<Rightarrow> nat" where
   "smallest n Xs = (if length Xs \<le> 2 then 0
@@ -181,66 +158,75 @@ fun shortest :: "('a list \<times> 'b) list \<Rightarrow> 'a list \<times> 'b \<
 lemma shortest_in: "shortest ys x \<in> set (x # ys)"
   by (induct ys arbitrary: x) (auto split: if_splits)
 
-text \<open>An operand that is much larger than the present table is not indexed, only tested.\<close>
+text \<open>The join is written for any representation @{typ 't} of tables, given its translations
+  @{text st} to and @{text em} from sets, its binary join @{text jn}, and @{text ix}, which gives the
+  lists of a table's tuples by their key where the table has an index at a mask.  The evaluator over
+  indexed tables instantiates it, too.\<close>
 
-definition extenders :: "utable list \<Rightarrow> join_step \<Rightarrow> utable \<Rightarrow>
-    (mrg list \<times> bool list \<times> (event_data tuple, event_data tuple list) mapping) list" where
-  "extenders us ops A = (let n = Suc (16 * card A) in
+definition operand :: "(utable \<Rightarrow> 't) \<Rightarrow> 't list \<Rightarrow> nat \<Rightarrow> 't" where
+  "operand em us i = (case drop i us of [] \<Rightarrow> em {} | u # _ \<Rightarrow> u)"
+
+text \<open>An operand that is much larger than the present table is not used to extend its tuples, only
+  to test them.\<close>
+
+definition extenders :: "('t \<Rightarrow> utable) \<Rightarrow> (utable \<Rightarrow> 't) \<Rightarrow>
+    ('t \<Rightarrow> bool list \<Rightarrow> (event_data tuple \<Rightarrow> event_data tuple list) option) \<Rightarrow> 't list \<Rightarrow> join_step \<Rightarrow>
+    utable \<Rightarrow> (mrg list \<times> bool list \<times> (event_data tuple \<Rightarrow> event_data tuple list)) list" where
+  "extenders st em ix us ops A = (let n = Suc (16 * card A) in
      List.map_filter (\<lambda>(i, p, _). case p of
-         EJGen p lk rk \<Rightarrow> if 0 < room n (us ! i) then Some (p, lk, key_index lk rk A (us ! i)) else None
+         EJGen p lk rk \<Rightarrow> let u = operand em us i in
+           if 0 < room n (st u) then
+             Some (p, lk, case ix u rk of
+                 None \<Rightarrow> let m = key_index lk rk A (st u) in bucket m
+               | Some h \<Rightarrow> h)
+           else None
        | _ \<Rightarrow> None) ops)"
 
 definition in_operands :: "utable list \<Rightarrow> join_step \<Rightarrow> event_data tuple \<Rightarrow> bool" where
-  "in_operands us ops x = list_all (\<lambda>(i, _, msk). eproj msk x \<in> us ! i) ops"
+  "in_operands ts ops x = list_all (\<lambda>(i, _, msk). eproj msk x \<in> ts ! i) ops"
 
 definition extend_tuple where
-  "extend_tuple us ops e es a acc =
-     (let cands = (\<lambda>(p, lk, m). (bucket m (eproj lk a), p)); (bs, p) = shortest (map cands es) (cands e)
+  "extend_tuple ts ops e es a acc =
+     (let cands = (\<lambda>(p, lk, h). (h (eproj lk a), p)); (bs, p) = shortest (map cands es) (cands e)
       in fold (\<lambda>b acc. let x = emerge p a b in
-           if in_operands us ops x then Set.insert x acc else acc) bs acc)"
+           if in_operands ts ops x then Set.insert x acc else acc) bs acc)"
 
-text \<open>A step is given the join with each operand as a function of the plan: the evaluator over
-  indexed tables probes the operand's index.\<close>
+text \<open>If the first operand of a step is small, a tuple has few partners in it: they are joined
+  pairwise, and the other operands tested.\<close>
 
-definition join_step :: "(ejoin_plan \<Rightarrow> utable) list \<Rightarrow> utable list \<Rightarrow> join_step \<Rightarrow> utable \<Rightarrow> utable" where
-  "join_step js us ops A = (case ops of
+definition join_step :: "('t \<Rightarrow> utable) \<Rightarrow> (utable \<Rightarrow> 't) \<Rightarrow> (ejoin_plan \<Rightarrow> 't \<Rightarrow> bool \<Rightarrow> 't \<Rightarrow> 't) \<Rightarrow>
+    ('t \<Rightarrow> bool list \<Rightarrow> (event_data tuple \<Rightarrow> event_data tuple list) option) \<Rightarrow> 't list \<Rightarrow> utable list \<Rightarrow>
+    join_step \<Rightarrow> 't \<Rightarrow> 't" where
+  "join_step st em jn ix us ts ops A = (case ops of
      [] \<Rightarrow> A
-   | (i, p, _) # ops' \<Rightarrow> if ops' = [] then (js ! i) p else
-       (case extenders us ops A of
-          [] \<Rightarrow> Set.filter (in_operands us ops') ((js ! i) p)
-        | e # es \<Rightarrow> fold (extend_tuple us ops e es) (csl A) {}))"
+   | (i, p, _) # ops' \<Rightarrow> if ops' = [] then jn p A True (operand em us i) else
+       (case (if 0 < room 64 (ts ! i) then [] else extenders st em ix us ops (st A)) of
+          [] \<Rightarrow> em (Set.filter (in_operands ts ops') (st (jn p A True (operand em us i))))
+        | e # es \<Rightarrow> em (fold (extend_tuple ts ops e es) (csl (st A)) {})))"
 
 subsection \<open>The join of the evaluator\<close>
 
-fun gands_neg :: "ejoin_plan list \<Rightarrow> 'b :: ccompare list set \<Rightarrow> 'b list set list \<Rightarrow>
-    'b list set" where
-  "gands_neg [] t us = t"
-| "gands_neg (p # ps) t [] = t"
-| "gands_neg (p # ps) t (u # us) = gands_neg ps (gbin_join p t False u) us"
+text \<open>A group joins the operands at its positions, and the results of the components are joined like
+  operands.  An empty operand ends the join at once.  The negated operands come last.\<close>
 
-text \<open>The join is written for any representation @{typ 't} of tables, given its translations from
-  and to sets and its binary join: the evaluator over indexed tables instantiates it, too.  A group
-  joins the operands at its positions, and the results of the components are joined like operands.
-  An empty operand ends the join at once.\<close>
+definition eval_group :: "('t \<Rightarrow> utable) \<Rightarrow> (utable \<Rightarrow> 't) \<Rightarrow> (ejoin_plan \<Rightarrow> 't \<Rightarrow> bool \<Rightarrow> 't \<Rightarrow> 't) \<Rightarrow>
+    ('t \<Rightarrow> bool list \<Rightarrow> (event_data tuple \<Rightarrow> event_data tuple list) option) \<Rightarrow> 't list \<Rightarrow> utable list \<Rightarrow>
+    join_group \<Rightarrow> 't" where
+  "eval_group st em jn ix us ts g =
+     (let (i, steps) = g ! smallest 16 (map (\<lambda>(i, _). ts ! i) g)
+      in fold (join_step st em jn ix us ts) steps (operand em us i))"
 
-definition eval_group :: "('t \<Rightarrow> utable) \<Rightarrow> (utable \<Rightarrow> 't) \<Rightarrow> (ejoin_plan \<Rightarrow> 't \<Rightarrow> 't \<Rightarrow> utable) \<Rightarrow>
-    't list \<Rightarrow> utable list \<Rightarrow> join_group \<Rightarrow> utable" where
-  "eval_group st em jn us ts g =
-     (let (i, steps) = g ! smallest 16 (map (\<lambda>(i, _). ts ! i) g) in case drop i us of
-        [] \<Rightarrow> {}
-      | u # _ \<Rightarrow> st (fold (\<lambda>ops A. em (join_step (map (\<lambda>u p. jn p A u) us) ts ops (st A))) steps u))"
-
-definition multi_join :: "('t \<Rightarrow> utable) \<Rightarrow> (utable \<Rightarrow> 't) \<Rightarrow> (ejoin_plan \<Rightarrow> 't \<Rightarrow> 't \<Rightarrow> utable) \<Rightarrow>
-    join_plan \<Rightarrow> ejoin_plan list \<Rightarrow> 't list \<Rightarrow> utable" where
-  "multi_join st em jn pl ns us = (case pl of (ms, gs, g) \<Rightarrow>
+definition multi_join :: "('t \<Rightarrow> utable) \<Rightarrow> (utable \<Rightarrow> 't) \<Rightarrow> (ejoin_plan \<Rightarrow> 't \<Rightarrow> bool \<Rightarrow> 't \<Rightarrow> 't) \<Rightarrow>
+    ('t \<Rightarrow> bool list \<Rightarrow> (event_data tuple \<Rightarrow> event_data tuple list) option) \<Rightarrow> join_plan \<Rightarrow>
+    ejoin_plan list \<Rightarrow> 't list \<Rightarrow> 't" where
+  "multi_join st em jn ix pl ns us = (case pl of (ms, gs, g) \<Rightarrow>
      let n = length ms; pos = take n us; ts = map st pos in
-     if list_ex (\<lambda>T. Set.is_empty T) ts then {} else
-       let rs = map (eval_group st em jn pos ts) gs in
-       gands_neg ns (eval_group (\<lambda>T. T) (\<lambda>T. T) (\<lambda>p A B. gbin_join p A True B) rs rs g)
-         (map st (drop n us)))"
+     if list_ex (\<lambda>T. Set.is_empty T) ts then em {} else
+       let rs = map (eval_group st em jn ix pos ts) gs in
+       fold (\<lambda>(p, u) A. jn p A False u) (zip ns (drop n us)) (eval_group st em jn ix rs (map st rs) g))"
 
 definition gmulti_join :: "join_plan \<Rightarrow> ejoin_plan list \<Rightarrow> utable list \<Rightarrow> utable" where
-  "gmulti_join = multi_join (\<lambda>T. T) (\<lambda>T. T) (\<lambda>p A B. gbin_join p A True B)"
+  "gmulti_join = multi_join (\<lambda>T. T) (\<lambda>T. T) gbin_join (\<lambda>_ _. None)"
 
 (*<*)
 end

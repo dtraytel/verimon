@@ -424,7 +424,7 @@ text \<open>Specialised at @{typ event_data}, the evaluator's operations take no
 ML \<open>
 val exec_elem_consts =
   ["gbin_join", "gbin_join0", "ggen_join", "gindex", "gindex_step",
-   "gprobe_step", "gprobe_step_l", "gands_neg",
+   "gprobe_step", "gprobe_step_l",
    "esemi", "esemi_idx",
    "ginit_dq", "geval_step_dq", "gshift_dq", "geval_dq",
    "guntil_step_dq", "guntil_elem_step_dq", "gadd_new_dq",
@@ -437,23 +437,24 @@ val exec_elem_consts =
    "eidx_add1", "eidx_add", "eidx_del1", "eidx_del", "ebucket", "fold_filter_set",
    "einit_msaux", "ejoin_msaux", "eadd_new_ts_msaux'", "eadd_new_ts_msaux",
    "eadd_new_table_msaux", "eadd_new_table_lz", "egc_msaux", "egc_join_msaux", "egc_join_lz",
-   "eshift_end", "eidx_upd", "eidx",
-   "itab", "iset", "iidxs", "iindex", "iensure1", "iensure", "iupd", "iins", "idel", "iadd", "isub", "iunion",
-   "iprobe", "iprobe_l", "ijoin0", "ijoin"]
+   "eshift_end", "eidx_upd", "eidx"]
 fun mono_name pre c = pre ^ String.translate (fn #"'" => "a" | ch => String.str ch) c
 
-(* The indexed window structures are defined at event_data already; specialising them still
+(* The indexed tables and window structures are defined at event_data already; specialising them still
    fixes the dictionaries of the operations they call, and must happen in the same call as the
    rest, before the operations they call are redirected to their own specialisations. *)
 val iwindow_consts =
   ["key_index_step", "key_index", "extenders", "in_operands", "extend_tuple", "join_step",
+   "itab", "iset", "iidx", "iview", "iensure", "iins", "idel", "iadd", "isub", "iunion", "iminus",
+   "iprobe", "iprobe_l", "ihits", "iuse", "iuse_semi", "ijoin0", "ijoin",
+   "wtab", "wset", "wins", "wdel", "wadd", "wsub", "wtune",
    "icnt_add1", "icnt_del1", "icnt_add", "icnt_del",
    "isw_move", "isw_expire", "isw_add_new_ts", "isw_join", "isw_add_new_table", "isw_result",
-   "isw_ensure",
+   "isw_tune",
    "ieshift_end", "ieadd_new_ts_msaux'", "ieadd_new_ts_msaux", "iegc_msaux",
    "ieadd_new_table_msaux", "ieadd_new_table_lz", "iejoin_msaux", "iegc_join_msaux",
-   "iegc_join_lz", "ieresult_msaux", "iems_ensure",
-   "iuw_extend", "iuw_step", "iuw_shift", "iuw_add_new", "iuw_eval", "iuw_ensure"]
+   "iegc_join_lz", "ieresult_msaux", "iems_tune",
+   "iuw_extend", "iuw_step", "iuw_shift", "iuw_add_new", "iuw_eval", "iuw_tune"]
 \<close>
 
 setup \<open>Monomorphize.monomorphize_cmd
@@ -475,9 +476,14 @@ setup \<open>Monomorphize.monomorphize_cmd
       ("gjoin_idx1", "de_gjoin_idx1_nat", ["event_data list", "event_data list", "nat"]),
       ("mapping_delete_set", "de_mapping_delete_set_table",
         ["event_data list", "event_data list set"])]
-   @ [("igjoin_idx", "de_igjoin_idx_nat", ["event_data list", "event_data", "nat"])]
+   @ [("igjoin_idx", "de_igjoin_idx_nat", ["event_data list", "nat"])]
    @ map (fn c => (c, mono_name "de_" c, [])) iwindow_consts)
   ["etuple_dict_simps"]\<close>
+
+text \<open>The multi-way join takes its binary join as an argument, where the specialisation redirects
+  applied occurrences only.\<close>
+
+lemmas de_join_arguments[code_unfold] = de_gbin_join_def[symmetric] de_ijoin_def[symmetric]
 
 text \<open>The deletion of a key set gets the specialised deletion by hand.\<close>
 
