@@ -447,7 +447,7 @@ val iwindow_consts =
   ["key_index_step", "key_index", "extenders", "in_operands", "extend_tuple", "join_step",
    "itab", "iset", "iidx", "iview", "iensure", "iins", "idel", "iadd", "isub", "iunion", "iminus",
    "iprobe", "iprobe_l", "ihits", "iuse", "iuse_semi", "ijoin0", "ijoin",
-   "wtab", "wset", "wins", "wdel", "wadd", "wsub", "wtune",
+   "wtab", "wset", "wins", "wdel", "wadd", "wsub", "wclear", "wtune",
    "icnt_add1", "icnt_del1", "icnt_add", "icnt_del",
    "isw_move", "isw_expire", "isw_add_new_ts", "isw_join", "isw_add_new_table", "isw_result",
    "isw_tune",
@@ -476,7 +476,9 @@ setup \<open>Monomorphize.monomorphize_cmd
       ("gjoin_idx1", "de_gjoin_idx1_nat", ["event_data list", "event_data list", "nat"]),
       ("mapping_delete_set", "de_mapping_delete_set_table",
         ["event_data list", "event_data list set"])]
-   @ [("igjoin_idx", "de_igjoin_idx_nat", ["event_data list", "nat"])]
+   @ [("bucket_sizes", "de_bucket_sizes", ["event_data list"]),
+      ("wsub_idx", "de_wsub_idx", ["event_data list"]),
+      ("igjoin_idx", "de_igjoin_idx_nat", ["event_data list", "nat"])]
    @ map (fn c => (c, mono_name "de_" c, [])) iwindow_consts)
   ["etuple_dict_simps"]\<close>
 

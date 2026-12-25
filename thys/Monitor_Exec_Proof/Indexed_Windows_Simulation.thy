@@ -104,7 +104,7 @@ lemma ims_abs_add_new_table_lz:
   by (cases a rule: iemsaux_cases) (simp add: Let_def)
 
 lemma ims_abs_join: "ims_abs (iejoin_msaux args Y a) = ejoin_msaux args Y (ims_abs a)"
-  by (cases a rule: iemsaux_cases) (auto simp: Let_def)
+  by (cases a rule: iemsaux_cases) (auto simp: Let_def esemi_idx_def)
 
 lemma ims_abs_gc_join: "ims_abs (iegc_join_msaux args Y a) = egc_join_msaux args Y (ims_abs a)"
   by (cases a rule: iemsaux_cases) (simp only: iegc_join_msaux.simps egc_join_msaux.simps ims_abs.simps

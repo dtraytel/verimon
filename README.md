@@ -574,9 +574,9 @@ Performance
 exercise one operator or one shape of formula. It times VeriMon, and, for comparison, an
 installed MonPoly (`--monpoly`) or another build of VeriMon (`--bins`), and compares their
 verdicts; see `evaluation/perf/README.md`. On its latest recorded run, against VeriMon 2.0, the
-current version takes 0.69 of the CPU time (geometric mean over the 365 formulas both finish, 0.78
-without the `state` group; only one of them is more than 1.1x slower, 1.14x; 0.11 on `andrelease`,
-0.19 on `restrict`, 0.24 on `state`, 0.32 on `ceq`, 0.44 on `cyclic`) and a median of 8 MB more
+current version takes 0.68 of the CPU time (geometric mean over the 365 formulas both finish, 0.77
+without the `state` group; none is more than 1.04x slower; 0.11 on `andrelease`, 0.19 on
+`restrict`, 0.22 on `state`, 0.31 on `ceq`, 0.44 on `cyclic`) and a median of 8 MB more
 memory, and finishes the 30 formulas VeriMon 2.0 does not (LETREC, six timeouts, two then
 unmonitorable), with the same verdicts except at the last time point of three releases, which only
 the current version outputs. On the recorded run against MonPoly, with the 285 formulas the suite
@@ -656,11 +656,11 @@ What a window keeps is decided by the operators above it, when the monitor start
 A join asks its operands for the columns it probes them by, and the operators just named ask for
 their clustering and its derived table. OR, PREVIOUS, NEXT, the left operand of AND NOT, LET and
 LETPAST pass on what they are asked. A use of a LET's predicate asks for at most 16 clusterings,
-since nested LETs could otherwise ask for exponentially many. The window builds its clusterings when
-it has taken 64 time points without changing as much as it is large (as many tuples have entered as
-it had), updates them by the tuples that enter and leave, and forgets them when it changes that much
-in fewer time points. Tuples that are in the window already do not count. So a changing rate, as
-bursts with empty time points between them, does not make it build them again and again. OR and AND
+since nested LETs could otherwise ask for exponentially many. The window keeps its clusterings from
+the start and updates them by the tuples that enter and leave. It forgets them when as many tuples
+leave as it had in fewer than 64 time points, and builds them again after 64 time points. So a window
+that only grows, as one of an unbounded interval, always has them, and a changing rate, as bursts
+with empty time points between them, does not make it build them again and again. OR and AND
 NOT update the table of an operand instead of building a new one, where this changes at most a
 sixteenth of it, and thus keep its clusterings. So does the table that a LETPAST carries to the next
 time point; if it has lost its clusterings, it gets them again every 64 time points. A join uses an
@@ -671,25 +671,26 @@ table in every case (`ijoin0_eq`).
 `(ONCE[0,1000] A(x,y)) AND B(y,z)`, where 10 of the window's 10 000 tuples change per time point,
 takes 0.10 s instead of 0.7 s without indices, and a window of which a fifth changes takes the same
 time as without them. With a window of 3000 tuples of which 10 change,
-`LET r(x,y) = ONCE[0,300] A(x,y) IN B(x,z) AND NOT (EXISTS y. r(x,y))` takes 0.28 s instead of 3.2
-s, and a state kept by a LETPAST and joined with a few events 0.10 s instead of 1.8 s. On the suite,
+`LET r(x,y) = ONCE[0,300] A(x,y) IN B(x,z) AND NOT (EXISTS y. r(x,y))` takes 0.17 s instead of 3.5
+s, and a state kept by a LETPAST and joined with a few events 0.09 s instead of 2.0 s. On the suite,
 the geometric mean against the version before, which indexed only the windows of unbounded
-intervals, is 0.30 on the formulas of the `state` group and 0.99 on the others, with the same
-verdicts. The largest slowdowns are on windows of unbounded intervals that few events probe:
-`C(x) AND ((NOT B(x,y)) SINCE A(x,y))` takes 0.20 s instead of 0.17 s (1.1 s without indices), and
-three such formulas of the `probe` group take 1.1 times the time.
+intervals, is 0.27 on the formulas of the `state` group and 0.99 on the others, with the same
+verdicts; no formula takes more than 1.08 times the time.
 
 A window does not know whether its indices are probed. A slowly changing window whose join partner
 has no or few events pays for them in vain. The cost grows with the number of indices it is asked
-for: about 0.06 s for each index and 25 000 tuples entering a window of 3000. For
-`ONCE[0,300] D(x,y,z)` joined only with predicates without events, that is 0.12 s instead of 0.08 s
-with one index, 0.24 s with three and 0.45 s with six. A window whose indices an OR or AND NOT with
-many tuples drops at every time point pays in the same way (1.53 s instead of 0.79 s for an OR of
-two windows with three indices), and where the join is probed, such a formula takes up to 1.5 times
-the time. Tables that wait in a buffer keep their indices, which costs memory: with six uses of the
-window above, each joined with an EVENTUALLY[0,1000], 181 MB instead of 49 MB. Joins of two large
-windows, the union of two large tables, and an aggregation over a window still read whole tables at
-every time point. `-index none` switches the indices off; the option's values `unbounded` and `all`
+for: about 0.1 to 0.2 s for each index and 60 000 tuples entering a window of 3000. For
+`ONCE[0,300] D(x,y,z)` joined only with predicates without events, that is 0.43 s instead of 0.33 s
+with one index, 0.71 s with three and 1.43 s with six. An OR or AND NOT of two large tables builds
+its result anew at every time point and drops the operands' indices, so they are kept in vain, too,
+and comparing the tables' sizes, to decide whether to update one of them instead, costs about as
+much again. `r(x,y) = (ONCE[0,1000] A(x,y)) OR (ONCE[0,450] B(x,y))`, joined by either column,
+takes 2.3 s instead of 1.8 s, the AND NOT of two such windows 4.7 s instead of 3.9 s, and four nested
+LETs, each the OR of four large selections of the one before, 11 s instead of 7 s. Tables that wait
+in a buffer keep their indices, which costs memory: with six uses of the window above, each joined
+with an EVENTUALLY[0,1000], 181 MB instead of 49 MB. Joins of two large windows, the union of two
+large tables, and an aggregation over a window still read whole tables at every time point.
+`-index none` switches the indices off; the option's values `unbounded` and `all`
 are accepted and mean the default.
 
 The functions that build tables, lists of time points and queues are tail-recursive
