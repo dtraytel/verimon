@@ -12,7 +12,7 @@ external MonPoly (https://bitbucket.org/jshs/monpoly), which is not part of this
 --monpoly names its binary (default: $MONPOLY, else `monpoly` on the PATH); monpoly runs it
 without flags (MonPoly's own algorithm), monpoly-verified with -verified (the VeriMon 1 that
 MonPoly ships).  A system NAME:ARGS runs NAME with the extra arguments ARGS, so that one binary
-can be compared under different flags: --systems 'verimon,verimon:-index all'.  A system
+can be compared under different flags: --systems 'verimon,verimon:-index none'.  A system
 NAME/TAG (also NAME/TAG:ARGS) runs the binary that --bins TAG=PATH names instead, so that two
 builds can be compared in one interleaved run: --systems verimon/old,verimon --bins old=PATH.
 The first system is the reference of the report's ratios; --systems verimon runs VeriMon alone.
@@ -185,7 +185,7 @@ def floor_entries(suite, args):
 
 
 def base_of(system):
-    """A system is NAME or NAME:ARGS, e.g. 'verimon:-index all': NAME's program with the extra
+    """A system is NAME or NAME:ARGS, e.g. 'verimon:-index none': NAME's program with the extra
     arguments ARGS (split as by a shell); NAME may carry a tag, NAME/TAG, which runs the binary
     --bins gives for TAG."""
     return system.split(":", 1)[0].split("/", 1)[0]

@@ -14,6 +14,7 @@ session Monitor_Exec = Monitor_Impl +
     Tail_Recursive_Code
     Short_Tuples
     Exec_Tables
+    Table_Sizes
     Multiway_Join
     Exec_Since
     Exec_Until

@@ -165,8 +165,8 @@ operand, and a window bound by a LET outside the definition.
   @2 (time point 2): (2) (3)
   @3 (time point 3): (1) (2) (3)
 
-The indices affect only the speed: without indices and with an index on every window, the outputs
-are the same.
+The indices affect only the speed: without indices the outputs are the same.  The option's value
+all is accepted and means the default.
   $ for f in tc tc_square window let_in_body alias source source_left; do
   >   verimon -sig e.sig -formula $f.mfotl -log tc.log > $f.out
   >   for ix in none all; do

@@ -1,0 +1,1 @@
+(ONCE[0,99] A(x,y)) AND (ONCE[0,99] B(y,z)) AND (ONCE[0,99] A(z,w)) AND (ONCE[0,99] B(w,x))

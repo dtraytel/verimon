@@ -1,0 +1,1 @@
+LET r(x,y) = ONCE[0,99] A(x,y) IN B(x,z) AND NOT (EXISTS y. r(x,y))

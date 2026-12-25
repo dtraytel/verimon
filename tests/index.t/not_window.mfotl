@@ -1,0 +1,1 @@
+(ONCE[0,99] A(x,y)) AND NOT (ONCE[0,20] C(x)) AND B(y,z)

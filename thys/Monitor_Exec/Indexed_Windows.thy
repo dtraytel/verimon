@@ -11,22 +11,89 @@ section \<open>Indexed Since and Until structures\<close>
 text \<open>A window keeps its union as an indexed table, which a join probes directly.  Forgetting
   the indices (@{text isw_abs}) gives @{theory Monitor_Exec.Closed_Left_Windows}.\<close>
 
+subsection \<open>Which windows keep their indices\<close>
+
+text \<open>A window's table comes with a gauge, three numbers @{text n}, @{text d} and @{text t}: its
+  size at the last count, and the numbers of tuples that have entered it and of time points that
+  have passed since.  A tuple that is in the table already does not enter it.  The table is counted
+  again when as many tuples have entered as it had.  Only the choice of indices depends on the
+  gauge.\<close>
+
+datatype wtab = WTab (wit: itable) nat nat nat
+
+definition wtab :: "utable \<Rightarrow> wtab" where
+  "wtab T = WTab (itab T) 0 0 0"
+
+definition wset :: "wtab \<Rightarrow> utable" where
+  "wset A = iset (wit A)"
+
+fun wins :: "event_data tuple \<Rightarrow> wtab \<Rightarrow> wtab" where
+  "wins x (WTab A n d t) = WTab (iins x A) n (Suc d) t"
+
+fun wdel :: "event_data tuple \<Rightarrow> wtab \<Rightarrow> wtab" where
+  "wdel x (WTab A n d t) = WTab (idel x A) n d t"
+
+fun wadd :: "utable \<Rightarrow> wtab \<Rightarrow> wtab" where
+  "wadd X (WTab A n d t) = (let T = iset A in
+     WTab (iadd X A) n (fold (\<lambda>x d. if x \<in> T then d else Suc d) (csl X) d) t)"
+
+fun wsub :: "utable \<Rightarrow> wtab \<Rightarrow> wtab" where
+  "wsub D (WTab A n d t) = WTab (isub D A) n d t"
+
+lemma wset_wtab[simp]: "wset (wtab T) = T"
+  by (simp add: wset_def wtab_def)
+
+lemma wset_wins[simp]: "wset (wins x A) = Set.insert x (wset A)"
+  by (cases A) (simp add: wset_def)
+
+lemma wset_wdel[simp]: "wset (wdel x A) = Set.remove x (wset A)"
+  by (cases A) (simp add: wset_def)
+
+lemma wset_wadd[simp]: "wset (wadd X A) = wset A \<union> X"
+  by (cases A) (simp add: wset_def Let_def)
+
+lemma wset_wsub[simp]: "wset (wsub D A) = wset A - D"
+  by (cases A) (simp add: wset_def)
+
+lemma wsub_wsub: "wsub D2 (wsub D1 A) = wsub (D1 \<union> D2) A"
+  by (cases A) (simp add: isub_isub)
+
+lemma wsub_empty[simp]: "wsub {} A = A"
+  by (cases A) simp
+
+text \<open>An index saves a join the scan of the window, and costs an update for each tuple that enters
+  or leaves.  It pays if the window takes many time points to change as much as it is large.  So the
+  indices that the consumer asks for are built when 64 time points have passed since the last
+  count, and forgotten when a count comes sooner than that.  Where every time point probes the
+  window, an index pays from about 30 time points on; the larger number bounds what an index costs
+  that few joins probe.  After indices are forgotten, 64 time points pass before they are built
+  again, and as many tuples have entered as the window had.  So the cost of building stays within a
+  constant factor of the window's own changes, however the rate of change varies.\<close>
+
+fun wtune :: "ireq list \<Rightarrow> wtab \<Rightarrow> wtab" where
+  "wtune rq (WTab A n d t) = (let t = Suc t in
+     if n \<le> d then WTab (if t < 64 then itab (iset A) else A) (card (iset A)) 0 0
+     else WTab (if t < 64 then A else iensure rq A) n d t)"
+
+lemma wset_wtune[simp]: "wset (wtune rq A) = wset A"
+  by (cases A) (simp add: wset_def Let_def)
+
 subsection \<open>Count set\<close>
 
-type_synonym icntset = "(event_data tuple, nat) mapping \<times> event_data itab"
+type_synonym icntset = "(event_data tuple, nat) mapping \<times> wtab"
 
 definition icnt_abs :: "icntset \<Rightarrow> cntset" where
-  "icnt_abs cc = (fst cc, iset (snd cc))"
+  "icnt_abs cc = (fst cc, wset (snd cc))"
 
 definition icnt_add1 :: "event_data tuple \<Rightarrow> icntset \<Rightarrow> icntset" where
   "icnt_add1 t cc = (case cc of (c, s) \<Rightarrow> (case Mapping.lookup c t of
-       None \<Rightarrow> (Mapping.update t 1 c, iins t s)
+       None \<Rightarrow> (Mapping.update t 1 c, wins t s)
      | Some k \<Rightarrow> (Mapping.update t (k + 1) c, s)))"
 
 definition icnt_del1 :: "event_data tuple \<Rightarrow> icntset \<Rightarrow> icntset" where
   "icnt_del1 t cc = (case cc of (c, s) \<Rightarrow> (case Mapping.lookup c t of
        None \<Rightarrow> (c, s)
-     | Some k \<Rightarrow> (if k \<le> 1 then (Mapping.delete t c, idel t s)
+     | Some k \<Rightarrow> (if k \<le> 1 then (Mapping.delete t c, wdel t s)
                   else (Mapping.update t (k - 1) c, s))))"
 
 definition icnt_add :: "event_data table \<Rightarrow> icntset \<Rightarrow> icntset" where
@@ -43,7 +110,7 @@ definition isw_abs :: "iswaux \<Rightarrow> swaux" where
   "isw_abs aux = (case aux of (t, pend, win, cc) \<Rightarrow> (t, pend, win, icnt_abs cc))"
 
 definition isw_emb :: "swaux \<Rightarrow> iswaux" where
-  "isw_emb aux = (case aux of (t, pend, win, c, s) \<Rightarrow> (t, pend, win, c, itab s))"
+  "isw_emb aux = (case aux of (t, pend, win, c, s) \<Rightarrow> (t, pend, win, c, wtab s))"
 
 lemma isw_abs_emb[simp]: "isw_abs (isw_emb aux) = aux"
   by (simp add: isw_abs_def isw_emb_def icnt_abs_def split: prod.splits)
@@ -92,7 +159,7 @@ definition isw_add_new_ts :: "args \<Rightarrow> ts \<Rightarrow> iswaux \<Right
 definition isw_join :: "args \<Rightarrow> event_data table \<Rightarrow> iswaux \<Rightarrow> iswaux" where
   "isw_join args X aux = (case aux of (t, pend, win, cc) \<Rightarrow>
      (if (if args_pos args then \<not> Set.is_empty X else Set.is_empty X) then aux
-      else (t, empty_queue, empty_queue, Mapping.empty, itab {})))"
+      else (t, empty_queue, empty_queue, Mapping.empty, wtab {})))"
 
 definition isw_add_new_table :: "args \<Rightarrow> event_data table \<Rightarrow> iswaux \<Rightarrow> iswaux" where
   "isw_add_new_table args X aux = (case aux of (t, pend, win, cc) \<Rightarrow>
@@ -100,27 +167,24 @@ definition isw_add_new_table :: "args \<Rightarrow> event_data table \<Rightarro
       then (t, pend, append_queue (t, X) win, icnt_add X cc)
       else (t, append_queue (t, X) pend, win, cc)))"
 
-definition isw_result :: "iswaux \<Rightarrow> event_data itab" where
-  "isw_result aux = (case aux of (t, pend, win, cc) \<Rightarrow> snd cc)"
+definition isw_result :: "iswaux \<Rightarrow> itable" where
+  "isw_result aux = (case aux of (t, pend, win, cc) \<Rightarrow> wit (snd cc))"
 
-definition isw_ensure :: "bool list list \<Rightarrow> iswaux \<Rightarrow> iswaux" where
-  "isw_ensure msks aux = (case aux of (t, pend, win, c, s) \<Rightarrow> (t, pend, win, c, iensure msks s))"
-
-lemma isw_abs_ensure[simp]: "isw_abs (isw_ensure msks aux) = isw_abs aux"
-  by (simp add: isw_abs_def isw_ensure_def icnt_abs_def split: prod.splits)
+definition isw_tune :: "ireq list \<Rightarrow> iswaux \<Rightarrow> iswaux" where
+  "isw_tune rq aux = (case aux of (t, pend, win, c, s) \<Rightarrow> (t, pend, win, c, wtune rq s))"
 
 subsection \<open>Since for general left operands\<close>
 
 type_synonym iemsaux = "ts \<times> ts \<times> bool list \<times>
-  (ts \<times> event_data table) queue \<times> (ts \<times> event_data table) queue \<times> event_data itab \<times>
+  (ts \<times> event_data table) queue \<times> (ts \<times> event_data table) queue \<times> wtab \<times>
   (event_data tuple, event_data table) mapping \<times> (event_data tuple, ts) mapping \<times>
   (event_data tuple, event_data table) mapping \<times> (event_data tuple, ts) mapping"
 
 fun ims_abs :: "iemsaux \<Rightarrow> event_data emsaux" where
-  "ims_abs (t, gc, msk, dp, di, ti, ii, tui, is, tus) = (t, gc, msk, dp, di, iset ti, ii, tui, is, tus)"
+  "ims_abs (t, gc, msk, dp, di, ti, ii, tui, is, tus) = (t, gc, msk, dp, di, wset ti, ii, tui, is, tus)"
 
 fun ims_emb :: "event_data emsaux \<Rightarrow> iemsaux" where
-  "ims_emb (t, gc, msk, dp, di, ti, ii, tui, is, tus) = (t, gc, msk, dp, di, itab ti, ii, tui, is, tus)"
+  "ims_emb (t, gc, msk, dp, di, ti, ii, tui, is, tus) = (t, gc, msk, dp, di, wtab ti, ii, tui, is, tus)"
 
 fun ieshift_end :: "args \<Rightarrow> ts \<Rightarrow> iemsaux \<Rightarrow> iemsaux" where
   "ieshift_end args nt (t, gc, msk, data_prev, data_in, table_in, idx_in, tuple_in,
@@ -129,7 +193,7 @@ fun ieshift_end :: "args \<Rightarrow> ts \<Rightarrow> iemsaux \<Rightarrow> ie
      data_prev' = dropWhile_queue (\<lambda>(t, X). \<not> memR I (nt - t)) data_prev;
      (data_in, discard) = takedropWhile_queue (\<lambda>(t, X). \<not> memR I (nt - t)) data_in;
      (tuple_in, del) = fold_filter_set discard (tuple_in, {}) in
-     (t, gc, msk, data_prev', data_in, isub del table_in,
+     (t, gc, msk, data_prev', data_in, wsub del table_in,
       eidx_upd args (\<lambda>_. eidx_minus idx_in (eidx msk del)), tuple_in, idx_since, tuple_since))"
 
 fun ieadd_new_ts_msaux' :: "args \<Rightarrow> ts \<Rightarrow> iemsaux \<Rightarrow> iemsaux" where
@@ -140,7 +204,7 @@ fun ieadd_new_ts_msaux' :: "args \<Rightarrow> ts \<Rightarrow> iemsaux \<Righta
      data_in = fold (\<lambda>(t, X) data_in. append_queue (t, X) data_in) move data_in;
      (tuple_in, add) = fold (upd_set_keys (\<lambda>X t. {as \<in> X. valid_tuple tuple_since (t, as)}))
         move (tuple_in, {}) in
-     (nt, gc, msk, data_prev, data_in, iadd add table_in,
+     (nt, gc, msk, data_prev, data_in, wadd add table_in,
       eidx_upd args (\<lambda>_. eidx_union idx_in (eidx msk add)), tuple_in, idx_since, tuple_since))"
 
 definition ieadd_new_ts_msaux :: "args \<Rightarrow> ts \<Rightarrow> iemsaux \<Rightarrow> iemsaux" where
@@ -161,7 +225,7 @@ fun ieadd_new_table_msaux :: "args \<Rightarrow> event_data table \<Rightarrow> 
      tuple_since' = upd_set tuple_since (\<lambda>_. t) X';
      idx_since' = eidx_upd args (\<lambda>_. eidx_union idx_since (eidx msk X')) in
      (if memL (args_ivl args) 0 then
-        (t, gc, msk, data_prev, append_queue (t, X) data_in, iadd X table_in,
+        (t, gc, msk, data_prev, append_queue (t, X) data_in, wadd X table_in,
          eidx_upd args (\<lambda>_. eidx_union idx_in (eidx msk X)), upd_set tuple_in (\<lambda>_. t) X,
          idx_since', tuple_since')
       else (t, gc, msk, append_queue (t, X) data_prev, data_in, table_in, idx_in, tuple_in,
@@ -171,7 +235,7 @@ fun ieadd_new_table_lz :: "args \<Rightarrow> event_data table \<Rightarrow> iem
   "ieadd_new_table_lz args X (t, gc, msk, data_prev, data_in, table_in, idx_in, tuple_in,
       idx_since, tuple_since) =
     (if memL (args_ivl args) 0 then
-       (t, gc, msk, data_prev, append_queue (t, X) data_in, iadd X table_in,
+       (t, gc, msk, data_prev, append_queue (t, X) data_in, wadd X table_in,
         eidx_upd args (\<lambda>_. eidx_union idx_in (eidx msk X)), upd_set tuple_in (\<lambda>_. t) X,
         idx_since, tuple_since)
      else ieadd_new_table_msaux args X (t, gc, msk, data_prev, data_in, table_in, idx_in,
@@ -184,21 +248,21 @@ fun iejoin_msaux :: "args \<Rightarrow> event_data table \<Rightarrow> iemsaux \
      (if \<forall>i \<in> set msk. \<not> i then
         (let take_all = (([] \<in> Y) = pos) in
          (t, gc, msk, data_prev, data_in,
-          if take_all then table_in else itab {},
+          if take_all then table_in else wtab {},
           if take_all then idx_in else Mapping.empty,
           if take_all then tuple_in else Mapping.empty,
           if take_all then idx_since else Mapping.empty,
           if take_all then tuple_since else Mapping.empty))
       else if \<forall>i \<in> set msk. i then
-        (let in_del = (if pos then iset table_in - Y else iset table_in \<inter> Y);
+        (let in_del = (if pos then wset table_in - Y else wset table_in \<inter> Y);
          tuple_in' = mapping_delete_set tuple_in in_del;
          tuple_since' = Mapping.filter (\<lambda>as _. (as \<in> Y) = pos) tuple_since in
-         (t, gc, msk, data_prev, data_in, isub in_del table_in, Mapping.empty, tuple_in',
+         (t, gc, msk, data_prev, data_in, wsub in_del table_in, Mapping.empty, tuple_in',
           Mapping.empty, tuple_since'))
       else
         (let in_del = esemi_idx msk (\<not> pos) idx_in Y;
          since_del = esemi_idx msk (\<not> pos) idx_since Y in
-         (t, gc, msk, data_prev, data_in, isub in_del table_in,
+         (t, gc, msk, data_prev, data_in, wsub in_del table_in,
           Mapping.filter (\<lambda>k _. (k \<in> Y) = pos) idx_in, mapping_delete_set tuple_in in_del,
           Mapping.filter (\<lambda>k _. (k \<in> Y) = pos) idx_since,
           mapping_delete_set tuple_since since_del))))"
@@ -216,42 +280,43 @@ definition iegc_join_lz :: "args \<Rightarrow> event_data table \<Rightarrow> ie
   "iegc_join_lz args Y daux =
     (if memL (args_ivl args) 0 then iejoin_msaux args Y daux else iegc_join_msaux args Y daux)"
 
-fun ieresult_msaux :: "iemsaux \<Rightarrow> event_data itab" where
+fun ieresult_msaux :: "iemsaux \<Rightarrow> itable" where
   "ieresult_msaux (nt, gc, msk, data_prev, data_in, table_in, idx_in, tuple_in,
-      idx_since, tuple_since) = table_in"
+      idx_since, tuple_since) = wit table_in"
 
-fun iems_ensure :: "bool list list \<Rightarrow> iemsaux \<Rightarrow> iemsaux" where
-  "iems_ensure msks (nt, gc, msk, dp, di, ti, ii, tui, is, tus) =
-     (nt, gc, msk, dp, di, iensure msks ti, ii, tui, is, tus)"
+fun iems_tune :: "ireq list \<Rightarrow> iemsaux \<Rightarrow> iemsaux" where
+  "iems_tune rq (nt, gc, msk, dp, di, ti, ii, tui, is, tus) =
+     (nt, gc, msk, dp, di, wtune rq ti, ii, tui, is, tus)"
 
 subsubsection \<open>Code of the join\<close>
 
 text \<open>The join's code equation is restated as @{thm [source] ejoin_msaux_code} is.\<close>
 
-definition igjoin_idx :: "bool \<Rightarrow> 'k set \<Rightarrow> ('k, 'b list set) mapping \<Rightarrow>
-    'b itab \<times> ('b list, 'v) mapping \<Rightarrow> ('k, 'b list set) mapping \<times> 'b itab \<times> ('b list, 'v) mapping" where
+definition igjoin_idx :: "bool \<Rightarrow> 'k set \<Rightarrow> ('k, utable) mapping \<Rightarrow>
+    wtab \<times> (event_data tuple, 'v) mapping \<Rightarrow>
+    ('k, utable) mapping \<times> wtab \<times> (event_data tuple, 'v) mapping" where
   "igjoin_idx pos Y M acc = (mfilter_keys pos Y M,
-     (case acc of (A, tm) \<Rightarrow> (isub (set_of_idx (mfilter_keys (\<not> pos) Y M)) A,
+     (case acc of (A, tm) \<Rightarrow> (wsub (set_of_idx (mfilter_keys (\<not> pos) Y M)) A,
         mapping_delete_set tm (set_of_idx (mfilter_keys (\<not> pos) Y M)))))"
 
-lemma fold_idel_buckets:
-  "fold (\<lambda>p (A, tm). (isub (snd p) A, mapping_delete_set tm (snd p))) xs (A, tm)
-   = (isub (\<Union>(snd ` set xs)) A, mapping_delete_set tm (\<Union>(snd ` set xs)))"
+lemma fold_wsub_buckets:
+  "fold (\<lambda>p (A, tm). (wsub (snd p) A, mapping_delete_set tm (snd p))) xs (A, tm)
+   = (wsub (\<Union>(snd ` set xs)) A, mapping_delete_set tm (\<Union>(snd ` set xs)))"
   by (induct xs arbitrary: A tm)
-    (auto simp: isub_isub mapping_delete_set_Un[symmetric] mapping_delete_set_empty)
+    (auto simp: wsub_wsub mapping_delete_set_Un[symmetric] mapping_delete_set_empty)
 
 lemma igjoin_idx_code[code]:
-  fixes t :: "('k :: ccompare, 'b list set) mapping_rbt"
+  fixes t :: "('k :: ccompare, utable) mapping_rbt"
   shows "igjoin_idx pos Y (RBT_Mapping t) acc = (case ID CCOMPARE('k) of
       None \<Rightarrow> Code.abort (STR ''igjoin_idx RBT_Mapping: ccompare = None'')
         (\<lambda>_. igjoin_idx pos Y (RBT_Mapping t) acc)
     | Some _ \<Rightarrow> (if pos then
         (let D = RBT_Mapping2.fold (\<lambda>k v acc. if k \<in> Y then acc else (k, v) # acc) t [] in
          (foldr (\<lambda>p. Mapping.delete (fst p)) D (RBT_Mapping t),
-          foldr (\<lambda>p (A, tm). (isub (snd p) A, mapping_delete_set tm (snd p))) D acc))
+          foldr (\<lambda>p (A, tm). (wsub (snd p) A, mapping_delete_set tm (snd p))) D acc))
       else (mfilter_keys pos Y (RBT_Mapping t),
         (case acc of (A, tm) \<Rightarrow>
-          (isub (set_of_idx (mfilter_keys (\<not> pos) Y (RBT_Mapping t))) A,
+          (wsub (set_of_idx (mfilter_keys (\<not> pos) Y (RBT_Mapping t))) A,
            mapping_delete_set tm (set_of_idx (mfilter_keys (\<not> pos) Y (RBT_Mapping t))))))))"
 proof (cases "ID CCOMPARE('k)")
   case (Some c)
@@ -259,7 +324,7 @@ proof (cases "ID CCOMPARE('k)")
   obtain A tm where acc: "acc = (A, tm)" by (cases acc)
   show ?thesis
     using Some by (simp add: acc igjoin_idx_def mfilter_keys_True_RBT[OF n]
-        set_of_idx_mfilter_keys_False_RBT[OF n] fold_idel_buckets
+        set_of_idx_mfilter_keys_False_RBT[OF n] fold_wsub_buckets
         Let_def entries_fails_fold foldr_conv_fold del: RBT_Mapping_def)
 qed simp
 
@@ -272,16 +337,16 @@ lemma iejoin_msaux_code[code]:
      (if \<forall>i \<in> set msk. \<not> i then
         (let take_all = (([] \<in> Y) = pos) in
          (t, gc, msk, data_prev, data_in,
-          if take_all then table_in else itab {},
+          if take_all then table_in else wtab {},
           if take_all then idx_in else Mapping.empty,
           if take_all then tuple_in else Mapping.empty,
           if take_all then idx_since else Mapping.empty,
           if take_all then tuple_since else Mapping.empty))
       else if \<forall>i \<in> set msk. i then
-        (let in_del = (if pos then iset table_in - Y else iset table_in \<inter> Y);
+        (let in_del = (if pos then wset table_in - Y else wset table_in \<inter> Y);
          tuple_in' = mapping_delete_set tuple_in in_del;
          tuple_since' = mfilter_keys pos Y tuple_since in
-         (t, gc, msk, data_prev, data_in, isub in_del table_in, Mapping.empty, tuple_in',
+         (t, gc, msk, data_prev, data_in, wsub in_del table_in, Mapping.empty, tuple_in',
           Mapping.empty, tuple_since'))
       else
         (let (idx_in', table_in', tuple_in') = igjoin_idx pos Y idx_in (table_in, tuple_in);
@@ -294,7 +359,7 @@ lemma iejoin_msaux_code[code]:
 subsection \<open>Until for closed left operands\<close>
 
 type_synonym iuwaux = "ts queue \<times> uw_entry queue \<times> uw_entry queue \<times> nat \<times> bool \<times> icntset \<times>
-  event_data itab list"
+  itable list"
 
 definition iuw_abs :: "iuwaux \<Rightarrow> uwaux" where
   "iuw_abs aux = (case aux of (nts, win, rest, len, bend, cc, dn) \<Rightarrow>
@@ -302,7 +367,7 @@ definition iuw_abs :: "iuwaux \<Rightarrow> uwaux" where
 
 definition iuw_emb :: "uwaux \<Rightarrow> iuwaux" where
   "iuw_emb aux = (case aux of (nts, win, rest, len, bend, cc, dn) \<Rightarrow>
-     (nts, win, rest, len, bend, (fst cc, itab (snd cc)), map itab dn))"
+     (nts, win, rest, len, bend, (fst cc, wtab (snd cc)), map itab dn))"
 
 lemma iuw_abs_tuple[simp]:
   "iuw_abs (nts, win, rest, len, bend, cc, dn) = (nts, win, rest, len, bend, icnt_abs cc, map iset dn)"
@@ -339,9 +404,9 @@ definition iuw_step :: "args \<Rightarrow> ts \<Rightarrow> iuwaux \<Rightarrow>
            (let win'' = tl_queue win';
                 cc' = icnt_del (fst (snd e)) cc;
                 bend' = (if Queue.is_empty win'' then True else bend)
-            in (tl_queue nts, win'', rest, len - 1, bend', cc', snd cc # dn)))))"
+            in (tl_queue nts, win'', rest, len - 1, bend', cc', wit (snd cc) # dn)))))"
 
-lemma snd_icnt_abs[simp]: "snd (icnt_abs cc) = iset (snd cc)"
+lemma snd_icnt_abs[simp]: "snd (icnt_abs cc) = wset (snd cc)"
   by (simp add: icnt_abs_def)
 
 function iuw_shift :: "args \<Rightarrow> ts \<Rightarrow> iuwaux \<Rightarrow> iuwaux" where
@@ -365,21 +430,19 @@ definition iuw_add_new :: "args \<Rightarrow> event_data table \<Rightarrow> eve
        (let b = (if args_pos args then \<not> Set.is_empty rel1 else Set.is_empty rel1)
         in (append_queue nt nts, win, append_queue (nt, rel2, b) rest, len + 1, bend, cc, dn)))"
 
-definition iuw_eval :: "args \<Rightarrow> ts \<Rightarrow> iuwaux \<Rightarrow> event_data itab list \<times> iuwaux" where
+definition iuw_eval :: "args \<Rightarrow> ts \<Rightarrow> iuwaux \<Rightarrow> itable list \<times> iuwaux" where
   "iuw_eval args nt aux =
      (case iuw_shift args nt aux of (nts, win, rest, len, bend, cc, dn) \<Rightarrow>
        (rev dn, (nts, win, rest, len, bend, cc, [])))"
 
-definition iuw_ensure :: "bool list list \<Rightarrow> iuwaux \<Rightarrow> iuwaux" where
-  "iuw_ensure msks aux = (case aux of (nts, win, rest, len, bend, cc, dn) \<Rightarrow>
-     (nts, win, rest, len, bend, (fst cc, iensure msks (snd cc)), dn))"
-
-lemma iuw_abs_ensure[simp]: "iuw_abs (iuw_ensure msks aux) = iuw_abs aux"
-  by (simp add: iuw_abs_def iuw_ensure_def icnt_abs_def split: prod.splits)
+definition iuw_tune :: "ireq list \<Rightarrow> iuwaux \<Rightarrow> iuwaux" where
+  "iuw_tune rq aux = (case aux of (nts, win, rest, len, bend, (c, s), dn) \<Rightarrow>
+     (nts, win, rest, len, bend, (c, wtune rq s), dn))"
 
 subsection \<open>Dispatched Since structures\<close>
 
-text \<open>Only the windows embedded with some masks keep indices (@{text iudsx_emb}).\<close>
+text \<open>Only a window whose consumer asks for some index is embedded as one that can keep indices
+  (@{text iudsx_emb}).\<close>
 
 datatype iudsaux_x = IUDSX_u udsaux_x | IUDSX_win iswaux | IUDSX_gen iemsaux
 
@@ -388,10 +451,10 @@ fun riu :: "iudsaux_x \<Rightarrow> udsaux_x" where
 | "riu (IUDSX_win w) = UDSX_win (isw_abs w)"
 | "riu (IUDSX_gen g) = UDSX_gen (ims_abs g)"
 
-definition iudsx_emb :: "bool list list \<Rightarrow> udsaux_x \<Rightarrow> iudsaux_x" where
-  "iudsx_emb msks d = (if msks = [] then IUDSX_u d else (case d of
-       UDSX_win w \<Rightarrow> IUDSX_win (isw_ensure msks (isw_emb w))
-     | UDSX_gen g \<Rightarrow> IUDSX_gen (iems_ensure msks (ims_emb g))
+definition iudsx_emb :: "ireq list \<Rightarrow> udsaux_x \<Rightarrow> iudsaux_x" where
+  "iudsx_emb rq d = (if rq = [] then IUDSX_u d else (case d of
+       UDSX_win w \<Rightarrow> IUDSX_win (isw_emb w)
+     | UDSX_gen g \<Rightarrow> IUDSX_gen (ims_emb g)
      | _ \<Rightarrow> IUDSX_u d))"
 
 fun iudsx_add_new_ts :: "args \<Rightarrow> ts \<Rightarrow> iudsaux_x \<Rightarrow> iudsaux_x" where
@@ -409,15 +472,15 @@ fun iudsx_add_new_table :: "args \<Rightarrow> utable \<Rightarrow> iudsaux_x \<
 | "iudsx_add_new_table args X (IUDSX_win w) = IUDSX_win (isw_add_new_table args X w)"
 | "iudsx_add_new_table args X (IUDSX_gen g) = IUDSX_gen (ieadd_new_table_lz args X g)"
 
-fun iudsx_result :: "args \<Rightarrow> iudsaux_x \<Rightarrow> event_data itab" where
+fun iudsx_result :: "args \<Rightarrow> iudsaux_x \<Rightarrow> itable" where
   "iudsx_result args (IUDSX_u d) = itab (udsx_result args d)"
 | "iudsx_result args (IUDSX_win w) = isw_result w"
 | "iudsx_result args (IUDSX_gen g) = ieresult_msaux g"
 
-fun iudsx_ensure :: "bool list list \<Rightarrow> iudsaux_x \<Rightarrow> iudsaux_x" where
-  "iudsx_ensure msks (IUDSX_win w) = IUDSX_win (isw_ensure msks w)"
-| "iudsx_ensure msks (IUDSX_gen g) = IUDSX_gen (iems_ensure msks g)"
-| "iudsx_ensure msks d = d"
+fun iudsx_tune :: "ireq list \<Rightarrow> iudsaux_x \<Rightarrow> iudsaux_x" where
+  "iudsx_tune rq (IUDSX_win w) = IUDSX_win (isw_tune rq w)"
+| "iudsx_tune rq (IUDSX_gen g) = IUDSX_gen (iems_tune rq g)"
+| "iudsx_tune rq (IUDSX_u d) = IUDSX_u d"
 
 subsection \<open>Dispatched Until structures\<close>
 
@@ -427,34 +490,33 @@ fun riud :: "iuduaux_x \<Rightarrow> uduaux_x" where
   "riud (IUDUX_u d) = d"
 | "riud (IUDUX_win w) = UDUX_win (iuw_abs w)"
 
-definition iudux_emb :: "bool list list \<Rightarrow> uduaux_x \<Rightarrow> iuduaux_x" where
-  "iudux_emb msks d = (if msks = [] then IUDUX_u d else (case d of
-       UDUX_win w \<Rightarrow> IUDUX_win (iuw_ensure msks (iuw_emb w))
+definition iudux_emb :: "ireq list \<Rightarrow> uduaux_x \<Rightarrow> iuduaux_x" where
+  "iudux_emb rq d = (if rq = [] then IUDUX_u d else (case d of
+       UDUX_win w \<Rightarrow> IUDUX_win (iuw_emb w)
      | _ \<Rightarrow> IUDUX_u d))"
 
-lemma riud_iudux_emb[simp]: "riud (iudux_emb msks d) = d"
+lemma riud_iudux_emb[simp]: "riud (iudux_emb rq d) = d"
   by (cases d) (simp_all add: iudux_emb_def)
 
 fun iudux_add_new :: "args \<Rightarrow> bool list \<Rightarrow> utable \<Rightarrow> utable \<Rightarrow> ts \<Rightarrow> iuduaux_x \<Rightarrow> iuduaux_x" where
   "iudux_add_new args msk rel1 rel2 nt (IUDUX_u d) = IUDUX_u (udux_add_new args msk rel1 rel2 nt d)"
 | "iudux_add_new args msk rel1 rel2 nt (IUDUX_win w) = IUDUX_win (iuw_add_new args rel1 rel2 nt w)"
 
-fun iudux_eval :: "args \<Rightarrow> ts \<Rightarrow> iuduaux_x \<Rightarrow> event_data itab list \<times> iuduaux_x" where
+fun iudux_eval :: "args \<Rightarrow> ts \<Rightarrow> iuduaux_x \<Rightarrow> itable list \<times> iuduaux_x" where
   "iudux_eval args nt (IUDUX_u d) = (let (zs, d') = udux_eval args nt d in (map itab zs, IUDUX_u d'))"
 | "iudux_eval args nt (IUDUX_win w) = (let (zs, w') = iuw_eval args nt w in (zs, IUDUX_win w'))"
 
-fun iudux_ensure :: "bool list list \<Rightarrow> iuduaux_x \<Rightarrow> iuduaux_x" where
-  "iudux_ensure msks (IUDUX_win w) = IUDUX_win (iuw_ensure msks w)"
-| "iudux_ensure msks d = d"
-
-lemma riud_ensure[simp]: "riud (iudux_ensure msks d) = riud d"
-  by (induct msks d rule: iudux_ensure.induct) simp_all
+fun iudux_tune :: "ireq list \<Rightarrow> iuduaux_x \<Rightarrow> iuduaux_x" where
+  "iudux_tune rq (IUDUX_win w) = IUDUX_win (iuw_tune rq w)"
+| "iudux_tune rq (IUDUX_u d) = IUDUX_u d"
 
 subsection \<open>Traversal of the Since buffer\<close>
 
-fun iuedsx_eval_since :: "args \<Rightarrow> event_data itab list \<Rightarrow> uebuf2S \<Rightarrow> iudsaux_x \<Rightarrow>
-    event_data itab list \<times> uebuf2S \<times> iudsaux_x" where
-  "iuedsx_eval_since args rs (xs, ys, ts, skew) aux =
+text \<open>The indices are chosen once per time point, after its table is added.\<close>
+
+fun iuedsx_eval_since :: "ireq list \<Rightarrow> args \<Rightarrow> itable list \<Rightarrow> uebuf2S \<Rightarrow> iudsaux_x \<Rightarrow>
+    itable list \<times> uebuf2S \<times> iudsaux_x" where
+  "iuedsx_eval_since rq args rs (xs, ys, ts, skew) aux =
     (case mbuf_t_cases ys of (None, ys') \<Rightarrow>
       (case mbuf_t_cases xs of (Some x, xs') \<Rightarrow>
         (case mbuf_t_cases ts of (Some t, ts') \<Rightarrow>
@@ -465,12 +527,13 @@ fun iuedsx_eval_since :: "args \<Rightarrow> event_data itab list \<Rightarrow> 
         | (None, ts') \<Rightarrow> (rev rs, ((mbuf_t_Cons x xs'), mbuf_t_empty, mbuf_t_empty, skew), aux))
       | (None, xs') \<Rightarrow> (rev rs, (mbuf_t_empty, mbuf_t_empty, ts, skew), aux))
     | (Some y, ys') \<Rightarrow>
-      if skew then iuedsx_eval_since args rs (xs, ys', ts, False) (iudsx_add_new_table args y aux)
+      if skew then iuedsx_eval_since rq args rs (xs, ys', ts, False) (iudsx_tune rq (iudsx_add_new_table args y aux))
       else
       (case mbuf_t_cases xs of (Some x1, xs1) \<Rightarrow>
         (case mbuf_t_cases ts of (Some t1, ts1) \<Rightarrow>
-          (let aux1 = iudsx_add_new_table args y (iudsx_join args x1 (iudsx_add_new_ts args t1 aux))
-           in iuedsx_eval_since args (iudsx_result args aux1 # rs) (xs1, ys', ts1, False) aux1)
+          (let aux1 = iudsx_tune rq
+                 (iudsx_add_new_table args y (iudsx_join args x1 (iudsx_add_new_ts args t1 aux)))
+           in iuedsx_eval_since rq args (iudsx_result args aux1 # rs) (xs1, ys', ts1, False) aux1)
         | (None, ts1) \<Rightarrow> (rev rs, ((mbuf_t_Cons x1 xs1), (mbuf_t_Cons y ys'), ts1, skew), aux))
       | (None, xs1) \<Rightarrow> (rev rs, (mbuf_t_empty, (mbuf_t_Cons y ys'), ts, skew), aux)))"
 

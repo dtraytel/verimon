@@ -1,0 +1,1 @@
+LET r(x,y) = ONCE[0,99] A(x,y) IN (r(x,y) AND B(x,z)) OR (r(x,y) AND B(y,z))

@@ -69,7 +69,7 @@ lemma isw_abs_add_new_table:
   by (simp add: isw_abs_def isw_add_new_table_def sw_add_new_table_def icnt_abs_add split: prod.splits)
 
 lemma iset_isw_result: "iset (isw_result aux) = sw_result args (isw_abs aux)"
-  by (simp add: isw_abs_def isw_result_def sw_result_def icnt_abs_def split: prod.splits)
+  by (simp add: isw_abs_def isw_result_def sw_result_def icnt_abs_def wset_def split: prod.splits)
 
 subsection \<open>Since of a general left operand\<close>
 
@@ -114,10 +114,7 @@ lemma ims_abs_gc_join_lz: "ims_abs (iegc_join_lz args Y a) = egc_join_lz args Y 
   by (simp add: iegc_join_lz_def egc_join_lz_def ims_abs_join ims_abs_gc_join)
 
 lemma iset_ieresult: "iset (ieresult_msaux a) = eresult_msaux args (ims_abs a)"
-  by (cases a rule: iemsaux_cases) simp
-
-lemma ims_abs_ensure[simp]: "ims_abs (iems_ensure msks a) = ims_abs a"
-  by (cases a rule: iemsaux_cases) simp
+  by (cases a rule: iemsaux_cases) (simp add: wset_def)
 
 subsection \<open>Until of a closed left operand\<close>
 
@@ -141,7 +138,8 @@ proof -
     by (simp add: iuw_extend_abs x)
   obtain eo w' where h: "safe_hd win1 = (eo, w')" by (cases "safe_hd win1")
   show ?thesis
-    by (cases eo) (simp_all add: a x u h iuw_abs_def iuw_step_def uw_step_def Let_def icnt_abs_del)
+    by (cases eo) (simp_all add: a x u h iuw_abs_def iuw_step_def uw_step_def Let_def icnt_abs_del
+        wset_def[symmetric])
 qed
 
 lemma iuw_abs_shift: "iuw_abs (iuw_shift args nt aux) = uw_shift args nt (iuw_abs aux)"
@@ -183,7 +181,7 @@ lemma iuw_eval_abs: "iuw_eval args nt aux = (zs, aux') \<Longrightarrow>
 
 subsection \<open>Dispatched structures\<close>
 
-lemma riu_iudsx_emb[simp]: "riu (iudsx_emb msks d) = d"
+lemma riu_iudsx_emb[simp]: "riu (iudsx_emb rq d) = d"
   by (cases d) (simp_all add: iudsx_emb_def)
 
 lemma riu_add_new_ts[simp]: "riu (iudsx_add_new_ts args nt d) = udsx_add_new_ts args nt (riu d)"
@@ -198,8 +196,20 @@ lemma riu_add_new_table[simp]: "riu (iudsx_add_new_table args X d) = udsx_add_ne
 lemma iset_iudsx_result[simp]: "iset (iudsx_result args d) = udsx_result args (riu d)"
   by (cases d) (simp_all add: iset_isw_result iset_ieresult)
 
-lemma riu_ensure[simp]: "riu (iudsx_ensure msks d) = riu d"
-  by (induct msks d rule: iudsx_ensure.induct) simp_all
+lemma isw_abs_tune: "isw_abs (isw_tune rq a) = isw_abs a"
+  by (simp add: isw_abs_def isw_tune_def icnt_abs_def split: prod.splits)
+
+lemma ims_abs_tune: "ims_abs (iems_tune rq a) = ims_abs a"
+  by (cases a rule: iemsaux_cases) simp
+
+lemma iuw_abs_tune: "iuw_abs (iuw_tune rq a) = iuw_abs a"
+  by (simp add: iuw_abs_def iuw_tune_def icnt_abs_def split: prod.splits)
+
+lemma riu_tune[simp]: "riu (iudsx_tune rq d) = riu d"
+  by (cases d) (simp_all add: isw_abs_tune ims_abs_tune)
+
+lemma riud_tune[simp]: "riud (iudux_tune rq d) = riud d"
+  by (cases d) (simp_all add: iuw_abs_tune)
 
 lemma riud_add_new: "udux_add_new args msk rel1 rel2 nt (riud d) = riud (iudux_add_new args msk rel1 rel2 nt d)"
   by (cases d) (simp_all add: iuw_abs_add_new)
@@ -214,14 +224,14 @@ qed (simp add: comp_def split: prod.splits)
 
 lemma iuedsx_eval_since_abs:
   "uedsx_eval_since args (map iset rs) buf (riu aux) =
-     (case iuedsx_eval_since args rs buf aux of (zs, b, a) \<Rightarrow> (map iset zs, b, riu a))"
-proof (induct args rs buf aux rule: iuedsx_eval_since.induct)
-  case (1 args rs xs ys ts skew aux)
+     (case iuedsx_eval_since rq args rs buf aux of (zs, b, a) \<Rightarrow> (map iset zs, b, riu a))"
+proof (induct rq args rs buf aux rule: iuedsx_eval_since.induct)
+  case (1 rq args rs xs ys ts skew aux)
   obtain y ys' where y: "mbuf_t_cases ys = (y, ys')" by (cases "mbuf_t_cases ys")
   obtain x xs' where x: "mbuf_t_cases xs = (x, xs')" by (cases "mbuf_t_cases xs")
   obtain t ts' where t: "mbuf_t_cases ts = (t, ts')" by (cases "mbuf_t_cases ts")
   note simps = uedsx_eval_since.simps[of args _ xs ys ts skew]
-    iuedsx_eval_since.simps[of args _ xs ys ts skew]
+    iuedsx_eval_since.simps[of rq args _ xs ys ts skew]
   show ?case
   proof (cases y)
     case None
@@ -234,7 +244,7 @@ proof (induct args rs buf aux rule: iuedsx_eval_since.induct)
       case True
       have IH: "uedsx_eval_since args (map iset rs) (xs, ys', ts, False)
           (udsx_add_new_table args y1 (riu aux)) =
-        (case iuedsx_eval_since args rs (xs, ys', ts, False) (iudsx_add_new_table args y1 aux) of
+        (case iuedsx_eval_since rq args rs (xs, ys', ts, False) (iudsx_tune rq (iudsx_add_new_table args y1 aux)) of
           (zs, b, a) \<Rightarrow> (map iset zs, b, riu a))"
         using 1(1)[OF y[symmetric] Y True] by simp
       show ?thesis
@@ -253,10 +263,11 @@ proof (induct args rs buf aux rule: iuedsx_eval_since.induct)
           then show ?thesis unfolding simps using x y t Y X False by (simp add: rev_map)
         next
           case T: (Some t1)
-          let ?a = "iudsx_add_new_table args y1 (iudsx_join args x1 (iudsx_add_new_ts args t1 aux))"
+          let ?a = "iudsx_tune rq
+            (iudsx_add_new_table args y1 (iudsx_join args x1 (iudsx_add_new_ts args t1 aux)))"
           have IH: "uedsx_eval_since args (map iset (iudsx_result args ?a # rs)) (xs', ys', ts', False)
               (riu ?a) =
-            (case iuedsx_eval_since args (iudsx_result args ?a # rs) (xs', ys', ts', False) ?a of
+            (case iuedsx_eval_since rq args (iudsx_result args ?a # rs) (xs', ys', ts', False) ?a of
               (zs, b, a) \<Rightarrow> (map iset zs, b, riu a))"
             by (rule 1(2)[OF y[symmetric] Y False x[symmetric] X t[symmetric] T refl])
           show ?thesis

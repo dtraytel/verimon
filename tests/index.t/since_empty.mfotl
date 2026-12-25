@@ -1,0 +1,1 @@
+((NOT C(1)) SINCE[0,99] A(x,y)) AND B(y,z)

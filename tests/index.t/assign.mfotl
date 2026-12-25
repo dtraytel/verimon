@@ -1,0 +1,1 @@
+LET r(x,y) = ONCE[0,99] A(x,y) IN EXISTS w. r(x,y) AND w = x + 1 AND B(w,z)

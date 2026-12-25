@@ -82,194 +82,6 @@ proof -
     using that[OF _ _ verimon_log_axioms init refl] by (simp add: monitored_def last_ts_def P R C Ls ch fin)
 qed
 
-subsection \<open>The log monitor meets the specification\<close>
-
-text \<open>What the outputs say: nothing if they contain an error, and otherwise their verdicts, which
-  @{const verdict_spec} prescribes for a prefix.\<close>
-
-definition vresult :: "vout list \<Rightarrow> (nat \<times> nat \<times> event_data tuple) set option" where
-  "vresult outs = (if has_verror outs then None else Some (flatten_verdicts (vverdicts outs)))"
-
-lemma keep_spec_map_formula[simp]: "keep_spec filt (Formula.formula.map_formula g \<phi>) = keep_spec filt \<phi>"
-  by (simp add: keep_spec_def fun_eq_iff)
-
-context verimon_log
-begin
-
-context
-  fixes bt :: bool and ix :: ipolicy and mw :: bool and filt :: bool and pf :: "bytes \<Rightarrow> double option"
-    and cf :: vconf and z :: vstate
-  assumes init: "vinit bt ix mw rw filt S pf \<phi> = Inr (cf, z)"
-begin
-
-lemma vrun_result:
-  "vresult (vrun cf fin z ss) = map_option (verdict_spec S typed_\<phi>)
-     (log_prefix (keep_spec filt typed_\<phi> S) (sf pf) S fin (concat (map Rep_bytes ss)))"
-  using vrun_filtered[OF init, where fin = fin and ss = ss]
-  by (cases "log_prefix (keep_spec filt \<phi> S) (sf pf) S fin (concat (map Rep_bytes ss))")
-    (auto simp: vresult_def)
-
-lemma vfeed_chunks_result:
-  "vresult (fst (vfeed_chunks cf ss z)) = map_option (verdict_spec S typed_\<phi>)
-     (stream_prefix (keep_spec filt typed_\<phi> S) (sf pf) S (concat (map Rep_bytes ss)))"
-  using vfeed_chunks_online[OF init, where ss = ss, folded stream_prefix_def]
-  by (cases "stream_prefix (keep_spec filt \<phi> S) (sf pf) S (concat (map Rep_bytes ss))")
-    (auto simp: vresult_def)
-
-text \<open>The verdicts do not depend on the events that the parser skips.\<close>
-
-lemma vrun_result_log:
-  assumes "log_prefix (\<lambda>_. True) (sf pf) S fin (concat (map Rep_bytes ss)) = Some \<pi>"
-  shows "vresult (vrun cf fin z ss) = Some (verdict_spec S typed_\<phi> \<pi>)"
-  using vrun_log[OF init assms] by (simp add: vresult_def)
-
-text \<open>The outputs of a chunk and of the end of the log, after the chunks @{text ss}.\<close>
-
-lemma vfeed_chunk_result:
-  assumes p: "stream_prefix (keep_spec filt typed_\<phi> S) (sf pf) S (concat (map Rep_bytes ss)) = Some \<pi>"
-    and p': "stream_prefix (keep_spec filt typed_\<phi> S) (sf pf) S (concat (map Rep_bytes (ss @ [c]))) = Some \<pi>'"
-  shows "vresult (fst (vfeed_chunk cf c (snd (vfeed_chunks cf ss z)))) =
-    Some (verdict_spec S typed_\<phi> \<pi>' - verdict_spec S typed_\<phi> \<pi>)"
-proof -
-  obtain outs z' where v: "vfeed_chunks cf ss z = (outs, z')"
-    by (cases "vfeed_chunks cf ss z")
-  obtain outs1 z1 where s: "vfeed_chunk cf c z' = (outs1, z1)"
-    by (cases "vfeed_chunk cf c z'")
-  have p0: "stream_prefix (keep_spec filt \<phi> S) (sf pf) S ([] @ concat (map Rep_bytes ss)) = Some \<pi>"
-    using p by simp
-  have p1: "stream_prefix (keep_spec filt \<phi> S) (sf pf) S (concat (map Rep_bytes ss) @ Rep_bytes c) = Some \<pi>'"
-    using p' by simp
-  note wf = vfeed_chunks_online_step[OF wf_vstate_vinit[OF init] v p0, THEN conjunct2, THEN conjunct2,
-    THEN conjunct1, simplified]
-  show ?thesis
-    using vfeed_chunk_online(2)[OF wf s p1] by (simp add: v s vresult_def)
-qed
-
-lemma vfinish_result:
-  assumes p: "stream_prefix (keep_spec filt typed_\<phi> S) (sf pf) S (concat (map Rep_bytes ss)) = Some \<pi>"
-    and p': "log_prefix (keep_spec filt typed_\<phi> S) (sf pf) S fin (concat (map Rep_bytes ss)) = Some \<pi>'"
-  shows "vresult (vfinish cf fin (snd (vfeed_chunks cf ss z))) =
-    Some (verdict_spec S typed_\<phi> \<pi>' - verdict_spec S typed_\<phi> \<pi>)"
-proof -
-  obtain outs z' where v: "vfeed_chunks cf ss z = (outs, z')"
-    by (cases "vfeed_chunks cf ss z")
-  have p0: "stream_prefix (keep_spec filt \<phi> S) (sf pf) S ([] @ concat (map Rep_bytes ss)) = Some \<pi>"
-    using p by simp
-  have p1: "log_prefix (keep_spec filt \<phi> S) (sf pf) S fin (concat (map Rep_bytes ss)) = Some \<pi>'"
-    using p' by simp
-  note wf = vfeed_chunks_online_step[OF wf_vstate_vinit[OF init] v p0, THEN conjunct2, THEN conjunct2,
-    THEN conjunct1, simplified]
-  show ?thesis
-    using vfinish_online(2)[OF wf p1] by (simp add: v vresult_def)
-qed
-
-end
-
-end
-
-subsection \<open>End-to-end correctness\<close>
-
-text \<open>If the program starts the monitor, the two files denote a signature and a formula, and the
-  outputs on a log are those that the formula prescribes for the prefix that the log denotes: an
-  error iff the log denotes no prefix, and otherwise exactly the verdicts of @{const verdict_spec}.
-  The log is read without the events that the monitor skips (@{const keep_spec}).\<close>
-
-theorem verimon_correct:
-  assumes "cli_start prog args pf ftext stext = Run msg conf cf z fin n L"
-  obtains \<phi> where "monitored conf pf ftext stext = Some (L, \<phi>)"
-    and "\<And>ss. vresult (vrun cf fin z ss) = map_option (verdict_spec L \<phi>)
-      (log_prefix (keep_spec (c_filter conf) \<phi> L) (sf pf) L fin (concat (map Rep_bytes ss)))"
-proof -
-  obtain \<phi>0 \<phi> where mon: "monitored conf pf ftext stext = Some (L, \<phi>)"
-    and vl: "verimon_log (c_rw conf) L \<phi>0"
-    and init: "vinit (\<not> c_verbose conf) (c_index conf) (c_mw conf) (c_rw conf) (c_filter conf) L pf \<phi>0 = Inr (cf, z)"
-    and \<phi>: "\<phi> = Formula.formula.map_formula (convert_tysym \<circ> verimon_prepare.check_subst (lsig_tsig L) \<phi>0) \<phi>0"
-    using cli_start_vinit[OF assms] .
-  show thesis
-    using that[OF mon] verimon_log.vrun_result[OF vl init, folded \<phi>] by blast
-qed
-
-text \<open>Whatever the log, the time points of the verdicts output strictly increase: each time point
-  is output at most once, in order.\<close>
-
-theorem verimon_increasing: "sorted_wrt (<) (map fst (vverdicts (vrun cf fin z ss)))"
-  by (rule vrun_increasing)
-
-text \<open>The skipped events do not matter: if the whole log denotes a prefix, the verdicts are those
-  of that prefix.\<close>
-
-corollary verimon_correct_log:
-  assumes "cli_start prog args pf ftext stext = Run msg conf cf z fin n L"
-    and "monitored conf pf ftext stext = Some (L, \<phi>)"
-    and "log_prefix (\<lambda>_. True) (sf pf) L fin (concat (map Rep_bytes ss)) = Some \<pi>"
-  shows "vresult (vrun cf fin z ss) = Some (verdict_spec L \<phi> \<pi>)"
-proof -
-  obtain \<phi>0 \<phi>' where mon: "monitored conf pf ftext stext = Some (L, \<phi>')"
-    and vl: "verimon_log (c_rw conf) L \<phi>0"
-    and init: "vinit (\<not> c_verbose conf) (c_index conf) (c_mw conf) (c_rw conf) (c_filter conf) L pf \<phi>0 = Inr (cf, z)"
-    and \<phi>': "\<phi>' = Formula.formula.map_formula (convert_tysym \<circ> verimon_prepare.check_subst (lsig_tsig L) \<phi>0) \<phi>0"
-    using cli_start_vinit[OF assms(1)] .
-  show ?thesis
-    using verimon_log.vrun_result_log[OF vl init assms(3), folded \<phi>'] mon assms(2) by simp
-qed
-
-subsection \<open>Online correctness\<close>
-
-text \<open>The same after each chunk, for the prefix that the bytes read so far denote.\<close>
-
-theorem verimon_correct_online:
-  assumes "cli_start prog args pf ftext stext = Run msg conf cf z fin n L"
-  obtains \<phi> where "monitored conf pf ftext stext = Some (L, \<phi>)"
-    and "\<And>ss. vresult (fst (vfeed_chunks cf ss z)) = map_option (verdict_spec L \<phi>)
-      (stream_prefix (keep_spec (c_filter conf) \<phi> L) (sf pf) L (concat (map Rep_bytes ss)))"
-proof -
-  obtain \<phi>0 \<phi> where mon: "monitored conf pf ftext stext = Some (L, \<phi>)"
-    and vl: "verimon_log (c_rw conf) L \<phi>0"
-    and init: "vinit (\<not> c_verbose conf) (c_index conf) (c_mw conf) (c_rw conf) (c_filter conf) L pf \<phi>0 = Inr (cf, z)"
-    and \<phi>: "\<phi> = Formula.formula.map_formula (convert_tysym \<circ> verimon_prepare.check_subst (lsig_tsig L) \<phi>0) \<phi>0"
-    using cli_start_vinit[OF assms] .
-  show thesis
-    using that[OF mon] verimon_log.vfeed_chunks_result[OF vl init, folded \<phi>] by blast
-qed
-
-text \<open>Each verdict is output once, as soon as the bytes that determine it have been read: a chunk
-  outputs the verdicts that it adds to those of the prefix read before, and so does the end of the
-  log.\<close>
-
-corollary verimon_correct_chunk:
-  assumes "cli_start prog args pf ftext stext = Run msg conf cf z fin n L"
-    and "monitored conf pf ftext stext = Some (L, \<phi>)"
-    and "stream_prefix (keep_spec (c_filter conf) \<phi> L) (sf pf) L (concat (map Rep_bytes ss)) = Some \<pi>"
-    and "stream_prefix (keep_spec (c_filter conf) \<phi> L) (sf pf) L (concat (map Rep_bytes (ss @ [c]))) = Some \<pi>'"
-  shows "vresult (fst (vfeed_chunk cf c (snd (vfeed_chunks cf ss z)))) =
-    Some (verdict_spec L \<phi> \<pi>' - verdict_spec L \<phi> \<pi>)"
-proof -
-  obtain \<phi>0 \<phi>' where mon: "monitored conf pf ftext stext = Some (L, \<phi>')"
-    and vl: "verimon_log (c_rw conf) L \<phi>0"
-    and init: "vinit (\<not> c_verbose conf) (c_index conf) (c_mw conf) (c_rw conf) (c_filter conf) L pf \<phi>0 = Inr (cf, z)"
-    and \<phi>': "\<phi>' = Formula.formula.map_formula (convert_tysym \<circ> verimon_prepare.check_subst (lsig_tsig L) \<phi>0) \<phi>0"
-    using cli_start_vinit[OF assms(1)] .
-  show ?thesis
-    using verimon_log.vfeed_chunk_result[OF vl init, folded \<phi>'] mon assms(2-4) by simp
-qed
-
-corollary verimon_correct_end:
-  assumes "cli_start prog args pf ftext stext = Run msg conf cf z fin n L"
-    and "monitored conf pf ftext stext = Some (L, \<phi>)"
-    and "stream_prefix (keep_spec (c_filter conf) \<phi> L) (sf pf) L (concat (map Rep_bytes ss)) = Some \<pi>"
-    and "log_prefix (keep_spec (c_filter conf) \<phi> L) (sf pf) L fin (concat (map Rep_bytes ss)) = Some \<pi>'"
-  shows "vresult (vfinish cf fin (snd (vfeed_chunks cf ss z))) =
-    Some (verdict_spec L \<phi> \<pi>' - verdict_spec L \<phi> \<pi>)"
-proof -
-  obtain \<phi>0 \<phi>' where mon: "monitored conf pf ftext stext = Some (L, \<phi>')"
-    and vl: "verimon_log (c_rw conf) L \<phi>0"
-    and init: "vinit (\<not> c_verbose conf) (c_index conf) (c_mw conf) (c_rw conf) (c_filter conf) L pf \<phi>0 = Inr (cf, z)"
-    and \<phi>': "\<phi>' = Formula.formula.map_formula (convert_tysym \<circ> verimon_prepare.check_subst (lsig_tsig L) \<phi>0) \<phi>0"
-    using cli_start_vinit[OF assms(1)] .
-  show ?thesis
-    using verimon_log.vfinish_result[OF vl init, folded \<phi>'] mon assms(2-4) by simp
-qed
-
 section \<open>Main results\<close>
 
 text \<open>As for the kernel, the statements are about the specification of the verdicts,
@@ -359,6 +171,14 @@ proof -
 qed
 
 subsection \<open>Runs of the program\<close>
+
+text \<open>What the outputs say: nothing if they contain an error, and otherwise their verdicts.\<close>
+
+definition vresult :: "vout list \<Rightarrow> (nat \<times> nat \<times> event_data tuple) set option" where
+  "vresult outs = (if has_verror outs then None else Some (flatten_verdicts (vverdicts outs)))"
+
+lemma keep_spec_map_formula[simp]: "keep_spec filt (Formula.formula.map_formula g \<phi>) = keep_spec filt \<phi>"
+  by (simp add: keep_spec_def fun_eq_iff)
 
 text \<open>The state @{text z} of a monitor started on @{text L} and @{text \<phi>} with the configuration
   @{text cf} represents the bytes @{text s}, which denote the prefix @{text \<pi>}.\<close>
@@ -530,6 +350,12 @@ corollary verimon_whole_log:
   shows "vresult (vrun cf fin z cs) = map_option (verdict_spec L \<phi>)
       (whole_prefix conf pf L \<phi> fin (concat (map Rep_bytes cs)))"
   using verimon_run[OF assms] by (simp add: verdict_spec_pnil)
+
+text \<open>Whatever the log, the time points of the verdicts output strictly increase: each time point
+  is output at most once, in order.\<close>
+
+theorem verimon_increasing: "sorted_wrt (<) (map fst (vverdicts (vrun cf fin z ss)))"
+  by (rule vrun_increasing)
 
 text \<open>The skipped events do not matter: if the whole log denotes a prefix, the verdicts are those
   of that prefix.\<close>

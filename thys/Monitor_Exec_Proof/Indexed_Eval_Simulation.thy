@@ -8,21 +8,109 @@ section \<open>Correctness of indexed evaluation\<close>
 
 subsection \<open>Forgetting the indices\<close>
 
-lemma eval_group_iset: "eval_group iset itab (\<lambda>p A B. ijoin p A True B) us ts =
-    eval_group (\<lambda>T. T) (\<lambda>T. T) (\<lambda>p A B. gbin_join p A True B) (map iset us) ts"
-proof (rule ext, goal_cases)
-  case (1 g)
-  have "iset (fold (\<lambda>ops A. itab (join_step (map (\<lambda>u p. ijoin p A True u) us) ts ops (iset A))) sts A) =
-      fold (\<lambda>ops A. join_step (map (\<lambda>u p. gbin_join p A True u) (map iset us)) ts ops A) sts (iset A)"
-    for sts A
-    by (induct sts arbitrary: A) (simp_all add: ijoin_eq comp_def)
-  then show ?case
-    by (auto simp: eval_group_def Let_def drop_map split: prod.split list.split)
+text \<open>A bucket of an index has the tuples of the one that a join step builds, but maybe in another
+  order.  A step then picks the same operand to extend a tuple, as this depends on the lengths only,
+  and collects the same set.\<close>
+
+definition same_tuples :: "event_data tuple list \<Rightarrow> event_data tuple list \<Rightarrow> bool" where
+  "same_tuples xs ys \<longleftrightarrow> set xs = set ys \<and> length xs = length ys"
+
+lemma ibuckets_key_index:
+  assumes "ibuckets B rk = Some h" "a \<in> set (csl A)"
+  shows "same_tuples (h (eproj lk a)) (bucket (key_index lk rk A (iset B)) (eproj lk a))"
+proof -
+  obtain m where fin: "finite (iset B)" and m: "iidx B rk = Some m" and h: "h = (\<lambda>k. csl (ebucket m k))"
+    using assms(1) by (auto simp: ibuckets_def split: if_splits)
+  let ?S = "{b \<in> iset B. eproj rk b = eproj lk a}"
+  let ?l = "bucket (key_index lk rk A (iset B)) (eproj lk a)"
+  have 1: "h (eproj lk a) = csl ?S" by (simp add: h iidx_eidx[OF m] ebucket_eidx)
+  have 2: "set (csl ?S) = ?S" using fin by (simp add: set_csl_ed)
+  have 3: "set ?l = ?S" "distinct ?l"
+    using fin by (auto simp: bucket_key_index[OF assms(2)] set_csl_ed distinct_csl_edl)
+  show ?thesis
+    using distinct_card[OF 3(2)] distinct_card[OF distinct_csl_edl[of ?S]]
+    by (simp only: same_tuples_def 1 2 3)
 qed
 
-lemma igmulti_join_eq: "igmulti_join ps ns us = gmulti_join ps ns (map iset us)"
-  by (simp add: igmulti_join_def gmulti_join_def multi_join_def Let_def eval_group_iset take_map
-      drop_map split: prod.split)
+lemma shorter_iff: "shorter xs ys \<longleftrightarrow> length xs \<le> length ys"
+  by (induct xs ys rule: shorter.induct) auto
+
+lemma shortest_same:
+  assumes "list_all2 (rel_prod same_tuples (=)) ys ys'" "rel_prod same_tuples (=) x x'"
+  shows "rel_prod same_tuples (=) (shortest ys x) (shortest ys' x')"
+  using assms
+  by (induct ys ys' arbitrary: x x' rule: list_all2_induct)
+    (auto simp: shorter_iff same_tuples_def rel_prod_conv split: prod.splits)
+
+definition same_extender where
+  "same_extender A = (\<lambda>(p :: mrg list, lk, h) (p', lk', h'). p = p' \<and> lk = lk' \<and>
+     (\<forall>a \<in> set (csl A). same_tuples (h (eproj lk a)) (h' (eproj lk a))))"
+
+lemma extend_tuple_same:
+  assumes "list_all2 (same_extender A) (e # es) (e' # es')" "a \<in> set (csl A)"
+  shows "extend_tuple ts ops e es a = extend_tuple ts ops e' es' a"
+proof (rule ext, goal_cases)
+  case (1 acc)
+  let ?c = "\<lambda>(p, lk, h). (h (eproj lk a), p :: mrg list)"
+  obtain bs p where sh: "shortest (map ?c es) (?c e) = (bs, p)" by fastforce
+  obtain bs' p' where sh': "shortest (map ?c es') (?c e') = (bs', p')" by fastforce
+  have "rel_prod same_tuples (=) (bs, p) (bs', p')"
+    unfolding sh[symmetric] sh'[symmetric] using assms by (intro shortest_same)
+      (auto simp: same_extender_def list_all2_map1 list_all2_map2 elim!: list_all2_mono)
+  then show ?case
+    by (simp add: extend_tuple_def sh sh' fold_insert_if same_tuples_def)
+qed
+
+lemma iset_operand: "iset (operand itab us i) = operand (\<lambda>T. T) (map iset us) i"
+  by (simp add: operand_def drop_map split: list.split)
+
+lemma extenders_same:
+  "list_all2 (same_extender A) (extenders iset itab ibuckets us ops A)
+    (set_extenders (map iset us) ops A)"
+proof (induct ops)
+  case (Cons e ops)
+  obtain i p msk where "e = (i, p, msk)" by (cases e)
+  then show ?case
+    using Cons ibuckets_key_index[of "operand itab us i"]
+    by (cases p) (auto simp: extenders_def same_extender_def Let_def iset_operand[symmetric] same_tuples_def split: option.split)
+qed (simp add: extenders_def)
+
+lemma iset_join_step: "iset (join_step iset itab ijoin ibuckets us (map iset us) ops A) =
+    set_step (map iset us) ops (iset A)"
+proof (cases ops)
+  case (Cons e ops')
+  obtain i p msk where e: "e = (i, p, msk)" by (cases e)
+  let ?E = "extenders iset itab ibuckets us ops (iset A)"
+  let ?E' = "set_extenders (map iset us) ops (iset A)"
+  have same: "fold (extend_tuple ts ops x xs) (csl (iset A)) {} = fold (extend_tuple ts ops x' xs') (csl (iset A)) {}"
+    if "?E = x # xs" "?E' = x' # xs'" for ts x xs x' xs'
+    using extenders_same[of "iset A" us ops] that by (intro fold_cong extend_tuple_same) auto
+  have "?E = [] \<longleftrightarrow> ?E' = []"
+    using extenders_same[of "iset A" us ops] by (auto dest: list_all2_lengthD)
+  then show ?thesis
+    using same by (cases ?E; cases ?E')
+      (simp_all add: join_step_def Cons e ijoin_eq iset_operand)
+qed (simp add: join_step_def)
+
+lemma iset_eval_group:
+  assumes "ts = map iset us"
+  shows "iset (eval_group iset itab ijoin ibuckets us ts g) = eval_tables ts g"
+proof -
+  have "iset (fold (join_step iset itab ijoin ibuckets us (map iset us)) sts A) =
+      fold (set_step (map iset us)) sts (iset A)" for sts A
+    by (induct sts arbitrary: A) (simp_all add: iset_join_step)
+  then show ?thesis by (simp add: assms eval_group_def Let_def iset_operand split: prod.split)
+qed
+
+lemma igmulti_join_eq: "iset (igmulti_join ps ns us) = gmulti_join ps ns (map iset us)"
+proof -
+  have neg: "iset (fold (\<lambda>(p, u) A. ijoin p A False u) (zip ps us) A) =
+      fold (\<lambda>(p, u) A. gbin_join p A False u) (zip ps (map iset us)) (iset A)" for ps us A
+    by (induct ps us arbitrary: A rule: list_induct2') (simp_all add: ijoin_eq)
+  show ?thesis
+    by (simp add: igmulti_join_def gmulti_join_def multi_join_def Let_def neg iset_eval_group take_map
+        drop_map comp_def split: prod.split)
+qed
 
 lemma lookup_dabs: "Mapping.lookup (dabs db) k = map_option (map iset) (Mapping.lookup db k)"
   by (simp add: dabs_def Mapping.lookup_map_values)
@@ -38,12 +126,15 @@ lemma map_values_dabs[simp]:
   "Mapping.map_values (\<lambda>_ _. []) (dabs db) = Mapping.map_values (\<lambda>_ _. []) db"
   by (rule mapping_eqI) (simp add: lookup_dabs Mapping.lookup_map_values option.map_comp comp_def)
 
+lemma dabs_map_values[simp]:
+  "dabs (Mapping.map_values (\<lambda>_ _. []) db) = Mapping.map_values (\<lambda>_ _. []) db"
+  by (rule mapping_eqI) (simp add: lookup_dabs Mapping.lookup_map_values option.map_comp comp_def)
+
 lemma size_iwrap_eabs: "size (eabs (unwrap w)) = size w"
   by (simp add: size_iwrap_def isize_eabs)
 
-lemma map_zip_inv:
-  "length Q = length L \<Longrightarrow> (\<And>q x. (q, x) \<in> set (zip Q L) \<Longrightarrow> g (f q x) = x) \<Longrightarrow>
-    map g (map (\<lambda>(q, x). f q x) (zip Q L)) = L"
+lemma map_zip_eq: "length Q = length L \<Longrightarrow> (\<And>q x. (q, x) \<in> set (zip Q L) \<Longrightarrow> f q x = x) \<Longrightarrow>
+    map (\<lambda>(q, x). f q x) (zip Q L) = L"
   by (induct Q L rule: list_induct2) auto
 
 lemma eabs_ipin[simp]: "eabs (ipin S \<phi>) = eabs \<phi>"
@@ -52,10 +143,10 @@ lemma eabs_ipin[simp]: "eabs (ipin S \<phi>) = eabs \<phi>"
 lemma eabs_eemb[simp]: "eabs (eemb ix rq \<phi>) = \<phi>"
 proof (induct ix rq \<phi> rule: eemb.induct)
   case (13 ix rq ps ns Ld dbuf)
-  have "map eabs (map (\<lambda>(q, \<phi>). eemb ix q \<phi>) (zip (eands_req ps (length Ld)) Ld)) = Ld"
-    by (rule map_zip_inv) (auto intro: 13)
-  then show ?case by simp
-qed (auto simp: comp_def intro!: map_idI)
+  have "map (\<lambda>(q, \<phi>). eabs (eemb ix q \<phi>)) (zip (ands_req ps ns rq (length Ld)) Ld) = Ld"
+    by (rule map_zip_eq) (auto intro: 13)
+  then show ?case by (simp add: comp_def case_prod_unfold)
+qed (auto simp: Let_def comp_def option.map_comp option.map_ident intro!: map_idI)
 
 subsection \<open>Buffers\<close>
 
@@ -63,8 +154,8 @@ lemma mbuf_t_cases_map: "mbuf_t_cases (mbuf_t_map f b) = map_prod (map_option f)
   by transfer (auto split: list.splits)
 
 lemma imebufn_take_ibn:
-  "imebufn_take g z buf = (z', buf') \<Longrightarrow> (\<forall>xs z. g xs z = f (map iset xs) z) \<Longrightarrow>
-     mebufn_take f z (ibn buf) = (z', ibn buf')"
+  "imebufn_take g z buf = (z', buf') \<Longrightarrow> (\<forall>xs z. h (g xs z) = f (map iset xs) (h z)) \<Longrightarrow>
+     mebufn_take f (h z) (ibn buf) = (h z', ibn buf')"
 proof (induction g z buf arbitrary: z' buf' rule: imebufn_take.induct)
   case (1 g z buf)
   have e: "ibn buf = [] \<longleftrightarrow> buf = []" "(\<exists>x \<in> set (ibn buf). mbuf_t_is_empty x) \<longleftrightarrow> (\<exists>x \<in> set buf. mbuf_t_is_empty x)"
@@ -78,7 +169,7 @@ proof (induction g z buf arbitrary: z' buf' rule: imebufn_take.induct)
       by (subst mebufn_take.simps) (simp add: imebufn_take.simps[of g z buf] del: mebufn_take.simps)
   next
     case False
-    have h: "map (the \<circ> fst \<circ> mbuf_t_cases) (ibn buf) = map iset (map (the \<circ> fst \<circ> mbuf_t_cases) buf)"
+    have hd: "map (the \<circ> fst \<circ> mbuf_t_cases) (ibn buf) = map iset (map (the \<circ> fst \<circ> mbuf_t_cases) buf)"
       unfolding ibn_def map_map
     proof (rule map_cong[OF refl])
       fix x
@@ -92,23 +183,23 @@ proof (induction g z buf arbitrary: z' buf' rule: imebufn_take.induct)
     have u: "imebufn_take g (g (map (the \<circ> fst \<circ> mbuf_t_cases) buf) z) (map (snd \<circ> mbuf_t_cases) buf)
         = (z', buf')"
       using 1(2) False by (simp add: imebufn_take.simps[of g z buf])
-    have g: "g (map (the \<circ> fst \<circ> mbuf_t_cases) buf) z = f (map iset (map (the \<circ> fst \<circ> mbuf_t_cases) buf)) z"
+    have g: "h (g (map (the \<circ> fst \<circ> mbuf_t_cases) buf) z) = f (map iset (map (the \<circ> fst \<circ> mbuf_t_cases) buf)) (h z)"
       using 1(3) by blast
-    have IH: "mebufn_take f (f (map iset (map (the \<circ> fst \<circ> mbuf_t_cases) buf)) z)
-        (ibn (map (snd \<circ> mbuf_t_cases) buf)) = (z', ibn buf')"
+    have IH: "mebufn_take f (f (map iset (map (the \<circ> fst \<circ> mbuf_t_cases) buf)) (h z))
+        (ibn (map (snd \<circ> mbuf_t_cases) buf)) = (h z', ibn buf')"
       using 1(1)[OF False u 1(3)] unfolding g .
     have ne2: "\<not> (ibn buf = [] \<or> (\<exists>x \<in> set (ibn buf). mbuf_t_is_empty x))"
       using False e by blast
     show ?thesis
-      by (subst mebufn_take.simps) (simp only: if_not_P[OF ne2] h t IH)
+      by (subst mebufn_take.simps) (simp only: if_not_P[OF ne2] hd t IH)
   qed
 qed
 
-lemma map_iset_ipinl[simp]: "map (map iset) (ipinl bs qs xss) = map (map iset) xss"
-  by (induct bs qs xss rule: ipinl.induct) (simp_all add: comp_def)
+lemma map_iset_ipin1[simp]: "map iset (ipin1 q xs) = map iset xs"
+  by (simp add: ipin1_def comp_def)
 
-lemma map_iset_iensure: "map iset (if b then map (iensure q) xs else xs) = map iset xs"
-  by (simp add: comp_def)
+lemma map_iset_ipinl[simp]: "map (map iset) (ipinl qs xss) = map (map iset) xss"
+  by (induct qs xss rule: ipinl.induct) simp_all
 
 lemma ibn_add: "ibn (List.map2 (@@) dbuf xss) = mebufn_add (map (map iset) xss) (ibn dbuf)"
   unfolding ibn_def mebufn_add.simps
@@ -136,6 +227,57 @@ proof (induction g b arbitrary: zs b' rule: mebuf2_take.induct)
           by (cases yo) (auto simp: ib2_def mbuf_t_cases_map split: prod.splits)
       qed
     qed
+  qed
+qed
+
+lemma iprev_next: "iprev_next I xs ts zs = (zs', xs', ts') \<Longrightarrow>
+    meprev_next_rev I (mbuf_t_map iset xs) ts (map iset zs) = (map iset zs', mbuf_t_map iset xs', ts')"
+proof (induct I xs ts zs arbitrary: zs' xs' ts' rule: iprev_next.induct)
+  case (1 I xs ts zs)
+  obtain x xr where x: "mbuf_t_cases xs = (x, xr)" by fastforce
+  obtain t tr where t: "mbuf_t_cases ts = (t, tr)" by fastforce
+  obtain t2 tr2 where t2: "mbuf_t_cases tr = (t2, tr2)" by fastforce
+  show ?case
+    using 1(1)[OF x[symmetric] _ t[symmetric] _ t2[symmetric]] 1(2)[unfolded iprev_next.simps[of I xs ts zs]]
+    by (subst meprev_next_rev.simps)
+      (cases x; cases t; cases t2;
+        auto simp: x t t2 mbuf_t_cases_map rev_map if_distrib[of iset] empty_table_def cong: if_cong
+          split del: if_split)
+qed
+
+lemma meprev_next_iset:
+  "iprev_next I xs ts [] = (zs, xs', ts') \<Longrightarrow>
+    meprev_next I (mbuf_t_map iset xs) ts = (map iset zs, mbuf_t_map iset xs', ts')"
+  using iprev_next[of I xs ts "[]"] by (simp add: queue_code(4) del: meprev_next.simps)
+
+subsection \<open>The loop of a past let under a map of tables and state\<close>
+
+lemma letpast_meval0_map:
+  fixes g :: "'e1::size \<Rightarrow> 'e2::size"
+  assumes sz: "\<And>\<psi>. size (g \<psi>) = size \<psi>"
+    and nat: "\<And>ts db \<psi>. size \<psi> = size \<phi> \<Longrightarrow>
+      eval' ts (dabs db) (g \<psi>) = map_prod (map iset) g (eval ts db \<psi>)"
+  shows "letpast_meval0 eval' j i (map iset ys) (map iset xs) p ts (dabs db) (g \<phi>) =
+    map_prod (map iset) (map_prod id (map_prod (map_option iset) g)) (letpast_meval0 eval j i ys xs p ts db \<phi>)"
+  using nat
+proof (induct eval j i ys xs p ts db \<phi> rule: letpast_meval0.induct)
+  case (1 eval j i ys xs p ts db \<phi>)
+  obtain ys' \<phi>' where ev: "eval ts (Mapping.update p xs db) \<phi> = (ys', \<phi>')" by fastforce
+  have ev': "eval' ts (Mapping.update p (map iset xs) (dabs db)) (g \<phi>) = (map iset ys', g \<phi>')"
+    using 1(2)[OF refl, of ts "Mapping.update p xs db"] ev by simp
+  show ?case
+  proof (cases ys')
+    case Nil
+    then show ?thesis using ev ev' sz by (subst (1 2) letpast_meval0.simps) simp
+  next
+    case (Cons y ys'')
+    have "letpast_meval0 eval' j (i + length xs) (map iset (ys @ ys')) (map iset ys') p []
+        (Mapping.map_values (\<lambda>_ _. []) (dabs db)) (g \<phi>') =
+      map_prod (map iset) (map_prod id (map_prod (map_option iset) g))
+        (letpast_meval0 eval j (i + length xs) (ys @ ys') ys' p [] (Mapping.map_values (\<lambda>_ _. []) db) \<phi>')"
+      if "size \<phi>' = size \<phi>" "\<not> j \<le> Suc (i + length xs)"
+      using 1(1)[OF ev[symmetric] refl _ Cons] 1(2) that by (simp add: id_def)
+    then show ?thesis using ev ev' sz Cons by (subst (1 2) letpast_meval0.simps) (simp add: Let_def)
   qed
 qed
 
@@ -299,141 +441,153 @@ text \<open>Evaluation over indexed tables computes what @{const eeval} computes
   forgotten.\<close>
 
 lemma map_eeval_eabs:
-  assumes "\<And>x xs \<phi>'. x \<in> set Ld \<Longrightarrow> ieval [] j ts db x = (xs, \<phi>') \<Longrightarrow>
+  assumes "\<And>x xs \<phi>'. x \<in> set Ld \<Longrightarrow> ieval j ts db x = (xs, \<phi>') \<Longrightarrow>
     eeval j ts (dabs db) (eabs x) = (map iset xs, eabs \<phi>')"
-  shows "map (\<lambda>x. eeval j ts (dabs db) (eabs x)) Ld = map (\<lambda>x. map_prod (map iset) eabs (ieval [] j ts db x)) Ld"
+  shows "map (\<lambda>x. eeval j ts (dabs db) (eabs x)) Ld = map (\<lambda>x. map_prod (map iset) eabs (ieval j ts db x)) Ld"
 proof (rule map_cong[OF refl])
   fix x
   assume x: "x \<in> set Ld"
-  obtain xs \<phi>' where "ieval [] j ts db x = (xs, \<phi>')"
-    by (cases "ieval [] j ts db x")
-  then show "eeval j ts (dabs db) (eabs x) = map_prod (map iset) eabs (ieval [] j ts db x)"
+  obtain xs \<phi>' where "ieval j ts db x = (xs, \<phi>')"
+    by (cases "ieval j ts db x")
+  then show "eeval j ts (dabs db) (eabs x) = map_prod (map iset) eabs (ieval j ts db x)"
     using assms[OF x] by simp
 qed
 
-lemma map_eeval_eabs_zip:
-  assumes "length Q = length Ld"
-    and "\<And>q x xs \<phi>'. (q, x) \<in> set (zip Q Ld) \<Longrightarrow> ieval q j ts db x = (xs, \<phi>') \<Longrightarrow>
-    eeval j ts (dabs db) (eabs x) = (map iset xs, eabs \<phi>')"
-  shows "map (\<lambda>x. eeval j ts (dabs db) (eabs x)) Ld =
-    map (\<lambda>(q, x). map_prod (map iset) eabs (ieval q j ts db x)) (zip Q Ld)"
-proof -
-  have L: "Ld = map snd (zip Q Ld)" using assms(1) by simp
-  have "map (\<lambda>x. eeval j ts (dabs db) (eabs x)) Ld =
-      map (\<lambda>(q, x). eeval j ts (dabs db) (eabs x)) (zip Q Ld)"
-    by (subst (1) L) (simp add: case_prod_beta)
-  also have "\<dots> = map (\<lambda>(q, x). map_prod (map iset) eabs (ieval q j ts db x)) (zip Q Ld)"
-  proof (rule map_cong[OF refl])
-    fix e
-    assume e: "e \<in> set (zip Q Ld)"
-    obtain q x where qx: "e = (q, x)" by (cases e)
-    obtain xs \<phi>' where "ieval q j ts db x = (xs, \<phi>')" by (cases "ieval q j ts db x")
-    then show "(\<lambda>(q, x). eeval j ts (dabs db) (eabs x)) e = (\<lambda>(q, x). map_prod (map iset) eabs (ieval q j ts db x)) e"
-      using assms(2)[of q x] e qx by simp
-  qed
-  finally show ?thesis .
-qed
-
-lemma ieval_fallback: "map_prod (map itab) (eemb IxNone []) E = (xs, \<phi>') \<Longrightarrow> E = (map iset xs, eabs \<phi>')"
+lemma ieval_fallback: "map_prod (map itab) (eemb IxNone None) E = (xs, \<phi>') \<Longrightarrow> E = (map iset xs, eabs \<phi>')"
   by (cases E) (auto simp: comp_def)
 
 theorem ieval_eeval:
-  "ieval rq j ts db \<phi> = (xs, \<phi>') \<Longrightarrow> eeval j ts (dabs db) (eabs \<phi>) = (map iset xs, eabs \<phi>')"
-proof (induction rq j ts db \<phi> arbitrary: xs \<phi>' rule: ieval.induct)
-  case (9 rq j ts db \<phi> \<psi> q buf)
-  obtain xs1 \<phi>1 where 1: "ieval [] j ts db \<phi> = (xs1, \<phi>1)" by fastforce
-  obtain ys1 \<psi>1 where 2: "ieval [] j ts db \<psi> = (ys1, \<psi>1)" by fastforce
-  obtain zs buf' where 3: "mebuf2_take (if rq = [] then (\<lambda>A B. itab (iset A \<union> iset B)) else iunion) (mebuf2_add xs1 ys1 buf) = (zs, buf')"
-    by (cases "mebuf2_take (if rq = [] then (\<lambda>A B. itab (iset A \<union> iset B)) else iunion) (mebuf2_add xs1 ys1 buf)") auto
+  "ieval j ts db \<phi> = (xs, \<phi>') \<Longrightarrow> eeval j ts (dabs db) (eabs \<phi>) = (map iset xs, eabs \<phi>')"
+proof (induction j ts db \<phi> arbitrary: xs \<phi>' rule: ieval.induct)
+  case (9 j ts db \<phi> \<psi> q buf)
+  obtain xs1 \<phi>1 where 1: "ieval j ts db \<phi> = (xs1, \<phi>1)" by fastforce
+  obtain ys1 \<psi>1 where 2: "ieval j ts db \<psi> = (ys1, \<psi>1)" by fastforce
+  obtain zs buf' where 3: "mebuf2_take iunion (mebuf2_add xs1 ys1 buf) = (zs, buf')"
+    by (cases "mebuf2_take iunion (mebuf2_add xs1 ys1 buf)") auto
   have t: "mebuf2_take (\<union>) (ib2 (mebuf2_add xs1 ys1 buf)) = (map iset zs, ib2 buf')"
     by (rule mebuf2_take_ib2[OF 3]) simp
   show ?case
     using 9(3) 9(1)[OF 1] 9(2)[OF refl 1[symmetric] 2] t by (auto simp: 1 2 3)
 next
-  case (10 rq j ts db pl \<phi> pos \<psi> q buf)
-  obtain xs1 \<phi>1 where 1: "ieval (jreq_l pl pos) j ts db \<phi> = (xs1, \<phi>1)" by fastforce
-  obtain ys1 \<psi>1 where 2: "ieval (jreq_r pl pos) j ts db \<psi> = (ys1, \<psi>1)" by fastforce
-  let ?xs = "if fst q then map (iensure (jreq_l pl pos)) xs1 else xs1"
-  let ?ys = "if snd q then map (iensure (jreq_r pl pos)) ys1 else ys1"
-  obtain zs buf' where 3: "mebuf2_take (\<lambda>r1 r2. itab (ijoin pl r1 pos r2)) (mebuf2_add ?xs ?ys buf) = (zs, buf')"
-    by (cases "mebuf2_take (\<lambda>r1 r2. itab (ijoin pl r1 pos r2)) (mebuf2_add ?xs ?ys buf)") auto
+  case (10 j ts db pl \<phi> pos \<psi> q buf)
+  obtain xs1 \<phi>1 where 1: "ieval j ts db \<phi> = (xs1, \<phi>1)" by fastforce
+  obtain ys1 \<psi>1 where 2: "ieval j ts db \<psi> = (ys1, \<psi>1)" by fastforce
+  let ?xs = "ipin1 (fst q) xs1"
+  let ?ys = "ipin1 (snd q) ys1"
+  obtain zs buf' where 3: "mebuf2_take (\<lambda>r1 r2. ijoin pl r1 pos r2) (mebuf2_add ?xs ?ys buf) = (zs, buf')"
+    by (cases "mebuf2_take (\<lambda>r1 r2. ijoin pl r1 pos r2) (mebuf2_add ?xs ?ys buf)") auto
   have t: "mebuf2_take (\<lambda>r1 r2. gbin_join pl r1 pos r2) (ib2 (mebuf2_add ?xs ?ys buf)) = (map iset zs, ib2 buf')"
     by (rule mebuf2_take_ib2[OF 3]) (simp add: ijoin_eq)
   then have t': "mebuf2_take (\<lambda>r1 r2. gbin_join pl r1 pos r2) (mebuf2_add (map iset xs1) (map iset ys1) (ib2 buf))
       = (map iset zs, ib2 buf')"
-    by (simp only: ib2_add map_iset_iensure)
+    by (simp only: ib2_add map_iset_ipin1)
   show ?case
     using 10(3) 10(1)[OF 1] 10(2)[OF refl 1[symmetric] 2] t' by (auto simp: 1 2 3)
 next
-  case (14 rq j ts db dags \<phi> \<psi> buf aux)
-  obtain xs1 \<phi>1 where 1: "ieval [] j ts db \<phi> = (xs1, \<phi>1)" by fastforce
-  obtain ys1 \<psi>1 where 2: "ieval [] j ts db \<psi> = (ys1, \<psi>1)" by fastforce
-  obtain zs buf' aux' where 3: "iuedsx_eval_since dags [] (mebuf2S_add (map iset xs1) (map iset ys1) ts buf)
-      (iudsx_ensure rq aux) = (zs, buf', aux')"
+  case (14 j ts db dags \<phi> \<psi> buf rq aux)
+  obtain xs1 \<phi>1 where 1: "ieval j ts db \<phi> = (xs1, \<phi>1)" by fastforce
+  obtain ys1 \<psi>1 where 2: "ieval j ts db \<psi> = (ys1, \<psi>1)" by fastforce
+  obtain zs buf' aux' where 3: "iuedsx_eval_since rq dags []
+      (mebuf2S_add (map iset xs1) (map iset ys1) ts buf) aux = (zs, buf', aux')"
     by (metis prod_cases3)
   have t: "uedsx_eval_since dags [] (mebuf2S_add (map iset xs1) (map iset ys1) ts buf) (riu aux)
       = (map iset zs, buf', riu aux')"
     using iuedsx_eval_since_abs[of dags "[]" "mebuf2S_add (map iset xs1) (map iset ys1) ts buf"
-      "iudsx_ensure rq aux"] 3 by simp
+      aux rq] 3 by simp
   show ?case
     using 14(3) 14(1)[OF 1] 14(2)[OF refl 1[symmetric] 2] t by (auto simp: 1 2 3)
 next
-  case (15 rq j ts db dags msk \<phi> \<psi> buf nts t aux)
-  obtain xs1 \<phi>1 where 1: "ieval [] j ts db \<phi> = (xs1, \<phi>1)" by fastforce
-  obtain ys1 \<psi>1 where 2: "ieval [] j ts db \<psi> = (ys1, \<psi>1)" by fastforce
+  case (15 j ts db dags msk \<phi> \<psi> buf nts t rq aux)
+  obtain xs1 \<phi>1 where 1: "ieval j ts db \<phi> = (xs1, \<phi>1)" by fastforce
+  obtain ys1 \<psi>1 where 2: "ieval j ts db \<psi> = (ys1, \<psi>1)" by fastforce
   let ?B = "mebuf2_add (map iset xs1) (map iset ys1) buf"
-  obtain ua ub nt un where 3: "mebuf2t_take (iudux_add_new dags msk) (iudux_ensure rq aux) ?B t (nts @@ ts)
+  let ?add = "\<lambda>l r t aux. iudux_tune rq (iudux_add_new dags msk l r t aux)"
+  obtain ua ub nt un where 3: "mebuf2t_take ?add aux ?B t (nts @@ ts)
       = (ua, ub, nt, un)"
-    by (cases "mebuf2t_take (iudux_add_new dags msk) (iudux_ensure rq aux) ?B t (nts @@ ts)") auto
+    by (cases "mebuf2t_take ?add aux ?B t (nts @@ ts)") auto
   obtain zs ua2 where 4: "iudux_eval dags nt ua = (zs, ua2)" by fastforce
   have t: "mebuf2t_take (udux_add_new dags msk) (riud aux) ?B t (nts @@ ts) = (riud ua, ub, nt, un)"
-    using mebuf2t_take_nat[of "udux_add_new dags msk" riud "iudux_add_new dags msk" "iudux_ensure rq aux"
-        ?B t "nts @@ ts", OF riud_add_new] 3 by simp
+    using mebuf2t_take_nat[of "udux_add_new dags msk" riud ?add aux ?B t "nts @@ ts"] 3
+    by (simp add: riud_add_new)
   have u: "udux_eval dags nt (riud ua) = (map iset zs, riud ua2)"
     using riud_eval[of dags nt ua] 4 by simp
   show ?case
     using 15(3) 15(1)[OF 1] 15(2)[OF refl 1[symmetric] 2] t u by (auto simp: 1 2 3 4)
 next
-  case (13 rq j ts db ps ns Ld pins dbuf)
-  let ?Q = "eands_req ps (length Ld)"
-  let ?R = "map (\<lambda>(q, \<phi>). ieval q j ts db \<phi>) (zip ?Q Ld)"
+  case (13 j ts db ps ns Ld pins dbuf)
+  let ?R = "map (ieval j ts db) Ld"
   let ?F = "\<lambda>as zs. zs @@ [gmulti_join ps ns as]"
   let ?G = "\<lambda>as zs. zs @@ [igmulti_join ps ns as]"
   have R: "map (\<lambda>x. eeval j ts (dabs db) (eabs x)) Ld =
-      map (\<lambda>(q, x). map_prod (map iset) eabs (ieval q j ts db x)) (zip ?Q Ld)"
-    by (rule map_eeval_eabs_zip) (auto intro: 13(1))
-  obtain zs dbuf' where 3: "imebufn_take ?G mbuf_t_empty (List.map2 (@@) dbuf (ipinl pins ?Q (map fst ?R))) = (zs, dbuf')"
+      map (\<lambda>x. map_prod (map iset) eabs (ieval j ts db x)) Ld"
+    by (rule map_eeval_eabs) (rule 13(1))
+  obtain zs dbuf' where 3: "imebufn_take ?G mbuf_t_empty (List.map2 (@@) dbuf (ipinl pins (map fst ?R))) = (zs, dbuf')"
     by fastforce
-  have t: "mebufn_take ?F mbuf_t_empty (mebufn_add (map (map iset \<circ> fst) ?R) (ibn dbuf)) = (zs, ibn dbuf')"
-    using imebufn_take_ibn[OF 3, of ?F] by (simp add: igmulti_join_eq ibn_add comp_def)
-  have i: "ieval rq j ts db (EAnds ps ns Ld (pins, dbuf)) = (map itab (Rep_mbuf_t zs), EAnds ps ns (map snd ?R) (pins, dbuf'))"
+  have t: "mebufn_take ?F mbuf_t_empty (mebufn_add (map (map iset \<circ> fst) ?R) (ibn dbuf)) =
+      (mbuf_t_map iset zs, ibn dbuf')"
+    using imebufn_take_ibn[OF 3, of "mbuf_t_map iset" ?F] by (simp add: igmulti_join_eq ibn_add comp_def)
+  have i: "ieval j ts db (EAnds ps ns Ld (pins, dbuf)) = (Rep_mbuf_t zs, EAnds ps ns (map snd ?R) (pins, dbuf'))"
     using 3 by (simp add: Let_def)
   have e: "eeval j ts (dabs db) (eabs (EAnds ps ns Ld (pins, dbuf))) =
-      (Rep_mbuf_t zs, EAnds ps ns (map (eabs \<circ> snd) ?R) (ibn dbuf'))"
+      (map iset (Rep_mbuf_t zs), EAnds ps ns (map (eabs \<circ> snd) ?R) (ibn dbuf'))"
     using t by (simp add: Let_def R comp_def case_prod_beta del: mebufn_take.simps mebufn_add.simps)
-  from 13(2) i have xs: "xs = map itab (Rep_mbuf_t zs)" and \<phi>': "\<phi>' = EAnds ps ns (map snd ?R) (pins, dbuf')"
+  from 13(2) i have xs: "xs = Rep_mbuf_t zs" and \<phi>': "\<phi>' = EAnds ps ns (map snd ?R) (pins, dbuf')"
     by simp_all
   show ?case
     unfolding e xs \<phi>' by (simp add: comp_def)
 next
-  case (27 rq j ts db x)
+  case (27 j ts db x)
   then show ?case by (cases "eeval j ts (dabs db) x") (auto simp: comp_def)
 next
   case 20
   then show ?case by (intro ieval_fallback) (simp only: ieval.simps)
 next
-  case 21
-  then show ?case by (intro ieval_fallback) (simp only: ieval.simps)
+  case (11 j ts db I \<phi> first buf nts)
+  obtain xs1 \<phi>1 where 1: "ieval j ts db \<phi> = (xs1, \<phi>1)" by fastforce
+  obtain zs buf' nts' where 2: "iprev_next I (buf @@ xs1) (nts @@ ts) [] = (zs, buf', nts')"
+    by (metis prod_cases3)
+  show ?case
+    using 11(2) 11(1)[OF 1] meprev_next_iset[OF 2] by (auto simp: 1 2 simp del: meprev_next.simps)
+next
+  case (12 j ts db I \<phi> first nts)
+  obtain xs1 \<phi>1 where 1: "ieval j ts db \<phi> = (xs1, \<phi>1)" by fastforce
+  obtain xs2 first' where f: "(case (xs1, first) of (_ # xs', True) \<Rightarrow> (xs', False) | a \<Rightarrow> a) = (xs2, first')"
+    by fastforce
+  then have f': "(case (map iset xs1, first) of (_ # xs', True) \<Rightarrow> (xs', False) | a \<Rightarrow> a) = (map iset xs2, first')"
+    by (auto split: list.splits bool.splits)
+  obtain zs buf' nts' where 2: "iprev_next I (mbuf_t_empty @@ xs2) (nts @@ ts) [] = (zs, buf', nts')"
+    by (metis prod_cases3)
+  show ?case
+    using 12(2) 12(1)[OF 1] f f' meprev_next_iset[OF 2] by (auto simp: 1 2 simp del: meprev_next.simps)
+next
+  case (21 j ts db p m \<phi> \<psi> i rq buf)
+  let ?evi = "\<lambda>ts db w. apsnd IWrap (ieval j ts db (unwrap w))"
+  obtain xs1 i1 buf1 w1 where lp:
+    "letpast_meval0 ?evi j i [] (list_of_option buf) (p, m) ts db (IWrap \<phi>) = (xs1, i1, buf1, w1)"
+    by (metis prod_cases4)
+  have nat: "eeval j ts (dabs db) ((eabs \<circ> unwrap) w) = map_prod (map iset) (eabs \<circ> unwrap) (?evi ts db w)"
+    if "size w = size (IWrap \<phi>)" for ts db w
+    using 21(1)[OF that] by (cases "ieval j ts db (unwrap w)") simp
+  have "letpast_meval0 (eeval j) j i (map iset []) (map iset (list_of_option buf)) (p, m) ts (dabs db)
+      ((eabs \<circ> unwrap) (IWrap \<phi>)) = (map iset xs1, i1, map_option iset buf1, eabs (unwrap w1))"
+    by (subst letpast_meval0_map[where eval = ?evi]) (simp_all only: size_iwrap_eabs comp_def nat[unfolded comp_def], simp add: lp)
+  then have body: "letpast_meval0 (eeval j) j i [] (list_of_option (map_option iset buf)) (p, m) ts (dabs db)
+      (eabs \<phi>) = (map iset xs1, i1, map_option iset buf1, eabs (unwrap w1))"
+    by (cases buf) simp_all
+  obtain ys \<psi>1 where e: "ieval j ts (Mapping.update (p, m) xs1 db) \<psi> = (ys, \<psi>1)" by fastforce
+  show ?case
+    using 21(3) 21(2)[OF lp[symmetric] refl refl refl e] body
+    by (auto simp: lp e option.map_comp comp_def)
 next
   case 28
   then show ?case
     by (simp only: eabs.simps) (intro ieval_fallback, simp only: ieval.simps)
 next
-  case (29 rq j ts db p m lin \<phi> \<psi> i ybuf)
+  case (29 j ts db p m lin \<phi> \<psi> i ybuf)
   let ?pm = "(p, m)"
-  let ?evi = "\<lambda>ts db w. map_prod (map iset) IWrap (ieval [] j ts (demb db) (unwrap w))"
+  let ?evi = "\<lambda>ts db w. map_prod (map iset) IWrap (ieval j ts (demb db) (unwrap w))"
   let ?db0 = "Mapping.map_values (\<lambda>_ _. []) db :: database"
-  obtain ys0 \<phi>0 where b: "ieval [] j ts (Mapping.update ?pm [] db) \<phi> = (ys0, \<phi>0)" by fastforce
+  obtain ys0 \<phi>0 where b: "ieval j ts (Mapping.update ?pm [] db) \<phi> = (ys0, \<phi>0)" by fastforce
   have e0: "eeval j ts (Mapping.update ?pm [] (dabs db)) (eabs \<phi>) = (map iset ys0, eabs \<phi>0)"
     using 29(1)[OF b] by simp
   obtain xs1 i1 ybuf1 w1 where lr:
@@ -449,7 +603,7 @@ next
     have nat: "eeval j [] d ((eabs \<circ> unwrap) w) = apsnd (eabs \<circ> unwrap) (?evi [] d w)"
       if "size w = size (IWrap \<phi>0)" for d w
       using 29(2)[OF b[symmetric] refl _ that, of "[]" d] True
-      by (cases "ieval [] j [] (demb d) (unwrap w)") simp
+      by (cases "ieval j [] (demb d) (unwrap w)") simp
     have "letrec_meval0 lin (eeval j) j ?pm i (ybuf @ map iset ys0) [] ?db0 ((eabs \<circ> unwrap) (IWrap \<phi>0)) =
         apsnd (apsnd (apsnd (eabs \<circ> unwrap))) (letrec_meval0 lin ?evi j ?pm i (ybuf @ map iset ys0) [] ?db0 (IWrap \<phi>0))"
       by (rule letrec_meval0_map[where eval = ?evi]) (simp_all only: size_iwrap_eabs comp_def nat[unfolded comp_def])
@@ -458,19 +612,19 @@ next
       by simp
     then show ?thesis using e0 True by (simp add: letrec_meval1_def isize_eabs)
   qed
-  obtain ys \<psi>1 where e: "ieval rq j ts (Mapping.update ?pm (map itab xs1) db) \<psi> = (ys, \<psi>1)" by fastforce
+  obtain ys \<psi>1 where e: "ieval j ts (Mapping.update ?pm (map itab xs1) db) \<psi> = (ys, \<psi>1)" by fastforce
   have "eeval j ts (dabs (Mapping.update ?pm (map itab xs1) db)) (eabs \<psi>) = (map iset ys, eabs \<psi>1)"
     by (rule 29(3)[OF b[symmetric] refl lr[symmetric] refl refl refl e])
   then show ?case using 29(4) b lr e body by (auto simp: comp_def)
 next
-  case (24 rq j ts db m I mr mrs pls Ld dbuf nts daux)
-  have R: "map (\<lambda>x. eeval j ts (dabs db) (eabs x)) Ld = map (\<lambda>x. map_prod (map iset) eabs (ieval [] j ts db x)) Ld"
+  case (24 j ts db m I mr mrs pls Ld dbuf nts daux)
+  have R: "map (\<lambda>x. eeval j ts (dabs db) (eabs x)) Ld = map (\<lambda>x. map_prod (map iset) eabs (ieval j ts db x)) Ld"
     by (rule map_eeval_eabs) (rule 24(1))
   show ?case
     using 24(2) by (auto simp add: Let_def comp_def R case_prod_beta simp del: mebufnt_take.simps)
 next
-  case (25 rq j ts db m I mr mrs pls Ld dbuf nts t daux)
-  have R: "map (\<lambda>x. eeval j ts (dabs db) (eabs x)) Ld = map (\<lambda>x. map_prod (map iset) eabs (ieval [] j ts db x)) Ld"
+  case (25 j ts db m I mr mrs pls Ld dbuf nts t daux)
+  have R: "map (\<lambda>x. eeval j ts (dabs db) (eabs x)) Ld = map (\<lambda>x. map_prod (map iset) eabs (ieval j ts db x)) Ld"
     by (rule map_eeval_eabs) (rule 25(1))
   show ?case
     using 25(2) by (auto simp add: Let_def comp_def R case_prod_beta simp del: mebufnt_take.simps)

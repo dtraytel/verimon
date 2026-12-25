@@ -363,10 +363,10 @@ The following is trusted, not verified:
 - the conversion of the parse tree into the core syntax (`conv_formula`, which numbers the variables,
   expands the abbreviations and evaluates ground terms, and `postprocess`, which precedes it): the
   theorems are about its result, and no theorem relates that to the meaning of the formula as written.
-  Proved are only that its free variables are the columns of the output, that the parameters of a
-  definition are the free variables of its body (`fv_conv_formula`, `conv_definition`), and that
-  evaluating the ground terms changes neither the meaning nor the types (`sat_fold_ground`,
-  `wty_fold_ground`);
+  Only the following is proved about it: its free variables are the columns of the output, the
+  parameters of a definition are the free variables of its body (`fv_conv_formula`,
+  `conv_definition`), and evaluating the ground terms changes neither the meaning nor the types
+  (`sat_fold_ground`, `wty_fold_ground`);
 - the parsing of the options (`parse_command`), MonPoly's checks of the input (`input_error`), which
   only decide whether VeriMon starts, and the messages;
 - the printing of the verdicts (`rows_of`, which orders the tuples, `verdict_out` and the names and the
@@ -477,7 +477,7 @@ monitoring algorithm, the proofs below and the syntax are new.
 | `Monitor_Algorithm_Proof/Progress` | The tables of `p` are known up to the first time point at which the body's is not, given `p` up to that time point (`letrec_progress`); bounds, monotonicity, eventual progress and independence of the trace's unread part |
 | `Monitor_Algorithm_Proof/Monitor_Correctness` | The invariant of `MLetRec` (rule `LetRec` of `wf_mformula`): the body's state is valid for every relation below the fixpoint (`letrec_below`). The loop (`letrec_meval0_correct`) terminates because the tuples found so far lie in the finite fixpoint; for a linear body, the tables found from the added tuples only cover what the whole table gives; the case of `meval_correct`. The loop is proved once for any step that answers the body's function on the subsets of the fixpoint (`letrec_fix_eq`), and a step of `MLetRec` also for another evaluator of the body that gives the same tables on the loop's calls (`letrec_meval1_correct_rel`) |
 | `Monitor_Exec/Exec_Eval`, `Exec_Compiler` | The executable monitor runs a `LetRec` by the algorithm's loop (`letrec_meval1`) with its own evaluator on the body and the rest (node `ELetRec`); a body or rest with an operator that it does not cover is run by the algorithm itself (node `EKernel`), converting only its tables |
-| `Monitor_Exec/Indexed_Eval` | The executable evaluator over indexed tables (`ieval`) runs a `LetRec`'s body itself: the first call on the indexed database, the rounds through the algorithm's `letrec_meval0` on a wrapper (`iwrap`) whose size is that of the body without indices (`isize`). In the body, a join operand that does not read the predicate gets its join's index once, when its table enters the join's buffer (`ipin`, `emen`) |
+| `Monitor_Exec/Indexed_Eval` | The executable evaluator over indexed tables (`ieval`) runs a `LetRec`'s body itself: the first call on the indexed database, the rounds through the algorithm's `letrec_meval0` on a wrapper (`iwrap`) whose size is that of the body without indices (`isize`). In the body, a join operand that does not read the predicate gets its join's index once, when its table enters the join's buffer (`ipin`, `emen`). The rounds of a `LetPast` run in the same way, through `letpast_meval0` |
 | `Monitor_Exec_Proof/Indexed_Eval_Simulation` | Forgetting the indices gives `eeval`'s run (`ieval_eeval`, without premises); for `LetRec`, two runs of the loop whose steps agree up to a map of the body's state agree up to that map, also where an iteration does not stop (`letrec_iter_map`, `letrec_meval0_map`) |
 | `Monitor_Exec_Proof/Exec_Eval_Simulation` | The case of `ELetRec` (rule `EsLetRec` of the simulation): the executable body gives the algorithm's tables on each of the loop's calls (`kgood_MLetRec` in `Good_Kernel_Calls`), so the step simulates the algorithm's |
 | `Monitor_Exec/Closure_Linearization` | `sq_opt`, applied first in `eprep` (not with `-no_rw`): a body `c OR (EXISTS z. p(x, z) AND p(z, y))` (either order of the disjuncts and of the atoms, binary or multiway conjunction), where `c` refers to `p` at earlier time points only, becomes `LET __base(x, y) = c IN __base(x, y) OR (EXISTS z. p(x, z) AND __base(z, y))`, which is linear; applied only if the result is monitorable |
@@ -570,13 +570,14 @@ time point, for 400 time points, 0.29 s (0.91 s).
 Performance
 -----------
 
-`evaluation/perf` is a suite of 357 formulas in 37 groups on synthetic logs, each chosen to
+`evaluation/perf` is a suite of 395 formulas in 38 groups on synthetic logs, each chosen to
 exercise one operator or one shape of formula. It times VeriMon, and, for comparison, an
 installed MonPoly (`--monpoly`) or another build of VeriMon (`--bins`), and compares their
 verdicts; see `evaluation/perf/README.md`. On its latest recorded run, against VeriMon 2.0, the
-current version takes 0.78 of the CPU time (geometric mean over the 328 formulas both finish;
-none more than 1.08x slower; 0.11 on `andrelease`, 0.19 on `restrict`, 0.32 on `ceq`, 0.47 on
-`cyclic`), and finishes the 29 formulas VeriMon 2.0 does not (LETREC, five timeouts, two then
+current version takes 0.69 of the CPU time (geometric mean over the 365 formulas both finish, 0.78
+without the `state` group; only one of them is more than 1.1x slower, 1.14x; 0.11 on `andrelease`,
+0.19 on `restrict`, 0.24 on `state`, 0.32 on `ceq`, 0.44 on `cyclic`) and a median of 8 MB more
+memory, and finishes the 30 formulas VeriMon 2.0 does not (LETREC, six timeouts, two then
 unmonitorable), with the same verdicts except at the last time point of three releases, which only
 the current version outputs. On the recorded run against MonPoly, with the 285 formulas the suite
 had then, VeriMon 2.0 took 0.81 times the time of MonPoly's own algorithm (geometric mean over the
@@ -629,20 +630,67 @@ each tuple by the shortest of their lists of matching tuples and tests the other
 `A(x,y) AND B(y,z) AND C(z,x)` are thus joined without the intermediate results of pairwise joins,
 which can be much larger than the result. This holds for tables of similar sizes: an operand with
 more than 16 times the tuples joined so far is only tested, and where all operands of a step are
-that large, the first of them is joined pairwise. With one time point of 4000 tuples per predicate
-that all share a hub the triangle takes 0.03 s against 9.8 s in the order of the formula, with
-30 000 tuples of Zipf-distributed values 0.5 against 7.2 s, and with 10 000 uniform tuples over 1000
-values 0.11 against 0.16 s; `A(x,y) AND B(z,w) AND D(y,z,x)` with 800 tuples each takes 0.01 s
+that large or the first has at most 64 tuples, the first of them is joined pairwise. With one time
+point of 4000 tuples per predicate that all share a hub the triangle takes 0.03 s against 9.8 s in
+the order of the formula, with 30 000 tuples of Zipf-distributed values 0.5 against 7.2 s, and with
+10 000 uniform tuples over 1000 values 0.11 against 0.16 s; `A(x,y) AND B(z,w) AND D(y,z,x)` with 800 tuples each takes 0.01 s
 against 1.0 s. A tiny table next to large ones is joined pairwise, through the index of a window
 where there is one: `(ONCE B(y,z)) AND (ONCE C(z,x)) AND A(x,y)` takes 0.8 s for 1000 time points,
-and more than 60 s in the order of the formula. A window keeps an index for every operand of its
-component that can come before it, which costs time where another one is always the smallest: `E(x)
+and more than 60 s in the order of the formula. A step takes the index of an operand where there is
+one, so a window that changes slowly (below) keeps an index for every set of columns by which a
+step can probe it, which costs time where another operand is always the smallest: `E(x)
 AND (ONCE D(x,y,z)) AND (ONCE A(x,y)) AND (ONCE B(y,z)) AND (ONCE C(z,x))` with one E tuple per time
 point takes 0.8 s for 5000 time points, against 0.5 s in the order of the formula. On the suite,
 the geometric mean is 0.96 against the version before, with the same verdicts: 0.48 on the
-`cyclic` group and 0.98 on the others. Cycles over tables of 40 tuples are slower (1.13 to 1.22):
-the pairwise join is small there, and most likely the step that closes the cycle, which indexes two
-operands, costs more than it saves.
+`cyclic` group and 0.98 on the others.
+
+A window that changes slowly keeps indices (`Monitor_Exec/Indexed_Tables`, `Indexed_Windows`,
+`Indexed_Eval`). An index maps the values of some columns to the window's tuples with these values.
+It is a case of a clustering, which maps a key to the tuples that have it, where the key is any
+partial function of the tuple. An operator that computes its table from the tuples one by one gives
+such a key: a comparison, an assignment, an EXISTS, or a use of a LET's predicate with its
+parameters permuted, repeated or replaced by constants. The keys that occur are the operator's
+result, which the clustering keeps as a derived table with clusterings of its own.
+
+What a window keeps is decided by the operators above it, when the monitor starts (`reqs`, `eemb`).
+A join asks its operands for the columns it probes them by, and the operators just named ask for
+their clustering and its derived table. OR, PREVIOUS, NEXT, the left operand of AND NOT, LET and
+LETPAST pass on what they are asked. A use of a LET's predicate asks for at most 16 clusterings,
+since nested LETs could otherwise ask for exponentially many. The window builds its clusterings when
+it has taken 64 time points without changing as much as it is large (as many tuples have entered as
+it had), updates them by the tuples that enter and leave, and forgets them when it changes that much
+in fewer time points. Tuples that are in the window already do not count. So a changing rate, as
+bursts with empty time points between them, does not make it build them again and again. OR and AND
+NOT update the table of an operand instead of building a new one, where this changes at most a
+sixteenth of it, and thus keep its clusterings. So does the table that a LETPAST carries to the next
+time point; if it has lost its clusterings, it gets them again every 64 time points. A join uses an
+index of an operand where there is one; where one operand only selects tuples of the other, or
+removes them, it does so if the first has at most a quarter of the index's keys. It returns the same
+table in every case (`ijoin0_eq`).
+
+`(ONCE[0,1000] A(x,y)) AND B(y,z)`, where 10 of the window's 10 000 tuples change per time point,
+takes 0.10 s instead of 0.7 s without indices, and a window of which a fifth changes takes the same
+time as without them. With a window of 3000 tuples of which 10 change,
+`LET r(x,y) = ONCE[0,300] A(x,y) IN B(x,z) AND NOT (EXISTS y. r(x,y))` takes 0.28 s instead of 3.2
+s, and a state kept by a LETPAST and joined with a few events 0.10 s instead of 1.8 s. On the suite,
+the geometric mean against the version before, which indexed only the windows of unbounded
+intervals, is 0.30 on the formulas of the `state` group and 0.99 on the others, with the same
+verdicts. The largest slowdowns are on windows of unbounded intervals that few events probe:
+`C(x) AND ((NOT B(x,y)) SINCE A(x,y))` takes 0.20 s instead of 0.17 s (1.1 s without indices), and
+three such formulas of the `probe` group take 1.1 times the time.
+
+A window does not know whether its indices are probed. A slowly changing window whose join partner
+has no or few events pays for them in vain. The cost grows with the number of indices it is asked
+for: about 0.06 s for each index and 25 000 tuples entering a window of 3000. For
+`ONCE[0,300] D(x,y,z)` joined only with predicates without events, that is 0.12 s instead of 0.08 s
+with one index, 0.24 s with three and 0.45 s with six. A window whose indices an OR or AND NOT with
+many tuples drops at every time point pays in the same way (1.53 s instead of 0.79 s for an OR of
+two windows with three indices), and where the join is probed, such a formula takes up to 1.5 times
+the time. Tables that wait in a buffer keep their indices, which costs memory: with six uses of the
+window above, each joined with an EVENTUALLY[0,1000], 181 MB instead of 49 MB. Joins of two large
+windows, the union of two large tables, and an aggregation over a window still read whole tables at
+every time point. `-index none` switches the indices off; the option's values `unbounded` and `all`
+are accepted and mean the default.
 
 The functions that build tables, lists of time points and queues are tail-recursive
 (`Monitor_Exec/Tail_Recursive_Code`), so tables of several 100 000 tuples need no larger stack.
