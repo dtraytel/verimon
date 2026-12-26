@@ -131,13 +131,13 @@ random (`jitter`), or 300 that nearly all are in the window already (`satur`).
 
 ## Results
 
-`report.md` and `ratios.svg` compare the current VeriMon (the code of e448c2f, `verimon`) with the
+`report.md` and `ratios.svg` compare the current VeriMon (`verimon`) with the
 VeriMon 2.0 of the earlier MonPoly comparison below (`verimon/old`, built from the `src/` of
 445dd17, the commit that recorded that comparison, with its `-mem` changed to print `VmHWM` as
-the current one does instead of `VmPeak`). `report.md` also has three versions in between: ffd0bce
-(`verimon/main`), before the planned joins; 6754279 (`verimon/prev`), with the planned joins and
-before the indices of bounded windows; and c34f496 (`verimon/ix`), with those indices, but which
-built every OR and AND NOT and indexed windows also where no operator asks for it. All 399
+the current one does instead of `VmPeak`). `report.md` also has three versions in between:
+`verimon/main`, before the planned joins; `verimon/prev`, with the planned joins and before the
+indices of bounded windows; and `verimon/ix`, with those indices, but which built every OR and AND
+NOT and indexed windows also where no operator asks for it. All 399
 formulas ran with 3 repetitions, a 5-second timeout and 2 GB of address space, one worker and nothing
 else running, on a 4-core machine, in two runs: `--jobs 1 --systems verimon/old,verimon,verimon/main
 --bins old=PATH,main=PATH` (2396 s of wall time) and the same for `verimon/prev,verimon/ix,verimon`
@@ -240,10 +240,10 @@ of 5993 on `arel-5`, 5978 instead of 5987 on `arel-narrow`, the same on `arel-b5
 
 ### Against the versions in between
 
-Against c34f496, an OR or AND NOT that is only looked into is not built. The formulas whose operands
+Against `verimon/ix`, an OR or AND NOT that is only looked into is not built. The formulas whose operands
 are two large windows gain most: `state-negwins` 3.75 s to 0.15 s, `state-orwins` 2.55 s to 0.15 s
 and `state-ornest` 2.07 s to 0.15 s, with 0.78 of the memory. Those with one window gain less, as
-c34f496 updated the window's table there: `state-negwin` takes 0.63 of the time, `state-or` and
+`verimon/ix` updated the window's table there: `state-negwin` takes 0.63 of the time, `state-or` and
 `state-neg` 0.87. `state-letpast-m` takes 0.70, and `state-orwhole`, whose OR an aggregation reads as
 a whole, 0.97. Most other formulas pay a little, 1.02 in the median. The largest ratios are 1.12
 (`prev-join` and `lr-reach1-gchain`, 0.03 s and 0.02 s) and 1.10 (`state-semi`, `der-equiv`). These
@@ -251,7 +251,7 @@ execute 4% to 9% more instructions, mostly for comparing the sizes of two tables
 in a LETREC with many small rounds, for the choice of what to build. The floors execute 0.3% more
 instructions and take 1.02 of the time, so a part of the median is probably the code's layout.
 
-Against 6754279, a window that changes slowly keeps indices whatever its interval, the requests for
+Against `verimon/prev`, a window that changes slowly keeps indices whatever its interval, the requests for
 them pass through LET, LETPAST, OR, PREVIOUS, comparisons, anti-joins and projections, and a
 conjunction of small tables is joined pairwise. The `state` group takes 0.25 of the time: the
 formulas on slowly changing windows and `state-letpast-m` 0.05 to 0.70, the others (windows that
@@ -262,13 +262,13 @@ current one). Other gains are `nest-oo500` (0.55), `lr-reach1-gchain` and `lr-re
 0.68) and `frz-once100` (0.74). The cycles over small tables, which the planned joins had made
 slower, take 0.81 to 0.91 of the time. The groups outside `state`, `cyclic`, `nested` and `letrec` are
 at 1.00 to 1.03. The largest ratios are 1.13, of `long-since100` (0.05 s), which executes 4% more
-instructions than c34f496, and 1.10, of `state-alt-idle` (0.04 s).
+instructions than `verimon/ix`, and 1.10, of `state-alt-idle` (0.04 s).
 
 The peak RSS grows by more than 10% against `verimon/prev` for `state-three` (27 MB to 34 MB),
 `state-tri`, `state-semi` and `burst-n2`, and falls most for `state-letpast` (45 MB to 30 MB). All
 verdicts are the same.
 
-Against ffd0bce, the planned joins also count: the `cyclic` group takes 0.45 of the time
+Against `verimon/main`, the planned joins also count: the `cyclic` group takes 0.45 of the time
 (`order-cross` 0.62 s to 0.06 s, `order-window` 0.52 s to 0.11 s, `tri-skew` 1.18 s to 0.26 s).
 
 ### VeriMon 2.0 against MonPoly
