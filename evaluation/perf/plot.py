@@ -35,7 +35,7 @@ for t in [0.03125, 0.0625, 0.125, 0.25, 0.5, 1, 2, 4, 8, 16, 32]:
     L.append('<text x="%.1f" y="%d" text-anchor="middle" fill="#333">%.2gx</text>' % (x, H - 16, t))
 for i, fam in enumerate(fams):
     y = TOP + RH * i + RH / 2
-    L.append('<text x="%d" y="%.1f" text-anchor="end" dominant-baseline="middle">%s</text>' % (LM - 8, y, e(fam)))
+    L.append('<text x="%d" y="%.1f" text-anchor="end" dominant-baseline="middle">%s</text>' % (LM - 22, y, e(fam)))
     L.append('<line x1="%d" y1="%.1f" x2="%d" y2="%.1f" stroke="#eee"/>' % (LM, y, W - RM, y))
     for r in R.values():
         if r["family"] != fam:

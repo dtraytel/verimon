@@ -23,7 +23,7 @@
 <text x="787.0" y="672" text-anchor="middle" fill="#333">16x</text>
 <line x1="860.0" y1="32" x2="860.0" y2="658" stroke="#ccc" stroke-width="0.6"/>
 <text x="860.0" y="672" text-anchor="middle" fill="#333">32x</text>
-<text x="122" y="48.0" text-anchor="end" dominant-baseline="middle">join</text>
+<text x="108" y="48.0" text-anchor="end" dominant-baseline="middle">join</text>
 <line x1="130" y1="48.0" x2="860" y2="48.0" stroke="#eee"/>
 <circle cx="481.5" cy="48.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND B(x,y): 0.29 s vs 0.26 s (0.88x) base</title></circle>
 <circle cx="479.7" cy="48.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND B(y,z): 0.39 s vs 0.34 s (0.86x) base</title></circle>
@@ -34,14 +34,14 @@
 <circle cx="472.7" cy="48.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND D(y,z,w): 0.28 s vs 0.23 s (0.81x) base</title></circle>
 <circle cx="463.4" cy="48.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>D(x,y,z) AND D(z,y,x): 0.19 s vs 0.14 s (0.74x) base</title></circle>
 <circle cx="479.2" cy="48.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND B(x,y) AND C(x) AND C(y): 0.33 s vs 0.29 s (0.86x) base</title></circle>
-<text x="122" y="64.0" text-anchor="end" dominant-baseline="middle">join_scale</text>
+<text x="108" y="64.0" text-anchor="end" dominant-baseline="middle">join_scale</text>
 <line x1="130" y1="64.0" x2="860" y2="64.0" stroke="#eee"/>
 <circle cx="485.8" cy="64.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>A(x,y) AND B(y,z): 0.10 s vs 0.09 s (0.92x) rate10</title></circle>
 <circle cx="478.4" cy="64.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND B(y,z): 0.39 s vs 0.33 s (0.85x) base</title></circle>
 <circle cx="480.7" cy="64.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND B(y,z): 0.81 s vs 0.71 s (0.87x) rate80</title></circle>
 <circle cx="479.6" cy="64.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND B(y,z): 0.42 s vs 0.36 s (0.86x) dom50</title></circle>
 <circle cx="476.3" cy="64.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND B(y,z): 0.37 s vs 0.31 s (0.84x) dom1000</title></circle>
-<text x="122" y="80.0" text-anchor="end" dominant-baseline="middle">cyclic</text>
+<text x="108" y="80.0" text-anchor="end" dominant-baseline="middle">cyclic</text>
 <line x1="130" y1="80.0" x2="860" y2="80.0" stroke="#eee"/>
 <circle cx="482.9" cy="80.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND B(y,z) AND A(z,x): 0.43 s vs 0.38 s (0.89x) base</title></circle>
 <circle cx="484.6" cy="80.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>A(x,y) AND B(y,z) AND A(z,x): 0.45 s vs 0.41 s (0.91x) dom50</title></circle>
@@ -51,7 +51,7 @@
 <circle cx="427.1" cy="80.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>e(x,y) AND e(y,z) AND e(z,w) AND e(w,x): 1.05 s vs 0.55 s (0.52x) uni2000</title></circle>
 <circle cx="253.7" cy="80.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND B(z,w) AND D(y,z,x): 0.56 s vs 0.06 s (0.10x) tp1000</title></circle>
 <circle cx="329.0" cy="80.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>(ONCE[0,20] A(x,y)) AND (ONCE[0,20] B(y,z)) AND C(x): 0.51 s vs 0.11 s (0.21x) tp250</title></circle>
-<text x="122" y="96.0" text-anchor="end" dominant-baseline="middle">andnot</text>
+<text x="108" y="96.0" text-anchor="end" dominant-baseline="middle">andnot</text>
 <line x1="130" y1="96.0" x2="860" y2="96.0" stroke="#eee"/>
 <circle cx="477.4" cy="96.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND NOT B(x,y): 0.36 s vs 0.31 s (0.85x) base</title></circle>
 <circle cx="473.7" cy="96.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND NOT C(x): 0.29 s vs 0.24 s (0.82x) base</title></circle>
@@ -61,7 +61,7 @@
 <circle cx="480.7" cy="96.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND B(y,z) AND NOT A(z,x): 0.43 s vs 0.37 s (0.87x) base</title></circle>
 <circle cx="479.5" cy="96.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND NOT B(x,y): 0.35 s vs 0.30 s (0.86x) dom50</title></circle>
 <circle cx="478.2" cy="96.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND NOT B(x,y): 0.35 s vs 0.30 s (0.85x) dom1000</title></circle>
-<text x="122" y="112.0" text-anchor="end" dominant-baseline="middle">rel</text>
+<text x="108" y="112.0" text-anchor="end" dominant-baseline="middle">rel</text>
 <line x1="130" y1="112.0" x2="860" y2="112.0" stroke="#eee"/>
 <circle cx="469.3" cy="112.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND x &lt; y: 0.25 s vs 0.20 s (0.78x) base</title></circle>
 <circle cx="467.3" cy="112.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND x = y: 0.22 s vs 0.17 s (0.77x) base</title></circle>
@@ -71,7 +71,7 @@
 <circle cx="478.8" cy="112.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND B(y,z) AND w = x + z: 0.39 s vs 0.34 s (0.86x) base</title></circle>
 <circle cx="478.8" cy="112.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND B(y,z) AND x &lt; z: 0.37 s vs 0.32 s (0.86x) base</title></circle>
 <circle cx="468.9" cy="112.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND x &lt; y AND y &lt; 100: 0.25 s vs 0.20 s (0.78x) base</title></circle>
-<text x="122" y="128.0" text-anchor="end" dominant-baseline="middle">or_exists</text>
+<text x="108" y="128.0" text-anchor="end" dominant-baseline="middle">or_exists</text>
 <line x1="130" y1="128.0" x2="860" y2="128.0" stroke="#eee"/>
 <circle cx="480.2" cy="128.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) OR B(x,y): 0.39 s vs 0.34 s (0.87x) base</title></circle>
 <circle cx="479.0" cy="128.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>(A(x,y) AND x &lt; 100) OR (B(x,y) AND y &lt; 100): 0.38 s vs 0.32 s (0.86x) base</title></circle>
@@ -79,7 +79,7 @@
 <circle cx="479.4" cy="128.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>(EXISTS x. A(x,y)) AND B(y,z): 0.37 s vs 0.32 s (0.86x) base</title></circle>
 <circle cx="481.1" cy="128.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>C(x) AND (EXISTS y. A(x,y) AND B(y,x)): 0.38 s vs 0.33 s (0.88x) base</title></circle>
 <circle cx="473.7" cy="128.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>(EXISTS z. D(x,y,z)) AND NOT A(x,y): 0.28 s vs 0.23 s (0.82x) base</title></circle>
-<text x="122" y="144.0" text-anchor="end" dominant-baseline="middle">prevnext</text>
+<text x="108" y="144.0" text-anchor="end" dominant-baseline="middle">prevnext</text>
 <line x1="130" y1="144.0" x2="860" y2="144.0" stroke="#eee"/>
 <circle cx="455.3" cy="144.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>PREV[0,1] C(x): 0.17 s vs 0.12 s (0.69x) base</title></circle>
 <circle cx="453.7" cy="144.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>NEXT[0,1] C(x): 0.17 s vs 0.11 s (0.68x) base</title></circle>
@@ -89,7 +89,7 @@
 <circle cx="477.8" cy="144.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND PREV[0,1] (B(x,z) AND C(z)): 0.35 s vs 0.30 s (0.85x) base</title></circle>
 <circle cx="480.4" cy="144.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND PREV[0,0] B(x,y): 0.30 s vs 0.26 s (0.87x) burst</title></circle>
 <circle cx="481.6" cy="144.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND NEXT[0,0] B(x,y): 0.32 s vs 0.28 s (0.88x) burst</title></circle>
-<text x="122" y="160.0" text-anchor="end" dominant-baseline="middle">once</text>
+<text x="108" y="160.0" text-anchor="end" dominant-baseline="middle">once</text>
 <line x1="130" y1="160.0" x2="860" y2="160.0" stroke="#eee"/>
 <circle cx="459.4" cy="160.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>ONCE[0,0] C(x): 0.19 s vs 0.13 s (0.71x) base</title></circle>
 <circle cx="465.9" cy="160.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>ONCE[0,5] C(x): 0.24 s vs 0.18 s (0.76x) base</title></circle>
@@ -107,20 +107,20 @@
 <circle cx="493.4" cy="160.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>A(x,y) AND ONCE[0,*) B(x,y): 1.06 s vs 1.04 s (0.98x) base</title></circle>
 <circle cx="486.7" cy="160.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>A(x,y) AND NOT ONCE[1,*) A(x,y): 0.89 s vs 0.82 s (0.92x) base</title></circle>
 <circle cx="491.6" cy="160.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>A(x,y) AND ONCE[0,50) B(x,y): 0.93 s vs 0.90 s (0.97x) base</title></circle>
-<text x="122" y="176.0" text-anchor="end" dominant-baseline="middle">once_exists</text>
+<text x="108" y="176.0" text-anchor="end" dominant-baseline="middle">once_exists</text>
 <line x1="130" y1="176.0" x2="860" y2="176.0" stroke="#eee"/>
 <circle cx="484.9" cy="176.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>C(x) AND (EXISTS y. ONCE[0,5] A(x,y)): 0.49 s vs 0.44 s (0.91x) base</title></circle>
 <circle cx="482.6" cy="176.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>C(x) AND (EXISTS y. ONCE[0,20] A(x,y)): 0.48 s vs 0.42 s (0.89x) base</title></circle>
 <circle cx="480.4" cy="176.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>C(x) AND (EXISTS y. ONCE[0,50] A(x,y)): 0.48 s vs 0.42 s (0.87x) base</title></circle>
 <circle cx="482.5" cy="176.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>C(x) AND NOT (EXISTS y. ONCE[1,5] A(x,y)): 0.50 s vs 0.44 s (0.89x) base</title></circle>
 <circle cx="479.1" cy="176.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>C(x) AND NOT (EXISTS y. ONCE[1,50] A(x,y)): 0.47 s vs 0.40 s (0.86x) base</title></circle>
-<text x="122" y="192.0" text-anchor="end" dominant-baseline="middle">once_scale</text>
+<text x="108" y="192.0" text-anchor="end" dominant-baseline="middle">once_scale</text>
 <line x1="130" y1="192.0" x2="860" y2="192.0" stroke="#eee"/>
 <circle cx="492.9" cy="192.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>A(x,y) AND ONCE[0,20] B(x,y): 0.17 s vs 0.16 s (0.98x) rate10</title></circle>
 <circle cx="493.9" cy="192.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>A(x,y) AND ONCE[0,20] B(x,y): 1.69 s vs 1.67 s (0.99x) rate80</title></circle>
 <circle cx="491.3" cy="192.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>A(x,y) AND ONCE[0,20] B(x,y): 0.74 s vs 0.71 s (0.97x) dom50</title></circle>
 <circle cx="490.2" cy="192.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>A(x,y) AND ONCE[0,20] B(x,y): 0.71 s vs 0.68 s (0.96x) dom1000</title></circle>
-<text x="122" y="208.0" text-anchor="end" dominant-baseline="middle">since</text>
+<text x="108" y="208.0" text-anchor="end" dominant-baseline="middle">since</text>
 <line x1="130" y1="208.0" x2="860" y2="208.0" stroke="#eee"/>
 <circle cx="482.4" cy="208.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) SINCE[0,5] B(x,y): 0.46 s vs 0.41 s (0.89x) base</title></circle>
 <circle cx="484.1" cy="208.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>A(x,y) SINCE[0,50] B(x,y): 0.49 s vs 0.44 s (0.90x) base</title></circle>
@@ -135,7 +135,7 @@
 <circle cx="487.4" cy="208.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>C(x) AND ((NOT B(x,y)) SINCE[0,20] A(x,y)): 1.23 s vs 1.15 s (0.93x) base</title></circle>
 <circle cx="487.1" cy="208.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>A(x,y) SINCE[2,500] B(x,y): 0.58 s vs 0.54 s (0.93x) base</title></circle>
 <circle cx="478.9" cy="208.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>C(x) SINCE[5,*) A(x,y): 0.46 s vs 0.40 s (0.86x) base</title></circle>
-<text x="122" y="224.0" text-anchor="end" dominant-baseline="middle">eventually</text>
+<text x="108" y="224.0" text-anchor="end" dominant-baseline="middle">eventually</text>
 <line x1="130" y1="224.0" x2="860" y2="224.0" stroke="#eee"/>
 <circle cx="486.1" cy="224.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>A(x,y) AND EVENTUALLY[0,1] B(x,y): 0.52 s vs 0.48 s (0.92x) base</title></circle>
 <circle cx="494.6" cy="224.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>A(x,y) AND EVENTUALLY[0,20] B(x,y): 0.81 s vs 0.81 s (1.00x) base</title></circle>
@@ -145,7 +145,7 @@
 <circle cx="493.5" cy="224.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>A(x,y) AND NOT EVENTUALLY[0,500] B(x,y): 1.84 s vs 1.81 s (0.99x) base</title></circle>
 <circle cx="466.1" cy="224.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>EVENTUALLY[0,5] C(x): 0.24 s vs 0.19 s (0.76x) base</title></circle>
 <circle cx="480.0" cy="224.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>C(x) AND (EXISTS y. EVENTUALLY[0,20] A(x,y)): 0.50 s vs 0.43 s (0.87x) base</title></circle>
-<text x="122" y="240.0" text-anchor="end" dominant-baseline="middle">until</text>
+<text x="108" y="240.0" text-anchor="end" dominant-baseline="middle">until</text>
 <line x1="130" y1="240.0" x2="860" y2="240.0" stroke="#eee"/>
 <circle cx="482.0" cy="240.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) UNTIL[0,5] B(x,y): 0.48 s vs 0.43 s (0.88x) base</title></circle>
 <circle cx="483.4" cy="240.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) UNTIL[0,50] B(x,y): 0.53 s vs 0.47 s (0.90x) base</title></circle>
@@ -153,7 +153,7 @@
 <circle cx="484.0" cy="240.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>B(x,y) AND (C(x) UNTIL[0,5] A(x,y)): 0.49 s vs 0.44 s (0.90x) base</title></circle>
 <circle cx="486.9" cy="240.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>B(x,y) AND (C(x) UNTIL[0,50] A(x,y)): 0.55 s vs 0.51 s (0.93x) base</title></circle>
 <circle cx="492.2" cy="240.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>B(x,y) AND ((NOT C(x)) UNTIL[0,20] A(x,y)): 0.94 s vs 0.92 s (0.97x) base</title></circle>
-<text x="122" y="256.0" text-anchor="end" dominant-baseline="middle">burst</text>
+<text x="108" y="256.0" text-anchor="end" dominant-baseline="middle">burst</text>
 <line x1="130" y1="256.0" x2="860" y2="256.0" stroke="#eee"/>
 <circle cx="491.7" cy="256.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>A(x,y) AND NOT EVENTUALLY[0,0] B(x,y): 0.80 s vs 0.78 s (0.97x) burst</title></circle>
 <circle cx="493.4" cy="256.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>A(x,y) AND NOT EVENTUALLY[0,2] B(x,y): 1.10 s vs 1.08 s (0.98x) burst</title></circle>
@@ -164,7 +164,7 @@
 <circle cx="486.5" cy="256.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>B(x,y) AND (C(x) UNTIL[0,5] A(x,y)): 0.54 s vs 0.50 s (0.92x) burst</title></circle>
 <circle cx="493.3" cy="256.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>A(x,y) AND ONCE[0,5] B(x,y): 1.30 s vs 1.28 s (0.98x) burst</title></circle>
 <circle cx="480.4" cy="256.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND x &lt; 100 AND NOT ONCE[2,21] (EXISTS z. B(z,y)): 0.51 s vs 0.44 s (0.87x) burst</title></circle>
-<text x="122" y="272.0" text-anchor="end" dominant-baseline="middle">nested</text>
+<text x="108" y="272.0" text-anchor="end" dominant-baseline="middle">nested</text>
 <line x1="130" y1="272.0" x2="860" y2="272.0" stroke="#eee"/>
 <circle cx="485.4" cy="272.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>A(x,y) AND ONCE[0,5] (B(y,z) AND ONCE[0,5] C(z)): 0.57 s vs 0.52 s (0.91x) base</title></circle>
 <circle cx="486.1" cy="272.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>A(x,y) AND ONCE[0,20] (B(y,z) AND ONCE[0,20] C(z)): 1.35 s vs 1.24 s (0.92x) base</title></circle>
@@ -177,7 +177,7 @@
 <circle cx="486.2" cy="272.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>A(x,y) AND NOT (C(x) SINCE[0,20] B(x,y)): 0.62 s vs 0.57 s (0.92x) base</title></circle>
 <circle cx="486.1" cy="272.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>A(x,y) AND NOT (C(x) UNTIL[0,20] B(x,y)): 0.61 s vs 0.56 s (0.92x) base</title></circle>
 <circle cx="495.4" cy="272.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>A(x,y) AND (ONCE[0,20] B(x,y)) AND NOT (EVENTUALLY[0,20] B(x,y)): 1.41 s vs 1.41 s (1.00x) base</title></circle>
-<text x="122" y="288.0" text-anchor="end" dominant-baseline="middle">agg</text>
+<text x="108" y="288.0" text-anchor="end" dominant-baseline="middle">agg</text>
 <line x1="130" y1="288.0" x2="860" y2="288.0" stroke="#eee"/>
 <circle cx="477.7" cy="288.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>r &lt;- CNT y; x A(x,y): 0.39 s vs 0.33 s (0.85x) base</title></circle>
 <circle cx="475.8" cy="288.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>r &lt;- SUM y; x A(x,y): 0.39 s vs 0.33 s (0.83x) base</title></circle>
@@ -187,7 +187,7 @@
 <circle cx="481.4" cy="288.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>r &lt;- MED y; x A(x,y): 0.53 s vs 0.46 s (0.88x) base</title></circle>
 <circle cx="467.1" cy="288.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>r &lt;- CNT y A(x,y): 0.25 s vs 0.19 s (0.77x) base</title></circle>
 <circle cx="479.5" cy="288.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>r &lt;- CNT z; x (A(x,y) AND B(y,z)): 0.44 s vs 0.38 s (0.86x) base</title></circle>
-<text x="122" y="304.0" text-anchor="end" dominant-baseline="middle">agg_once</text>
+<text x="108" y="304.0" text-anchor="end" dominant-baseline="middle">agg_once</text>
 <line x1="130" y1="304.0" x2="860" y2="304.0" stroke="#eee"/>
 <circle cx="484.6" cy="304.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>r &lt;- CNT y; x ONCE[0,5] A(x,y): 0.74 s vs 0.67 s (0.91x) base</title></circle>
 <circle cx="487.4" cy="304.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>r &lt;- CNT y; x ONCE[0,50] A(x,y): 1.04 s vs 0.97 s (0.93x) base</title></circle>
@@ -211,20 +211,20 @@
 <circle cx="484.7" cy="304.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>r &lt;- SUM y; x ONCE[0,20] A(x,y): 1.58 s vs 1.43 s (0.91x) rate80</title></circle>
 <circle cx="481.1" cy="304.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>r &lt;- SUM y; x ONCE[0,20] A(x,y): 0.61 s vs 0.53 s (0.88x) dom50</title></circle>
 <circle cx="487.5" cy="304.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>r &lt;- SUM y; x ONCE[0,20] A(x,y): 1.88 s vs 1.75 s (0.93x) dom1000</title></circle>
-<text x="122" y="320.0" text-anchor="end" dominant-baseline="middle">agg_fut</text>
+<text x="108" y="320.0" text-anchor="end" dominant-baseline="middle">agg_fut</text>
 <line x1="130" y1="320.0" x2="860" y2="320.0" stroke="#eee"/>
 <circle cx="488.4" cy="320.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>r &lt;- CNT y; x EVENTUALLY[0,5] A(x,y): 0.87 s vs 0.82 s (0.94x) base</title></circle>
 <circle cx="488.8" cy="320.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>r &lt;- SUM y; x EVENTUALLY[0,20] A(x,y): 1.09 s vs 1.02 s (0.94x) base</title></circle>
 <circle cx="482.3" cy="320.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND (r &lt;- CNT z; y B(y,z)) AND r &lt; 3: 0.51 s vs 0.45 s (0.89x) base</title></circle>
 <circle cx="483.7" cy="320.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>C(x) AND (r &lt;- SUM y; x ONCE[0,20] A(x,y)) AND r &lt; 500: 0.81 s vs 0.72 s (0.90x) base</title></circle>
 <circle cx="485.1" cy="320.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>(r &lt;- CNT y; x ONCE[0,20] A(x,y)) AND NOT C(x): 1.09 s vs 0.99 s (0.91x) base</title></circle>
-<text x="122" y="336.0" text-anchor="end" dominant-baseline="middle">let</text>
+<text x="108" y="336.0" text-anchor="end" dominant-baseline="middle">let</text>
 <line x1="130" y1="336.0" x2="860" y2="336.0" stroke="#eee"/>
 <circle cx="477.4" cy="336.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>LET P(x) = ONCE[0,50] C(x) IN A(x,y) AND P(x): 0.38 s vs 0.32 s (0.85x) base</title></circle>
 <circle cx="481.7" cy="336.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>LET Q(x,y) = A(x,y) AND B(y,x) IN Q(x,y) AND ONCE[0,50] Q(y,x): 0.38 s vs 0.33 s (0.88x) base</title></circle>
 <circle cx="484.0" cy="336.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>LET P(x) = C(x) AND NOT (EXISTS y. A(x,y)) IN B(x,y) AND P(x): 0.41 s vs 0.37 s (0.90x) base</title></circle>
 <circle cx="481.6" cy="336.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>LET P(x,y) = A(x,y) AND NOT B(x,y) IN LET Q(x) = EXISTS y. P(x,y) IN C(x) AND Q(x): 0.45 s vs 0.39 s (0.88x) base</title></circle>
-<text x="122" y="352.0" text-anchor="end" dominant-baseline="middle">wide</text>
+<text x="108" y="352.0" text-anchor="end" dominant-baseline="middle">wide</text>
 <line x1="130" y1="352.0" x2="860" y2="352.0" stroke="#eee"/>
 <circle cx="472.0" cy="352.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>D(x,y,z) AND ONCE[0,5] D(x,y,z): 0.26 s vs 0.21 s (0.80x) base</title></circle>
 <circle cx="477.4" cy="352.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>D(x,y,z) AND ONCE[0,50] D(x,y,z): 0.31 s vs 0.26 s (0.85x) base</title></circle>
@@ -234,7 +234,7 @@
 <circle cx="467.4" cy="352.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>D(x,y,z) SINCE[0,20] D(z,y,x): 0.23 s vs 0.18 s (0.77x) base</title></circle>
 <circle cx="466.1" cy="352.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>D(x,y,z) UNTIL[0,20] D(z,y,x): 0.24 s vs 0.18 s (0.76x) base</title></circle>
 <circle cx="485.2" cy="352.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>D(x,y,z) AND ONCE[0,50] (A(x,y) AND B(y,z)): 0.51 s vs 0.47 s (0.91x) base</title></circle>
-<text x="122" y="368.0" text-anchor="end" dominant-baseline="middle">long</text>
+<text x="108" y="368.0" text-anchor="end" dominant-baseline="middle">long</text>
 <line x1="130" y1="368.0" x2="860" y2="368.0" stroke="#eee"/>
 <circle cx="487.8" cy="368.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>A(x,y) AND ONCE[0,10] B(x,y): 0.62 s vs 0.58 s (0.93x) long</title></circle>
 <circle cx="491.3" cy="368.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>A(x,y) AND ONCE[0,100] B(x,y): 0.85 s vs 0.82 s (0.97x) long</title></circle>
@@ -248,7 +248,7 @@
 <circle cx="465.9" cy="368.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>r &lt;- CNT x ONCE[0,100] C(x): 0.38 s vs 0.29 s (0.76x) long</title></circle>
 <circle cx="464.6" cy="368.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>r &lt;- CNT x ONCE[0,10000] C(x): 0.35 s vs 0.26 s (0.75x) long</title></circle>
 <circle cx="487.6" cy="368.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>r &lt;- SUM y; x ONCE[0,100] A(x,y): 2.52 s vs 2.35 s (0.93x) long</title></circle>
-<text x="122" y="384.0" text-anchor="end" dominant-baseline="middle">policy</text>
+<text x="108" y="384.0" text-anchor="end" dominant-baseline="middle">policy</text>
 <line x1="130" y1="384.0" x2="860" y2="384.0" stroke="#eee"/>
 <circle cx="475.2" cy="384.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>(A(x,y) AND x &lt; 100) AND NOT EVENTUALLY[0,6] C(y): 0.35 s vs 0.29 s (0.83x) base</title></circle>
 <circle cx="483.2" cy="384.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND x &lt; 100 AND NOT ONCE[2,21] (EXISTS z. B(z,y)): 0.52 s vs 0.46 s (0.89x) base</title></circle>
@@ -260,7 +260,7 @@
 <circle cx="494.1" cy="384.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>A(x,y) AND ((NOT C(x)) SINCE[0,100] B(x,y)) AND NOT EVENTUALLY[0,10] C(y): 1.15 s vs 1.14 s (0.99x) base</title></circle>
 <circle cx="489.6" cy="384.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>A(x,y) AND ((NOT C(x)) SINCE[0,10] B(x,y)) AND NOT EVENTUALLY[0,3] C(y): 1.48 s vs 1.41 s (0.95x) burst</title></circle>
 <circle cx="478.7" cy="384.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>LET Bad(x) = ONCE[0,50] (C(x) AND NOT PREV[0,1] C(x)) IN A(x,y) AND Bad(x) AND NOT Bad(y): 0.39 s vs 0.33 s (0.86x) base</title></circle>
-<text x="122" y="400.0" text-anchor="end" dominant-baseline="middle">match</text>
+<text x="108" y="400.0" text-anchor="end" dominant-baseline="middle">match</text>
 <line x1="130" y1="400.0" x2="860" y2="400.0" stroke="#eee"/>
 <circle cx="479.4" cy="400.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND MATCHP[0,10] B(x,y)?: 0.32 s vs 0.27 s (0.86x) base</title></circle>
 <circle cx="478.0" cy="400.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND MATCHP[0,50] B(x,y)?: 0.38 s vs 0.32 s (0.85x) base</title></circle>
@@ -273,14 +273,14 @@
 <circle cx="472.8" cy="400.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND MATCHF[0,3] B(x,y)?: 0.70 s vs 0.56 s (0.81x) burst</title></circle>
 <circle cx="476.2" cy="400.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>C(x) AND MATCHP[0,20] (EXISTS y. A(x,y))?: 0.35 s vs 0.29 s (0.84x) base</title></circle>
 <circle cx="456.6" cy="400.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>r &lt;- CNT x MATCHP[0,20] C(x)?: 0.20 s vs 0.14 s (0.69x) base</title></circle>
-<text x="122" y="416.0" text-anchor="end" dominant-baseline="middle">andtrigger</text>
+<text x="108" y="416.0" text-anchor="end" dominant-baseline="middle">andtrigger</text>
 <line x1="130" y1="416.0" x2="860" y2="416.0" stroke="#eee"/>
 <circle cx="478.5" cy="416.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND (A(x,y) TRIGGER[1,5] B(x,y)): 0.45 s vs 0.38 s (0.86x) base</title></circle>
 <circle cx="477.9" cy="416.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND (A(x,y) TRIGGER[1,50] B(x,y)): 0.46 s vs 0.39 s (0.85x) base</title></circle>
 <circle cx="484.4" cy="416.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>A(x,y) AND (A(x,y) TRIGGER[5,20] B(x,y)): 0.67 s vs 0.60 s (0.90x) base</title></circle>
 <circle cx="480.4" cy="416.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND (A(x,y) TRIGGER[1,*) B(x,y)): 0.46 s vs 0.40 s (0.87x) base</title></circle>
 <circle cx="478.4" cy="416.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND (C(x) TRIGGER[1,10] (EXISTS y. B(x,y))): 0.49 s vs 0.42 s (0.85x) base</title></circle>
-<text x="122" y="432.0" text-anchor="end" dominant-baseline="middle">andrelease</text>
+<text x="108" y="432.0" text-anchor="end" dominant-baseline="middle">andrelease</text>
 <line x1="130" y1="432.0" x2="860" y2="432.0" stroke="#eee"/>
 <circle cx="239.7" cy="432.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND (A(x,y) RELEASE[1,5] B(x,y)): 4.27 s vs 0.38 s (0.09x) base</title></circle>
 <text x="118.0" y="432.0" text-anchor="middle" dominant-baseline="middle" fill="#2e7d32" font-weight="bold">o<title>A(x,y) AND (A(x,y) RELEASE[1,20] B(x,y)): verimon/old timeout, verimon ok</title></text>
@@ -289,7 +289,7 @@
 <circle cx="234.1" cy="432.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>B(x,y) AND (A(x,y) RELEASE[1,5] B(x,y)): 4.38 s vs 0.37 s (0.08x) base</title></circle>
 <text x="118.0" y="432.0" text-anchor="middle" dominant-baseline="middle" fill="#2e7d32" font-weight="bold">o<title>A(x,y) AND ((NOT B(x,y)) RELEASE[1,5] A(x,y)): verimon/old timeout, verimon ok</title></text>
 <text x="118.0" y="432.0" text-anchor="middle" dominant-baseline="middle" fill="#2e7d32" font-weight="bold">o<title>(ONCE[0,20] A(x,y)) AND (A(x,y) RELEASE[1,5] B(x,y)): verimon/old timeout, verimon ok</title></text>
-<text x="122" y="448.0" text-anchor="end" dominant-baseline="middle">frz</text>
+<text x="108" y="448.0" text-anchor="end" dominant-baseline="middle">frz</text>
 <line x1="130" y1="448.0" x2="860" y2="448.0" stroke="#eee"/>
 <circle cx="484.9" cy="448.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>FRZ q(x) = C(x) IN (A(x,y) AND q(x)): 0.03 s vs 0.03 s (0.91x) tp500</title></circle>
 <circle cx="495.5" cy="448.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>FRZ q(x) = C(x) IN ONCE[0,5] (A(x,y) AND q(x)): 0.06 s vs 0.06 s (1.00x) tp500</title></circle>
@@ -321,7 +321,7 @@
 <circle cx="495.3" cy="448.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>FRZ q(x) = C(x) IN (A(x,y) AND q(x)): 0.02 s vs 0.02 s (1.00x) tp250</title></circle>
 <circle cx="479.2" cy="448.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>FRZ q(x) = C(x) IN (A(x,y) AND q(x)): 0.05 s vs 0.04 s (0.86x) tp1000</title></circle>
 <circle cx="410.4" cy="448.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>FRZ q(x) = C(x) IN ONCE[0,2] (q(x) RELEASE[0,2] (C(x) OR (q(x) RELEASE[0,2] (C(x) OR (q(x) RELEASE[0,2] C(x)))))): 1.38 s vs 0.62 s (0.45x) base</title></circle>
-<text x="122" y="464.0" text-anchor="end" dominant-baseline="middle">frz_rw</text>
+<text x="108" y="464.0" text-anchor="end" dominant-baseline="middle">frz_rw</text>
 <line x1="130" y1="464.0" x2="860" y2="464.0" stroke="#eee"/>
 <circle cx="470.2" cy="464.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>C(x) AND ONCE[0,5] NOT B(x,x): 0.26 s vs 0.21 s (0.79x) base</title></circle>
 <circle cx="468.8" cy="464.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>C(x) AND ONCE[0,20] NOT B(x,x): 0.26 s vs 0.21 s (0.78x) base</title></circle>
@@ -334,7 +334,7 @@
 <circle cx="441.2" cy="464.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>D(x,x,y) AND NOT ((A(x,y) AND (EXISTS z. B(x,z))) SINCE[1,20] NOT B(x,y)): 0.82 s vs 0.49 s (0.60x) base</title></circle>
 <circle cx="435.7" cy="464.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>D(x,x,x) AND (C(x) OR ((C(x) AND (EXISTS z. A(x,z))) SINCE[1,20] NOT B(x,x))): 0.74 s vs 0.42 s (0.57x) base</title></circle>
 <text x="118.0" y="464.0" text-anchor="middle" dominant-baseline="middle" fill="#2e7d32" font-weight="bold">o<title>D(x,x,x) AND ((ONCE (EXISTS z. A(x,z))) SINCE[1,2] NOT B(x,x)): verimon/old timeout, verimon ok</title></text>
-<text x="122" y="480.0" text-anchor="end" dominant-baseline="middle">restrict</text>
+<text x="108" y="480.0" text-anchor="end" dominant-baseline="middle">restrict</text>
 <line x1="130" y1="480.0" x2="860" y2="480.0" stroke="#eee"/>
 <circle cx="349.2" cy="480.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>(A(x,y) AND (EXISTS z. B(x,z))) SINCE[1,5] NOT B(x,y): 1.84 s vs 0.46 s (0.25x) base</title></circle>
 <circle cx="376.1" cy="480.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>(A(x,y) AND (EXISTS z. B(x,z))) UNTIL[1,20] NOT B(x,y): 1.30 s vs 0.42 s (0.32x) base</title></circle>
@@ -345,14 +345,14 @@
 <circle cx="322.9" cy="480.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND ONCE[0,1] ((A(x,y) AND (EXISTS z. B(x,z))) SINCE[0,3] x &gt; 100): 1.69 s vs 0.33 s (0.20x) rate20</title></circle>
 <circle cx="465.1" cy="480.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>D(x,x,y) AND ((A(x,y) AND (EXISTS z. B(x,z))) SINCE[0,5] x &gt; 100): 0.62 s vs 0.47 s (0.75x) base</title></circle>
 <circle cx="256.8" cy="480.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND ONCE[0,1] ((A(x,y) AND (EXISTS z. B(x,z))) UNTIL[0,3] NOT B(x,y)): 2.41 s vs 0.25 s (0.10x) rate20</title></circle>
-<text x="122" y="496.0" text-anchor="end" dominant-baseline="middle">past_inf</text>
+<text x="108" y="496.0" text-anchor="end" dominant-baseline="middle">past_inf</text>
 <line x1="130" y1="496.0" x2="860" y2="496.0" stroke="#eee"/>
 <circle cx="483.4" cy="496.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) SINCE[0,*) B(x,y): 0.48 s vs 0.43 s (0.90x) base</title></circle>
 <circle cx="480.8" cy="496.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) SINCE[5,*) B(x,y): 0.44 s vs 0.39 s (0.87x) base</title></circle>
 <circle cx="489.1" cy="496.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>(NOT C(x)) SINCE[0,*) A(x,y): 1.44 s vs 1.36 s (0.95x) base</title></circle>
 <circle cx="477.9" cy="496.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND PREV[1,*) B(x,y): 0.33 s vs 0.28 s (0.85x) base</title></circle>
 <circle cx="484.8" cy="496.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>r &lt;- CNT y; x ONCE[0,*) A(x,y): 1.20 s vs 1.09 s (0.91x) base</title></circle>
-<text x="122" y="512.0" text-anchor="end" dominant-baseline="middle">derived</text>
+<text x="108" y="512.0" text-anchor="end" dominant-baseline="middle">derived</text>
 <line x1="130" y1="512.0" x2="860" y2="512.0" stroke="#eee"/>
 <circle cx="481.5" cy="512.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND (C(x) IMPLIES B(x,y)): 0.39 s vs 0.34 s (0.88x) base</title></circle>
 <circle cx="472.4" cy="512.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>C(x) AND FORALL y. (A(x,y) IMPLIES y &lt; 150): 0.32 s vs 0.26 s (0.81x) base</title></circle>
@@ -360,7 +360,7 @@
 <circle cx="478.6" cy="512.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) OR (FALSE AND B(x,y)): 0.34 s vs 0.29 s (0.86x) base</title></circle>
 <circle cx="484.1" cy="512.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>C(x) AND HISTORICALLY[0,5] (EXISTS y. A(x,y) OR B(x,y)): 0.58 s vs 0.53 s (0.90x) base</title></circle>
 <circle cx="482.3" cy="512.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>C(x) AND ALWAYS[0,5] (EXISTS y. A(x,y) OR B(x,y)): 0.60 s vs 0.53 s (0.89x) base</title></circle>
-<text x="122" y="528.0" text-anchor="end" dominant-baseline="middle">terms</text>
+<text x="108" y="528.0" text-anchor="end" dominant-baseline="middle">terms</text>
 <line x1="130" y1="528.0" x2="860" y2="528.0" stroke="#eee"/>
 <circle cx="474.9" cy="528.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND z = x * y: 0.31 s vs 0.26 s (0.83x) base</title></circle>
 <circle cx="474.4" cy="528.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND z = x MOD 7: 0.31 s vs 0.25 s (0.82x) base</title></circle>
@@ -372,7 +372,7 @@
 <circle cx="476.4" cy="528.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND z = x + y AND w = z * 2 AND w &lt; 300: 0.36 s vs 0.30 s (0.84x) base</title></circle>
 <circle cx="473.8" cy="528.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND tp(i): 0.31 s vs 0.26 s (0.82x) base</title></circle>
 <circle cx="472.3" cy="528.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND ts(t) AND t MOD 10 = 0: 0.29 s vs 0.24 s (0.81x) base</title></circle>
-<text x="122" y="544.0" text-anchor="end" dominant-baseline="middle">agg_more</text>
+<text x="108" y="544.0" text-anchor="end" dominant-baseline="middle">agg_more</text>
 <line x1="130" y1="544.0" x2="860" y2="544.0" stroke="#eee"/>
 <circle cx="488.7" cy="544.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>r &lt;- AVG y; x ONCE[0,20] A(x,y): 1.63 s vs 1.54 s (0.94x) base</title></circle>
 <circle cx="489.1" cy="544.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>r &lt;- MED y; x ONCE[0,50] A(x,y): 2.33 s vs 2.20 s (0.95x) base</title></circle>
@@ -384,7 +384,7 @@
 <circle cx="476.4" cy="544.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>r &lt;- CNT x (EXISTS y. ONCE[0,10] A(x,y)): 0.48 s vs 0.40 s (0.84x) base</title></circle>
 <circle cx="468.2" cy="544.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>r &lt;- CNT y ONCE[0,5] (A(x,y) AND x &lt; 0): 0.24 s vs 0.19 s (0.78x) base</title></circle>
 <circle cx="483.3" cy="544.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>r &lt;- SUM z; x (A(x,y) AND z = i2f(y)): 0.62 s vs 0.56 s (0.90x) base</title></circle>
-<text x="122" y="560.0" text-anchor="end" dominant-baseline="middle">vm_only</text>
+<text x="108" y="560.0" text-anchor="end" dominant-baseline="middle">vm_only</text>
 <line x1="130" y1="560.0" x2="860" y2="560.0" stroke="#eee"/>
 <circle cx="478.1" cy="560.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) TRIGGER[0,5] B(x,y): 0.38 s vs 0.32 s (0.85x) base</title></circle>
 <circle cx="476.7" cy="560.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>(NOT A(x,y)) TRIGGER[0,5] B(x,y): 0.41 s vs 0.34 s (0.84x) base</title></circle>
@@ -402,7 +402,7 @@
 <circle cx="469.6" cy="560.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND (C(x) EQUIV C(y)): 0.40 s vs 0.31 s (0.79x) base</title></circle>
 <circle cx="471.4" cy="560.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>C(x) AND (NOT B(x,x) TRIGGER[0,5] C(x)): 0.27 s vs 0.22 s (0.80x) base</title></circle>
 <circle cx="473.4" cy="560.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>C(x) AND (NOT B(x,x) RELEASE[0,5] C(x)): 0.29 s vs 0.24 s (0.81x) base</title></circle>
-<text x="122" y="576.0" text-anchor="end" dominant-baseline="middle">probe</text>
+<text x="108" y="576.0" text-anchor="end" dominant-baseline="middle">probe</text>
 <line x1="130" y1="576.0" x2="860" y2="576.0" stroke="#eee"/>
 <circle cx="480.1" cy="576.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>C(x) AND ONCE[0,50] A(x,y): 0.27 s vs 0.24 s (0.87x) miss</title></circle>
 <circle cx="488.6" cy="576.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>C(x) AND ONCE A(x,y): 0.17 s vs 0.16 s (0.94x) miss</title></circle>
@@ -411,9 +411,9 @@
 <circle cx="496.2" cy="576.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>C(x) AND ((NOT B(x,y)) SINCE A(x,y)): 0.21 s vs 0.21 s (1.01x) miss</title></circle>
 <circle cx="483.3" cy="576.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>C(x) AND EVENTUALLY[0,50] A(x,y): 0.28 s vs 0.25 s (0.89x) miss</title></circle>
 <circle cx="486.6" cy="576.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>LET P(x,y) = ONCE A(x,y) IN C(x) AND P(x,y): 0.17 s vs 0.16 s (0.92x) miss</title></circle>
-<text x="122" y="592.0" text-anchor="end" dominant-baseline="middle">letrec</text>
+<text x="108" y="592.0" text-anchor="end" dominant-baseline="middle">letrec</text>
 <line x1="130" y1="592.0" x2="860" y2="592.0" stroke="#eee"/>
-<text x="122" y="608.0" text-anchor="end" dominant-baseline="middle">cstr</text>
+<text x="108" y="608.0" text-anchor="end" dominant-baseline="middle">cstr</text>
 <line x1="130" y1="608.0" x2="860" y2="608.0" stroke="#eee"/>
 <circle cx="402.5" cy="608.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>(ONCE[0,50] A(x,y)) AND x &lt; y: 3.01 s vs 1.25 s (0.42x) base</title></circle>
 <circle cx="484.5" cy="608.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>ONCE[0,50] (A(x,y) AND x &lt; y): 1.36 s vs 1.23 s (0.91x) base</title></circle>
@@ -421,7 +421,7 @@
 <circle cx="447.9" cy="608.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>(C(x) SINCE[0,20] A(x,y)) AND x &lt; 100: 0.49 s vs 0.32 s (0.64x) base</title></circle>
 <circle cx="453.2" cy="608.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>(C(x) UNTIL[0,20] A(x,y)) AND y &lt; x: 0.45 s vs 0.30 s (0.67x) base</title></circle>
 <circle cx="465.3" cy="608.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>(A(x,y) UNTIL[0,5] B(x,y)) AND x &lt; y: 0.52 s vs 0.39 s (0.75x) burst</title></circle>
-<text x="122" y="624.0" text-anchor="end" dominant-baseline="middle">ceq</text>
+<text x="108" y="624.0" text-anchor="end" dominant-baseline="middle">ceq</text>
 <line x1="130" y1="624.0" x2="860" y2="624.0" stroke="#eee"/>
 <circle cx="288.6" cy="624.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>(ONCE[0,50] A(x,y)) AND x = 5: 1.45 s vs 0.20 s (0.14x) base</title></circle>
 <circle cx="467.5" cy="624.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>ONCE[0,50] (A(x,y) AND x = 5): 0.26 s vs 0.20 s (0.77x) base</title></circle>
@@ -430,7 +430,7 @@
 <circle cx="378.4" cy="624.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>(EVENTUALLY[0,5] B(x,y)) AND y = 9: 0.57 s vs 0.19 s (0.33x) base</title></circle>
 <circle cx="453.7" cy="624.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>A(x,y) AND B(y,z) AND x = 5: 0.39 s vs 0.26 s (0.68x) base</title></circle>
 <circle cx="272.4" cy="624.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>(ONCE[0,50] A(x,y)) AND x = y: 1.69 s vs 0.20 s (0.12x) base</title></circle>
-<text x="122" y="640.0" text-anchor="end" dominant-baseline="middle">state</text>
+<text x="108" y="640.0" text-anchor="end" dominant-baseline="middle">state</text>
 <line x1="130" y1="640.0" x2="860" y2="640.0" stroke="#eee"/>
 <circle cx="226.1" cy="640.0" r="3.2" fill="#2e7d32" fill-opacity="0.75"><title>(ONCE[0,1000] A(x,y)) AND B(y,z): 1.16 s vs 0.09 s (0.08x) slow</title></circle>
 <circle cx="487.5" cy="640.0" r="3.2" fill="#1f77b4" fill-opacity="0.75"><title>(ONCE[0,4] A(x,y)) AND B(y,z): 0.53 s vs 0.50 s (0.93x) fast</title></circle>

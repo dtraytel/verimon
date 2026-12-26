@@ -579,13 +579,13 @@ without the `state` group; none is more than 1.06x slower; 0.11 on `andrelease`,
 `restrict`, 0.20 on `state`, 0.32 on `ceq`, 0.44 on `cyclic`) and a median of 8 MB more
 memory, and finishes the 30 formulas VeriMon 2.0 does not (LETREC, six timeouts, two then
 unmonitorable), with the same verdicts except at the last time point of three releases, which only
-the current version outputs. On the recorded run against MonPoly, with the 285 formulas the suite
-had then, VeriMon 2.0 took 0.81 times the time of MonPoly's own algorithm (geometric mean over the
-264 formulas both finish; faster on 236, none more than 2x slower), with the same verdicts
-everywhere; the other 21 formulas are ones MonPoly does not monitor. Against VeriMon 1 (`monpoly -verified`)
-the geometric mean was 0.98, on an earlier run.
+the current version outputs. Against MonPoly's own algorithm, VeriMon
+takes 0.59 of the CPU time (geometric mean over the 341 formulas both finish, 0.65 without the
+`state` group; faster on 295, more than 1.1x slower on 30, at most 3.5x), with the same verdicts
+everywhere. MonPoly does not monitor 56 of the other formulas and times out on two. VeriMon 1
+(`monpoly -verified`) finishes 218 formulas, on which VeriMon takes 0.19 of its time.
 
-Since that run, VeriMon evaluates the time points of a chunk of the log in one step of the
+Since the first VeriMon 2.0, VeriMon evaluates the time points of a chunk of the log in one step of the
 monitor (`mstepn` in `Monitor_Algorithm/Monitor`, one step per time point with `-verbose`);
 moves a comparison conjoined to ONCE, SINCE or UNTIL into their right operand when it binds the
 comparison's variables (`and_cstr` in `Monitor_Exec/Exec_Preparation`); drops the outdated

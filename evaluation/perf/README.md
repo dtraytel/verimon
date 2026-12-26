@@ -132,8 +132,7 @@ random (`jitter`), or 300 that nearly all are in the window already (`satur`).
 ## Results
 
 `report.md` and `ratios.svg` compare the current VeriMon (`verimon`) with the
-VeriMon 2.0 of the earlier MonPoly comparison below (`verimon/old`, built from the `src/` of
-445dd17, the commit that recorded that comparison, with its `-mem` changed to print `VmHWM` as
+first VeriMon 2.0 (`verimon/old`, built from the `src/` of 445dd17, with its `-mem` changed to print `VmHWM` as
 the current one does instead of `VmPeak`). `report.md` also has three versions in between:
 `verimon/main`, before the planned joins; `verimon/prev`, with the planned joins and before the
 indices of bounded windows; and `verimon/ix`, with those indices, but which built every OR and AND
@@ -271,33 +270,53 @@ verdicts are the same.
 Against `verimon/main`, the planned joins also count: the `cyclic` group takes 0.45 of the time
 (`order-cross` 0.62 s to 0.06 s, `order-window` 0.52 s to 0.11 s, `tri-skew` 1.18 s to 0.26 s).
 
-### VeriMon 2.0 against MonPoly
+### Against MonPoly and VeriMon 1
 
-`report_monpoly.md` and `ratios_monpoly.svg` are the earlier run of VeriMon 2.0 (fe410662)
-against MonPoly's own algorithm, with the 285 formulas the suite had then, 8 workers
-(`--monpoly PATH --jobs 8`, the default systems `monpoly,verimon`). The suite took 75 s of wall
-time.
+`report_monpoly.md` and `ratios_monpoly.svg` compare the current VeriMon with MonPoly's own
+algorithm, and `report_v1.md` and `ratios_v1.svg` with VeriMon 1 (`monpoly -verified`). MonPoly is
+the `master` branch of its repository (025a1423), built with `dune build --profile release`; all
+are compiled by OCaml 4.14.1 without flambda. Against MonPoly's own algorithm, the suite ran with
+one worker and nothing else running (1432 s), and the 33 formulas that were more than 1.08x slower
+then ran another 12 times. Against VeriMon 1, it ran with 2 workers on 4 cores, where the times vary
+more (by up to 1.9x between repetitions), but the ratios are far from 1.
 
-| | verimon / monpoly |
-|---|---|
-| formulas both finish | 264 |
-| geometric mean | 0.81 |
-| median | 0.83 |
-| verimon faster | 236 |
-| within 10% | 81 |
-| more than 2x slower | 0 |
-| timeouts (5 s) | none |
-| verdict disagreements | none |
+| CPU time | verimon / monpoly | verimon / monpoly-verified |
+|---|---|---|
+| formulas both finish | 341 | 218 |
+| geometric mean | 0.59 | 0.19 |
+| the same without the `state` group | 0.65 | 0.19 |
+| median | 0.71 | 0.21 |
+| verimon faster | 295 | 218 |
+| within 10% | 35 | none |
+| more than 1.1x slower | 30 | none |
+| more than 2x slower | 1 | none |
+| timeouts (5 s) of the other system | 2 | 151 |
+| not monitorable by the other system | 56 | 30 |
+| verdict disagreements | none | 1 (below) |
 
-MonPoly does not monitor 21 of those 285 formulas (the `andtrigger` and `vm_only` groups, among them
-`der-equiv` and `lp-chain`), which VeriMon runs in 0.2 to 0.8 s. The largest ratios are
-`frz-neglag` (1.37), `frz-agg` (1.24), `frz-sincelag` (1.23) and `pol-sincefutb` (1.20); every
-other formula is at most 1.13x. The fastest formulas relative to MonPoly are `frz-nested` (0.04),
-`onceex-not50` (0.21) and `onceex-50` (0.27).
+MonPoly's own algorithm is faster where a window is small, changes fast or is read as a whole at
+every time point. The largest ratio is `state-orwhole` (3.48, 3.24 s against 0.93 s), where an
+aggregation reads the union of two windows, which VeriMon builds anew at every time point. It is
+followed by `state-notex-f` (1.85), `state-tri` (1.80), `state-perm-f` (1.70), `frz-neglag` (1.66, 0.05
+s) and `pol-sincefutb` (1.51); every other formula is at most 1.36x. The gains are largest for
+`frz-nested` (0.02) and for the slowly changing windows of the `state` group (0.04 to 0.06 for eleven
+formulas, such as `state-fraud`, 3.39 s to 0.13 s). MonPoly times out on `state-orwins` and
+`state-negwins` (0.17 and 0.18 s for VeriMon) and does not monitor the `letrec` and `vm_only` groups,
+all but one formula each of `andtrigger` and `andrelease`, `rst-since1`, `rst-until1`, `frz-relnest`,
+`frzrw-ors`, `state-letpast` and `state-letpast-m`, which VeriMon runs in 0.01 to 2.1 s.
 
-`ratios_v1.svg` (verimon/monpoly-verified) is from an earlier run of the same code against
-VeriMon 1, on a noisier 2-worker machine (the suite took 1561 s there): a geometric mean of 0.98
-over the 282 formulas both finish, none more than 2x slower, no verdict disagreements.
+VeriMon 1 is slower on every formula. In that run, VeriMon timed out on `state-orwhole` (as
+VeriMon 1 did), which takes it 3.2 s when nothing else runs. The verdicts differ on `match-pcnt`, where VeriMon 1 also
+outputs one for the time point that is added at the end of the log (`@MaxTS`); all other lines are
+the same.
+
+Earlier versions of this file gave 0.81 against MonPoly and 0.98 against VeriMon 1, for the first
+VeriMon 2.0 and the 285 formulas that the suite had then. The latter compared it with a development
+version of `monpoly -verified` (branch `refine-parser`), which had many of VeriMon 2.0's optimizations
+already. MonPoly's own algorithm was faster in that branch, too, by a cheaper comparison of
+tuples: it takes 0.89 of the time of `master` on the groups `join`, `once`, `since`, `until`, `agg`,
+`agg_once`, `policy` and `frz`, where the current VeriMon takes 0.76 of the time of `master` and 0.86
+of that of the branch.
 
 `report.md` gives, per system against the reference: the counts of finished, timed-out, refused
 and erroneous runs; the geometric mean and median of the runtime ratio over the formulas both
