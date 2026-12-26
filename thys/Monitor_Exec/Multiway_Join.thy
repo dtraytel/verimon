@@ -116,20 +116,15 @@ definition join_plan :: "cols list \<Rightarrow> join_plan" where
 
 subsection \<open>The smallest operand\<close>
 
-text \<open>Two tables are not compared: their join is the same from either side.\<close>
+text \<open>The position of the smallest of several tables, given by the rooms that they leave (@{const
+  room}).  Two tables are not compared: their join is the same from either side.\<close>
 
-function smallest :: "nat \<Rightarrow> utable list \<Rightarrow> nat" where
-  "smallest n Xs = (if length Xs \<le> 2 then 0
-     else let rs = map (room n) Xs; m = foldr max rs 0
-       in if m = 0 \<and> 0 < n then smallest (8 * n) Xs else length (takeWhile (\<lambda>r. r \<noteq> m) rs))"
-  by pat_completeness auto
-termination
-proof (relation "measure (\<lambda>(n, Xs). Suc (card (hd Xs)) - n)", goal_cases)
-  case (2 n Xs)
-  then show ?case by (cases Xs) (auto simp: room_def)
-qed simp
+partial_function (tailrec) smallest :: "nat \<Rightarrow> (nat \<Rightarrow> nat) list \<Rightarrow> nat" where
+  "smallest n rs = (if length rs \<le> 2 then 0
+     else let ms = map (\<lambda>r. r n) rs; m = foldr max ms 0
+       in if m = 0 \<and> 0 < n then smallest (8 * n) rs else length (takeWhile (\<lambda>r. r \<noteq> m) ms))"
 
-declare smallest.simps[simp del]
+declare smallest.simps[code]
 
 subsection \<open>Joining several operands at once\<close>
 
@@ -159,74 +154,83 @@ lemma shortest_in: "shortest ys x \<in> set (x # ys)"
   by (induct ys arbitrary: x) (auto split: if_splits)
 
 text \<open>The join is written for any representation @{typ 't} of tables, given its translations
-  @{text st} to and @{text em} from sets, its binary join @{text jn}, and @{text ix}, which gives the
-  lists of a table's tuples by their key where the table has an index at a mask.  The evaluator over
-  indexed tables instantiates it, too.\<close>
+  @{text st} to and @{text em} from sets, the room @{text rm} and the membership test @{text mb} of
+  a table, its binary join @{text jn}, and @{text ix}, which gives the lists of a table's tuples by
+  their key where the table has an index at a mask.  The evaluator over indexed tables instantiates
+  it, too.\<close>
 
 definition operand :: "(utable \<Rightarrow> 't) \<Rightarrow> 't list \<Rightarrow> nat \<Rightarrow> 't" where
   "operand em us i = (case drop i us of [] \<Rightarrow> em {} | u # _ \<Rightarrow> u)"
 
-text \<open>An operand that is much larger than the present table is not used to extend its tuples, only
-  to test them.\<close>
+text \<open>An extender has the plan of an operand and finds the operand's tuples that match a tuple of
+  the present table.  An operand that is much larger than the present table is not used to extend its
+  tuples, only to test them.\<close>
 
-definition extenders :: "('t \<Rightarrow> utable) \<Rightarrow> (utable \<Rightarrow> 't) \<Rightarrow>
+type_synonym extender = "mrg list \<times> bool list \<times> (event_data tuple \<Rightarrow> event_data tuple list)"
+
+definition extenders :: "('t \<Rightarrow> utable) \<Rightarrow> (utable \<Rightarrow> 't) \<Rightarrow> (nat \<Rightarrow> 't \<Rightarrow> nat) \<Rightarrow>
     ('t \<Rightarrow> bool list \<Rightarrow> (event_data tuple \<Rightarrow> event_data tuple list) option) \<Rightarrow> 't list \<Rightarrow> join_step \<Rightarrow>
-    utable \<Rightarrow> (mrg list \<times> bool list \<times> (event_data tuple \<Rightarrow> event_data tuple list)) list" where
-  "extenders st em ix us ops A = (let n = Suc (16 * card A) in
+    utable \<Rightarrow> extender list" where
+  "extenders st em rm ix us ops A = (let n = Suc (16 * card A) in
      List.map_filter (\<lambda>(i, p, _). case p of
          EJGen p lk rk \<Rightarrow> let u = operand em us i in
-           if 0 < room n (st u) then
+           if 0 < rm n u then
              Some (p, lk, case ix u rk of
                  None \<Rightarrow> let m = key_index lk rk A (st u) in bucket m
                | Some h \<Rightarrow> h)
            else None
        | _ \<Rightarrow> None) ops)"
 
-definition in_operands :: "utable list \<Rightarrow> join_step \<Rightarrow> event_data tuple \<Rightarrow> bool" where
-  "in_operands ts ops x = list_all (\<lambda>(i, _, msk). eproj msk x \<in> ts ! i) ops"
+definition in_operands :: "(utable \<Rightarrow> 't) \<Rightarrow> ('t \<Rightarrow> event_data tuple \<Rightarrow> bool) \<Rightarrow> 't list \<Rightarrow>
+    join_step \<Rightarrow> event_data tuple \<Rightarrow> bool" where
+  "in_operands em mb us ops = (let ts = map (\<lambda>(i, _, msk). (mb (operand em us i), msk)) ops
+     in (\<lambda>x. list_all (\<lambda>(m, msk). m (eproj msk x)) ts))"
 
-definition extend_tuple where
-  "extend_tuple ts ops e es a acc =
+definition extend_tuple :: "(event_data tuple \<Rightarrow> bool) \<Rightarrow> extender \<Rightarrow> extender list \<Rightarrow>
+    event_data tuple \<Rightarrow> utable \<Rightarrow> utable" where
+  "extend_tuple test e es a acc =
      (let cands = (\<lambda>(p, lk, h). (h (eproj lk a), p)); (bs, p) = shortest (map cands es) (cands e)
-      in fold (\<lambda>b acc. let x = emerge p a b in
-           if in_operands ts ops x then Set.insert x acc else acc) bs acc)"
+      in fold (\<lambda>b acc. let x = emerge p a b in if test x then Set.insert x acc else acc) bs acc)"
 
 text \<open>If the first operand of a step is small, a tuple has few partners in it: they are joined
   pairwise, and the other operands tested.\<close>
 
-definition join_step :: "('t \<Rightarrow> utable) \<Rightarrow> (utable \<Rightarrow> 't) \<Rightarrow> (ejoin_plan \<Rightarrow> 't \<Rightarrow> bool \<Rightarrow> 't \<Rightarrow> 't) \<Rightarrow>
-    ('t \<Rightarrow> bool list \<Rightarrow> (event_data tuple \<Rightarrow> event_data tuple list) option) \<Rightarrow> 't list \<Rightarrow> utable list \<Rightarrow>
+definition join_step :: "('t \<Rightarrow> utable) \<Rightarrow> (utable \<Rightarrow> 't) \<Rightarrow> (nat \<Rightarrow> 't \<Rightarrow> nat) \<Rightarrow>
+    ('t \<Rightarrow> event_data tuple \<Rightarrow> bool) \<Rightarrow> (ejoin_plan \<Rightarrow> 't \<Rightarrow> bool \<Rightarrow> 't \<Rightarrow> 't) \<Rightarrow>
+    ('t \<Rightarrow> bool list \<Rightarrow> (event_data tuple \<Rightarrow> event_data tuple list) option) \<Rightarrow> 't list \<Rightarrow>
     join_step \<Rightarrow> 't \<Rightarrow> 't" where
-  "join_step st em jn ix us ts ops A = (case ops of
+  "join_step st em rm mb jn ix us ops A = (case ops of
      [] \<Rightarrow> A
-   | (i, p, _) # ops' \<Rightarrow> if ops' = [] then jn p A True (operand em us i) else
-       (case (if 0 < room 64 (ts ! i) then [] else extenders st em ix us ops (st A)) of
-          [] \<Rightarrow> em (Set.filter (in_operands ts ops') (st (jn p A True (operand em us i))))
-        | e # es \<Rightarrow> em (fold (extend_tuple ts ops e es) (csl (st A)) {})))"
+   | (i, p, _) # ops' \<Rightarrow> let u = operand em us i in if ops' = [] then jn p A True u else
+       (case (if 0 < rm 64 u then [] else extenders st em rm ix us ops (st A)) of
+          [] \<Rightarrow> em (Set.filter (in_operands em mb us ops') (st (jn p A True u)))
+        | e # es \<Rightarrow> em (fold (extend_tuple (in_operands em mb us ops) e es) (csl (st A)) {})))"
 
 subsection \<open>The join of the evaluator\<close>
 
 text \<open>A group joins the operands at its positions, and the results of the components are joined like
-  operands.  An empty operand ends the join at once.  The negated operands come last.\<close>
+  operands.  An empty operand of another component ends the join before the components are computed;
+  within one, the join starts with it.  The negated operands come last.\<close>
 
-definition eval_group :: "('t \<Rightarrow> utable) \<Rightarrow> (utable \<Rightarrow> 't) \<Rightarrow> (ejoin_plan \<Rightarrow> 't \<Rightarrow> bool \<Rightarrow> 't \<Rightarrow> 't) \<Rightarrow>
-    ('t \<Rightarrow> bool list \<Rightarrow> (event_data tuple \<Rightarrow> event_data tuple list) option) \<Rightarrow> 't list \<Rightarrow> utable list \<Rightarrow>
+definition eval_group :: "('t \<Rightarrow> utable) \<Rightarrow> (utable \<Rightarrow> 't) \<Rightarrow> (nat \<Rightarrow> 't \<Rightarrow> nat) \<Rightarrow>
+    ('t \<Rightarrow> event_data tuple \<Rightarrow> bool) \<Rightarrow> (ejoin_plan \<Rightarrow> 't \<Rightarrow> bool \<Rightarrow> 't \<Rightarrow> 't) \<Rightarrow>
+    ('t \<Rightarrow> bool list \<Rightarrow> (event_data tuple \<Rightarrow> event_data tuple list) option) \<Rightarrow> 't list \<Rightarrow>
     join_group \<Rightarrow> 't" where
-  "eval_group st em jn ix us ts g =
-     (let (i, steps) = g ! smallest 16 (map (\<lambda>(i, _). ts ! i) g)
-      in fold (join_step st em jn ix us ts) steps (operand em us i))"
+  "eval_group st em rm mb jn ix us g =
+     (let (i, steps) = g ! smallest 16 (map (\<lambda>u n. rm n u) (map (\<lambda>(i, _). operand em us i) g))
+      in fold (join_step st em rm mb jn ix us) steps (operand em us i))"
 
-definition multi_join :: "('t \<Rightarrow> utable) \<Rightarrow> (utable \<Rightarrow> 't) \<Rightarrow> (ejoin_plan \<Rightarrow> 't \<Rightarrow> bool \<Rightarrow> 't \<Rightarrow> 't) \<Rightarrow>
+definition multi_join :: "('t \<Rightarrow> utable) \<Rightarrow> (utable \<Rightarrow> 't) \<Rightarrow> (nat \<Rightarrow> 't \<Rightarrow> nat) \<Rightarrow>
+    ('t \<Rightarrow> event_data tuple \<Rightarrow> bool) \<Rightarrow> (ejoin_plan \<Rightarrow> 't \<Rightarrow> bool \<Rightarrow> 't \<Rightarrow> 't) \<Rightarrow>
     ('t \<Rightarrow> bool list \<Rightarrow> (event_data tuple \<Rightarrow> event_data tuple list) option) \<Rightarrow> join_plan \<Rightarrow>
     ejoin_plan list \<Rightarrow> 't list \<Rightarrow> 't" where
-  "multi_join st em jn ix pl ns us = (case pl of (ms, gs, g) \<Rightarrow>
-     let n = length ms; pos = take n us; ts = map st pos in
-     if list_ex (\<lambda>T. Set.is_empty T) ts then em {} else
-       let rs = map (eval_group st em jn ix pos ts) gs in
-       fold (\<lambda>(p, u) A. jn p A False u) (zip ns (drop n us)) (eval_group st em jn ix rs (map st rs) g))"
+  "multi_join st em rm mb jn ix pl ns us = (case pl of (ms, gs, g) \<Rightarrow>
+     let n = length ms; pos = take n us; eval = eval_group st em rm mb jn ix in
+     if 1 < length gs \<and> list_ex (\<lambda>u. 0 < rm 1 u) pos then em {}
+     else fold (\<lambda>(p, u) A. jn p A False u) (zip ns (drop n us)) (eval (map (eval pos) gs) g))"
 
 definition gmulti_join :: "join_plan \<Rightarrow> ejoin_plan list \<Rightarrow> utable list \<Rightarrow> utable" where
-  "gmulti_join = multi_join (\<lambda>T. T) (\<lambda>T. T) gbin_join (\<lambda>_ _. None)"
+  "gmulti_join = multi_join (\<lambda>T. T) (\<lambda>T. T) room (\<lambda>T x. x \<in> T) gbin_join (\<lambda>_ _. None)"
 
 (*<*)
 end

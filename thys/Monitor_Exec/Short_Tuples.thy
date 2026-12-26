@@ -32,6 +32,13 @@ lemma csl_infinite: "\<not> finite X \<Longrightarrow> csl X = []"
 lemma set_csl_ed: "finite (X :: event_data list set) \<Longrightarrow> set (csl X) = X"
   using ID_ccompare_etuple_dq by (simp add: csl_finite) (subst csorted_list_of_set_split, auto)
 
+lemma distinct_csl_edl: "distinct (csl (X :: event_data list set))"
+proof (cases "finite X")
+  case True
+  then show ?thesis
+    using ID_ccompare_etuple_dq by (simp add: csl_finite) (subst csorted_list_of_set_split, auto)
+qed (simp add: csl_infinite)
+
 subsection \<open>Terms and assignment\<close>
 
 fun umeval_trm :: "Formula.trm \<Rightarrow> event_data list \<Rightarrow> event_data" where

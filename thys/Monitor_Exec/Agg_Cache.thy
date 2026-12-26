@@ -182,13 +182,6 @@ proof (induct xs arbitrary: c b)
     by (auto simp: cnt_del_fold_def ucnt_del1_def fold_filter_if split: option.splits)
 qed (simp add: cnt_del_fold_def)
 
-lemma distinct_csl_edl: "distinct (csl (X :: event_data list set))"
-proof (cases "finite X")
-  case True
-  then show ?thesis
-    using ID_ccompare_etuple_dq by (simp add: csl_finite) (subst csorted_list_of_set_split, auto)
-qed (simp add: csl_infinite)
-
 subsection \<open>Cached aggregates\<close>
 
 definition gcache :: "uconstr option \<Rightarrow> eaggp \<Rightarrow> ugagg \<Rightarrow> event_data list set" where

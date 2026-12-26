@@ -8,7 +8,17 @@ begin
 
 section \<open>Executable state machine\<close>
 
+text \<open>With @{text IxAuto}, the requests for indices are computed at the start and whenever the number
+  of time points passes a multiple of 64.  With @{text IxNone}, nothing is asked, so no table has any
+  index.\<close>
+
+datatype ipolicy = IxNone | IxAuto
+
+definition etune :: "ipolicy \<Rightarrow> ieformula \<Rightarrow> ieformula" where
+  "etune ix \<phi> = (if ix = IxNone then \<phi> else itune [] whole \<phi>)"
+
 record emstate =
+  emstate_ix :: ipolicy
   emstate_i :: nat
   emstate_j :: nat
   emstate_m :: ieformula
@@ -34,11 +44,12 @@ definition emstep :: "database \<times> ts \<Rightarrow> emstate \<Rightarrow>
   "emstep tdb st =
     (case ieval (emstate_j st + 1) [snd tdb] (demb (fst tdb)) (emstate_m st) of
       (xs, m) \<Rightarrow>
-      (case eannotate (emstate_i st) (emstate_t st @@ [snd tdb]) (map iset xs) [] of
+      (case eannotate (emstate_i st) (emstate_t st @@ [snd tdb]) (map vset xs) [] of
         (i', tq, vs) \<Rightarrow> (vs,
-        \<lparr> emstate_i = i',
+        \<lparr> emstate_ix = emstate_ix st, emstate_i = i',
           emstate_j = emstate_j st + 1,
-          emstate_m = m,
+          emstate_m = (if (emstate_j st + 1) div 64 = emstate_j st div 64 then m
+            else etune (emstate_ix st) m),
           emstate_n = emstate_n st,
           emstate_cs = emstate_cs st,
           emstate_t = tq \<rparr>)))"
@@ -50,11 +61,12 @@ definition emstepn :: "database \<times> ts list \<Rightarrow> emstate \<Rightar
   "emstepn dbts st =
     (case ieval (emstate_j st + length (snd dbts)) (snd dbts) (demb (fst dbts)) (emstate_m st) of
       (xs, m) \<Rightarrow>
-      (case eannotate (emstate_i st) (emstate_t st @@ snd dbts) (map iset xs) [] of
+      (case eannotate (emstate_i st) (emstate_t st @@ snd dbts) (map vset xs) [] of
         (i', tq, vs) \<Rightarrow> (vs,
-        \<lparr> emstate_i = i',
+        \<lparr> emstate_ix = emstate_ix st, emstate_i = i',
           emstate_j = emstate_j st + length (snd dbts),
-          emstate_m = m,
+          emstate_m = (if (emstate_j st + length (snd dbts)) div 64 = emstate_j st div 64 then m
+            else etune (emstate_ix st) m),
           emstate_n = emstate_n st,
           emstate_cs = emstate_cs st,
           emstate_t = tq \<rparr>)))"
@@ -74,7 +86,7 @@ definition emonitor :: "emstate \<Rightarrow> Formula.prefix \<Rightarrow> (nat 
   "emonitor st \<pi> = emsteps_stateless \<pi> st"
 
 definition eindex :: "ipolicy \<Rightarrow> emstate \<Rightarrow> emstate" where
-  "eindex ix st = st\<lparr>emstate_m := eemb ix None (eabs (emstate_m st))\<rparr>"
+  "eindex ix st = st\<lparr>emstate_ix := ix, emstate_m := etune ix (emstate_m st)\<rparr>"
 
 definition emsim_state :: "nat \<Rightarrow> cols \<Rightarrow> cols \<Rightarrow> ts \<Rightarrow> (mmasaux, muaux_dq, event_data mmtaux) mstate \<Rightarrow>
     emstate \<Rightarrow> bool" where

@@ -181,21 +181,24 @@ definition wf_ops :: "utable list \<Rightarrow> (nat \<times> cols) list \<Right
 definition in_ops :: "utable list \<Rightarrow> (nat \<times> cols) list \<Rightarrow> cols \<Rightarrow> event_data tuple \<Rightarrow> bool" where
   "in_ops us ops m x \<longleftrightarrow> (\<forall>i d. (i, d) \<in> set ops \<longrightarrow> restrict d m x \<in> us ! i)"
 
-lemma in_operands_iff:
-  assumes "sorted_wrt (<) m" "wf_ops us ops" "\<And>i d. (i, d) \<in> set ops \<Longrightarrow> set d \<subseteq> set m" "wf_tuple m x"
-  shows "in_operands us (step_of c m ops) x \<longleftrightarrow> in_ops us ops m x"
-  using assms by (fastforce simp: in_operands_def in_ops_def step_of_def wf_ops_def list_all_iff eproj_restrict)
-
 text \<open>The join's functions on sets.\<close>
 
 abbreviation set_step :: "utable list \<Rightarrow> join_step \<Rightarrow> utable \<Rightarrow> utable" where
-  "set_step us \<equiv> join_step (\<lambda>T. T) (\<lambda>T. T) gbin_join (\<lambda>_ _. None) us us"
+  "set_step us \<equiv> join_step (\<lambda>T. T) (\<lambda>T. T) room (\<lambda>T x. x \<in> T) gbin_join (\<lambda>_ _. None) us"
 
 abbreviation set_extenders where
-  "set_extenders \<equiv> extenders (\<lambda>T. T) (\<lambda>T. T) (\<lambda>_ _. None)"
+  "set_extenders \<equiv> extenders (\<lambda>T. T) (\<lambda>T. T) room (\<lambda>_ _. None)"
+
+abbreviation in_tables where
+  "in_tables \<equiv> in_operands (\<lambda>T. T) (\<lambda>T x. x \<in> T)"
 
 lemma operand_nth: "i < length us \<Longrightarrow> operand em us i = us ! i"
   by (simp add: operand_def Cons_nth_drop_Suc[symmetric])
+
+lemma in_operands_iff:
+  assumes "sorted_wrt (<) m" "wf_ops us ops" "\<And>i d. (i, d) \<in> set ops \<Longrightarrow> set d \<subseteq> set m" "wf_tuple m x"
+  shows "in_tables us (step_of c m ops) x \<longleftrightarrow> in_ops us ops m x"
+  using assms by (fastforce simp: in_operands_def in_ops_def step_of_def wf_ops_def list_all_iff eproj_restrict operand_nth)
 
 lemma join_step_eq:
   assumes c: "sorted_wrt (<) c" and A: "table c A" "finite A" and ops: "wf_ops us ops" "ops \<noteq> []"
@@ -217,9 +220,9 @@ proof -
   proof (cases "ops' = [] \<or> 0 < room 64 (us ! i) \<or> set_extenders us (step_of c m ops) A = []")
     case True
     have "x \<in> set_step us (step_of c m ops) A \<longleftrightarrow>
-        x \<in> gbin_join (mk_djoin c d) A True (us ! i) \<and> in_operands us (step_of c m ops') x" for x
-      using True i by (auto simp: join_step_def o step_of_def in_operands_def operand_nth)
-    moreover have "in_operands us (step_of c m ops') x \<longleftrightarrow> in_ops us ops' m x" if "wf_tuple m x" for x
+        x \<in> gbin_join (mk_djoin c d) A True (us ! i) \<and> in_tables us (step_of c m ops') x" for x
+      using True i by (auto simp: join_step_def Let_def o step_of_def in_operands_def operand_nth)
+    moreover have "in_tables us (step_of c m ops') x \<longleftrightarrow> in_ops us ops' m x" if "wf_tuple m x" for x
     proof (rule in_operands_iff[OF sm _ _ that])
       show "wf_ops us ops'" using ops(1) by (simp add: o wf_ops_def)
       show "set d' \<subseteq> set m" if "(j, d') \<in> set ops'" for j d' using sub[of j d'] that by (simp add: o)
@@ -230,7 +233,7 @@ proof -
     then obtain e es where e: "set_extenders us (step_of c m ops) A = e # es" and ne: "ops' \<noteq> []"
       and large: "\<not> 0 < room 64 (us ! i)"
       by (cases "set_extenders us (step_of c m ops) A") auto
-    have ext: "extend_tuple us (step_of c m ops) e es a acc =
+    have ext: "extend_tuple (in_tables us (step_of c m ops)) e es a acc =
         {x. wf_tuple m x \<and> restrict c m x = a \<and> in_ops us ops m x} \<union> acc" if a: "a \<in> A" for a acc
     proof -
       let ?cand = "\<lambda>(p, lk, h). (h (eproj lk a), p :: mrg list)"
@@ -261,17 +264,17 @@ proof -
           using emerge_restrict[OF c d'(1), of x] p unfolding d'(4) by (simp_all add: bs)
         then show "x \<in> emerge p a ` set bs" by (metis imageI)
       qed
-      then have "{x \<in> emerge p a ` set bs. in_operands us (step_of c m ops) x} =
+      then have "{x \<in> emerge p a ` set bs. in_tables us (step_of c m ops) x} =
           {x. wf_tuple m x \<and> restrict c m x = a \<and> in_ops us ops m x}"
         using in_operands_iff[OF sm ops(1) sub] j(1) by (intro Collect_cong) (auto simp: in_ops_def)
       then show ?thesis by (simp add: extend_tuple_def sh fold_insert_if)
     qed
-    have "fold (extend_tuple us (step_of c m ops) e es) as acc =
+    have "fold (extend_tuple (in_tables us (step_of c m ops)) e es) as acc =
         {x. wf_tuple m x \<and> restrict c m x \<in> set as \<and> in_ops us ops m x} \<union> acc"
       if "set as \<subseteq> A" for as acc
       using that by (induct as arbitrary: acc) (auto simp: ext)
     from this[of "csl A" "{}"] show ?thesis
-      using e ne large by (simp add: join_step_def o step_of_def set_csl_ed[OF A(2)])
+      using e ne large by (simp add: join_step_def Let_def o step_of_def operand_nth[OF i] set_csl_ed[OF A(2)])
   qed
 qed
 
@@ -340,25 +343,33 @@ qed
 
 subsection \<open>The join of the evaluator\<close>
 
-lemma smallest_less: "Xs \<noteq> [] \<Longrightarrow> 0 < n \<Longrightarrow> smallest n Xs < length Xs"
-proof (induct n Xs rule: smallest.induct)
-  case (1 n Xs)
+abbreviation rooms :: "utable list \<Rightarrow> (nat \<Rightarrow> nat) list" where
+  "rooms \<equiv> map (\<lambda>X n. room n X)"
+
+lemma smallest_less: "Xs \<noteq> [] \<Longrightarrow> 0 < n \<Longrightarrow> smallest n (rooms Xs) < length Xs"
+proof (induct "Suc (card (hd Xs)) - n" arbitrary: n rule: less_induct)
+  case less
   have fm: "foldr max rs 0 = 0 \<or> foldr max rs 0 \<in> set rs" for rs :: "nat list"
     by (induct rs) (auto simp: max_def)
   let ?rs = "map (room n) Xs"
   let ?m = "foldr max ?rs 0"
+  have rs: "map (\<lambda>r. r n) (rooms Xs) = ?rs" by simp
   consider "length Xs \<le> 2" | "\<not> length Xs \<le> 2" "?m = 0" | "\<not> length Xs \<le> 2" "?m \<noteq> 0" by blast
   then show ?case
   proof cases
     case 2
-    then show ?thesis using 1 by (subst smallest.simps) simp
+    then have "room n (hd Xs) = 0" by (cases Xs) auto
+    then have "smallest (8 * n) (rooms Xs) < length Xs"
+      using less by (intro less(1)) (auto simp: room_eq)
+    then show ?thesis using 2 less(3)
+      by (subst smallest.simps) (simp add: Let_def rs del: map_map)
   next
     case 3
     then have "?m \<in> set ?rs" using fm[of ?rs] by simp
     then have "length (takeWhile (\<lambda>r. r \<noteq> ?m) ?rs) < length ?rs"
       by (intro length_takeWhile_less) auto
-    then show ?thesis using 3 by (subst smallest.simps) (simp add: Let_def)
-  qed (use 1 in \<open>subst smallest.simps, simp\<close>)
+    then show ?thesis using 3 by (subst smallest.simps) (simp add: Let_def rs del: map_map)
+  qed (use less in \<open>subst smallest.simps, simp\<close>)
 qed
 
 lemma set_eands_cols: "set (eands_cols c cs) = set c \<union> (\<Union>d \<in> set cs. set d)"
@@ -368,7 +379,7 @@ lemma sorted_eands_cols: "sorted_wrt (<) c \<Longrightarrow> \<forall>d \<in> se
   by (induct cs arbitrary: c) (auto simp: sorted_merge_cols)
 
 abbreviation eval_tables :: "utable list \<Rightarrow> join_group \<Rightarrow> utable" where
-  "eval_tables us \<equiv> eval_group (\<lambda>T. T) (\<lambda>T. T) gbin_join (\<lambda>_ _. None) us us"
+  "eval_tables us \<equiv> eval_group (\<lambda>T. T) (\<lambda>T. T) room (\<lambda>T x. x \<in> T) gbin_join (\<lambda>_ _. None) us"
 
 lemma eval_group_eq:
   assumes ops: "wf_ops us ops" "ops \<noteq> []"
@@ -376,20 +387,21 @@ lemma eval_group_eq:
   shows "eval_tables us (join_group ops) = {x. wf_tuple K x \<and> in_ops us ops K x}"
     and "finite (eval_tables us (join_group ops))"
 proof -
-  let ?k = "smallest 16 (map (\<lambda>(i, _). us ! i) (join_group ops))"
+  let ?Us = "map (\<lambda>(i, _). operand (\<lambda>T. T) us i) (join_group ops)"
+  let ?k = "smallest 16 (rooms ?Us)"
   obtain i c where ic: "ops ! ?k = (i, c)" by fastforce
   have k: "?k < length ops"
-    using smallest_less[of "map (\<lambda>(i, _). us ! i) (join_group ops)" 16] ops(2)
-    by (simp add: join_group_def)
-  then have mem: "(i, c) \<in> set ops" using nth_mem[OF k] by (simp add: ic)
+    using smallest_less[of ?Us 16] ops(2)
+    by (simp add: join_group_def del: map_map)
+  from nth_mem[OF k] have mem: "(i, c) \<in> set ops" unfolding ic .
   then have i: "i < length us" "sorted_wrt (<) c" "table c (us ! i)" "finite (us ! i)"
     using ops(1) by (simp_all add: wf_ops_def)
   have g: "join_group ops ! ?k = (i, join_steps c (removeAll (i, c) ops))"
-    using k ic by (simp add: join_group_def)
+    using k ic by (simp add: join_group_def del: map_map)
   have e: "eval_tables us (join_group ops) =
       fold (set_step us)
         (join_steps c (removeAll (i, c) ops)) (us ! i)"
-    by (simp add: eval_group_def g operand_nth[OF i(1)])
+    by (simp add: eval_group_def g operand_nth[OF i(1)] del: map_map)
   have wf: "wf_ops us (removeAll (i, c) ops)" using ops(1) by (auto simp: wf_ops_def)
   have sK: "set K = set c \<union> (\<Union>(i, d) \<in> set (removeAll (i, c) ops). set d)"
     unfolding K(2) using mem by auto
@@ -474,17 +486,19 @@ proof -
   let ?R = "{x. wf_tuple K x \<and> in_ops Us ops K x}"
   have R: "x \<in> ?R \<longleftrightarrow> wf_tuple K x \<and> list_all2 (\<lambda>d U. restrict d K x \<in> U) cs Us" for x
     using l unfolding in_ops_def by (auto simp: list_all2_conv_all_nth ops)
+  have emp: "0 < room (Suc 0) U \<longleftrightarrow> U = {}" if "U \<in> set Us" for U
+    using pos that by (auto simp: room_eq list_all2_conv_all_nth in_set_conv_nth)
   show ?thesis
-  proof (cases "{} \<in> set Us")
+  proof (cases "1 < length (components ops) \<and> {} \<in> set Us")
     case True
     then have "gmulti_join (join_plan cs) (map (mk_djoin K) ds) (Us @ Vs) = {}"
-      by (auto simp: gmulti_join_def multi_join_def join_plan_def Let_def l list_ex_iff)
+      by (auto simp: gmulti_join_def multi_join_def join_plan_def Let_def l list_ex_iff emp ops_def)
     then show ?thesis using True by (auto simp: list_all2_conv_all_nth in_set_conv_nth)
   next
     case False
     then have "gmulti_join (join_plan cs) (map (mk_djoin K) ds) (Us @ Vs) =
         fold (\<lambda>(p, u) A. gbin_join p A False u) (zip (map (mk_djoin K) ds) Vs) ?R"
-      using G by (auto simp: gmulti_join_def multi_join_def join_plan_def Let_def l list_ex_iff ops_def comp_def)
+      using G by (auto simp: gmulti_join_def multi_join_def join_plan_def Let_def l list_ex_iff emp ops_def comp_def)
     also have "\<dots> = {x \<in> ?R. list_all2 (\<lambda>d V. restrict d K x \<notin> V) ds Vs}"
       using G by (intro gands_neg_eq[OF K(1) _ _ neg]) (auto simp: table_def)
     finally show ?thesis using R by blast
@@ -542,6 +556,124 @@ proof (rule set_eqI)
       (map2 (\<lambda>(k, c). etabc k c) (zip kss css) Ts @ map2 (\<lambda>(k, c). etabc k c) (zip nkss nss) Vs) \<longleftrightarrow>
     x \<in> etabc ks K (mmulti_join ks kss nkss (Ts @ Vs))" by simp
 qed
+
+subsection \<open>The join on other representations of tables\<close>
+
+text \<open>An index's list of tuples has the tuples of the one that a join step builds, but maybe in
+  another order.  A step then picks the same operand to extend a tuple, as this depends on the
+  lengths only, and collects the same set.\<close>
+
+definition same_tuples :: "event_data tuple list \<Rightarrow> event_data tuple list \<Rightarrow> bool" where
+  "same_tuples xs ys \<longleftrightarrow> set xs = set ys \<and> length xs = length ys"
+
+lemma shorter_iff: "shorter xs ys \<longleftrightarrow> length xs \<le> length ys"
+  by (induct xs ys rule: shorter.induct) auto
+
+lemma shortest_same:
+  assumes "list_all2 (rel_prod same_tuples (=)) ys ys'" "rel_prod same_tuples (=) x x'"
+  shows "rel_prod same_tuples (=) (shortest ys x) (shortest ys' x')"
+  using assms
+  by (induct ys ys' arbitrary: x x' rule: list_all2_induct)
+    (auto simp: shorter_iff same_tuples_def rel_prod_conv split: prod.splits)
+
+definition same_extender where
+  "same_extender A = (\<lambda>(p :: mrg list, lk, h) (p', lk', h'). p = p' \<and> lk = lk' \<and>
+     (\<forall>a \<in> set (csl A). same_tuples (h (eproj lk a)) (h' (eproj lk a))))"
+
+lemma extend_tuple_same:
+  assumes "list_all2 (same_extender A) (e # es) (e' # es')" "a \<in> set (csl A)"
+  shows "extend_tuple t e es a = extend_tuple t e' es' a"
+proof (rule ext, goal_cases)
+  case (1 acc)
+  let ?c = "\<lambda>(p, lk, h). (h (eproj lk a), p :: mrg list)"
+  obtain bs p where sh: "shortest (map ?c es) (?c e) = (bs, p)" by fastforce
+  obtain bs' p' where sh': "shortest (map ?c es') (?c e') = (bs', p')" by fastforce
+  have "rel_prod same_tuples (=) (bs, p) (bs', p')"
+    unfolding sh[symmetric] sh'[symmetric] using assms by (intro shortest_same)
+      (auto simp: same_extender_def list_all2_map1 list_all2_map2 elim!: list_all2_mono)
+  then show ?case
+    by (simp add: extend_tuple_def sh sh' fold_insert_if same_tuples_def)
+qed
+
+locale join_tables =
+  fixes st :: "'t \<Rightarrow> utable" and em :: "utable \<Rightarrow> 't" and rm :: "nat \<Rightarrow> 't \<Rightarrow> nat"
+    and mb :: "'t \<Rightarrow> event_data tuple \<Rightarrow> bool" and jn :: "ejoin_plan \<Rightarrow> 't \<Rightarrow> bool \<Rightarrow> 't \<Rightarrow> 't"
+    and ix :: "'t \<Rightarrow> bool list \<Rightarrow> (event_data tuple \<Rightarrow> event_data tuple list) option"
+  assumes st_em: "st (em X) = X" and rm: "rm n u = room n (st u)" and mb: "mb u x \<longleftrightarrow> x \<in> st u"
+    and jn: "st (jn p A pos B) = gbin_join p (st A) pos (st B)"
+    and ix: "ix u msk = Some h \<Longrightarrow> finite (st u) \<and> h k = csl {b \<in> st u. eproj msk b = k}"
+begin
+
+lemma operand_st: "operand (\<lambda>T. T) (map st us) i = st (operand em us i)"
+  by (simp add: operand_def drop_map st_em split: list.split)
+
+lemma ix_key_index:
+  assumes "ix u rk = Some h" "a \<in> set (csl A)"
+  shows "same_tuples (h (eproj lk a)) (bucket (key_index lk rk A (st u)) (eproj lk a))"
+proof -
+  let ?S = "{b \<in> st u. eproj rk b = eproj lk a}"
+  let ?l = "bucket (key_index lk rk A (st u)) (eproj lk a)"
+  have fin: "finite (st u)" and h: "h (eproj lk a) = csl ?S" using ix[OF assms(1)] by simp_all
+  have 1: "set (csl ?S) = ?S" using fin by (simp add: set_csl_ed)
+  have 2: "set ?l = ?S" "distinct ?l"
+    using fin by (auto simp: bucket_key_index[OF assms(2)] set_csl_ed distinct_csl_edl)
+  show ?thesis
+    using distinct_card[OF 2(2)] distinct_card[OF distinct_csl_edl[of ?S]]
+    by (simp only: same_tuples_def h 1 2)
+qed
+
+lemma extenders_same: "list_all2 (same_extender A) (extenders st em rm ix us ops A)
+    (set_extenders (map st us) ops A)"
+proof (induct ops)
+  case (Cons e ops)
+  obtain i p msk where "e = (i, p, msk)" by (cases e)
+  then show ?case
+    using Cons ix_key_index[of "operand em us i"]
+    by (cases p) (auto simp: extenders_def same_extender_def Let_def operand_st rm same_tuples_def
+        split: option.split)
+qed (simp add: extenders_def)
+
+lemma in_operands_st: "in_operands em mb us ops = in_tables (map st us) ops"
+  by (rule ext) (simp add: in_operands_def list_all_iff case_prod_beta mb operand_st)
+
+lemma st_join_step: "st (join_step st em rm mb jn ix us ops A) = set_step (map st us) ops (st A)"
+proof (cases ops)
+  case (Cons e ops')
+  obtain i p msk where e: "e = (i, p, msk)" by (cases e)
+  let ?E = "extenders st em rm ix us ops (st A)"
+  let ?E' = "set_extenders (map st us) ops (st A)"
+  have same: "fold (extend_tuple t x xs) (csl (st A)) {} = fold (extend_tuple t x' xs') (csl (st A)) {}"
+    if "?E = x # xs" "?E' = x' # xs'" for t x xs x' xs'
+    using extenders_same[of "st A" us ops] that by (intro fold_cong extend_tuple_same) auto
+  have "?E = [] \<longleftrightarrow> ?E' = []"
+    using extenders_same[of "st A" us ops] by (auto dest: list_all2_lengthD)
+  then show ?thesis
+    using same by (cases ?E; cases ?E')
+      (simp_all add: join_step_def Let_def Cons e jn st_em rm operand_st in_operands_st)
+qed (simp add: join_step_def)
+
+lemma st_eval_group: "st (eval_group st em rm mb jn ix us g) = eval_tables (map st us) g"
+proof -
+  have "st (fold (join_step st em rm mb jn ix us) sts A) =
+      fold (set_step (map st us)) sts (st A)" for sts A
+    by (induct sts arbitrary: A) (simp_all add: st_join_step)
+  then show ?thesis by (simp add: eval_group_def Let_def rm operand_st comp_def case_prod_beta')
+qed
+
+theorem st_multi_join:
+  "st (multi_join st em rm mb jn ix ps ns us) = gmulti_join ps ns (map st us)"
+proof -
+  have neg: "st (fold (\<lambda>(p, u) A. jn p A False u) (zip ps us) A) =
+      fold (\<lambda>(p, u) A. gbin_join p A False u) (zip ps (map st us)) (st A)" for ps us A
+    by (induct ps us arbitrary: A rule: list_induct2') (simp_all add: jn)
+  have ex: "list_ex P (map st us) = list_ex (\<lambda>u. P (st u)) us" for P us
+    by (induct us) simp_all
+  show ?thesis
+    by (auto simp: gmulti_join_def multi_join_def Let_def neg st_eval_group st_em rm take_map
+        drop_map comp_def ex split: prod.split)
+qed
+
+end
 
 (*<*)
 end

@@ -1,0 +1,1 @@
+LET r(x,y) = (A(x,y) OR (ONCE[0,2] B(x,y))) AND NOT (ONCE[0,5] C(x)) IN LET s(x,y) = (ONCE[0,99] A(x,y)) AND NOT (ONCE[0,120] A(x,y)) IN (r(x,y) AND (EXISTS z. B(y,z))) OR ((EXISTS w. r(w,x)) AND B(x,y)) OR ((EXISTS w. r(x,w)) AND C(x) AND A(x,y)) OR (s(x,y) AND B(y,x)) OR (s(x,y) AND (EXISTS z. B(y,z)) AND C(x))

@@ -92,21 +92,25 @@ proof -
   finally show ?thesis .
 qed
 
-lemma bucket_sizes_code[code]:
+lemma fold_wsub_buckets:
+  "fold (\<lambda>p. wsub (snd p)) xs (WTab A n d t) =
+    WTab (isub (\<Union>(snd ` set xs)) A) n (d + (\<Sum>p\<leftarrow>xs. card (snd p))) t"
+  by (induct xs arbitrary: A d) (auto simp: isub_isub)
+
+declare [[code drop: wsub_idx]]
+
+lemma wsub_idx_code[code]:
   fixes t :: "('k :: ccompare, utable) mapping_rbt"
-  shows "bucket_sizes (RBT_Mapping t) = (case ID CCOMPARE('k) of
-      None \<Rightarrow> Code.abort (STR ''bucket_sizes RBT_Mapping: ccompare = None'')
-        (\<lambda>_. bucket_sizes (RBT_Mapping t))
-    | Some _ \<Rightarrow> RBT_Mapping2.fold (\<lambda>_ X n. n + card X) t 0)"
+  shows "wsub_idx (RBT_Mapping t) A = (case ID CCOMPARE('k) of
+      None \<Rightarrow> Code.abort (STR ''wsub_idx RBT_Mapping: ccompare = None'')
+        (\<lambda>_. wsub_idx (RBT_Mapping t) A)
+    | Some _ \<Rightarrow> fold (\<lambda>p. wsub (snd p)) (RBT_Mapping2.entries t) A)"
 proof (cases "ID CCOMPARE('k)")
   case (Some c)
-  have "RBT_Mapping2.fold (\<lambda>_ X n. n + card X) t a = a + (\<Sum>p\<leftarrow>RBT_Mapping2.entries t. card (snd p))" for a
-  proof -
-    have "fold (\<lambda>(_, X) n. n + card X) xs a = a + (\<Sum>p\<leftarrow>xs. card (snd p))" for xs :: "('k \<times> utable) list"
-      by (induct xs arbitrary: a) auto
-    then show ?thesis by transfer (simp add: RBT_Impl.fold_def case_prod_beta')
-  qed
-  with Some show ?thesis by (simp add: bucket_sizes_RBT del: RBT_Mapping_def)
+  have "set_of_idx (RBT_Mapping t) = \<Union>(snd ` set (RBT_Mapping2.entries t))"
+    using set_of_idx_code[of t] Some by simp
+  with Some show ?thesis
+    by (cases A) (simp add: fold_wsub_buckets bucket_sizes_RBT del: RBT_Mapping_def)
 qed simp
 
 text \<open>An index saves a join the scan of the window, and costs an update for each tuple that enters
@@ -115,15 +119,17 @@ text \<open>An index saves a join the scan of the window, and costs an update fo
   grows keeps its indices from the start.  They are forgotten when a count comes less than 64 time
   points after the one before or after the start, and built again when 64 time points have passed
   since a count.  Where every time point probes the window, an index pays from about 30 time points
-  on; the larger number bounds what an index costs that few joins probe.  Between two times that the
-  indices are built, as many tuples leave as the window had.  So the cost of building stays within a
-  constant factor of the window's own changes, however the rate of change varies.\<close>
+  on; the larger number bounds what an index costs that few joins probe.  A later count forgets only
+  the clusterings that are not asked for at present, and between two counts the window gets those that
+  are asked for but keeps the others, too.  So between two times that an index is built, as many
+  tuples leave as the window had.  The cost of building thus stays within a constant factor of the
+  window's own changes, however the rate of change and the requests vary.\<close>
 
 fun wtune :: "ireq list \<Rightarrow> wtab \<Rightarrow> wtab" where
   "wtune rq (WTab A n d t) = (let t = Suc t in
      if 0 < d \<and> n \<le> d then
        WTab (if t < 64 then itab (iset A) else iensure rq A) (max 1 (card (iset A))) 0 0
-     else WTab (if 0 < n \<and> t < 64 then A else iensure rq A) n d t)"
+     else WTab (if 0 < n \<and> t < 64 then A else iextend rq A) n d t)"
 
 lemma wset_wtune[simp]: "wset (wtune rq A) = wset A"
   by (cases A) (simp add: wset_def Let_def)
@@ -346,15 +352,8 @@ definition igjoin_idx :: "bool \<Rightarrow> 'k set \<Rightarrow> ('k, utable) m
     wtab \<times> (event_data tuple, 'v) mapping \<Rightarrow>
     ('k, utable) mapping \<times> wtab \<times> (event_data tuple, 'v) mapping" where
   "igjoin_idx pos Y M acc = (mfilter_keys pos Y M,
-     (case acc of (A, tm) \<Rightarrow> (wsub_idx (mfilter_keys (\<not> pos) Y M) A,
-        mapping_delete_set tm (set_of_idx (mfilter_keys (\<not> pos) Y M)))))"
-
-lemma fold_wsub_buckets:
-  "fold (\<lambda>p (A, tm). (wsub (snd p) A, mapping_delete_set tm (snd p))) xs (WTab A n d t, tm)
-   = (WTab (isub (\<Union>(snd ` set xs)) A) n (d + (\<Sum>p\<leftarrow>xs. card (snd p))) t,
-      mapping_delete_set tm (\<Union>(snd ` set xs)))"
-  by (induct xs arbitrary: A d tm)
-    (auto simp: isub_isub mapping_delete_set_Un[symmetric] mapping_delete_set_empty)
+     (let D = mfilter_keys (\<not> pos) Y M in
+      case acc of (A, tm) \<Rightarrow> (wsub_idx D A, del_buckets1 D tm)))"
 
 lemma bucket_sizes_mfilter_keys_False_RBT:
   fixes t :: "('k :: ccompare, utable) mapping_rbt"
@@ -376,11 +375,11 @@ lemma igjoin_idx_code[code]:
     | Some _ \<Rightarrow> (if pos then
         (let D = RBT_Mapping2.fold (\<lambda>k v acc. if k \<in> Y then acc else (k, v) # acc) t [] in
          (foldr (\<lambda>p. Mapping.delete (fst p)) D (RBT_Mapping t),
-          foldr (\<lambda>p (A, tm). (wsub (snd p) A, mapping_delete_set tm (snd p))) D acc))
+          case acc of (A, tm) \<Rightarrow> (foldr (\<lambda>p. wsub (snd p)) D A,
+            foldr (\<lambda>p tm. mapping_delete_set tm (snd p)) D tm)))
       else (mfilter_keys pos Y (RBT_Mapping t),
-        (case acc of (A, tm) \<Rightarrow>
-          (wsub_idx (mfilter_keys (\<not> pos) Y (RBT_Mapping t)) A,
-           mapping_delete_set tm (set_of_idx (mfilter_keys (\<not> pos) Y (RBT_Mapping t))))))))"
+        (let D = mfilter_keys (\<not> pos) Y (RBT_Mapping t) in
+         case acc of (A, tm) \<Rightarrow> (wsub_idx D A, del_buckets1 D tm)))))"
 proof (cases "ID CCOMPARE('k)")
   case (Some c)
   then have n: "ID CCOMPARE('k) \<noteq> None" by simp
@@ -388,6 +387,7 @@ proof (cases "ID CCOMPARE('k)")
   show ?thesis
     using Some by (simp add: acc igjoin_idx_def mfilter_keys_True_RBT[OF n]
         set_of_idx_mfilter_keys_False_RBT[OF n] bucket_sizes_mfilter_keys_False_RBT[OF n] fold_wsub_buckets
+        del_buckets1_def fold_del_buckets1
         Let_def entries_fails_fold foldr_conv_fold del: RBT_Mapping_def)
 qed simp
 
@@ -504,9 +504,6 @@ definition iuw_tune :: "ireq list \<Rightarrow> iuwaux \<Rightarrow> iuwaux" whe
 
 subsection \<open>Dispatched Since structures\<close>
 
-text \<open>Only a window whose consumer asks for some index is embedded as one that can keep indices
-  (@{text iudsx_emb}).\<close>
-
 datatype iudsaux_x = IUDSX_u udsaux_x | IUDSX_win iswaux | IUDSX_gen iemsaux
 
 fun riu :: "iudsaux_x \<Rightarrow> udsaux_x" where
@@ -514,11 +511,10 @@ fun riu :: "iudsaux_x \<Rightarrow> udsaux_x" where
 | "riu (IUDSX_win w) = UDSX_win (isw_abs w)"
 | "riu (IUDSX_gen g) = UDSX_gen (ims_abs g)"
 
-definition iudsx_emb :: "ireq list \<Rightarrow> udsaux_x \<Rightarrow> iudsaux_x" where
-  "iudsx_emb rq d = (if rq = [] then IUDSX_u d else (case d of
-       UDSX_win w \<Rightarrow> IUDSX_win (isw_emb w)
-     | UDSX_gen g \<Rightarrow> IUDSX_gen (ims_emb g)
-     | _ \<Rightarrow> IUDSX_u d))"
+fun iudsx_emb :: "udsaux_x \<Rightarrow> iudsaux_x" where
+  "iudsx_emb (UDSX_win w) = IUDSX_win (isw_emb w)"
+| "iudsx_emb (UDSX_gen g) = IUDSX_gen (ims_emb g)"
+| "iudsx_emb d = IUDSX_u d"
 
 fun iudsx_add_new_ts :: "args \<Rightarrow> ts \<Rightarrow> iudsaux_x \<Rightarrow> iudsaux_x" where
   "iudsx_add_new_ts args nt (IUDSX_u d) = IUDSX_u (udsx_add_new_ts args nt d)"
@@ -553,13 +549,12 @@ fun riud :: "iuduaux_x \<Rightarrow> uduaux_x" where
   "riud (IUDUX_u d) = d"
 | "riud (IUDUX_win w) = UDUX_win (iuw_abs w)"
 
-definition iudux_emb :: "ireq list \<Rightarrow> uduaux_x \<Rightarrow> iuduaux_x" where
-  "iudux_emb rq d = (if rq = [] then IUDUX_u d else (case d of
-       UDUX_win w \<Rightarrow> IUDUX_win (iuw_emb w)
-     | _ \<Rightarrow> IUDUX_u d))"
+fun iudux_emb :: "uduaux_x \<Rightarrow> iuduaux_x" where
+  "iudux_emb (UDUX_win w) = IUDUX_win (iuw_emb w)"
+| "iudux_emb d = IUDUX_u d"
 
-lemma riud_iudux_emb[simp]: "riud (iudux_emb rq d) = d"
-  by (cases d) (simp_all add: iudux_emb_def)
+lemma riud_iudux_emb[simp]: "riud (iudux_emb d) = d"
+  by (cases d) simp_all
 
 fun iudux_add_new :: "args \<Rightarrow> bool list \<Rightarrow> utable \<Rightarrow> utable \<Rightarrow> ts \<Rightarrow> iuduaux_x \<Rightarrow> iuduaux_x" where
   "iudux_add_new args msk rel1 rel2 nt (IUDUX_u d) = IUDUX_u (udux_add_new args msk rel1 rel2 nt d)"

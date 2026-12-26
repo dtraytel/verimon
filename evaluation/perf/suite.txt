@@ -483,4 +483,8 @@ state-notex      | slow | LET r(x,y) = ONCE[0,300] A(x,y) IN B(x,z) AND NOT (EXI
 state-notex-f    | fast | LET r(x,y) = ONCE[0,4] A(x,y) IN B(x,z) AND NOT (EXISTS y. r(x,y))     | the same, changing fast
 state-ex-sel     | slow | LET r(x,y) = ONCE[0,300] A(x,y) IN (EXISTS y. r(x,y) AND x < y) AND B(x,z) | the first column of the tuples that satisfy a comparison: a derived table of a derived table
 state-assign     | slow | LET r(x,y) = ONCE[0,300] A(x,y) IN r(x,y) AND w = x + 1 AND B(w,z)     | an assignment between the LET and the join
+state-orwins     | slow | LET r(x,y) = (ONCE[0,1000] A(x,y)) OR (ONCE[0,450] B(x,y)) IN (r(x,y) AND B(x,z)) OR (r(x,y) AND B(y,z)) | the union of two large windows, which the joins only look into
+state-negwins    | slow | LET r(x,y) = (ONCE[0,800] A(x,y)) AND NOT ONCE[0,700] A(y,x) IN r(x,y) AND B(y,z) | the same for the anti-join of two large windows
+state-ornest     | slow | LET p(x,y) = ONCE[0,300] A(x,y) IN LET q(x,y) = (p(x,y) AND x < y) OR (p(x,y) AND y < x + 9) IN LET r(x,y) = (q(x,y) AND x < y + 7) OR (q(x,y) AND y < x + 5) IN r(x,y) AND B(y,z) | nested LETs with unions of large selections
+state-orwhole    | slow | LET r(x,y) = (ONCE[0,150] A(x,y)) OR (ONCE[0,150] B(x,y)) IN (r(x,y) AND B(y,z)) OR (EXISTS c. (c <- CNT y; x r(x,y)) AND c > 2 AND B(x,y) AND z = c) | the union of two windows that an aggregation reads as a whole and a join looks into
 state-idle-key   | slow | LET r(x,y) = ONCE[0,1000] A(x,y) IN (r(y,x) AND D(x,y,z)) OR (r(x,y) AND x < y AND D(y,z,x)) | derived tables and no event that probes them

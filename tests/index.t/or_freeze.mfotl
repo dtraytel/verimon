@@ -1,0 +1,1 @@
+LET r(x,y) = (ONCE[0,99] A(x,y)) OR (ONCE[0,45] B(x,y)) IN LET s(x,y) = r(x,y) AND NOT (ONCE[0,20] A(y,x)) IN (s(x,y) AND C(x)) OR ((FRZ q(x,y) = A(x,y) IN (s(y,x) SINCE[0,5) q(x,y))) AND C(y))

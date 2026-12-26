@@ -38,7 +38,10 @@ qed simp
 subsection \<open>Irrelevance of the indices\<close>
 
 text \<open>The indices a state keeps do not change its verdicts, so they can be chosen when the monitor
-  starts (@{text eindex}).\<close>
+  starts (@{text eindex}) and at any time point.\<close>
+
+lemma eabs_etune[simp]: "eabs (etune ix \<phi>) = eabs \<phi>"
+  by (simp add: etune_def)
 
 definition eforget :: "emstate \<Rightarrow> nat \<times> nat \<times> eformula \<times> nat \<times> cols \<times> ts mbuf_t" where
   "eforget st = (emstate_i st, emstate_j st, eabs (emstate_m st), emstate_n st, emstate_cs st,
@@ -59,7 +62,7 @@ proof -
     by fastforce
   obtain xs2 m2 where e2: "ieval (emstate_j s2 + 1) [snd tdb] (demb (fst tdb)) (emstate_m s2) = (xs2, m2)"
     by fastforce
-  have "map iset xs1 = map iset xs2 \<and> eabs m1 = eabs m2"
+  have "map vset xs1 = map vset xs2 \<and> eabs m1 = eabs m2"
     using ieval_eeval[OF e1] ieval_eeval[OF e2] assms by (simp add: eforget_def)
   then show ?thesis
     using assms by (simp only: emstep_def e1 e2 prod.case) (auto simp: eforget_def split: prod.splits)
@@ -106,7 +109,7 @@ proof -
     using esim_deval[OF sim le e kg] by auto
   obtain ixs im where iev: "ieval (mstate_j st + length ts) ts (demb db) (emstate_m dst) = (ixs, im)"
     by (cases "ieval (mstate_j st + length ts) ts (demb db) (emstate_m dst)")
-  have ixs: "map iset ixs = map (etabc ks cs) xs" and dm: "dm = eabs im"
+  have ixs: "map vset ixs = map (etabc ks cs) xs" and dm: "dm = eabs im"
     using ieval_eeval[OF iev] d by simp_all
   have tb: "list_all (ftable ks) xs"
     by (rule kgood_tables[OF kg e])
@@ -122,7 +125,9 @@ proof -
     and ve: "vs = List.indexed_from (mstate_i st) (zip (mstate_t st @ ts) (map (etabc ks cs) xs))"
     using eannotate_eq[OF A] by (simp_all add: mbuf_t_append.rep_eq t)
   have D: "emstepn (db, ts) dst = (vs,
-      \<lparr> emstate_i = i', emstate_j = mstate_j st + length ts, emstate_m = im,
+      \<lparr> emstate_ix = emstate_ix dst, emstate_i = i', emstate_j = mstate_j st + length ts,
+        emstate_m = (if (mstate_j st + length ts) div 64 = mstate_j st div 64 then im
+          else etune (emstate_ix dst) im),
         emstate_n = n, emstate_cs = cs, emstate_t = tq \<rparr>)"
     using iev ixs A unfolding emstepn_def i j dn dcs by simp
   show ?thesis

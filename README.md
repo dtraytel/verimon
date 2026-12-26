@@ -477,8 +477,8 @@ monitoring algorithm, the proofs below and the syntax are new.
 | `Monitor_Algorithm_Proof/Progress` | The tables of `p` are known up to the first time point at which the body's is not, given `p` up to that time point (`letrec_progress`); bounds, monotonicity, eventual progress and independence of the trace's unread part |
 | `Monitor_Algorithm_Proof/Monitor_Correctness` | The invariant of `MLetRec` (rule `LetRec` of `wf_mformula`): the body's state is valid for every relation below the fixpoint (`letrec_below`). The loop (`letrec_meval0_correct`) terminates because the tuples found so far lie in the finite fixpoint; for a linear body, the tables found from the added tuples only cover what the whole table gives; the case of `meval_correct`. The loop is proved once for any step that answers the body's function on the subsets of the fixpoint (`letrec_fix_eq`), and a step of `MLetRec` also for another evaluator of the body that gives the same tables on the loop's calls (`letrec_meval1_correct_rel`) |
 | `Monitor_Exec/Exec_Eval`, `Exec_Compiler` | The executable monitor runs a `LetRec` by the algorithm's loop (`letrec_meval1`) with its own evaluator on the body and the rest (node `ELetRec`); a body or rest with an operator that it does not cover is run by the algorithm itself (node `EKernel`), converting only its tables |
-| `Monitor_Exec/Indexed_Eval` | The executable evaluator over indexed tables (`ieval`) runs a `LetRec`'s body itself: the first call on the indexed database, the rounds through the algorithm's `letrec_meval0` on a wrapper (`iwrap`) whose size is that of the body without indices (`isize`). In the body, a join operand that does not read the predicate gets its join's index once, when its table enters the join's buffer (`ipin`, `emen`). The rounds of a `LetPast` run in the same way, through `letpast_meval0` |
-| `Monitor_Exec_Proof/Indexed_Eval_Simulation` | Forgetting the indices gives `eeval`'s run (`ieval_eeval`, without premises); for `LetRec`, two runs of the loop whose steps agree up to a map of the body's state agree up to that map, also where an iteration does not stop (`letrec_iter_map`, `letrec_meval0_map`) |
+| `Monitor_Exec/Indexed_Eval` | The executable evaluator over indexed tables (`ieval`) runs a `LetRec`'s body itself: the first call on the indexed database, the rounds through the algorithm's `letrec_meval0` on a wrapper (`iwrap`) whose size is that of the body without indices (`isize`). In the body, a join operand that does not read the predicate gets its join's index once, when its table enters the join's buffer (`itune`, `emen`). The rounds of a `LetPast` run in the same way, through `letpast_meval0` |
+| `Monitor_Exec_Proof/Indexed_Eval_Simulation` | Forgetting the indices and views gives `eeval`'s run (`ieval_eeval`, without premises); for `LetRec`, two runs of the loop whose steps agree up to a map of the body's state agree up to that map, also where an iteration does not stop (`letrec_iter_map`, `letrec_meval0_map`) |
 | `Monitor_Exec_Proof/Exec_Eval_Simulation` | The case of `ELetRec` (rule `EsLetRec` of the simulation): the executable body gives the algorithm's tables on each of the loop's calls (`kgood_MLetRec` in `Good_Kernel_Calls`), so the step simulates the algorithm's |
 | `Monitor_Exec/Closure_Linearization` | `sq_opt`, applied first in `eprep` (not with `-no_rw`): a body `c OR (EXISTS z. p(x, z) AND p(z, y))` (either order of the disjuncts and of the atoms, binary or multiway conjunction), where `c` refers to `p` at earlier time points only, becomes `LET __base(x, y) = c IN __base(x, y) OR (EXISTS z. p(x, z) AND __base(z, y))`, which is linear; applied only if the result is monitorable |
 | `Monitor_Exec_Proof/Closure_Linearization_Correctness` | The least relation closed under `c` and composition with itself is the least one closed under `c` and composition with `c` (`lfp_square_linear`); hence the two definitions agree at every time point (`letrec_sat_sq_lin`), and `sq_opt` keeps the free variables, satisfaction, progress, typing and monitorability (`sat_sq_opt`, `progress_sq_opt`, `wty_sq_opt`, `mmonitorable_sq_opt`); its result is linear (`letrec_linear_sq_lin`) |
@@ -570,13 +570,13 @@ time point, for 400 time points, 0.29 s (0.91 s).
 Performance
 -----------
 
-`evaluation/perf` is a suite of 395 formulas in 38 groups on synthetic logs, each chosen to
+`evaluation/perf` is a suite of 399 formulas in 38 groups on synthetic logs, each chosen to
 exercise one operator or one shape of formula. It times VeriMon, and, for comparison, an
 installed MonPoly (`--monpoly`) or another build of VeriMon (`--bins`), and compares their
 verdicts; see `evaluation/perf/README.md`. On its latest recorded run, against VeriMon 2.0, the
-current version takes 0.68 of the CPU time (geometric mean over the 365 formulas both finish, 0.77
-without the `state` group; none is more than 1.04x slower; 0.11 on `andrelease`, 0.19 on
-`restrict`, 0.22 on `state`, 0.31 on `ceq`, 0.44 on `cyclic`) and a median of 8 MB more
+current version takes 0.68 of the CPU time (geometric mean over the 369 formulas both finish, 0.79
+without the `state` group; none is more than 1.06x slower; 0.11 on `andrelease`, 0.19 on
+`restrict`, 0.20 on `state`, 0.32 on `ceq`, 0.44 on `cyclic`) and a median of 8 MB more
 memory, and finishes the 30 formulas VeriMon 2.0 does not (LETREC, six timeouts, two then
 unmonitorable), with the same verdicts except at the last time point of three releases, which only
 the current version outputs. On the recorded run against MonPoly, with the 285 formulas the suite
@@ -645,53 +645,84 @@ the geometric mean is 0.96 against the version before, with the same verdicts: 0
 `cyclic` group and 0.98 on the others.
 
 A window that changes slowly keeps indices (`Monitor_Exec/Indexed_Tables`, `Indexed_Windows`,
-`Indexed_Eval`). An index maps the values of some columns to the window's tuples with these values.
-It is a case of a clustering, which maps a key to the tuples that have it, where the key is any
-partial function of the tuple. An operator that computes its table from the tuples one by one gives
-such a key: a comparison, an assignment, an EXISTS, or a use of a LET's predicate with its
-parameters permuted, repeated or replaced by constants. The keys that occur are the operator's
-result, which the clustering keeps as a derived table with clusterings of its own.
+`Indexed_Views`, `Indexed_Eval`). An index maps the values of some columns to the window's tuples
+with these values. It is a case of a clustering, which maps a key to the tuples that have it, where
+the key is any partial function of the tuple. An operator that computes its table from the tuples
+one by one gives such a key: a comparison, an assignment, an EXISTS, or a use of a LET's predicate
+with its parameters permuted, repeated or replaced by constants. The keys that occur are the
+operator's result, which the clustering keeps as a derived table with clusterings of its own.
 
-What a window keeps is decided by the operators above it, when the monitor starts (`reqs`, `eemb`).
-A join asks its operands for the columns it probes them by, and the operators just named ask for
-their clustering and its derived table. OR, PREVIOUS, NEXT, the left operand of AND NOT, LET and
-LETPAST pass on what they are asked. A use of a LET's predicate asks for at most 16 clusterings,
-since nested LETs could otherwise ask for exponentially many. The window keeps its clusterings from
-the start and updates them by the tuples that enter and leave. It forgets them when as many tuples
-leave as it had in fewer than 64 time points, and builds them again after 64 time points. So a window
-that only grows, as one of an unbounded interval, always has them, and a changing rate, as bursts
-with empty time points between them, does not make it build them again and again. OR and AND
-NOT update the table of an operand instead of building a new one, where this changes at most a
-sixteenth of it, and thus keep its clusterings. So does the table that a LETPAST carries to the next
-time point; if it has lost its clusterings, it gets them again every 64 time points. A join uses an
-index of an operand where there is one; where one operand only selects tuples of the other, or
-removes them, it does so if the first has at most a quarter of the index's keys. It returns the same
-table in every case (`ijoin0_eq`).
+What a window keeps is decided by the operators above it, when the monitor starts and every 64 time
+points (`reqs`, `itune`). A join asks its operands for the columns it probes them by, and the
+operators just named ask for their clustering and its derived table. OR, PREVIOUS, NEXT, the left
+operand of AND NOT, LET and LETPAST pass on what they are asked. A request also says whether the
+consumer reads the whole table, as an aggregation, a SINCE or the output does, or only looks tuples
+up. A use of a LET's predicate asks for at most 16 clusterings, since nested LETs could otherwise
+ask for exponentially many. The window keeps its clusterings from the start and updates them by the
+tuples that enter and leave. It forgets them when as many tuples leave as it had in fewer than 64
+time points, and builds them again after 64 time points. So a window that only grows, as one of an
+unbounded interval, keeps them, and a changing rate, as bursts with empty time points between them,
+does not make it build them again and again. The table that a LETPAST carries to the next time point
+keeps its clusterings, too, where at most a sixteenth of it changes; if it has lost them, it gets
+them again every 64 time points. A join that has looked no tuples up since the requests were last
+computed, because one of its operands stays empty, stops asking until it has looked some up again. A
+window forgets the clusterings that are not asked for only when as many tuples have left as it had,
+so it does not build them again more often than its content changes. A join uses an index of an
+operand where there is one; where one operand only selects tuples of the other, it does so if the
+first has at most a quarter of the other's tuples. It returns the same table in every case
+(`vset_vjoin`).
+
+An OR or AND NOT that is only looked into is not built. It is passed on as a view (`Indexed_Views`):
+a term over the operands' tables. A look-up in a view of an OR unites the tuples found on both
+sides, and one in a view of an AND NOT drops those that the right operand has. A selection of a view
+is again a view, and so is an EXISTS, an assignment or a permutation where the operands have the
+derived tables. An OR or AND NOT is built where a consumer reads it as a whole; then it updates the
+table of an operand instead of building a new one, where this changes at most a sixteenth of it, and
+thus keeps its clusterings. Views share their parts, but look-ups visit them as trees, whose size
+can double with every LET. So a view of more than 256 tables is built. So is one that a join would
+have to compute itself, as its tables have no indices, for instance because they change fast, and
+one whose tables the join would visit more often than it saves copying (`costly`). It is then built
+once for all joins that use it. In the first 64 time points, everything is built.
 
 `(ONCE[0,1000] A(x,y)) AND B(y,z)`, where 10 of the window's 10 000 tuples change per time point,
 takes 0.10 s instead of 0.7 s without indices, and a window of which a fifth changes takes the same
-time as without them. With a window of 3000 tuples of which 10 change,
-`LET r(x,y) = ONCE[0,300] A(x,y) IN B(x,z) AND NOT (EXISTS y. r(x,y))` takes 0.17 s instead of 3.5
-s, and a state kept by a LETPAST and joined with a few events 0.09 s instead of 2.0 s. On the suite,
-the geometric mean against the version before, which indexed only the windows of unbounded
-intervals, is 0.27 on the formulas of the `state` group and 0.99 on the others, with the same
-verdicts; no formula takes more than 1.08 times the time.
+time as without them. With a window of 3000 tuples of which 10 change, `LET r(x,y) = ONCE[0,300]
+A(x,y) IN B(x,z) AND NOT (EXISTS y. r(x,y))` takes 0.17 s instead of 3.5 s, and a state kept by a
+LETPAST and joined with a few events 0.09 s instead of 2.0 s. On the suite, the geometric mean
+against the version before, which indexed only the windows of unbounded intervals, is 0.25 on the
+formulas of the `state` group and 1.01 on the others, with the same verdicts; no formula takes more
+than 1.13 times the time (all with the views below).
 
-A window does not know whether its indices are probed. A slowly changing window whose join partner
-has no or few events pays for them in vain. The cost grows with the number of indices it is asked
-for: about 0.1 to 0.2 s for each index and 60 000 tuples entering a window of 3000. For
-`ONCE[0,300] D(x,y,z)` joined only with predicates without events, that is 0.43 s instead of 0.33 s
-with one index, 0.71 s with three and 1.43 s with six. An OR or AND NOT of two large tables builds
-its result anew at every time point and drops the operands' indices, so they are kept in vain, too,
-and comparing the tables' sizes, to decide whether to update one of them instead, costs about as
-much again. `r(x,y) = (ONCE[0,1000] A(x,y)) OR (ONCE[0,450] B(x,y))`, joined by either column,
-takes 2.3 s instead of 1.8 s, the AND NOT of two such windows 4.7 s instead of 3.9 s, and four nested
-LETs, each the OR of four large selections of the one before, 11 s instead of 7 s. Tables that wait
-in a buffer keep their indices, which costs memory: with six uses of the window above, each joined
-with an EVENTUALLY[0,1000], 181 MB instead of 49 MB. Joins of two large windows, the union of two
-large tables, and an aggregation over a window still read whole tables at every time point.
-`-index none` switches the indices off; the option's values `unbounded` and `all`
-are accepted and mean the default.
+With `r(x,y) = (ONCE[0,1000] A(x,y)) OR (ONCE[0,450] B(x,y))`, joined by either column with one
+event per time point, 1500 time points take 0.16 s instead of 2.2 s with indices but without views
+and 1.7 s without either. The AND NOT of two such windows takes 0.16 s instead of 4.3 s and 3.8 s,
+and four nested LETs, each the OR of four large selections of the one before, 0.64 s instead of 10 s
+and 6.5 s. The gain is smaller where the join's partner is large, too: `r(x,y) AND r(y,z)` takes
+0.38 s instead of 0.49 s and 0.45 s on 300 time points, and there the last of the nested LETs,
+joined with itself, takes 0.95 s with and without views and 0.78 s without indices. On
+the suite, against the version that builds every OR and AND NOT, the geometric mean is 0.80 on the
+formulas of the `state` group (0.04 to 0.07 on the three with an OR or AND NOT of two windows) and
+1.02 on the others, with the same verdicts; the largest ratio is 1.12.
+
+A slowly changing window whose join partner never has events pays for its indices only until as many
+tuples have left as it had: for `ONCE[0,300] D(x,y,z)`, a window of 3000 tuples, joined only with
+predicates without events, that is 0.30 s with one index and 0.33 s with six, against 0.30 s and
+0.32 s without indices. Where the partner has events at long intervals, the window keeps the indices
+although reading it whole at these time points would cost less: `(ONCE[0,1000] A(x,y)) AND B(y,z)`
+with an event of `B` at every hundredth time point takes 0.51 s instead of 0.32 s. An OR or AND NOT
+of two large tables that is read as a whole is built anew at every time point and drops the
+operands' indices. If a join looks into it, too, the indices are kept in vain: a count over `r`
+together with a join of `r` with one event takes 27 s instead of 26 s. Tables that wait in a buffer
+keep their indices, which costs memory: with six uses of the window above, each joined with an
+EVENTUALLY[0,1000], 181 MB instead of 49 MB. A view in a buffer keeps the tables that it is computed
+from, as they were at its time point. Where its own table would be small, this costs memory in
+proportion to the length of the buffer: for `r(x,y) AND EVENTUALLY[0,20000] C(x)`, where `r` is an
+AND NOT of two fast windows with hardly a tuple left, 344 MB instead of 37 MB after 10 000 time
+points. With a large result, it saves memory: 134 MB instead of 304 MB for the AND NOT of two
+windows of 3000 tuples, of which few tuples are removed, and 1000 waiting time points. Joins of two
+large windows and aggregations over a window or over the union of two still read whole tables at
+every time point. `-index none` switches the indices and the views off; the option's values
+`unbounded` and `all` are accepted and mean the default.
 
 The functions that build tables, lists of time points and queues are tail-recursive
 (`Monitor_Exec/Tail_Recursive_Code`), so tables of several 100 000 tuples need no larger stack.

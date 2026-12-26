@@ -17,7 +17,7 @@ lemma emstep_indices:
 proof -
   obtain xs m where d: "ieval (emstate_j ds + 1) [snd tdb] (demb (fst tdb)) (emstate_m ds) = (xs, m)"
     by fastforce
-  obtain i' tq vs' where a: "eannotate (emstate_i ds) (emstate_t ds @@ [snd tdb]) (map iset xs) [] = (i', tq, vs')"
+  obtain i' tq vs' where a: "eannotate (emstate_i ds) (emstate_t ds @@ [snd tdb]) (map vset xs) [] = (i', tq, vs')"
     by (metis prod.exhaust)
   have "fst (emstep tdb ds) = vs'" "emstate_i (snd (emstep tdb ds)) = i'"
     using d a by (simp_all add: emstep_def)
@@ -1045,7 +1045,7 @@ lemma emstepn_ordered:
 proof -
   obtain xs m where d: "ieval (emstate_j ds + length (snd dbts)) (snd dbts) (demb (fst dbts)) (emstate_m ds) = (xs, m)"
     by fastforce
-  obtain i' tq vs' where a: "eannotate (emstate_i ds) (emstate_t ds @@ snd dbts) (map iset xs) [] = (i', tq, vs')"
+  obtain i' tq vs' where a: "eannotate (emstate_i ds) (emstate_t ds @@ snd dbts) (map vset xs) [] = (i', tq, vs')"
     by (metis prod.exhaust)
   have "fst (emstepn dbts ds) = vs'" "emstate_i (snd (emstepn dbts ds)) = i'"
     using d a by (simp_all add: emstepn_def)
