@@ -133,7 +133,7 @@ random (`jitter`), or 300 that nearly all are in the window already (`satur`).
 
 `report.md` and `ratios.svg` compare the current VeriMon (the code of e448c2f, `verimon`) with the
 VeriMon 2.0 of the earlier MonPoly comparison below (`verimon/old`, built from the `src/` of
-ce782c1, the commit that recorded that comparison, with its `-mem` changed to print `VmHWM` as
+445dd17, the commit that recorded that comparison, with its `-mem` changed to print `VmHWM` as
 the current one does instead of `VmPeak`). `report.md` also has three versions in between: ffd0bce
 (`verimon/main`), before the planned joins; 6754279 (`verimon/prev`), with the planned joins and
 before the indices of bounded windows; and c34f496 (`verimon/ix`), with those indices, but which
@@ -273,7 +273,7 @@ Against ffd0bce, the planned joins also count: the `cyclic` group takes 0.45 of 
 
 ### VeriMon 2.0 against MonPoly
 
-`report_monpoly.md` and `ratios_monpoly.svg` are the earlier run of VeriMon 2.0 (b4d17739)
+`report_monpoly.md` and `ratios_monpoly.svg` are the earlier run of VeriMon 2.0 (fe410662)
 against MonPoly's own algorithm, with the 285 formulas the suite had then, 8 workers
 (`--monpoly PATH --jobs 8`, the default systems `monpoly,verimon`). The suite took 75 s of wall
 time.
