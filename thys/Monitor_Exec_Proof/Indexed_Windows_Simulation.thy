@@ -1,6 +1,6 @@
 (*<*)
 theory Indexed_Windows_Simulation
-  imports "Monitor_Exec.Indexed_Windows" Window_Dispatch_Simulation Indexed_Tables_Simulation "Monitor_Impl_Proof.Monitor_Instance_Valid"
+  imports "Monitor_Exec.Indexed_Windows" Window_Dispatch_Simulation "Monitor_Impl_Proof.Monitor_Instance_Valid"
 begin
 (*>*)
 
@@ -181,8 +181,8 @@ lemma iuw_eval_abs: "iuw_eval args nt aux = (zs, aux') \<Longrightarrow>
 
 subsection \<open>Dispatched structures\<close>
 
-lemma riu_iudsx_emb[simp]: "riu (iudsx_emb rq d) = d"
-  by (cases d) (simp_all add: iudsx_emb_def)
+lemma riu_iudsx_emb[simp]: "riu (iudsx_emb d) = d"
+  by (cases d) simp_all
 
 lemma riu_add_new_ts[simp]: "riu (iudsx_add_new_ts args nt d) = udsx_add_new_ts args nt (riu d)"
   by (cases d) (simp_all add: isw_abs_add_new_ts ims_abs_add_new_ts)

@@ -99,11 +99,11 @@ proof (induct rq)
   then show ?case by (cases r) (auto simp: clu.simps Let_def split: if_splits)
 qed simp
 
-lift_definition iidx :: "itable \<Rightarrow> bool list \<Rightarrow> eindex option" is
-  "\<lambda>A msk. map_option fst (cfind (KProj msk) (tcls A))" .
+lift_definition iclu :: "itable \<Rightarrow> tkey \<Rightarrow> eindex option" is
+  "\<lambda>A f. map_option fst (cfind f (tcls A))" .
 
-lemma iidx_eidx: "iidx A msk = Some m \<Longrightarrow> m = eidx msk (iset A)"
-  by transfer (auto simp: iok_def clu.simps Let_def cluster_KProj dest!: cfind_clu)
+lemma iclu_cluster: "iclu A f = Some m \<Longrightarrow> m = cluster (kapp f) (iset A)"
+  by transfer (auto simp: iok_def clu.simps Let_def dest!: cfind_clu)
 
 text \<open>The table of the keys: the derived table if there is one.\<close>
 
@@ -118,82 +118,90 @@ lemma tview_ok:
 
 lift_definition iview :: "tkey \<Rightarrow> itable \<Rightarrow> itable" is tview by (rule tview_ok)
 
+lift_definition iderived :: "tkey \<Rightarrow> itable \<Rightarrow> bool" is
+  "\<lambda>f A. case cfind f (tcls A) of Some (_, Some _) \<Rightarrow> True | _ \<Rightarrow> False" .
+
 lemma iset_iview[simp]: "iset (iview f A) = kimg f (iset A)"
   by transfer (rule tview_ok)
 
 subsection \<open>Requests\<close>
 
-function (sequential) cadd_req :: "utable \<Rightarrow> ireq \<Rightarrow> icl list \<Rightarrow> icl list" where
-  "cadd_req T r [] = [clu T r]"
-| "cadd_req T (IReq f q) (ICl g m B # V) = (if g \<noteq> f then ICl g m B # cadd_req T (IReq f q) V
-     else ICl g m (case q of None \<Rightarrow> B | Some q \<Rightarrow>
-       (let B = (case B of None \<Rightarrow> ITab (Mapping.keys m) [] | Some B \<Rightarrow> B)
-        in Some (ITab (tset B) (fold (cadd_req (tset B)) q (tcls B))))) # V)"
+text \<open>Requests for one table are merged, so that every key occurs once.\<close>
+
+definition req_list :: "ireq list option \<Rightarrow> ireq list" where
+  "req_list rq = (case rq of None \<Rightarrow> [] | Some q \<Rightarrow> q)"
+
+function req_ins :: "ireq \<Rightarrow> ireq list \<Rightarrow> ireq list" where
+  "req_ins r [] = [r]"
+| "req_ins (IReq f q) (IReq g p # rq) = (if g \<noteq> f then IReq g p # req_ins (IReq f q) rq
+     else IReq g (case q of None \<Rightarrow> p | Some q \<Rightarrow> Some (fold req_ins q (req_list p))) # rq)"
   by pat_completeness auto
 termination
-  by (relation "measures [\<lambda>(_, r, _). size r, \<lambda>(_, _, V). length V]")
+  by (relation "measures [\<lambda>(r, _). size r, \<lambda>(_, rq). length rq]")
     (auto simp: less_Suc_eq_le not_less intro!: le_SucI size_list_estimation')
 
-lemma cadd_req_ok: "\<exists>rq'. cadd_req T r (map (clu T) rq) = map (clu T) rq'"
-proof (induct r arbitrary: T rq)
-  case (IReq f q)
-  have fold: "\<exists>rq'. fold (cadd_req K) l (map (clu K) rq) = map (clu K) rq'" if q: "q = Some q'" and l: "set l \<subseteq> set q'"
-    for q' l K rq
-    using l
-  proof (induct l arbitrary: rq)
-    case (Cons r l)
-    obtain rq1 where "cadd_req K r (map (clu K) rq) = map (clu K) rq1"
-      using IReq[of q' r K rq] q Cons(2) by auto
-    then show ?case using Cons by simp
-  qed auto
-  show ?case
-  proof (induct rq)
-    case Nil
-    show ?case by (rule exI[of _ "[IReq f q]"]) simp
-  next
-    case (Cons r rq)
-    obtain g p where r: "r = IReq g p" by (cases r)
-    let ?K = "kimg f T"
-    obtain rq1 where rest: "cadd_req T (IReq f q) (map (clu T) rq) = map (clu T) rq1" using Cons by blast
+text \<open>A table gets exactly the clusterings that are asked for (@{text iensure}), or it gets them in
+  addition to those that it has (@{text iextend}).  Those that it has already are kept, the others are
+  built.\<close>
+
+function cfit :: "utable \<Rightarrow> icl list \<Rightarrow> ireq \<Rightarrow> icl" where
+  "cfit T V (IReq f q) = (case cfind f V of
+     None \<Rightarrow> clu T (IReq f q)
+   | Some (m, B) \<Rightarrow> ICl f m (map_option (\<lambda>q.
+       let (K, W) = (case B of None \<Rightarrow> (Mapping.keys m, []) | Some B \<Rightarrow> (tset B, tcls B))
+       in ITab K (map (cfit K W) q)) q))"
+  by pat_completeness auto
+termination
+  by (relation "measure (\<lambda>(_, _, r). size r)") (auto simp: less_Suc_eq_le intro!: le_SucI size_list_estimation')
+
+declare cfit.simps[simp del]
+
+lemma cfit_clu: "cfit T (map (clu T) rq) = clu T"
+proof (rule ext)
+  show "cfit T (map (clu T) rq) r = clu T r" for r
+  proof (induct r arbitrary: T rq)
+    case (IReq f q)
+    let ?m = "cluster (kapp f) T"
     show ?case
-    proof (cases "g = f")
-      case False
-      with rest show ?thesis by (intro exI[of _ "r # rq1"]) (simp add: r clu.simps Let_def)
-    next
-      case True
+    proof (cases "cfind f (map (clu T) rq)")
+      case (Some mB)
+      then obtain m B p where mB: "mB = (m, B)" and c: "clu T (IReq f p) = ICl f m B"
+        by (metis cfind_clu surj_pair)
+      have m: "m = ?m" and B: "B = map_option (\<lambda>q. ITab (kimg f T) (map (clu (kimg f T)) q)) p"
+        using c by (simp_all add: clu.simps Let_def)
       show ?thesis
       proof (cases q)
         case None
-        with True show ?thesis by (intro exI[of _ "r # rq"]) (simp add: r clu.simps Let_def)
+        then show ?thesis by (simp add: cfit.simps clu.simps Some mB m)
       next
-        case (Some q')
-        obtain rq2 where "fold (cadd_req ?K) q' (map (clu ?K) (case p of None \<Rightarrow> [] | Some p \<Rightarrow> p)) = map (clu ?K) rq2"
-          using fold[OF Some subset_refl] by blast
-        with True Some show ?thesis
-          by (intro exI[of _ "IReq f (Some rq2) # rq"]) (cases p; simp add: r clu.simps Let_def)
+        case q: (Some q')
+        have IH: "cfit K (map (clu K) p) x = clu K x" if "x \<in> set q'" for p K x
+          using IReq that q by simp
+        show ?thesis
+          by (cases p) (simp_all add: cfit.simps clu.simps Some mB m B q Let_def IH IH[where p = "[]", simplified])
       qed
-    qed
+    qed (simp add: cfit.simps)
   qed
 qed
 
-definition tensure :: "ireq list \<Rightarrow> itb \<Rightarrow> itb" where
-  "tensure rq A = ITab (tset A) (fold (cadd_req (tset A)) rq (tcls A))"
-
-lemma iok_tensure: "iok A \<Longrightarrow> iok (tensure rq A)"
-proof -
-  have "\<exists>rq'. fold (cadd_req T) rq (map (clu T) rq0) = map (clu T) rq'" for T rq0
-  proof (induct rq arbitrary: rq0)
-    case (Cons r rq)
-    obtain rq1 where "cadd_req T r (map (clu T) rq0) = map (clu T) rq1" using cadd_req_ok by blast
-    then show ?case using Cons by simp
-  qed auto
-  then show "iok A \<Longrightarrow> iok (tensure rq A)" by (auto simp: iok_def tensure_def)
-qed
-
-lift_definition iensure :: "ireq list \<Rightarrow> itable \<Rightarrow> itable" is tensure by (rule iok_tensure)
+lift_definition iensure :: "ireq list \<Rightarrow> itable \<Rightarrow> itable" is
+  "\<lambda>rq A. ITab (tset A) (map (cfit (tset A) (tcls A)) rq)"
+  by (auto simp: iok_def cfit_clu)
 
 lemma iset_iensure[simp]: "iset (iensure rq A) = iset A"
-  by transfer (simp add: tensure_def)
+  by transfer simp
+
+fun itb_reqs :: "itb \<Rightarrow> ireq list" and icl_req :: "icl \<Rightarrow> ireq" where
+  "itb_reqs (ITab T V) = map icl_req V"
+| "icl_req (ICl f m B) = IReq f (map_option itb_reqs B)"
+
+lift_definition ireqs :: "itable \<Rightarrow> ireq list" is itb_reqs .
+
+definition iextend :: "ireq list \<Rightarrow> itable \<Rightarrow> itable" where
+  "iextend rq A = (if rq = [] then A else iensure (fold req_ins rq (ireqs A)) A)"
+
+lemma iset_iextend[simp]: "iset (iextend rq A) = iset A"
+  by (simp add: iextend_def)
 
 subsection \<open>Updates\<close>
 
@@ -353,70 +361,18 @@ text \<open>The clusterings outlive a union or a difference that changes at most
   larger change they are dropped.  Without clusterings, nothing is compared.\<close>
 
 definition iunion :: "itable \<Rightarrow> itable \<Rightarrow> itable" where
-  "iunion A B = (if \<not> ibare A \<and> few 16 (iset B) (\<lambda>n. room n (iset A)) then iadd (iset B) A
-     else if \<not> ibare B \<and> few 16 (iset A) (\<lambda>n. room n (iset B)) then iadd (iset A) B
+  "iunion A B = (if \<not> ibare A \<and> few 16 (\<lambda>n. room n (iset B)) (\<lambda>n. room n (iset A)) then iadd (iset B) A
+     else if \<not> ibare B \<and> few 16 (\<lambda>n. room n (iset A)) (\<lambda>n. room n (iset B)) then iadd (iset A) B
      else itab (iset A \<union> iset B))"
 
 definition iminus :: "itable \<Rightarrow> utable \<Rightarrow> itable" where
-  "iminus A D = (if \<not> ibare A \<and> few 16 D (\<lambda>n. room n (iset A)) then isub D A else itab (iset A - D))"
+  "iminus A D = (if \<not> ibare A \<and> few 16 (\<lambda>n. room n D) (\<lambda>n. room n (iset A)) then isub D A else itab (iset A - D))"
 
 lemma iset_iunion[simp]: "iset (iunion A B) = iset A \<union> iset B"
   by (auto simp: iunion_def)
 
 lemma iset_iminus[simp]: "iset (iminus A D) = iset A - D"
   by (simp add: iminus_def)
-
-subsection \<open>Joins through indices\<close>
-
-definition iprobe :: "mrg list \<Rightarrow> bool list \<Rightarrow> eindex \<Rightarrow> utable \<Rightarrow> utable" where
-  "iprobe p lk m A = fold (\<lambda>a acc. acc \<union> emerge p a ` ebucket m (eproj lk a)) (csl A) {}"
-
-definition iprobe_l :: "mrg list \<Rightarrow> bool list \<Rightarrow> eindex \<Rightarrow> utable \<Rightarrow> utable" where
-  "iprobe_l p rk m B = fold (\<lambda>b acc. acc \<union> (\<lambda>a. emerge p a b) ` ebucket m (eproj rk b)) (csl B) {}"
-
-definition ihits :: "eindex \<Rightarrow> utable \<Rightarrow> utable" where
-  "ihits m K = fold (\<lambda>k acc. acc \<union> ebucket m k) (csl K) {}"
-
-text \<open>Where both sides contribute columns, a join without an index builds one of the smaller side.
-  An existing index is thus always used; if both sides have one, the smaller side probes the other.
-  Where one side only selects tuples of the other, the index is used if that side has at most a
-  quarter of its keys: a larger part of the table is cheaper to select by reading the table.
-  Without an index, the join is that of the underlying tables.  An anti-join removes tuples from its
-  left operand, which keeps its clusterings if they are few.\<close>
-
-definition iuse :: "utable \<Rightarrow> bool list \<Rightarrow> itable \<Rightarrow> eindex option" where
-  "iuse X msk A = (case iidx A msk of
-     None \<Rightarrow> None
-   | Some m \<Rightarrow> if finite X \<and> finite (iset A) then Some m else None)"
-
-definition iuse_semi :: "utable \<Rightarrow> bool list \<Rightarrow> itable \<Rightarrow> eindex option" where
-  "iuse_semi X msk A = (case iuse X msk A of
-     None \<Rightarrow> None
-   | Some m \<Rightarrow> if few 4 X (\<lambda>n. key_room n m) then Some m else None)"
-
-fun ijoin0 :: "ejoin_plan \<Rightarrow> itable \<Rightarrow> bool \<Rightarrow> itable \<Rightarrow> itable" where
-  "ijoin0 EJEq A pos B = (if pos then itab (iset A \<inter> iset B) else iminus A (iset B))"
-| "ijoin0 EJEmp A pos B = (if pos = ([] \<in> iset B) then A else itab {})"
-| "ijoin0 (EJSub msk) A pos B = (case iuse_semi (iset B) msk A of
-       Some m \<Rightarrow> (let D = ihits m (iset B) in if pos then itab D else iminus A D)
-     | None \<Rightarrow> itab (gbin_join0 (EJSub msk) (iset A) pos (iset B)))"
-| "ijoin0 (EJSup msk) A True B = (case iuse_semi (iset A) msk B of
-       Some m \<Rightarrow> itab (ihits m (iset A))
-     | None \<Rightarrow> itab (gbin_join0 (EJSup msk) (iset A) True (iset B)))"
-| "ijoin0 (EJGen p lk rk) A True B = (case iuse (iset A) rk B of
-       Some m \<Rightarrow> (case iuse (iset B) lk A of
-           Some m' \<Rightarrow> if few 1 (iset A) (\<lambda>n. room n (iset B)) then itab (iprobe p lk m (iset A))
-             else itab (iprobe_l p rk m' (iset B))
-         | None \<Rightarrow> itab (iprobe p lk m (iset A)))
-     | None \<Rightarrow> (case iuse (iset B) lk A of
-         Some m \<Rightarrow> itab (iprobe_l p rk m (iset B))
-       | None \<Rightarrow> itab (gbin_join0 (EJGen p lk rk) (iset A) True (iset B))))"
-| "ijoin0 pl A pos B = A"
-
-definition ijoin :: "ejoin_plan \<Rightarrow> itable \<Rightarrow> bool \<Rightarrow> itable \<Rightarrow> itable" where
-  "ijoin pl A pos B = (if Set.is_empty (iset A) then A
-     else if Set.is_empty (iset B) then (if pos then itab {} else A)
-     else ijoin0 pl A pos B)"
 
 (*<*)
 end

@@ -445,8 +445,11 @@ fun mono_name pre c = pre ^ String.translate (fn #"'" => "a" | ch => String.str 
    rest, before the operations they call are redirected to their own specialisations. *)
 val iwindow_consts =
   ["key_index_step", "key_index", "extenders", "in_operands", "extend_tuple", "join_step",
-   "itab", "iset", "iidx", "iview", "iensure", "iins", "idel", "iadd", "isub", "iunion", "iminus",
-   "iprobe", "iprobe_l", "ihits", "iuse", "iuse_semi", "ijoin0", "ijoin",
+   "itab", "iset", "iclu", "iderived", "iview", "iensure", "iextend", "iins", "idel", "iadd", "isub",
+   "iunion", "iminus",
+   "room_where", "room", "leaves_room", "vfew", "vsmall", "vfin", "vnone", "clu_or", "has_key",
+   "vclu", "vmem", "vtest", "vset", "vroom_where", "vroom", "vimg", "vview", "hits", "removed", "imat",
+   "probe", "probe_l", "vsemi", "vjoin_pos", "vjoin_neg", "vjoin", "vbuckets", "vmulti_join",
    "wtab", "wset", "wins", "wdel", "wadd", "wsub", "wclear", "wtune",
    "icnt_add1", "icnt_del1", "icnt_add", "icnt_del",
    "isw_move", "isw_expire", "isw_add_new_ts", "isw_join", "isw_add_new_table", "isw_result",
@@ -476,16 +479,17 @@ setup \<open>Monomorphize.monomorphize_cmd
       ("gjoin_idx1", "de_gjoin_idx1_nat", ["event_data list", "event_data list", "nat"]),
       ("mapping_delete_set", "de_mapping_delete_set_table",
         ["event_data list", "event_data list set"])]
-   @ [("bucket_sizes", "de_bucket_sizes", ["event_data list"]),
-      ("wsub_idx", "de_wsub_idx", ["event_data list"]),
+   @ [("wsub_idx", "de_wsub_idx", ["event_data list"]),
       ("igjoin_idx", "de_igjoin_idx_nat", ["event_data list", "nat"])]
    @ map (fn c => (c, mono_name "de_" c, [])) iwindow_consts)
   ["etuple_dict_simps"]\<close>
 
 text \<open>The multi-way join takes its binary join as an argument, where the specialisation redirects
-  applied occurrences only.\<close>
+  applied occurrences only, and so do the other operations on tables that it takes.\<close>
 
-lemmas de_join_arguments[code_unfold] = de_gbin_join_def[symmetric] de_ijoin_def[symmetric]
+lemmas de_join_arguments[code_unfold] = de_gbin_join_def[symmetric] de_room_def[symmetric]
+  de_vset_def[symmetric] de_vroom_def[symmetric] de_vmem_def[symmetric] de_vjoin_def[symmetric]
+  de_vbuckets_def[symmetric]
 
 text \<open>The deletion of a key set gets the specialised deletion by hand.\<close>
 

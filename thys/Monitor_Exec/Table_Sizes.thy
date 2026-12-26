@@ -7,56 +7,58 @@ begin
 section \<open>Comparing the sizes of tables\<close>
 
 text \<open>Sizes are compared by counting up to a bound, so a large table next to a small one costs
-  no more than the small one.\<close>
+  no more than the small one.  The room of a table is what is left of the bound.\<close>
 
-definition room :: "nat \<Rightarrow> utable \<Rightarrow> nat" where
-  "room n X = n - card X"
+fun rbt_room :: "('a \<Rightarrow> bool) \<Rightarrow> nat \<Rightarrow> ('a, 'b) rbt \<Rightarrow> nat" where
+  "rbt_room p n RBT_Impl.Empty = n"
+| "rbt_room p n (Branch c l k v r) =
+     (if n = 0 then 0 else rbt_room p (rbt_room p (if p k then n - 1 else n) l) r)"
 
-fun rbt_room :: "nat \<Rightarrow> ('a, 'b) rbt \<Rightarrow> nat" where
-  "rbt_room n RBT_Impl.Empty = n"
-| "rbt_room n (Branch c l k v r) =
-     (if n = 0 then 0 else rbt_room (rbt_room (n - 1) l) r)"
-
-lemma rbt_room_eq: "rbt_room n t = n - length (RBT_Impl.keys t)"
+lemma rbt_room_eq: "rbt_room p n t = n - length (filter p (RBT_Impl.keys t))"
   by (induct t arbitrary: n) (simp_all add: Let_def)
 
-lemma room_code[code]:
-  "room n (RBT_set t) = rbt_room n (RBT_Mapping2.impl_of t)"
-  "room n (DList_set d) = n - card (DList_set d)"
-  "room n (Set_Monad xs) = n - card (Set_Monad xs)"
-  "room n (Collect_set P) = n - card (Collect_set P)"
-  "room n (Complement X) = n - card (Complement X)"
-  by (simp_all add: room_def rbt_room_eq RBT_Set2.keys_def RBT_Mapping2.keys.rep_eq ID_ccompare_etuple
-      card_code)
+definition room_where :: "(event_data tuple \<Rightarrow> bool) \<Rightarrow> nat \<Rightarrow> utable \<Rightarrow> nat" where
+  "room_where p n X = n - card (Set.filter p X)"
 
-text \<open>The same for the number of keys of an index.\<close>
+lemma room_where_code[code]:
+  "room_where p n (RBT_set t) = rbt_room p n (RBT_Mapping2.impl_of t)"
+  "room_where p n (DList_set d) = n - card (Set.filter p (DList_set d))"
+  "room_where p n (Set_Monad xs) = n - card (Set.filter p (Set_Monad xs))"
+  "room_where p n (Collect_set P) = n - card (Set.filter p (Collect_set P))"
+  "room_where p n (Complement X) = n - card (Set.filter p (Complement X))"
+proof -
+  have i: "ID CCOMPARE(event_data list) \<noteq> None" by (simp add: ID_ccompare_etuple)
+  have "Set.filter p (RBT_set t) = set (filter p (RBT_Set2.keys t))"
+    by (auto simp: RBT_set_conv_keys[OF i])
+  then show "room_where p n (RBT_set t) = rbt_room p n (RBT_Mapping2.impl_of t)"
+    using distinct_card[OF distinct_filter[OF RBT_Set2.distinct_keys[OF i, of t], of p]]
+    by (simp add: room_where_def rbt_room_eq RBT_Set2.keys.rep_eq)
+qed (simp_all add: room_where_def)
 
-definition key_room :: "nat \<Rightarrow> (event_data tuple, utable) mapping \<Rightarrow> nat" where
-  "key_room n m = n - card (Mapping.keys m)"
+definition room :: "nat \<Rightarrow> utable \<Rightarrow> nat" where
+  "room = room_where (\<lambda>_. True)"
 
-lemma key_room_code[code]:
-  "key_room n (RBT_Mapping t) = rbt_room n (RBT_Mapping2.impl_of t)"
-  "key_room n (Assoc_List_Mapping al) = n - card (Mapping.keys (Assoc_List_Mapping al))"
-  "key_room n (Mapping f) = n - card (Mapping.keys (Mapping f))"
-  by (simp_all add: key_room_def rbt_room_eq keys_Mapping card_code ID_ccompare_etuple
-      RBT_Set2.keys_def RBT_Mapping2.keys.rep_eq RBT_Mapping2.map.rep_eq del: RBT_Mapping_def)
+lemma room_eq: "room n X = n - card X"
+proof -
+  have "Set.filter (\<lambda>_. True) X = X" by auto
+  then show ?thesis by (simp add: room_def room_where_def)
+qed
 
-text \<open>Whether @{term A} has at most a @{text k}-th of the elements of a set, given by the room
-  @{term r} that it leaves.  Counts at most about the elements of that set and @{text k} times
-  those of @{term A}.  The answer only chooses between equal computations.\<close>
+text \<open>Whether one table has at most a @{text k}-th of the elements of another, given by the rooms
+  that they leave.  Counts at most about the elements of the second and @{text k} times those of
+  the first.  Where the first turns out to have at least @{term n} elements, the second needs at
+  least @{term "k * n"}, or the count ends.  The answer only chooses between equal computations.\<close>
 
-function few_from :: "nat \<Rightarrow> nat \<Rightarrow> utable \<Rightarrow> (nat \<Rightarrow> nat) \<Rightarrow> bool" where
-  "few_from n k A r = (let a = room n A in
-     if 0 < a then r (k * (n - a)) = 0
-     else if n = 0 \<or> 0 < r n then False
-     else few_from (8 * n) k A r)"
-  by pat_completeness auto
-termination
-  by (relation "measure (\<lambda>(n, k, A, r). Suc (card A) - n)") (auto simp: room_def)
+partial_function (tailrec) few_from ::
+    "nat \<Rightarrow> nat \<Rightarrow> (nat \<Rightarrow> nat) \<Rightarrow> (nat \<Rightarrow> nat) \<Rightarrow> bool" where
+  "few_from n k r1 r2 = (let a = r1 n in
+     if 0 < a then r2 (k * (n - a)) = 0
+     else if n = 0 \<or> 0 < r2 (k * n) then False
+     else few_from (8 * n) k r1 r2)"
 
-declare few_from.simps[simp del]
+declare few_from.simps[code]
 
-definition few :: "nat \<Rightarrow> utable \<Rightarrow> (nat \<Rightarrow> nat) \<Rightarrow> bool" where
+definition few :: "nat \<Rightarrow> (nat \<Rightarrow> nat) \<Rightarrow> (nat \<Rightarrow> nat) \<Rightarrow> bool" where
   "few = few_from 16"
 
 (*<*)

@@ -1,0 +1,1 @@
+LET r(x,y) = (ONCE[0,99] A(x,y)) OR (ONCE[0,45] B(x,y)) IN (r(x,y) AND B(x,z)) OR (r(y,x) AND x < y + 9 AND B(y,z)) OR ((EXISTS w. r(w,x)) AND B(x,y) AND C(z))

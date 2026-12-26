@@ -31,6 +31,7 @@ session Monitor_Exec = Monitor_Impl +
     Exec_Eval
     Efficient_Index
     Indexed_Tables
+    Indexed_Views
     Indexed_Windows
     Indexed_Eval
     Exec_Monitor
