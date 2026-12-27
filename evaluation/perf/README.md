@@ -145,6 +145,11 @@ groups that are looked up: `state-orwhole` takes 0.24 s instead of the 3.2 s giv
 still read as a whole at every time point is an OR of two large windows whose aggregation is read as
 a whole, and the result of an aggregation that is computed with its window.
 
+On the whole suite against that version, the geometric mean of the CPU-time ratio is 0.99 on the
+other 399 formulas and 0.59 on eleven of the new group; the other five take 0.2 to 0.7 s, where that
+version exceeds the timeout. The verdicts are the same. The largest ratio is 1.26 (`agg-few-big`),
+the next one 1.07 (`state-orwins`).
+
 ## Results
 
 `report.md` and `ratios.svg` compare the current VeriMon (`verimon`) with the
