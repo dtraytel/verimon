@@ -570,20 +570,20 @@ time point, for 400 time points, 0.29 s (0.91 s).
 Performance
 -----------
 
-`evaluation/perf` is a suite of 399 formulas in 38 groups on synthetic logs, each chosen to
+`evaluation/perf` is a suite of 415 formulas in 39 groups on synthetic logs, each chosen to
 exercise one operator or one shape of formula. It times VeriMon, and, for comparison, an
 installed MonPoly (`--monpoly`) or another build of VeriMon (`--bins`), and compares their
 verdicts; see `evaluation/perf/README.md`. On its latest recorded run, against VeriMon 2.0, the
-current version takes 0.68 of the CPU time (geometric mean over the 369 formulas both finish, 0.79
-without the `state` group; none is more than 1.06x slower; 0.11 on `andrelease`, 0.19 on
-`restrict`, 0.20 on `state`, 0.32 on `ceq`, 0.44 on `cyclic`) and a median of 8 MB more
-memory, and finishes the 30 formulas VeriMon 2.0 does not (LETREC, six timeouts, two then
-unmonitorable), with the same verdicts except at the last time point of three releases, which only
-the current version outputs. Against MonPoly's own algorithm, VeriMon
-takes 0.59 of the CPU time (geometric mean over the 341 formulas both finish, 0.65 without the
-`state` group; faster on 295, more than 1.1x slower on 30, at most 3.5x), with the same verdicts
-everywhere. MonPoly does not monitor 56 of the other formulas and times out on two. VeriMon 1
-(`monpoly -verified`) finishes 218 formulas, on which VeriMon takes 0.19 of its time.
+current version takes 0.69 of the CPU time (geometric mean over the 379 formulas both finish, 0.81
+without the `state` and `aggstate` groups; none is more than 1.14x slower; 0.10 on `andrelease`,
+0.19 on `restrict`, 0.21 on `state`, 0.32 on `ceq`, 0.43 on `cyclic`, 0.49 on `aggstate`) and a
+median of 9 MB more memory, and finishes the 36 formulas VeriMon 2.0 does not (LETREC, twelve
+timeouts, two then unmonitorable), with the same verdicts except at the last time point of three
+releases, which only the current version outputs. Against MonPoly's own algorithm, VeriMon
+takes 0.58 of the CPU time (geometric mean over the 350 formulas both finish, 0.65 without the
+`state` and `aggstate` groups; faster on 300, more than 1.1x slower on 33, at most 2.1x), with the
+same verdicts everywhere. MonPoly does not monitor 56 of the other formulas and times out on nine.
+VeriMon 1 (`monpoly -verified`) finishes 222 formulas, on which VeriMon takes 0.19 of its time.
 
 Since the first VeriMon 2.0, VeriMon evaluates the time points of a chunk of the log in one step of the
 monitor (`mstepn` in `Monitor_Algorithm/Monitor`, one step per time point with `-verbose`);
