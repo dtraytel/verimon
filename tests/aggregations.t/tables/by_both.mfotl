@@ -1,0 +1,1 @@
+LET q(x,y) = ONCE[0,30] A(x,y) IN LET n(x,r) = r <- CNT y; x q(x,y) IN B(x,y) AND NOT n(x,y)

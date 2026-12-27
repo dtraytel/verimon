@@ -1,0 +1,1 @@
+LET q(x,r) = (r <- MAX y; x ((ONCE[0,5] A(x,y)) OR (ONCE[0,4] B(x,y)))) IN (A(x,r) AND NOT q(x,r)) OR (B(x,r) AND q(x,r))

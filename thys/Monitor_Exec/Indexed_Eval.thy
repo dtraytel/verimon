@@ -20,7 +20,7 @@ type_synonym ibufn = "view mbuf_t list"
 
 text \<open>Some nodes carry requests for the tables they keep.  A window's table gets the clusterings that
   its consumers ask for, and so does a table that enters the buffer of a pinned join operand (below).
-  A union or a join also carries a note (@{text use}) of whether it has looked tuples up in its
+  A union or a join also carries a note (@{text use}) of whether it has use for clusterings of its
   operands and of the positions of those that it should read as a whole, and a flag that tells
   whether its own result is built.\<close>
 
@@ -183,7 +183,7 @@ text \<open>The indices of a join's operands are in vain while the join looks no
   last computed (@{const None} if it has joined no time point since).  If it has not, the join stops
   asking for the clusterings, and a window forgets them at its next count (@{const wtune}).  It
   still does not read the whole tables, so an operator below it that computes its table by a key
-  keeps that table.\<close>
+  keeps that table.  A union's note says whether it asks for clusterings (@{text keeps} below).\<close>
 
 definition asks :: "use \<Rightarrow> bool" where
   "asks u \<longleftrightarrow> fst u \<noteq> Some False"
@@ -199,24 +199,33 @@ definition looks_up :: "nat \<Rightarrow> view list \<Rightarrow> bool" where
 text \<open>The second part of the note names the operands that should be built, once for all their
   consumers, because the join would compute them itself or visit too many tables.  Such an operand
   is a view of several tables, or it was built from one; as built tables carry their origin, the
-  answer hardly depends on whether the operand is built already.  There are three cases.
+  answer hardly depends on whether the operand is built already.  There are four cases.  The last three
+  concern the joins that look tuples up: those with several positive operands, and an anti-join that is
+  built.
   \begin{itemize}
+  \item The operand has an aggregation and no key to probe it by, or it is negated.  Then all of its
+    groups are computed.
   \item A look-up needs clusterings that the view lacks.  If the join probes the operand by no key
     (@{term qs} has the masks), this concerns only an operand that is a table: then an operator
     below has computed it from the view's tuples.
   \item The look-ups visit too many tables.  There are at most as many as the smallest positive
     operand has tuples, each one visits all tables of the view, and copying a tuple costs about as
     much as four of these visits.  Below eight tables the test always fails, as the operand itself is
-    not smaller than the smallest one.
+    not smaller than the smallest one.  A look-up in an aggregation reads whole groups, which counts as
+    much as sixteen tables.  So at most a quarter of the groups may be looked up.
   \item The multi-way join of three or more operands counts their tuples up to 64.  If a view has
-    fewer, all its tables are read.
+    fewer, all its tables are read.  An aggregation is counted by its groups, which takes less time than
+    building the table below it.
   \end{itemize}\<close>
 
-definition costly :: "nat \<Rightarrow> bool list list list \<Rightarrow> view list \<Rightarrow> nat \<Rightarrow> bool" where
-  "costly n qs Vs i = (let V = Vs ! i; m = vweight V; k = m div 4 in 1 < m \<and>
-     (vbare V \<and> (i < length qs \<and> qs ! i \<noteq> [] \<or> (case V of VTab _ _ \<Rightarrow> True | _ \<Rightarrow> False))
-      \<or> 1 < k \<and> \<not> few k (\<lambda>r. foldr max (map (\<lambda>W. leaves_room r W) (take n Vs)) 0) (\<lambda>r. leaves_room r V)
-      \<or> 3 \<le> n \<and> i < n \<and> 0 < vroom 64 V))"
+definition costly :: "bool \<Rightarrow> nat \<Rightarrow> bool list list list \<Rightarrow> view list \<Rightarrow> nat \<Rightarrow> bool" where
+  "costly w n qs Vs i = (let V = Vs ! i; m = vweight V; a = vaggs V; k = m div 4 + (if a then 4 else 0);
+       probed = (i < length qs \<and> qs ! i \<noteq> []) in 1 < m \<and>
+     (a \<and> (if i < n then 1 < n \<and> \<not> probed else 0 < n)
+      \<or> (1 < n \<or> n = 1 \<and> w) \<and>
+       (vbare V \<and> (probed \<or> (case V of VTab _ _ \<Rightarrow> True | _ \<Rightarrow> False))
+        \<or> 1 < k \<and> \<not> few k (\<lambda>r. foldr max (map (\<lambda>W. leaves_room r W) (take n Vs)) 0) (\<lambda>r. groups_room None r V)
+        \<or> 3 \<le> n \<and> i < n \<and> (case V of VAgg _ _ \<Rightarrow> False | _ \<Rightarrow> 0 < vroom 64 V))))"
 
 definition heavy :: "view \<Rightarrow> bool" where
   "heavy V \<longleftrightarrow> max_weight < vweight V"
@@ -225,21 +234,29 @@ fun built :: "bool \<Rightarrow> view \<Rightarrow> view" where
   "built w (VTab a A) = VTab a A"
 | "built w V = (if w \<or> heavy V then vbuild V else V)"
 
+text \<open>A union keeps the clusterings of an operand if the other one has at most a sixteenth of its
+  tuples (@{const iunion}).\<close>
+
+definition keeps :: "view list \<Rightarrow> bool" where
+  "keeps Vs \<longleftrightarrow> vfew 16 (Vs ! 0) (Vs ! 1) \<or> vfew 16 (Vs ! 1) (Vs ! 0)"
+
 text \<open>What a node has done at a time point is added to its note, where @{term V} is the result from the
   operands @{term Vs}, the first @{term n} of them positive ones of a join (none for a union), and
   @{term w} is the node's flag.  An anti-join looks nothing up unless its result is built.  If the
   result exceeds @{const max_weight}, all operands should be built.  Operands that are no
   views and were not built from one are never worth noting, so that a join of such operands that has
-  looked tuples up keeps its note without further tests.\<close>
+  looked tuples up keeps its note without further tests.  A union compares its operands
+  once, and only if it is built: otherwise the look-ups in it need the clusterings of its operands.\<close>
 
 fun noted :: "bool \<Rightarrow> nat \<Rightarrow> bool list list list \<Rightarrow> view list \<Rightarrow> view \<Rightarrow> use \<Rightarrow> use" where
   "noted w n qs Vs V (b, c) =
      (let plain = list_all (\<lambda>V. case V of VTab None _ \<Rightarrow> True | _ \<Rightarrow> False) Vs in
       if plain \<and> b = Some True then (b, c)
-      else let u = looks_up n Vs in (Some (b = Some True \<or> u),
+      else let u = (if 0 < n then looks_up n Vs else if b = None then w \<longrightarrow> keeps Vs else b = Some True)
+      in (Some (b = Some True \<or> u),
         if plain then c
         else let h = heavy V in
-          filter (\<lambda>i. i \<in> set c \<or> h \<or> u \<and> (1 < n \<or> n = 1 \<and> w) \<and> costly n qs Vs i) [0..<length Vs]))"
+          filter (\<lambda>i. i \<in> set c \<or> h \<or> u \<and> costly w n qs Vs i) [0..<length Vs]))"
 
 definition mask_req :: "bool list list \<Rightarrow> ireq list \<Rightarrow> ireq list" where
   "mask_req = fold (\<lambda>msk. req_ins (IReq (KProj msk) None))"
@@ -250,18 +267,44 @@ text \<open>An operator that computes its table by a key needs no clustering if 
 fun key_req :: "tkey \<Rightarrow> req \<Rightarrow> req" where
   "key_req f (r, q) = (r, if r = Whole \<and> q = [] then [] else [IReq f (Some q)])"
 
-text \<open>A union or an anti-join that is built keeps the clusterings of its operands.  One that is not
-  built applies the selections above it after a look-up, so its operands need the clusterings that
-  are asked of these selections, but not the selections.  The flag @{term h} says that the note wants
-  the operand built.\<close>
+text \<open>A union or an anti-join that is built keeps the clusterings of its operands, but a union of
+  tables of similar sizes does not, and then asks for none.  One that is not built applies the selections
+  and aggregations above it after a look-up.  So its operands need the clusterings that are asked of the
+  selections, and for those that are asked of an aggregation the clusterings by the group columns
+  (@{text gclus}).  The note @{term u} may want the operand built.  A join's operand may keep an
+  aggregation, too (@{const vkept}): then @{term j} is true.\<close>
+
+definition gclus :: "eaggp \<Rightarrow> ireq list \<Rightarrow> ireq list" where
+  "gclus p q = concat (map (\<lambda>r. case r of
+     IReq (KProj msk) _ \<Rightarrow> if gclu p msk then [IReq (KProj (gmask p msk)) None] else []
+   | _ \<Rightarrow> []) q)"
 
 fun unselect :: "ireq \<Rightarrow> ireq list" where
-  "unselect (IReq f q) = (let q' = map_option (\<lambda>q. concat (map unselect q)) q in
-     case f of KSel _ \<Rightarrow> (case q' of None \<Rightarrow> [] | Some q \<Rightarrow> q) | _ \<Rightarrow> [IReq f q'])"
+  "unselect (IReq f q) = (let q' = (case q of None \<Rightarrow> [] | Some q \<Rightarrow> concat (map unselect q)) in
+     case f of KSel _ \<Rightarrow> q' | KAgg p \<Rightarrow> gclus p q' | _ \<Rightarrow> [IReq f (map_option (\<lambda>_. q') q)])"
 
-fun part_req :: "bool \<Rightarrow> req \<Rightarrow> req" where
-  "part_req h (r, q) = (let r = (if h then join_read Build r else r)
-     in (r, if r = Look then fold req_ins (concat (map unselect q)) [] else q))"
+fun is_agg_req :: "ireq \<Rightarrow> bool" where
+  "is_agg_req (IReq f q) = is_agg f"
+
+fun part_req :: "bool \<Rightarrow> use \<Rightarrow> req \<Rightarrow> req" where
+  "part_req j u (r, q) = (let r = (if 0 \<in> set (snd u) then join_read Build r else r) in
+     (r, if r = Look then fold req_ins (concat (map unselect q)) (if j then filter is_agg_req q else [])
+         else if j \<or> asks u then q else []))"
+
+text \<open>What an aggregation asks of the table below it.  If all look-ups in the result are by group columns
+  (@{text looks_agg}), the table need not be built.  A table that can keep the aggregation keeps its
+  result.  For the aggregations whose values no summary represents (@{const arep}), it has the
+  clusterings by the group columns instead, unless the consumers want the result as a whole.  Then it has
+  none, so that the aggregation is computed once for all of them (@{const vagg}).\<close>
+
+definition looks_agg :: "eaggp \<Rightarrow> ireq list \<Rightarrow> bool" where
+  "looks_agg p q \<longleftrightarrow> \<not> fst p \<and>
+     list_all (\<lambda>r. case r of IReq (KProj msk) _ \<Rightarrow> gclu p msk | _ \<Rightarrow> False) (concat (map unselect q))"
+
+fun agg_req :: "eaggp \<Rightarrow> req \<Rightarrow> req" where
+  "agg_req p (r, q) = (let r = (if looks_agg p q then r else join_read Build r) in
+     (r, if arep p then [IReq (KAgg p) (Some q)]
+       else if r = Look then fold req_ins (gclus p (concat (map unselect q))) [] else []))"
 
 text \<open>What a join asks of the operand at position @{term i}.\<close>
 
@@ -269,12 +312,14 @@ definition probe_req :: "use \<Rightarrow> nat \<Rightarrow> bool list list \<Ri
   "probe_req u i msks = (if i \<in> set (snd u) then Build else Look, if asks u then mask_req msks [] else [])"
 
 text \<open>A join's left operand, where @{term rq} is what the operand is asked for as a part of the
-  result.  An anti-join that is built finds the tuples that it removes by the clustering.\<close>
+  result.  An anti-join that is built, or that may keep an aggregation, finds the tuples that it
+  removes by the clustering.\<close>
 
 fun req_l :: "use \<Rightarrow> ejoin_plan \<Rightarrow> bool \<Rightarrow> req \<Rightarrow> req" where
   "req_l u EJEmp pos rq = rq"
 | "req_l u pl True rq = probe_req u 0 (jreq_l pl)"
-| "req_l u (EJSub msk) False (r, q) = (r, if r \<noteq> Look \<and> asks u then mask_req [msk] q else q)"
+| "req_l u (EJSub msk) False (r, q) =
+     (r, if (r \<noteq> Look \<or> list_ex is_agg_req q) \<and> asks u then mask_req [msk] q else q)"
 | "req_l u pl False rq = rq"
 
 definition req_r :: "use \<Rightarrow> nat \<Rightarrow> ejoin_plan \<Rightarrow> req" where
@@ -364,15 +409,15 @@ function (sequential) reqs :: "req \<Rightarrow> ieformula \<Rightarrow> req_env
 | "reqs rq (EAndRel \<phi> conf) = reqs (key_req (KSel conf) rq) \<phi>"
 | "reqs rq (ENeg \<phi>) = reqs whole \<phi>"
 | "reqs rq (EExists \<phi> b) = reqs (if b then key_req KTail rq else rq) \<phi>"
-| "reqs rq (EAgg g0 \<omega> f k n \<phi>) = reqs whole \<phi>"
+| "reqs rq (EAgg g0 \<omega> f k n \<phi>) = reqs (agg_req (g0, \<omega>, f, k, n) rq) \<phi>"
 | "reqs rq (EOr \<phi> \<psi> (((u, w), q), buf)) =
-     (let rq = part_req (0 \<in> set (snd u)) rq in env_merge (reqs rq \<phi>) (reqs rq \<psi>))"
+     (let rq = part_req False u rq in env_merge (reqs rq \<phi>) (reqs rq \<psi>))"
 | "reqs rq (EAnd pl \<phi> pos \<psi> (((u, w), q), buf)) = env_merge
-     (reqs (req_l u pl pos (part_req (0 \<in> set (snd u)) rq)) \<phi>) (reqs (req_r u 1 pl) \<psi>)"
+     (reqs (req_l u pl pos (part_req True u rq)) \<phi>) (reqs (req_r u 1 pl) \<psi>)"
 | "reqs rq (EPrev I \<phi> first buf nts) = reqs rq \<phi>"
 | "reqs rq (ENext I \<phi> first nts) = reqs rq \<phi>"
 | "reqs rq (EAnds ps ns Ld (((u, w), q), buf)) = fold env_merge (map (\<lambda>(q, \<phi>). reqs q \<phi>)
-     (zip (ands_req u ps ns (part_req (0 \<in> set (snd u)) rq) (length Ld)) Ld)) []"
+     (zip (ands_req u ps ns (part_req True u rq) (length Ld)) Ld)) []"
 | "reqs rq (ESince dags \<phi> \<psi> buf aux) = env_merge (reqs whole \<phi>) (reqs whole \<psi>)"
 | "reqs rq (EUntil dags msk \<phi> \<psi> buf nts t aux) = env_merge (reqs whole \<phi>) (reqs whole \<psi>)"
 | "reqs rq (EAndAssign p t \<phi>) = reqs (key_req (KAssign p t) rq) \<phi>"
@@ -527,17 +572,17 @@ function (sequential) itune :: "(Formula.name \<times> nat) list \<Rightarrow> r
   "itune S rq (EAndRel \<phi> conf) = EAndRel (itune S (key_req (KSel conf) rq) \<phi>) conf"
 | "itune S rq (ENeg \<phi>) = ENeg (itune [] whole \<phi>)"
 | "itune S rq (EExists \<phi> b) = EExists (itune S (if b then key_req KTail rq else rq) \<phi>) b"
-| "itune S rq (EAgg g0 \<omega> f k n \<phi>) = EAgg g0 \<omega> f k n (itune [] whole \<phi>)"
-| "itune S rq (EOr \<phi> \<psi> (((u, _), q), buf)) = (let rq' = part_req (0 \<in> set (snd u)) rq
+| "itune S rq (EAgg g0 \<omega> f k n \<phi>) = EAgg g0 \<omega> f k n (itune S (agg_req (g0, \<omega>, f, k, n) rq) \<phi>)"
+| "itune S rq (EOr \<phi> \<psi> (((u, _), q), buf)) = (let rq' = part_req False u rq
       in EOr (itune S rq' \<phi>) (itune S rq' \<psi>) ((((None, []), fst rq \<noteq> Look), q), buf))"
 | "itune S rq (EAnd pl \<phi> pos \<psi> (((u, _), _), buf)) =
-     (let ql = req_l u pl pos (part_req (0 \<in> set (snd u)) rq); qr = req_r u 1 pl; l = emen S \<phi>; r = emen S \<psi>
+     (let ql = req_l u pl pos (part_req True u rq); qr = req_r u 1 pl; l = emen S \<phi>; r = emen S \<psi>
       in EAnd pl (itune S ql \<phi>) pos (itune S qr \<psi>)
         ((((None, []), fst rq \<noteq> Look), if \<not> l \<and> r then snd ql else [], if l \<and> \<not> r then snd qr else []), buf))"
 | "itune S rq (EPrev I \<phi> first buf nts) = EPrev I (itune [] rq \<phi>) first buf nts"
 | "itune S rq (ENext I \<phi> first nts) = ENext I (itune [] rq \<phi>) first nts"
 | "itune S rq (EAnds ps ns Ld (((u, _), _), buf)) =
-     (let qs = ands_req u ps ns (part_req (0 \<in> set (snd u)) rq) (length Ld)
+     (let qs = ands_req u ps ns (part_req True u rq) (length Ld)
       in EAnds ps ns (map (\<lambda>(q, \<phi>). itune S q \<phi>) (zip qs Ld))
         ((((None, []), fst rq \<noteq> Look), eands_pins S qs (length (fst ps)) Ld), buf))"
 | "itune S rq (ESince dags \<phi> \<psi> buf (q, aux)) =
@@ -623,7 +668,7 @@ function (sequential) ieval :: "nat \<Rightarrow> ts list \<Rightarrow> idatabas
       in (if drop0 then map (vview KTail) xs else xs, EExists \<phi>' drop0))"
 | "ieval j ts db (EAgg g0 \<omega> f k pos \<phi>) =
      (let (xs, \<phi>') = ieval j ts db \<phi>
-      in (map (\<lambda>r. vtab (uagg g0 \<omega> f k pos (vset r))) xs, EAgg g0 \<omega> f k pos \<phi>'))"
+      in (map (vview (KAgg (g0, \<omega>, f, k, pos))) xs, EAgg g0 \<omega> f k pos \<phi>'))"
 | "ieval j ts db (EOr \<phi> \<psi> (((u, w), q), buf)) =
      (let (xs, \<phi>') = ieval j ts db \<phi>; (ys, \<psi>') = ieval j ts db \<psi>;
           (zs, buf') = mebuf2_take (inode w 0 [] VOr) (mebuf2_add xs ys buf)

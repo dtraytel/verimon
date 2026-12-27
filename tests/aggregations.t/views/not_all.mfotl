@@ -1,0 +1,1 @@
+r <- MIN y ((ONCE[0,60] A(x,y)) AND NOT ONCE[0,30] A(x,y))

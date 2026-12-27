@@ -1,6 +1,6 @@
 (*<*)
 theory Agg_Cache
-  imports Until_Agg
+  imports Until_Agg Agg_Summary
 begin
 (*>*)
 
@@ -12,21 +12,6 @@ text \<open>
 \<close>
 
 subsection \<open>Result by group\<close>
-
-definition mkr :: "nat \<Rightarrow> 'b list \<Rightarrow> 'b \<Rightarrow> 'b list" where
-  "mkr p g v = take p g @ v # drop p g"
-
-lemma length_mkr[simp]: "length (mkr p g v) = Suc (length g)"
-  by (simp add: mkr_def)
-
-lemma mkr_eq_iff: "mkr p g v = mkr p g' v' \<longleftrightarrow> g = g' \<and> v = v'"
-proof
-  assume eq: "mkr p g v = mkr p g' v'"
-  then have len: "length g = length g'" using length_mkr[of p g v] length_mkr[of p g' v'] by simp
-  then have "take p g = take p g' \<and> v # drop p g = v' # drop p g'"
-    using eq unfolding mkr_def by (subst (asm) append_eq_append_conv) auto
-  then show "g = g' \<and> v = v'" by (metis append_take_drop_id list.inject)
-qed simp
 
 fun gval :: "ty Formula.agg_op \<Rightarrow> 'b gagg \<Rightarrow> 'b list \<Rightarrow> event_data option" where
   "gval \<omega> (GCnt m) g = map_option (\<lambda>k. EInt (integer_of_int k)) (Mapping.lookup m g)"
@@ -105,13 +90,13 @@ proof -
     assume "x \<in> {mkr p h v | h v. h \<noteq> g \<and> F h = Some v} \<union>
         (case G g of Some v \<Rightarrow> {mkr p g v} | None \<Rightarrow> {})"
     then show "x \<in> {mkr p h v | h v. G h = Some v}"
-      using G by (auto simp: mkr_eq_iff split: option.splits)
+      using G by (auto split: option.splits)
   qed
   have out: "mkr p g v \<notin> {mkr p h v | h v. h \<noteq> g \<and> F h = Some v}" for v
-    by (auto simp: mkr_eq_iff)
+    by auto
   show ?thesis
     unfolding split[of F, OF refl] split[of "fun_upd F g y", simplified]
-    using out by (auto simp: cupd_def Let_def mkr_eq_iff split: option.splits if_splits)
+    using out by (auto simp: cupd_def Let_def split: option.splits if_splits)
 qed
 
 lemma cupd_gvset:
@@ -584,9 +569,6 @@ lemma cins_eq: "cins F t (c, acc) = (ucnt_add1 t c, if Mapping.lookup c t = None
 lemma cdel_eq: "cdel F t (c, acc) = (ucnt_del1 t c, if Mapping.lookup c t = Some 1 then F t acc else acc)"
   by (auto simp: cdel_def ucnt_del1_def split: option.splits)
 
-definition ival :: "event_data \<Rightarrow> integer" where
-  "ival e = (case e of EInt i \<Rightarrow> i | _ \<Rightarrow> 0)"
-
 definition is_eint :: "event_data \<Rightarrow> bool" where
   "is_eint e = (case e of EInt i \<Rightarrow> True | _ \<Rightarrow> False)"
 
@@ -599,13 +581,13 @@ lemma gstep_del_GCnt: "gstep_del k ev t (Some (GCnt m)) = Some (GCnt (gdn k (\<l
 lemma gstep_ins_GSum: "gstep_ins k ev t (Some (GSum m)) = (if is_eint (ev t)
     then Some (GSum (gupd k (\<lambda>t. (1, ival (ev t))) (\<lambda>t a. (Suc (fst a), snd a + ival (ev t))) t m))
     else None)"
-  by (auto simp: gstep_ins_def gupd_def Let_def is_eint_def ival_def split: option.splits event_data.splits)
+  by (auto simp: gstep_ins_def gupd_def Let_def is_eint_def split: option.splits event_data.splits)
 
 lemma gstep_del_GSum: "Mapping.lookup m (drop k t) \<noteq> None \<Longrightarrow>
   gstep_del k ev t (Some (GSum m)) = (if is_eint (ev t)
     then Some (GSum (gdn k (\<lambda>t a. (fst a - 1, snd a - ival (ev t))) fst t m))
     else None)"
-  by (auto simp: gstep_del_def gdn_def Let_def is_eint_def ival_def split: option.splits event_data.splits)
+  by (auto simp: gstep_del_def gdn_def Let_def is_eint_def split: option.splits event_data.splits)
 
 subsection \<open>Flat or grouped representation\<close>
 
@@ -1002,7 +984,7 @@ fun gempty :: "'b gagg \<Rightarrow> bool" where
 
 definition uc_res :: "uconstr option \<Rightarrow> eaggp \<Rightarrow> nat \<Rightarrow> ucache \<Rightarrow> event_data list set" where
   "uc_res q p w x = (case uc_ax x of
-     None \<Rightarrow> ufilt q (eagg_p p (Mapping.keys (uc_cnt x)))
+     None \<Rightarrow> ufilt q (uagg p (Mapping.keys (uc_cnt x)))
    | Some a \<Rightarrow> (case p of (g0, \<omega>, f, k, pos) \<Rightarrow> if uc_key x = (q, p) \<and> cachedp p
        then (if g0 \<and> gempty a then ufilt q {[eval_agg_op \<omega> {}]} else uc_set x)
        else ugres (uqok q) g0 \<omega> pos a))"
@@ -1043,7 +1025,7 @@ lemma ugres_ns_code[code]: "ugres_ns q g0 \<omega> p M =
 
 lemma uc_res_code[code]: "uc_res q p w x = (case p of (g0, \<omega>, f, k, pos) \<Rightarrow> (case uc_rep x of
      UFlat c ax \<Rightarrow> (case ax of
-       None \<Rightarrow> ufilt q (eagg_p p (Mapping.keys c))
+       None \<Rightarrow> ufilt q (uagg p (Mapping.keys c))
      | Some a \<Rightarrow> if uc_key x = (q, p) \<and> cachedp p
        then (if g0 \<and> gempty a then ufilt q {[eval_agg_op \<omega> {}]} else uc_set x)
        else ugres (uqok q) g0 \<omega> pos a)

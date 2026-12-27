@@ -1,0 +1,1 @@
+LET q(x,y) = ONCE[0,30] F(x,y) IN LET s(r,x) = (r <- AVG y; x q(x,y)) IN (s(r,x) AND C(x)) OR (s(r,x) AND EXISTS y. B(x,y))

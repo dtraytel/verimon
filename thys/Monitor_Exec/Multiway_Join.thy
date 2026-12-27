@@ -117,7 +117,8 @@ definition join_plan :: "cols list \<Rightarrow> join_plan" where
 subsection \<open>The smallest operand\<close>
 
 text \<open>The position of the smallest of several tables, given by the rooms that they leave (@{const
-  room}).  Two tables are not compared: their join is the same from either side.\<close>
+  room}).  Two tables are not compared: their join is the same from either side.  The bound starts at
+  two, so that next to a table with one tuple hardly anything is counted.\<close>
 
 partial_function (tailrec) smallest :: "nat \<Rightarrow> (nat \<Rightarrow> nat) list \<Rightarrow> nat" where
   "smallest n rs = (if length rs \<le> 2 then 0
@@ -217,7 +218,7 @@ definition eval_group :: "('t \<Rightarrow> utable) \<Rightarrow> (utable \<Righ
     ('t \<Rightarrow> bool list \<Rightarrow> (event_data tuple \<Rightarrow> event_data tuple list) option) \<Rightarrow> 't list \<Rightarrow>
     join_group \<Rightarrow> 't" where
   "eval_group st em rm mb jn ix us g =
-     (let (i, steps) = g ! smallest 16 (map (\<lambda>u n. rm n u) (map (\<lambda>(i, _). operand em us i) g))
+     (let (i, steps) = g ! smallest 2 (map (\<lambda>u n. rm n u) (map (\<lambda>(i, _). operand em us i) g))
       in fold (join_step st em rm mb jn ix us) steps (operand em us i))"
 
 definition multi_join :: "('t \<Rightarrow> utable) \<Rightarrow> (utable \<Rightarrow> 't) \<Rightarrow> (nat \<Rightarrow> 't \<Rightarrow> nat) \<Rightarrow>

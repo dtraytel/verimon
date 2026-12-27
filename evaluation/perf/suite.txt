@@ -13,6 +13,7 @@
 # 1 C (slow, 1500 time points), 100 A, 5 B and 5 C (mid, 600) or 300 A, 300 B and 30 C (fast, 400);
 # alt (600 time points) has 0 and 400 A in turn, 2 B and 1 C, altidle is alt without B, jitter (3000)
 # has 20 or 40 A at random, and satur (1500) 300 A with values in 0..96.
+# fewb (1500 time points) has 10 A, 2 B and 1 C, whose first columns are in 0..3 and A's and B's second in 0..999999.
 
 ## join: what a conjunction costs by its shape, at one time point
 join-both     | base | A(x,y) AND B(x,y)                            | equi-join on both columns: a set intersection
@@ -488,3 +489,21 @@ state-negwins    | slow | LET r(x,y) = (ONCE[0,800] A(x,y)) AND NOT ONCE[0,700] 
 state-ornest     | slow | LET p(x,y) = ONCE[0,300] A(x,y) IN LET q(x,y) = (p(x,y) AND x < y) OR (p(x,y) AND y < x + 9) IN LET r(x,y) = (q(x,y) AND x < y + 7) OR (q(x,y) AND y < x + 5) IN r(x,y) AND B(y,z) | nested LETs with unions of large selections
 state-orwhole    | slow | LET r(x,y) = (ONCE[0,150] A(x,y)) OR (ONCE[0,150] B(x,y)) IN (r(x,y) AND B(y,z)) OR (EXISTS c. (c <- CNT y; x r(x,y)) AND c > 2 AND B(x,y) AND z = c) | the union of two windows that an aggregation reads as a whole and a join looks into
 state-idle-key   | slow | LET r(x,y) = ONCE[0,1000] A(x,y) IN (r(y,x) AND D(x,y,z)) OR (r(x,y) AND x < y AND D(y,z,x)) | derived tables and no event that probes them
+
+## aggstate: aggregations over a large slowly changing window or a combination of windows, whose groups a few events per time point look up
+agg-cntlet       | slow | LET q(x,y) = ONCE[0,1000] A(x,y) IN (r <- CNT y; x q(x,y)) AND B(x,z) | a window with a name, so that the aggregation is not part of it: 10 of its 10000 tuples change per time point, 2 events look the groups up
+agg-cntonce      | slow | (r <- CNT y; x ONCE[0,1000] A(x,y)) AND B(x,z) | the same window without a name: the aggregation is computed with the window
+agg-cntand       | slow | (r <- CNT y; x ((ONCE[0,1000] A(x,y)) AND NOT ONCE[0,100] B(x,y))) AND B(x,z) | an anti-join that removes few tuples
+agg-antimany     | slow | (r <- CNT y; x ((ONCE[0,1000] A(x,y)) AND NOT (EXISTS x. ONCE[0,300] A(x,y)))) AND B(x,z) | an anti-join that removes many tuples
+agg-cntor        | slow | (r <- CNT y; x ((ONCE[0,150] A(x,y)) OR (ONCE[0,150] B(x,y)))) AND B(x,z) | a union of two windows
+agg-medlet       | slow | LET q(x,y) = ONCE[0,1000] A(x,y) IN (r <- MED y; x q(x,y)) AND B(x,z) | an aggregation that needs the sorted values
+agg-three        | slow | LET q(x,y) = ONCE[0,1000] A(x,y) IN ((r <- SUM y; x q(x,y)) AND B(x,z)) OR ((r <- CNT y; x q(x,y)) AND B(x,z)) OR ((r <- MAX y; x q(x,y)) AND B(x,z)) | three aggregations of one window
+agg-few          | fewb | (r <- CNT y; x ((ONCE[0,1000] A(x,y)) AND NOT ONCE[0,100] B(x,y))) AND B(x,z) | few big groups: a look-up in the anti-join would read a quarter of the window
+agg-few-many     | fewb | (r <- CNT y; x ((ONCE[0,500] A(x,y)) AND NOT ONCE[0,500] C(y))) AND ONCE[0,50] B(x,z) | the same with 100 tuples that look the groups up
+agg-few-big      | fewb | (r <- CNT y; x ((ONCE[0,500] A(x,y)) AND NOT ONCE[0,500] A(y,x))) AND ONCE[0,50] B(x,z) | the same where the anti-join has a large right operand
+agg-big          | slow | (r <- CNT y; x ((ONCE[0,150] A(x,y)) OR (ONCE[0,150] B(x,y)))) AND ONCE[0,300] A(x,z) | a large table that looks up nearly every group: the aggregation is computed as a whole
+agg-uses         | fewb | LET q(x,r) = (r <- MAX y; x ((ONCE[0,300] A(x,y)) OR (ONCE[0,300] B(x,y)))) IN (EXISTS z. q(x,r) AND A(x,z)) OR (EXISTS z. q(x,r) AND ONCE[0,5] B(x,z)) OR (EXISTS z. q(x,r) AND ONCE[0,6] B(x,z)) OR (EXISTS z. q(x,r) AND ONCE[0,7] B(x,z)) OR (EXISTS z. q(x,r) AND ONCE[0,8] B(x,z)) OR (EXISTS z. q(x,r) AND ONCE[0,9] B(x,z)) | six uses that look up all of the few groups: computed once
+agg-tests        | slow | LET q(x,r) = (r <- MAX y; x ((ONCE[0,100] A(x,y)) OR (ONCE[0,100] B(x,y)))) IN (A(x,r) AND NOT q(x,r)) OR (B(x,r) AND NOT q(x,r)) OR (A(r,x) AND NOT q(x,r)) OR (B(r,x) AND NOT q(x,r)) OR ((ONCE[0,3] A(r,x)) AND NOT q(x,r)) OR ((ONCE[0,4] A(r,x)) AND NOT q(x,r)) | six uses that test for tuples with all columns: computed once
+agg-avguses      | slow | LET q(x,y) = ONCE[0,300] (EXISTS u. A(x,u) AND y = i2f(u)) IN LET s(r,x) = (r <- AVG y; x q(x,y)) IN ((s(r,x) AND B(x,z)) OR (s(r,z) AND B(x,z))) OR (s(r,x) AND C(x) AND z = x) | floats, whose average is not kept: computed once for all uses
+agg-fastlet      | fast | LET r(x,y) = ONCE[0,2] A(x,y) IN c <- MAX y; x r(x,y) | a named window that exchanges its tuples in three time points: the aggregation is not kept
+agg-fastor       | fast | c <- MAX y; x ((ONCE[0,10] A(x,y)) OR (ONCE[0,10] B(x,y))) | a union of two such windows of eleven time points, read as a whole

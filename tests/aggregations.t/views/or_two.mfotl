@@ -1,0 +1,1 @@
+LET q(x,y) = (ONCE[0,30] A(x,y)) OR (ONCE[0,40] B(x,y)) IN LET n(x,r) = r <- CNT y; x q(x,y) IN (n(x,r) AND C(x)) OR (n(r,x) AND B(x,r))

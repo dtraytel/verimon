@@ -388,10 +388,10 @@ lemma eval_group_eq:
     and "finite (eval_tables us (join_group ops))"
 proof -
   let ?Us = "map (\<lambda>(i, _). operand (\<lambda>T. T) us i) (join_group ops)"
-  let ?k = "smallest 16 (rooms ?Us)"
+  let ?k = "smallest 2 (rooms ?Us)"
   obtain i c where ic: "ops ! ?k = (i, c)" by fastforce
   have k: "?k < length ops"
-    using smallest_less[of ?Us 16] ops(2)
+    using smallest_less[of ?Us 2] ops(2)
     by (simp add: join_group_def del: map_map)
   from nth_mem[OF k] have mem: "(i, c) \<in> set ops" unfolding ic .
   then have i: "i < length us" "sorted_wrt (<) c" "table c (us ! i)" "finite (us ! i)"

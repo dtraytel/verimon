@@ -1732,8 +1732,8 @@ lemma esince_fused_rel:
     and "esince_rel kR cR kL cL args (enext tw ts) aux2 (rdsx ua) buf2 (rbufS ub)"
     and "esx_agg (rdsx ua) = esx_agg (rdsx daux)" and "usx_q ua = usx_q daux"
 proof -
-  let ?ag = "uagg (aggargs_g0 ag) (aggargs_\<omega> ag) (reindex_trm cR (aggargs_f ag))
-      (length (aggargs_tys ag)) (ins_pos gcols y)"
+  let ?ag = "uagg (aggargs_g0 ag, aggargs_\<omega> ag, reindex_trm cR (aggargs_f ag),
+      length (aggargs_tys ag), ins_pos gcols y)"
   obtain dzs ub ua where eu: "uedsx_eval_since dags []
       (mebuf2S_add (map (etabc kL cL) as) (map (etabc kR cR) bs) ts dbuf) daux
       = (map (ufilt (usx_q daux)) dzs, ub, ua)"
@@ -2142,8 +2142,8 @@ next
   have fc: "eframe k0 ?cc" by (rule esim_dframe[OF sim])
   have t: "list_all (ftable k0) ys"
     by (rule kgood_tables[OF kgc e])
-  have "map (uagg (aggargs_g0 args) (aggargs_\<omega> args) (reindex_trm ?cc (aggargs_f args)) ?mm
-          (ins_pos gcols y)) (map (etabc k0 ?cc) ys) = map (etabc ks cs) xs"
+  have "map (uagg (aggargs_g0 args, aggargs_\<omega> args, reindex_trm ?cc (aggargs_f args), ?mm,
+          ins_pos gcols y)) (map (etabc k0 ?cc) ys) = map (etabc ks cs) xs"
     unfolding x kse cse using t
     by (intro nth_equalityI)
       (auto simp: list_all_iff eval_aggargs_def kc uagg_eval_agg[OF fc _ fv yg g0])
@@ -2270,8 +2270,8 @@ next
   have kg1: "kgood (args_n args) kL j ts db \<phi>" and kg2: "kgood (args_n args) kR j ts db \<psi>"
     using kgood_MSince[OF kg] aL aR by simp_all
   let ?nn = "args_n args"
-  let ?ag = "uagg (aggargs_g0 ag) (aggargs_\<omega> ag) (reindex_trm cR (aggargs_f ag))
-      (length (aggargs_tys ag)) (ins_pos gcols y)"
+  let ?ag = "uagg (aggargs_g0 ag, aggargs_\<omega> ag, reindex_trm cR (aggargs_f ag),
+      length (aggargs_tys ag), ins_pos gcols y)"
   obtain as \<phi>2 where e1: "meval j ?nn ts db \<phi> = (as, \<phi>2)" by (cases "meval j ?nn ts db \<phi>")
   obtain bs \<psi>2 where e2: "meval j ?nn ts db \<psi> = (bs, \<psi>2)" by (cases "meval j ?nn ts db \<psi>")
   obtain zs buf2 aux2 where e3: "meval_since args [] (mbuf2S_add as bs ts buf) aux
@@ -2451,8 +2451,8 @@ next
   have kg1: "kgood (args_n args) kL j ts db \<phi>" and kg2: "kgood (args_n args) kR j ts db \<psi>"
     using kgood_MUntil[OF kg] aL aR by simp_all
   let ?nn = "args_n args"
-  let ?ag = "uagg (aggargs_g0 ag) (aggargs_\<omega> ag) (reindex_trm cR (aggargs_f ag))
-      (length (aggargs_tys ag)) (ins_pos gcols y)"
+  let ?ag = "uagg (aggargs_g0 ag, aggargs_\<omega> ag, reindex_trm cR (aggargs_f ag),
+      length (aggargs_tys ag), ins_pos gcols y)"
   obtain as \<phi>2 where e1: "meval j ?nn ts db \<phi> = (as, \<phi>2)" by (cases "meval j ?nn ts db \<phi>")
   obtain bs \<psi>2 where e2: "meval j ?nn ts db \<psi> = (bs, \<psi>2)" by (cases "meval j ?nn ts db \<psi>")
   obtain aux1 buf1 nt nts1 where e3: "mbuf2t_take (add_new_muaux_dq args) aux
@@ -2524,8 +2524,8 @@ next
   have kg1: "kgood (args_n args) kL j ts db \<phi>" and kg2: "kgood (args_n args) kR j ts db \<psi>"
     using kgood_MUntil[OF kg] aL aR by simp_all
   let ?nn = "args_n args"
-  let ?ag = "uagg (aggargs_g0 ag) (aggargs_\<omega> ag) (reindex_trm cR (aggargs_f ag))
-      (length (aggargs_tys ag)) (ins_pos gcols y)"
+  let ?ag = "uagg (aggargs_g0 ag, aggargs_\<omega> ag, reindex_trm cR (aggargs_f ag),
+      length (aggargs_tys ag), ins_pos gcols y)"
   obtain as \<phi>2 where e1: "meval j ?nn ts db \<phi> = (as, \<phi>2)" by (cases "meval j ?nn ts db \<phi>")
   obtain bs \<psi>2 where e2: "meval j ?nn ts db \<psi> = (bs, \<psi>2)" by (cases "meval j ?nn ts db \<psi>")
   obtain aux1 buf1 nt nts1 where e3: "mbuf2t_take (add_new_muaux_dq args) aux

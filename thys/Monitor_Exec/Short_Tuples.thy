@@ -91,15 +91,56 @@ definition uagg_values :: "Formula.trm \<Rightarrow> event_data list set \<Right
   "uagg_values f G = (let vals = cluster (Some \<circ> umeval_trm f) G in
      (\<lambda>v. case Mapping.lookup vals v of Some S \<Rightarrow> (v, ecard S)) ` Mapping.keys vals)"
 
-definition uagg :: "bool \<Rightarrow> ty Formula.agg_op \<Rightarrow> Formula.trm \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow>
-    event_data list set \<Rightarrow> event_data list set" where
-  "uagg g0 \<omega> f k pos rel =
-     (if g0 \<and> Set.is_empty rel then {[eval_agg_op \<omega> {}]}
-      else (let groups = cluster (Some \<circ> drop k) rel in
-        (\<lambda>g. case Mapping.lookup groups g of
-                None \<Rightarrow> g
-              | Some G \<Rightarrow> take pos g @ eval_agg_op \<omega> (uagg_values f G) # drop pos g)
-          ` Mapping.keys groups))"
+text \<open>Parameters of an aggregation: @{text g0}, operator, term, number of bound variables and
+  position of the result column.\<close>
+
+type_synonym eaggp = "bool \<times> ty Formula.agg_op \<times> Formula.trm \<times> nat \<times> nat"
+
+text \<open>The group of a tuple is the tuple without the bound variables.  A tuple that is too short to
+  have the result column's position has no group.  The compiler makes no such tuples; this way the
+  laws of aggregation hold for all tables.\<close>
+
+definition gkey :: "nat \<Rightarrow> nat \<Rightarrow> event_data list \<Rightarrow> event_data list option" where
+  "gkey k pos x = (if k + pos \<le> length x then Some (drop k x) else None)"
+
+text \<open>The result tuple of a group.\<close>
+
+definition mkr :: "nat \<Rightarrow> 'b list \<Rightarrow> 'b \<Rightarrow> 'b list" where
+  "mkr p g v = take p g @ v # drop p g"
+
+lemma length_mkr[simp]: "length (mkr p g v) = Suc (length g)"
+  by (simp add: mkr_def)
+
+lemma mkr_eq_iff[simp]: "mkr p g v = mkr p g' v' \<longleftrightarrow> g = g' \<and> v = v'"
+proof
+  assume eq: "mkr p g v = mkr p g' v'"
+  then have len: "length g = length g'" using length_mkr[of p g v] length_mkr[of p g' v'] by simp
+  then have "take p g = take p g' \<and> v # drop p g = v' # drop p g'"
+    using eq unfolding mkr_def by (subst (asm) append_eq_append_conv) auto
+  then show "g = g' \<and> v = v'" by (metis append_take_drop_id list.inject)
+qed simp
+
+fun uagg :: "eaggp \<Rightarrow> utable \<Rightarrow> utable" where
+  "uagg (g0, \<omega>, f, k, pos) T = (let groups = cluster (gkey k pos) T in
+     if g0 \<and> Mapping.is_empty groups then {[eval_agg_op \<omega> {}]}
+     else (\<lambda>g. case Mapping.lookup groups g of
+         None \<Rightarrow> g
+       | Some G \<Rightarrow> mkr pos g (eval_agg_op \<omega> (uagg_values f G))) ` Mapping.keys groups)"
+
+declare uagg.simps[simp del]
+
+lemma uagg_long:
+  assumes "\<forall>x \<in> T. k + pos \<le> length x"
+  shows "uagg (g0, \<omega>, f, k, pos) T = (if g0 \<and> T = {} then {[eval_agg_op \<omega> {}]}
+    else (\<lambda>g. mkr pos g (eval_agg_op \<omega> (uagg_values f (Set.filter (\<lambda>x. drop k x = g) T)))) `
+      drop k ` T)"
+proof -
+  have c: "cluster (gkey k pos) T = cluster (Some \<circ> drop k) T"
+    using assms by (intro mapping_eqI) (auto simp: lookup_cluster gkey_def image_iff)
+  show ?thesis
+    unfolding uagg.simps c Let_def Mapping.is_empty_def keys_cluster
+    by (auto simp: lookup_cluster_Some intro!: image_cong)
+qed
 
 lemma uagg_values:
   "uagg_values f G = (\<lambda>v. (v, ecard (Set.filter (\<lambda>x. umeval_trm f x = v) G))) ` umeval_trm f ` G"

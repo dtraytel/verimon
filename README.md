@@ -652,25 +652,33 @@ one by one gives such a key: a comparison, an assignment, an EXISTS, or a use of
 with its parameters permuted, repeated or replaced by constants. The keys that occur are the
 operator's result, which the clustering keeps as a derived table with clusterings of its own.
 
+An aggregation over the window is kept in the same way (`Monitor_Exec/Agg_Summary`): its derived
+table is its result, and in place of an index there is a summary of each group, from which the
+group's value is read. The summary is the number of tuples, for SUM and AVG also the sum, and for
+MIN, MAX and MED the sorted list of the values. A tuple that enters or leaves changes the summary of
+its group and at most one tuple of the result. Aggregations of floats other than CNT are not kept,
+as a sum of floats depends on the order of the additions.
+
 What a window keeps is decided by the operators above it, when the monitor starts and every 64 time
 points (`reqs`, `itune`). A join asks its operands for the columns it probes them by, and the
-operators just named ask for their clustering and its derived table. OR, PREVIOUS, NEXT, the left
-operand of AND NOT, LET and LETPAST pass on what they are asked. A request also says whether the
-consumer reads the whole table, as an aggregation, a SINCE or the output does, or only looks tuples
-up. A use of a LET's predicate asks for at most 16 clusterings, since nested LETs could otherwise
-ask for exponentially many. The window keeps its clusterings from the start and updates them by the
+operators just named and aggregations ask for their clustering and its derived table. OR, PREVIOUS,
+NEXT, the left operand of AND NOT, LET and LETPAST pass on what they are asked. A request also says
+whether the consumer reads the whole table, as a SINCE or the output does, or only looks tuples up.
+A use of a LET's predicate asks for at most 16 clusterings, since nested LETs could otherwise ask
+for exponentially many. The window keeps its clusterings from the start and updates them by the
 tuples that enter and leave. It forgets them when as many tuples leave as it had in fewer than 64
 time points, and builds them again after 64 time points. So a window that only grows, as one of an
 unbounded interval, keeps them, and a changing rate, as bursts with empty time points between them,
-does not make it build them again and again. The table that a LETPAST carries to the next time point
-keeps its clusterings, too, where at most a sixteenth of it changes; if it has lost them, it gets
-them again every 64 time points. A join that has looked no tuples up since the requests were last
-computed, because one of its operands stays empty, stops asking until it has looked some up again. A
-window forgets the clusterings that are not asked for only when as many tuples have left as it had,
-so it does not build them again more often than its content changes. A join uses an index of an
-operand where there is one; where one operand only selects tuples of the other, it does so if the
-first has at most a quarter of the other's tuples. It returns the same table in every case
-(`vset_vjoin`).
+does not make it build them again and again. An aggregation pays earlier, since without it the whole
+window is read at every time point: the window keeps it if its tuples leave in 8 time points or
+more. The table that a LETPAST carries to the next time point keeps its clusterings, too, where at
+most a sixteenth of it changes; if it has lost them, it gets them again every 64 time points. A join
+that has looked no tuples up since the requests were last computed, because one of its operands
+stays empty, stops asking until it has looked some up again. A window forgets the clusterings that
+are not asked for only when as many tuples have left as it had, so it does not build them again more
+often than its content changes. A join uses an index of an operand where there is one; where one
+operand only selects tuples of the other, it does so if the first has at most a quarter of the
+other's tuples. It returns the same table in every case (`vset_vjoin`).
 
 An OR or AND NOT that is only looked into is not built. It is passed on as a view (`Indexed_Views`):
 a term over the operands' tables. A look-up in a view of an OR unites the tuples found on both
@@ -683,6 +691,15 @@ can double with every LET. So a view of more than 256 tables is built. So is one
 have to compute itself, as its tables have no indices, for instance because they change fast, and
 one whose tables the join would visit more often than it saves copying (`costly`). It is then built
 once for all joins that use it. In the first 64 time points, everything is built.
+
+An aggregation over an OR or AND NOT is a view, too, if its result is only looked into by the
+columns of its groups. A look-up computes the groups that it finds from their tuples, and a join
+asks once per key. If an AND NOT removes at most a sixteenth of a table that has the aggregation,
+the aggregation is instead updated by the tuples removed. Where the result is read as a whole, or
+looked into by the aggregated value, the OR or AND NOT is built. So it is where a join would look up
+more than a quarter of the groups, or test the result for tuples (`costly`): then the aggregation is
+computed once for all uses of the result. An AVG or MED of floats, which a table does not keep, is
+also computed once.
 
 `(ONCE[0,1000] A(x,y)) AND B(y,z)`, where 10 of the window's 10 000 tuples change per time point,
 takes 0.10 s instead of 0.7 s without indices, and a window of which a fifth changes takes the same
@@ -704,6 +721,22 @@ the suite, against the version that builds every OR and AND NOT, the geometric m
 formulas of the `state` group (0.04 to 0.07 on the three with an OR or AND NOT of two windows) and
 1.02 on the others, with the same verdicts; the largest ratio is 1.12.
 
+With `LET r(x,y) = ONCE[0,1000] A(x,y) IN (c <- CNT y; x r(x,y)) AND B(x,z)`, where 10 of the
+window's 10 000 tuples change per time point and two events look up the counts, 1500 time points
+take 0.24 s, instead of 17 s if the aggregation is computed from the window at every time point. The
+same count over an AND NOT that removes few of the window's tuples takes 0.5 s instead of 10 s, and
+over an OR of windows of 1500 and 300 tuples 0.12 s instead of 2.4 s. The summaries of MIN, MAX and
+MED cost memory in proportion to the table: for the maximum over a window of 100 000 tuples 262 MB
+instead of 168 MB, but 3.4 s instead of more than 100 s. Where nearly all groups are looked up, or
+the tables change fast, the time is that of computing the aggregation at every time point. The
+largest loss measured is a count of four groups over an AND NOT of two windows of 5000 tuples
+that removes few of them, which executes 1.25 times the instructions.
+
+An aggregation directly over a ONCE or EVENTUALLY is computed together with the window
+(`Monitor_Exec/Since_Agg`, `Until_Agg`). This is faster where the window changes fast, but a join
+then reads the result as a whole. A large window that changes slowly is better named by a LET:
+without it, the first formula above takes 3.5 s.
+
 A slowly changing window whose join partner never has events pays for its indices only until as many
 tuples have left as it had: for `ONCE[0,300] D(x,y,z)`, a window of 3000 tuples, joined only with
 predicates without events, that is 0.30 s with one index and 0.33 s with six, against 0.30 s and
@@ -720,9 +753,9 @@ proportion to the length of the buffer: for `r(x,y) AND EVENTUALLY[0,20000] C(x)
 AND NOT of two fast windows with hardly a tuple left, 344 MB instead of 37 MB after 10 000 time
 points. With a large result, it saves memory: 134 MB instead of 304 MB for the AND NOT of two
 windows of 3000 tuples, of which few tuples are removed, and 1000 waiting time points. Joins of two
-large windows and aggregations over a window or over the union of two still read whole tables at
-every time point. `-index none` switches the indices and the views off; the option's values
-`unbounded` and `all` are accepted and mean the default.
+large windows still read whole tables at every time point, and so does an aggregation over an OR of
+two large windows whose result is read as a whole. `-index none` switches the indices and the views
+off; the option's values `unbounded` and `all` are accepted and mean the default.
 
 The functions that build tables, lists of time points and queues are tail-recursive
 (`Monitor_Exec/Tail_Recursive_Code`), so tables of several 100 000 tuples need no larger stack.

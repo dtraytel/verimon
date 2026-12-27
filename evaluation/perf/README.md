@@ -1,12 +1,12 @@
 # Performance suite
 
-399 hand-picked formulas in 38 groups, each there for a stated reason (`suite.txt`, one
+415 hand-picked formulas in 39 groups, each there for a stated reason (`suite.txt`, one
 annotated line per formula), run on synthetic logs under VeriMon (`verimon`) and, for
 comparison, under an installed [MonPoly](https://bitbucket.org/jshs/monpoly), with a 5-second
 timeout per run and the best of three repetitions.
 
 ```
-python3 gen_logs.py                          # 29 synthetic logs (about 63 MB), a few seconds
+python3 gen_logs.py                          # 30 synthetic logs (about 63 MB), a few seconds
 dune build                                   # in the repository's root: _build/default/src/verimon.exe
 python3 run_suite.py --monpoly PATH/monpoly  # results/{results.json,results.csv,report.md}
 python3 plot.py                              # results/ratios.svg, the ratios per group
@@ -128,6 +128,22 @@ or nested ones, and in `state-orwhole` an aggregation reads such an OR as a whol
 `state-alt`, `state-jitter` and `state-sat` formulas the number of entering tuples varies: 400 at
 every second time point (`alt`, and `altidle` without events that probe the window), 20 or 40 at
 random (`jitter`), or 300 that nearly all are in the window already (`satur`).
+The `aggstate` group aggregates such a window, or an OR or AND NOT of two, and joins the result with
+the few events of a time point, as policies do that check a count or a sum per user. On the log
+`slow`, there are thousands of groups; on `fewb`, there are four big ones. The window has a name, so
+that the aggregation is over a table (`agg-cntlet`), or none, so that it is computed with the window
+(`agg-cntonce`), or it is the left operand of an AND NOT that removes few tuples (`agg-cntand`,
+`agg-few`, `agg-few-many`), many (`agg-antimany`), or few by a large right operand (`agg-few-big`).
+In others, computing single groups would not pay: a large table looks up nearly all (`agg-big`), six
+uses do (`agg-uses`), or they test the result for tuples (`agg-tests`); the values are floats, whose
+average is not kept (`agg-avguses`); or the windows change fast (`agg-fastlet`, `agg-fastor`).
+
+The results below are from before this group was added, for the other 399 formulas and a version
+that computed the aggregation of a table from all its tuples at every time point. Since then, a
+table keeps its aggregations, and an aggregation over an OR or AND NOT is computed only for the
+groups that are looked up: `state-orwhole` takes 0.24 s instead of the 3.2 s given below. What is
+still read as a whole at every time point is an OR of two large windows whose aggregation is read as
+a whole, and the result of an aggregation that is computed with its window.
 
 ## Results
 

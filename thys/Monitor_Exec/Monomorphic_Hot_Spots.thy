@@ -43,7 +43,7 @@ val upd_iso = "Efficient_Map_Updates.x'b.x_.ccompare.x_.x'a.mapping_rbt.x'b.opti
 val upd2_iso = "Efficient_Map_Updates.x'b.x_.ccompare.x_.x'a.mapping_rbt.x'b.prod.x'b.option.prod.x_x.x'b.x_.ccompare.x_.x'a.rbt.x'b.prod.x'b.option.prod.Rep_isom"
 val gagg_value_types =
   [("laux", "list_aux"), ("gcnt", "nat \<times> (event_data list, nat) mapping"),
-   ("gsum", "(nat \<times> integer) \<times> (event_data list, nat) mapping")]
+   ("gsum", "(nat \<times> integer) \<times> (event_data list, nat) mapping"), ("asum", "asum")]
 \<close>
 
 setup \<open>Monomorphize.box_cmd

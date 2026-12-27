@@ -125,11 +125,25 @@ text \<open>An index saves a join the scan of the window, and costs an update fo
   tuples leave as the window had.  The cost of building thus stays within a constant factor of the
   window's own changes, however the rate of change and the requests vary.\<close>
 
+text \<open>Without its aggregations, the whole window is read at every time point.  So they pay much earlier
+  than an index: a window that exchanges its tuples in 8 time points or more keeps them.  In a faster one,
+  their updates cost up to twice the time of the aggregation.  Of the requests, @{text agg_only} selects the
+  aggregations and the derived tables that lead to them.\<close>
+
+fun agg_only :: "ireq list \<Rightarrow> ireq list" where
+  "agg_only [] = []"
+| "agg_only (IReq (KAgg p) q # rq) = IReq (KAgg p) (Some []) # agg_only rq"
+| "agg_only (IReq f (Some q) # rq) =
+     (case agg_only q of [] \<Rightarrow> [] | q' \<Rightarrow> [IReq f (Some q')]) @ agg_only rq"
+| "agg_only (IReq f None # rq) = agg_only rq"
+
+definition worth :: "nat \<Rightarrow> ireq list \<Rightarrow> ireq list" where
+  "worth t rq = (if t < 8 then [] else if t < 64 then agg_only rq else rq)"
+
 fun wtune :: "ireq list \<Rightarrow> wtab \<Rightarrow> wtab" where
   "wtune rq (WTab A n d t) = (let t = Suc t in
-     if 0 < d \<and> n \<le> d then
-       WTab (if t < 64 then itab (iset A) else iensure rq A) (max 1 (card (iset A))) 0 0
-     else WTab (if 0 < n \<and> t < 64 then A else iextend rq A) n d t)"
+     if 0 < d \<and> n \<le> d then WTab (iensure (worth t rq) A) (max 1 (card (iset A))) 0 0
+     else WTab (iextend (if 0 < n then worth t rq else rq) A) n d t)"
 
 lemma wset_wtune[simp]: "wset (wtune rq A) = wset A"
   by (cases A) (simp add: wset_def Let_def)

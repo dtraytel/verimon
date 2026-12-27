@@ -1,0 +1,1 @@
+LET q(x,y) = (ONCE[0,30] A(x,y)) OR (ONCE[0,40] B(x,y)) IN B(x,z) AND NOT (EXISTS r. (r <- CNT y; x q(x,y)) AND 7 < r)

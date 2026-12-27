@@ -44,6 +44,80 @@ proof -
   then show ?thesis by (simp add: room_def room_where_def)
 qed
 
+definition key_room :: "nat \<Rightarrow> (event_data tuple, 'a) mapping \<Rightarrow> nat" where
+  "key_room n m = room n (Mapping.keys m)"
+
+lemma key_room_code[code]:
+  "key_room n (RBT_Mapping t) = rbt_room (\<lambda>_. True) n (RBT_Mapping2.impl_of t)"
+  "key_room n (Assoc_List_Mapping al) = room n (Mapping.keys (Assoc_List_Mapping al))"
+  "key_room n (Mapping f) = room n (Mapping.keys (Mapping f))"
+proof -
+  have "rbt_room (\<lambda>_. True) n (RBT_Mapping2.impl_of (RBT_Mapping2.map (\<lambda>_ _. ()) t)) = rbt_room (\<lambda>_. True) n (RBT_Mapping2.impl_of t)"
+    by (simp add: rbt_room_eq RBT_Mapping2.map.rep_eq)
+  then show "key_room n (RBT_Mapping t) = rbt_room (\<lambda>_. True) n (RBT_Mapping2.impl_of t)"
+    unfolding key_room_def keys_Mapping(1) room_def room_where_code(1) .
+qed (simp_all only: key_room_def)
+
+text \<open>The number of different keys in some tables is counted up to a bound, too.  The state has what is
+  left of the bound and the keys seen so far, and is @{const None} once the bound is reached.  Then the
+  rest of the tables is not read.\<close>
+
+fun add_key :: "(event_data tuple \<Rightarrow> event_data tuple option) \<Rightarrow> event_data tuple \<Rightarrow>
+    (nat \<times> utable) option \<Rightarrow> (nat \<times> utable) option" where
+  "add_key f x None = None"
+| "add_key f x (Some (n, K)) = (case f x of None \<Rightarrow> Some (n, K)
+     | Some k \<Rightarrow> if k \<in> K then Some (n, K) else if n \<le> 1 then None else Some (n - 1, Set.insert k K))"
+
+definition add_keys :: "(event_data tuple \<Rightarrow> event_data tuple option) \<Rightarrow> utable \<Rightarrow>
+    (nat \<times> utable) option \<Rightarrow> (nat \<times> utable) option" where
+  "add_keys f T = fold (add_key f) (csl T)"
+
+definition keys_left :: "nat \<Rightarrow> utable \<Rightarrow> (nat \<times> utable) option" where
+  "keys_left n K = (if n \<le> card K then None else Some (n - card K, K))"
+
+lemma add_key_left: "finite K \<Longrightarrow> add_key f x (keys_left n K) = keys_left n (K \<union> set_option (f x))"
+  by (auto simp: keys_left_def insert_absorb split: option.split)
+
+lemma add_keys_left:
+  assumes "finite T" "finite K"
+  shows "add_keys f T (keys_left n K) = keys_left n (K \<union> Option.these (f ` T))"
+proof -
+  have "fold (add_key f) xs (keys_left n K) = keys_left n (K \<union> Option.these (f ` set xs))" for xs
+    using assms(2)
+  proof (induct xs arbitrary: K)
+    case (Cons x xs)
+    then show ?case
+      using Cons(1)[of "K \<union> set_option (f x)"] by (cases "f x") (simp_all add: add_key_left)
+  qed simp
+  then show ?thesis using assms(1) by (simp add: add_keys_def set_csl_ed)
+qed
+
+fun rbt_add_keys :: "(event_data tuple \<Rightarrow> event_data tuple option) \<Rightarrow> (event_data tuple, 'b) rbt \<Rightarrow>
+    (nat \<times> utable) option \<Rightarrow> (nat \<times> utable) option" where
+  "rbt_add_keys f RBT_Impl.Empty s = s"
+| "rbt_add_keys f (Branch c l x v r) s =
+     (case s of None \<Rightarrow> None | Some _ \<Rightarrow> rbt_add_keys f r (add_key f x (rbt_add_keys f l s)))"
+
+lemma rbt_add_keys_eq: "rbt_add_keys f t s = fold (add_key f) (RBT_Impl.keys t) s"
+proof -
+  have "fold (add_key f) xs None = None" for xs by (induct xs) simp_all
+  then show ?thesis by (induct t arbitrary: s) (simp_all split: option.split)
+qed
+
+lemma csl_RBT: "csl (RBT_set t :: utable) = RBT_Impl.keys (RBT_Mapping2.impl_of t)"
+proof -
+  have "finite (RBT_set t)" using RBT_set_conv_keys[of t] by (simp add: ID_ccompare_etuple)
+  then show ?thesis by (simp add: csl_def csorted_list_of_set_code(3) ID_ccompare_etuple RBT_Set2.keys.rep_eq)
+qed
+
+lemma add_keys_code[code]:
+  "add_keys f (RBT_set t) s = rbt_add_keys f (RBT_Mapping2.impl_of t) s"
+  "add_keys f (DList_set d) s = fold (add_key f) (csl (DList_set d)) s"
+  "add_keys f (Set_Monad xs) s = fold (add_key f) (csl (Set_Monad xs)) s"
+  "add_keys f (Collect_set P) s = fold (add_key f) (csl (Collect_set P)) s"
+  "add_keys f (Complement X) s = fold (add_key f) (csl (Complement X)) s"
+  by (simp_all add: add_keys_def rbt_add_keys_eq csl_RBT)
+
 text \<open>Whether one table has at most a @{text k}-th of the elements of another, given by the rooms
   that they leave.  Counts at most about the elements of the second and @{text k} times those of
   the first.  Where the first turns out to have at least @{term n} elements, the second needs at

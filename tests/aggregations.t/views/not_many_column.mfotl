@@ -1,0 +1,1 @@
+(r <- MAX y; x ((ONCE[0,60] A(x,y)) AND NOT (EXISTS x. ONCE[0,4] B(x,y)))) AND C(x)

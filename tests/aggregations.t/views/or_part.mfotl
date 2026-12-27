@@ -1,0 +1,1 @@
+LET q(x,y,z) = (ONCE[0,20] (A(x,y) AND B(z,y))) OR (ONCE[0,30] (B(x,y) AND A(z,y))) IN (r <- SUM y; x, z q(x,y,z)) AND C(z)

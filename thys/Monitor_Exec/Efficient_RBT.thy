@@ -1,6 +1,6 @@
 (*<*)
 theory Efficient_RBT
-  imports Efficient_Map_Updates
+  imports Efficient_Summaries
 begin
 (*>*)
 

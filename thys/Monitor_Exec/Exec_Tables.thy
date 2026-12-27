@@ -374,7 +374,7 @@ theorem uagg_eval_agg:
   assumes f: "eframe cs (agg_cols (length tys) gcols)" and t: "table cs rel"
     and fv: "Formula.fv_trm f \<subseteq> set cs" and yg: "y \<notin> set gcols"
     and g0: "g0 \<Longrightarrow> gcols = []"
-  shows "uagg g0 \<omega> (reindex_trm (agg_cols (length tys) gcols) f) (length tys) (ins_pos gcols y)
+  shows "uagg (g0, \<omega>, reindex_trm (agg_cols (length tys) gcols) f, length tys, ins_pos gcols y)
            (etabc cs (agg_cols (length tys) gcols) rel)
        = etabc (y # shift_cols (length tys) cs) (merge_cols gcols [y]) (eval_agg cs g0 \<omega> tys f rel)"
 proof -
@@ -390,24 +390,24 @@ proof -
       Set.filter (\<lambda>x'. agg_key ?m cs x' = agg_key ?m cs x) rel)"
   have sg: "sorted_wrt (<) gcols" using eframeD(2)[OF f] by (rule agg_cols_sortedD)
   have sub: "set ?cc \<subseteq> set cs" using eframeD(3)[OF f] by simp
+  have long: "\<forall>x \<in> etabc cs ?cc rel. ?m + ?p \<le> length x" by (auto simp: etabc_def ins_pos_def)
   show ?thesis
   proof (cases "g0 \<and> rel = empty_table")
     case True
     then have e: "rel = {}" and g: "g0" by (auto simp: empty_table_def)
     have mc: "merge_cols gcols [y] = [y]" using g0[OF g] by simp
     show ?thesis
-      using True e g by (simp add: uagg_def eval_agg_def etabc_def singleton_table_def mc
+      using True e g by (simp add: uagg_long mkr_def eval_agg_def etabc_def singleton_table_def mc
           restrict_map tup_get_Cons empty_table_def)
   next
     case False
-    then have ne: "\<not> (g0 \<and> Set.is_empty (?r ` rel))"
+    then have ne: "\<not> (g0 \<and> ?r ` rel = {})"
       by (auto simp: empty_table_def)
-    have "uagg g0 \<omega> ?g ?m ?p (etabc cs ?cc rel)
+    have "uagg (g0, \<omega>, ?g, ?m, ?p) (etabc cs ?cc rel)
         = (\<lambda>k. take ?p k @ eval_agg_op \<omega>
           (uagg_values ?g (Set.filter (\<lambda>z. drop ?m z = k) (?r ` rel))) # drop ?p k)
           ` (drop ?m ` ?r ` rel)"
-      unfolding uagg_def etabc_def Let_def keys_cluster using ne
-      by (auto simp: lookup_cluster_Some intro!: image_cong)
+      unfolding uagg_long[OF long] unfolding etabc_def if_not_P[OF ne] mkr_def ..
     also have "\<dots> = (\<lambda>x. restrict (merge_cols gcols [y]) (y # ?S) (?A x # agg_key ?m cs x)) ` rel"
       unfolding image_image
     proof (intro image_cong[OF refl])

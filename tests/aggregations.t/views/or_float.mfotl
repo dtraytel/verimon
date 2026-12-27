@@ -1,0 +1,1 @@
+LET q(x,y) = (ONCE[0,30] F(x,y)) OR (ONCE[0,20] (EXISTS z. A(x,z) AND y = i2f(z))) IN (r <- MAX y; x q(x,y)) AND C(x)

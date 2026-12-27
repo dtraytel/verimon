@@ -1,0 +1,1 @@
+(r <- CNT y; x ((ONCE[0,60] A(x,y)) AND NOT B(x,y))) AND C(x)

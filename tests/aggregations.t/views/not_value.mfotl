@@ -1,0 +1,1 @@
+(r <- MED y; x ((ONCE[0,60] A(x,y)) AND NOT C(y))) AND B(x,z)

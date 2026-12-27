@@ -8,7 +8,7 @@ section \<open>Simulation of the dispatched structures\<close>
 
 subsection \<open>Since structure\<close>
 
-lemma esx_post_eq: "esx_post d = (case esx_agg d of None \<Rightarrow> id | Some p \<Rightarrow> eagg_p p)"
+lemma esx_post_eq: "esx_post d = (case esx_agg d of None \<Rightarrow> id | Some p \<Rightarrow> uagg p)"
   by (cases d) simp_all
 
 lemma esxaux'_tables:
@@ -157,7 +157,7 @@ next
   have vs: "valid_sa (eargs cR cL args) p cur a (eauxlist kR cR auxlist)"
     using v unfolding ESX_wagg esxaux'_def by auto
   have "sa_result (eargs cR cL args) p a
-      = eagg_p p (foldr (\<union>) [rel. (t, rel) \<leftarrow> eauxlist kR cR auxlist,
+      = uagg p (foldr (\<union>) [rel. (t, rel) \<leftarrow> eauxlist kR cR auxlist,
           memL (args_ivl (eargs cR cL args)) (cur - t)] {})"
     by (rule valid_sa_result[OF vs])
   then show ?thesis unfolding ESX_wagg by (simp add: etabc_result)
@@ -170,7 +170,7 @@ lemma esx_agg_eval_since:
 
 subsection \<open>Until structure\<close>
 
-lemma eux_post_eq: "eux_post d = (case eux_agg d of None \<Rightarrow> id | Some p \<Rightarrow> eagg_p p)"
+lemma eux_post_eq: "eux_post d = (case eux_agg d of None \<Rightarrow> id | Some p \<Rightarrow> uagg p)"
   by (cases d) simp_all
 
 lemma euxaux'_tables:
@@ -312,7 +312,7 @@ next
       = (map (etabc kR cR) res, eauxlist3 kL cL kR cR auxlist')"
     using eauxlist3_eval_until[OF we] by simp
   have vw: "valid_ua (eargs cR cL args) p cur a' (eauxlist3 kL cL kR cR auxlist')"
-    and rr: "dres0 = map (eagg_p p) (map (etabc kR cR) res)"
+    and rr: "dres0 = map (uagg p) (map (etabc kR cR) res)"
     using valid_ua_eval[OF vs nt e[folded ne] we'] by simp_all
   have "set auxlist' \<subseteq> set auxlist"
     using eval_until_auxlist'[OF we] by (simp add: set_drop_subset)

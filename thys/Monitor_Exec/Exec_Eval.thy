@@ -130,7 +130,7 @@ function (sequential) eeval :: "nat \<Rightarrow> ts list \<Rightarrow> database
      (let (xs, \<phi>') = eeval j ts db \<phi>
       in (if drop0 then map (\<lambda>r. tl ` r) xs else xs, EExists \<phi>' drop0))"
 | "eeval j ts db (EAgg g0 \<omega> f k pos \<phi>) =
-     (let (xs, \<phi>') = eeval j ts db \<phi> in (map (uagg g0 \<omega> f k pos) xs, EAgg g0 \<omega> f k pos \<phi>'))"
+     (let (xs, \<phi>') = eeval j ts db \<phi> in (map (uagg (g0, \<omega>, f, k, pos)) xs, EAgg g0 \<omega> f k pos \<phi>'))"
 | "eeval j ts db (EOr \<phi> \<psi> buf) =
      (let (xs, \<phi>') = eeval j ts db \<phi>; (ys, \<psi>') = eeval j ts db \<psi>;
           (zs, buf') = mebuf2_take (\<lambda>r1 r2. r1 \<union> r2) (mebuf2_add xs ys buf)

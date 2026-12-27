@@ -1,0 +1,1 @@
+LET q(x,y) = ONCE[0,30] F(x,y) IN LET s(r,x) = (r <- SUM y; x q(x,y)) IN (s(r,x) AND ONCE[0,10] C(x)) OR (s(r,x) AND EXISTS y. ONCE[0,10] B(x,y))

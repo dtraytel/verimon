@@ -13,15 +13,7 @@ text \<open>
 
 subsection \<open>Executable aggregation as the kernel's\<close>
 
-subsubsection \<open>Parameters and the kernel's frame\<close>
-
-text \<open>Parameters of an @{text EAgg} node: @{text g0}, operator, term, number of bound variables
-  and position of the result column.\<close>
-
-type_synonym eaggp = "bool \<times> ty Formula.agg_op \<times> Formula.trm \<times> nat \<times> nat"
-
-fun eagg_p :: "eaggp \<Rightarrow> event_data table \<Rightarrow> event_data table" where
-  "eagg_p (g0, \<omega>, f, k, pos) = uagg g0 \<omega> f k pos"
+subsubsection \<open>The kernel's frame\<close>
 
 fun eagg_ok :: "eaggp \<Rightarrow> nat \<Rightarrow> bool" where
   "eagg_ok (g0, \<omega>, f, k, pos) w \<longleftrightarrow>
@@ -253,9 +245,9 @@ next
   ultimately show ?thesis by blast
 qed
 
-lemma eagg_p_eval_aggargs:
+lemma uagg_eval_aggargs:
   assumes ok: "eagg_ok (g0, \<omega>, f, k, pos) w" and D: "ewf_table w D"
-  shows "eagg_p (g0, \<omega>, f, k, pos) D = slot pos ` eval_aggargs (eagg_args (g0, \<omega>, f, k, pos) w) D"
+  shows "uagg (g0, \<omega>, f, k, pos) D = slot pos ` eval_aggargs (eagg_args (g0, \<omega>, f, k, pos) w) D"
 proof -
   let ?p = "(g0, \<omega>, f, k, pos)"
   define G where "G = eagg_gcols ?p w"
@@ -285,7 +277,7 @@ proof -
   have 4: "shift_cols k cc = G" unfolding cc_def by (rule shift_cols_agg_cols)
   have 5: "merge_cols G [pos] = [0..<Suc (w - k)]" unfolding GE by (rule merge_cols_eagg_gcols[OF pw])
   define E where "E = eval_agg cc g0 \<omega> (replicate k Formula.TInt) (shift_trm (k + pos) f) D"
-  have main: "uagg g0 \<omega> f k pos D = etabc (pos # G) [0..<Suc (w - k)] E"
+  have main: "uagg (g0, \<omega>, f, k, pos) D = etabc (pos # G) [0..<Suc (w - k)] E"
     using uea unfolding 1 2 3 4 5 E_def .
   have "etabc (pos # G) [0..<Suc (w - k)] E = slot pos ` E"
     unfolding etabc_def
@@ -484,7 +476,7 @@ definition ag_del :: "eaggp \<Rightarrow> nat \<Rightarrow> event_data table \<R
 
 definition ag_res :: "eaggp \<Rightarrow> nat \<Rightarrow> cntset \<Rightarrow> egagg option \<Rightarrow> event_data table" where
   "ag_res p w cc ax = (case ax of
-     None \<Rightarrow> eagg_p p (snd cc)
+     None \<Rightarrow> uagg p (snd cc)
    | Some a \<Rightarrow> (case p of (g0, \<omega>, f, k, pos) \<Rightarrow> gres g0 \<omega> pos id a))"
 
 definition ag_inv :: "eaggp \<Rightarrow> nat \<Rightarrow> cntset \<Rightarrow> egagg option \<Rightarrow> bool" where
@@ -534,7 +526,7 @@ qed
 
 lemma ag_res_inv:
   assumes inv: "ag_inv p w cc ax" and ok: "eagg_ok p w" and S: "ewf_table w (snd cc)"
-  shows "ag_res p w cc ax = eagg_p p (snd cc)"
+  shows "ag_res p w cc ax = uagg p (snd cc)"
 proof (cases ax)
   case None
   then show ?thesis by (simp add: ag_res_def)
@@ -547,8 +539,8 @@ next
     using result_maggaux_Rk[OF v[unfolded p]] by (simp add: ag_res_def Some p)
   also have "\<dots> = slot pos ` eval_aggargs (eagg_args p w) (snd cc)"
     by (simp only: valid_result_maggaux[OF v])
-  also have "\<dots> = eagg_p p (snd cc)"
-    unfolding p by (rule eagg_p_eval_aggargs[OF ok[unfolded p] S, symmetric])
+  also have "\<dots> = uagg p (snd cc)"
+    unfolding p by (rule uagg_eval_aggargs[OF ok[unfolded p] S, symmetric])
   finally show ?thesis .
 qed
 
@@ -769,12 +761,12 @@ lemma ugres_code[code]:
 definition uag_res :: "uconstr option \<Rightarrow> eaggp \<Rightarrow> nat \<Rightarrow> ucnt \<Rightarrow>
     ugagg option \<Rightarrow> event_data list set" where
   "uag_res q p w c ax = ufilt q (case ax of
-     None \<Rightarrow> eagg_p p (Mapping.keys c)
+     None \<Rightarrow> uagg p (Mapping.keys c)
    | Some a \<Rightarrow> (case p of (g0, \<omega>, f, k, pos) \<Rightarrow> gres g0 \<omega> pos (\<lambda>x. x) a))"
 
 lemma uag_res_code[code]:
   "uag_res q p w c ax = (case ax of
-     None \<Rightarrow> ufilt q (eagg_p p (Mapping.keys c))
+     None \<Rightarrow> ufilt q (uagg p (Mapping.keys c))
    | Some a \<Rightarrow> (case p of (g0, \<omega>, f, k, pos) \<Rightarrow> ugres (uqok q) g0 \<omega> pos a))"
   by (simp add: uag_res_def ugres_def ufilt_def split: option.splits prod.splits)
 

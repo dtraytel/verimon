@@ -48,7 +48,7 @@ fun esx_result :: "args \<Rightarrow> esaux_x \<Rightarrow> event_data table" wh
 fun esx_post :: "esaux_x \<Rightarrow> event_data table \<Rightarrow> event_data table" where
   "esx_post (ESX_gen d) = id"
 | "esx_post (ESX_win w) = id"
-| "esx_post (ESX_wagg p a) = eagg_p p"
+| "esx_post (ESX_wagg p a) = uagg p"
 
 lemma esx_post_add_new_ts[simp]: "esx_post (esx_add_new_ts args nt d) = esx_post d"
   by (cases d) simp_all
@@ -62,7 +62,7 @@ lemma esx_post_add_new_table[simp]: "esx_post (esx_add_new_table args X d) = esx
 lemma esx_post_init[simp]: "esx_post (esx_init args msk) = id"
   by (simp add: esx_init_def)
 
-lemma esx_post_init_agg[simp]: "esx_post (esx_init_agg args p) = eagg_p p"
+lemma esx_post_init_agg[simp]: "esx_post (esx_init_agg args p) = uagg p"
   by (simp add: esx_init_agg_def)
 
 fun esx_agg :: "esaux_x \<Rightarrow> eaggp option" where
@@ -138,7 +138,7 @@ definition eux_init_agg :: "args \<Rightarrow> eaggp \<Rightarrow> euaux_x" wher
 fun eux_post :: "euaux_x \<Rightarrow> event_data table \<Rightarrow> event_data table" where
   "eux_post (EUX_gen d) = id"
 | "eux_post (EUX_win w) = id"
-| "eux_post (EUX_wagg p a) = eagg_p p"
+| "eux_post (EUX_wagg p a) = uagg p"
 
 fun eux_agg :: "euaux_x \<Rightarrow> eaggp option" where
   "eux_agg (EUX_gen d) = None"
@@ -157,7 +157,7 @@ lemma eux_post_init[simp]: "eux_post (eux_init args) = id"
 lemma eux_agg_init[simp]: "eux_agg (eux_init args) = None"
   by (simp add: eux_init_def)
 
-lemma eux_post_init_agg[simp]: "eux_post (eux_init_agg args p) = eagg_p p"
+lemma eux_post_init_agg[simp]: "eux_post (eux_init_agg args p) = uagg p"
   by (simp add: eux_init_agg_def)
 
 lemma eux_agg_init_agg[simp]: "eux_agg (eux_init_agg args p) = Some p"

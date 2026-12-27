@@ -193,7 +193,8 @@ ML \<open>
 val edl = "event_data list"
 val edl_value_types =
   [("gcnt", "nat \<times> (event_data list, nat) mapping"),
-   ("gsum", "(nat \<times> integer) \<times> (event_data list, nat) mapping")]
+   ("gsum", "(nat \<times> integer) \<times> (event_data list, nat) mapping"),
+   ("asum", "asum")]
 \<close>
 
 setup \<open>Monomorphize.monomorphize_cmd
@@ -448,7 +449,9 @@ val iwindow_consts =
    "itab", "iset", "iclu", "iderived", "iview", "iensure", "iextend", "iins", "idel", "iadd", "isub",
    "iunion", "iminus",
    "room_where", "room", "leaves_room", "vfew", "vsmall", "vfin", "vnone", "clu_or", "has_key",
-   "vclu", "vmem", "vtest", "vset", "vroom_where", "vroom", "vimg", "vview", "hits", "removed", "imat",
+   "vclu", "vmem", "vtest", "vset", "vroom_where", "add_key", "add_keys", "vkeys", "vroom", "igroups", "groups_room",
+   "hits", "removed", "imat",
+   "ikeeps", "vkept", "vagg", "vimg", "vview", "vpart",
    "probe", "probe_l", "vsemi", "vjoin_pos", "vjoin_neg", "vjoin", "vbuckets", "vmulti_join",
    "wtab", "wset", "wins", "wdel", "wadd", "wsub", "wclear", "wtune",
    "icnt_add1", "icnt_del1", "icnt_add", "icnt_del",

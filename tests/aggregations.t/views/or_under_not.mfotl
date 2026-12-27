@@ -1,0 +1,1 @@
+LET q(x,r) = (r <- MAX y; x ((ONCE[0,5] A(x,y)) OR (ONCE[0,4] B(x,y)))) IN LET s(x,r) = (ONCE[0,10] A(x,r)) AND NOT q(x,r) IN s(x,r) AND C(x)

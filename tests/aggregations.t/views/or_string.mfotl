@@ -1,0 +1,1 @@
+LET q(x,s) = (ONCE[0,30] S(x,s)) OR (ONCE[0,5] (S(x,s) AND C(x))) IN (r <- MIN s; x q(x,s)) AND C(x)

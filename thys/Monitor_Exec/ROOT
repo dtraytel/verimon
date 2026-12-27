@@ -13,6 +13,8 @@ session Monitor_Exec = Monitor_Impl +
   theories
     Tail_Recursive_Code
     Short_Tuples
+    Table_Changes
+    Agg_Summary
     Exec_Tables
     Table_Sizes
     Multiway_Join
@@ -45,6 +47,7 @@ session Monitor_Exec = Monitor_Impl +
     Monomorphic_Remainder
     Efficient_Agg
     Efficient_Map_Updates
+    Efficient_Summaries
     Efficient_RBT
     Monomorphic_Hot_Spots
     Log_Monitor

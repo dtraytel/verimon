@@ -1,0 +1,1 @@
+LET q(x,s) = ONCE[0,30] S(x,s) IN (r <- CNT s; x q(x,s)) AND C(x)

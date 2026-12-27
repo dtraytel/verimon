@@ -1,0 +1,1 @@
+LET q(x,r) = (r <- CNT y; x ((ONCE[0,30] A(x,y)) OR (ONCE[0,40] B(x,y)))) IN (EXISTS z. q(x,r) AND ONCE[0,20] A(x,z)) OR (EXISTS z. q(x,r) AND ONCE[0,30] B(x,z))

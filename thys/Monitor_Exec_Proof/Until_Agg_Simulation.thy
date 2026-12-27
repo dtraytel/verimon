@@ -123,7 +123,7 @@ lemma ua_step_rel:
   shows "ua_rel p (args_n args) (ua_step args p (args_n args) ts0 a) (uw_step args ts0 u)"
 proof -
   let ?n = "args_n args"
-  obtain ax where a: "a = ((nts, win, rest, len, bend, cc, map (eagg_p p) dn), ax)"
+  obtain ax where a: "a = ((nts, win, rest, len, bend, cc, map (uagg p) dn), ax)"
     and inv: "ag_inv p ?n cc ax"
     using rel by (auto simp: ua_rel_def u split: prod.splits)
   note tb = tbw cnt
@@ -150,7 +150,7 @@ proof -
   have inv1: "ag_inv p ?n cc1 ax1"
     using ua_extend_rep[OF refl aext, of "cnt_of (map (fst \<circ> snd) (linearize win))"]
       tb(1) tb(2) ok cnt_inv_set[OF tb(2)] inv by auto
-  have res1: "ag_res p ?n cc1 ax1 = eagg_p p (snd cc1)"
+  have res1: "ag_res p ?n cc1 ax1 = uagg p (snd cc1)"
     by (rule ag_res_inv[OF inv1 ok S1])
   show ?thesis
   proof (cases "safe_hd win1")
@@ -187,7 +187,7 @@ proof (induct args p w nt a arbitrary: u cur auxlist rule: ua_shift.induct)
   case (1 args p w nt a)
   obtain nts win rest len bend cc dn where u: "u = (nts, win, rest, len, bend, cc, dn)"
     by (cases u) auto
-  obtain ax where a: "a = ((nts, win, rest, len, bend, cc, map (eagg_p p) dn), ax)"
+  obtain ax where a: "a = ((nts, win, rest, len, bend, cc, map (uagg p) dn), ax)"
     and inv: "ag_inv p w cc ax"
     using 1(3) by (auto simp: ua_rel_def u split: prod.splits)
   note W = 1(2)
@@ -209,7 +209,7 @@ proof (induct args p w nt a arbitrary: u cur auxlist rule: ua_shift.induct)
     next
       case f: False
       let ?u' = "(nts', win, rest, len, bend, cc, dn)"
-      let ?a' = "((nts', win, rest, len, bend, cc, map (eagg_p p) dn), ax)"
+      let ?a' = "((nts', win, rest, len, bend, cc, map (uagg p) dn), ax)"
       have rel': "ua_rel p w ?a' ?u'" using inv by (simp add: ua_rel_def)
       note tb = valid_uw_tables[OF 1(4)[unfolded u] 1(7)[unfolded W]]
       have step: "ua_rel p w (ua_step args p w ts0 ?a') (uw_step args ts0 ?u')"
@@ -251,7 +251,7 @@ proof -
   obtain nts win rest len bend cc dn where s: "uw_shift args nt u = (nts, win, rest, len, bend, cc, dn)"
     by (cases "uw_shift args nt u") auto
   obtain ax where as: "ua_shift args p ?n nt a
-      = ((nts, win, rest, len, bend, cc, map (eagg_p p) dn), ax)" and inv: "ag_inv p ?n cc ax"
+      = ((nts, win, rest, len, bend, cc, map (uagg p) dn), ax)" and inv: "ag_inv p ?n cc ax"
     using rs by (auto simp: ua_rel_def s split: prod.splits)
   have "ua_rel p ?n (ua_add_new args p ?n X rel2 nt a) (uw_add_new args X rel2 nt u)"
     using inv by (simp add: ua_rel_def ua_add_new_def uw_add_new_def as s Let_def)
@@ -264,7 +264,7 @@ lemma valid_ua_eval:
   assumes v: "valid_ua args p cur a auxlist" and cn: "cur \<le> nt"
     and ev: "ua_eval args p (args_n args) nt a = (res, a')"
     and eu: "eval_until (args_ivl args) nt auxlist = (res', auxlist')"
-  shows "valid_ua args p cur a' auxlist' \<and> res = map (eagg_p p) res'"
+  shows "valid_ua args p cur a' auxlist' \<and> res = map (uagg p) res'"
 proof -
   let ?n = "args_n args"
   obtain u where rel: "ua_rel p ?n a u" and vu: "valid_uw args cur u auxlist"
@@ -275,25 +275,25 @@ proof -
   obtain nts win rest len bend cc dn where s: "uw_shift args nt u = (nts, win, rest, len, bend, cc, dn)"
     by (cases "uw_shift args nt u") auto
   obtain ax where as: "ua_shift args p ?n nt a
-      = ((nts, win, rest, len, bend, cc, map (eagg_p p) dn), ax)" and inv: "ag_inv p ?n cc ax"
+      = ((nts, win, rest, len, bend, cc, map (uagg p) dn), ax)" and inv: "ag_inv p ?n cc ax"
     using rs by (auto simp: ua_rel_def s split: prod.splits)
   obtain u' where uev: "uw_eval args nt u = (rev dn, u')"
     and u': "u' = (nts, win, rest, len, bend, cc, [])"
     by (simp add: uw_eval_def s)
-  have aev: "ua_eval args p ?n nt a = (rev (map (eagg_p p) dn), ((nts, win, rest, len, bend, cc, []), ax))"
+  have aev: "ua_eval args p ?n nt a = (rev (map (uagg p) dn), ((nts, win, rest, len, bend, cc, []), ax))"
     by (simp add: ua_eval_def as)
   have vres: "valid_uw args cur u' auxlist' \<and> rev dn = res'"
     by (rule valid_uw_eval[OF vu cn uev eu])
   have rel': "ua_rel p ?n ((nts, win, rest, len, bend, cc, []), ax) u'"
     using inv by (simp add: ua_rel_def u')
   have a'eq: "a' = ((nts, win, rest, len, bend, cc, []), ax)"
-    and reseq: "res = rev (map (eagg_p p) dn)"
+    and reseq: "res = rev (map (uagg p) dn)"
     using ev[unfolded aev] by auto
   show ?thesis
   proof
     show "valid_ua args p cur a' auxlist'"
       unfolding valid_ua_def a'eq using rel' vres R ok by blast
-    show "res = map (eagg_p p) res'" using vres unfolding reseq by (simp add: rev_map)
+    show "res = map (uagg p) res'" using vres unfolding reseq by (simp add: rev_map)
   qed
 qed
 

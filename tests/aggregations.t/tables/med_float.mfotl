@@ -1,0 +1,1 @@
+LET q(x,y) = ONCE[0,30] F(x,y) IN r <- MED y; x q(x,y)

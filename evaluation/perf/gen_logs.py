@@ -52,6 +52,13 @@ VARY = {
     "satur":   (1500,  "turn", (300,),      2,  1,    97),
 }
 
+# a log with few big groups (the aggstate group): the first columns of A and B and C's value are below
+# the number of groups, the second columns are drawn from the domain
+FEW = {
+    #  name       tps    nA  nB  nC  groups   domain
+    "fewb":     (1500,   10,  2,  1,     4,  1000000),
+}
+
 SIG = "A(int,int)\nB(int,int)\nC(int)\nD(int,int,int)\n"
 
 # graph logs over e(int,int) for the LETREC group, each with its own signature <name>.sig:
@@ -101,6 +108,16 @@ def write_vary(path, tps, kind, nA, nB, nC, dom):
                              ["C(%d)" % r(dom) for _ in range(nC)]) + "\n")
 
 
+def write_few(path, tps, nA, nB, nC, groups, dom):
+    rnd = random.Random("few-%d-%d-%d-%d-%d-%d" % (tps, nA, nB, nC, groups, dom))
+    r = rnd.randrange
+    with open(path, "w") as f:
+        for tp in range(tps):
+            f.write(" ".join(["@%d" % tp] + ["A(%d,%d)" % (r(groups), r(dom)) for _ in range(nA)] +
+                             ["B(%d,%d)" % (r(groups), r(dom)) for _ in range(nB)] +
+                             ["C(%d)" % r(groups) for _ in range(nC)]) + "\n")
+
+
 def write_graph(path, kind, n, m, tps):
     rnd = random.Random("%s-%d-%d-%d" % (kind, n, m, tps))
     with open(path, "w") as f:
@@ -147,6 +164,12 @@ if __name__ == "__main__":
         if os.path.exists(path):
             continue
         write_vary(path, *params)
+        print("wrote", path, "%.1f MB" % (os.path.getsize(path) / 1e6), flush=True)
+    for name, params in FEW.items():
+        path = os.path.join(out, name + ".log")
+        if os.path.exists(path):
+            continue
+        write_few(path, *params)
         print("wrote", path, "%.1f MB" % (os.path.getsize(path) / 1e6), flush=True)
     for name, params in GRAPHS.items():
         with open(os.path.join(out, name + ".sig"), "w") as f:

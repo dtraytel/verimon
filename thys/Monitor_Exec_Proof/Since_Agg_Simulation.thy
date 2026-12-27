@@ -362,13 +362,13 @@ qed
 lemma valid_sa_result:
   assumes v: "valid_sa args p cur aux auxlist"
   shows "sa_result args p aux =
-    eagg_p p (foldr (\<union>) [rel. (t, rel) \<leftarrow> auxlist, memL (args_ivl args) (cur - t)] {})"
+    uagg p (foldr (\<union>) [rel. (t, rel) \<leftarrow> auxlist, memL (args_ivl args) (cur - t)] {})"
 proof -
   obtain t pend win cc ax where aux: "aux = ((t, pend, win, cc), ax)" by (cases aux) auto
   have vsw: "valid_sw args cur (t, pend, win, cc) auxlist" and R: "length (args_R args) = args_n args"
     and ok: "eagg_ok p (args_n args)" and inv: "ag_inv p (args_n args) cc ax"
     using v by (auto simp: valid_sa_def aux)
-  have "sa_result args p aux = eagg_p p (snd cc)"
+  have "sa_result args p aux = uagg p (snd cc)"
     using ag_res_inv[OF inv ok valid_sw_tables(2)[OF vsw R]] by (simp add: sa_result_def aux)
   also have "snd cc = sw_result args (t, pend, win, cc)" by (simp add: sw_result_def)
   finally show ?thesis unfolding valid_sw_result[OF vsw] .

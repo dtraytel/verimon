@@ -86,7 +86,7 @@ definition ua_rel :: "eaggp \<Rightarrow> nat \<Rightarrow> uwagg \<Rightarrow> 
      (case a of ((nts, win, rest, len, bend, cc, dn), ax) \<Rightarrow>
       (case u of (nts', win', rest', len', bend', cc', dn') \<Rightarrow>
          nts = nts' \<and> win = win' \<and> rest = rest' \<and> len = len' \<and> bend = bend' \<and> cc = cc' \<and>
-         dn = map (eagg_p p) dn' \<and> ag_inv p w cc ax))"
+         dn = map (uagg p) dn' \<and> ag_inv p w cc ax))"
 
 definition valid_ua :: "args \<Rightarrow> eaggp \<Rightarrow> ts \<Rightarrow> uwagg \<Rightarrow> event_data muaux \<Rightarrow> bool" where
   "valid_ua args p cur a auxlist \<longleftrightarrow>
