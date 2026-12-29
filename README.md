@@ -738,7 +738,7 @@ trie (`Monitor_Exec/Tuple_Trie`): each level looks at two bits of the tuple's ha
 word, where a search tree compares tuples, and one descent finds a tuple and inserts, changes or
 deletes it. The trie is a plain immutable datatype. Its correctness (`tupdate`) holds for any hash
 function and any trie, so it needs no invariant. The sizes of a multi-way join's operands are counted
-with machine words, too (`rbt_room_code`).
+with machine words, too (`rbt_free_code`).
 
 An aggregation directly over a ONCE or EVENTUALLY is computed together with the window
 (`Monitor_Exec/Since_Agg`, `Until_Agg`). This is faster where the window changes fast, but a join

@@ -1,9 +1,7 @@
 (*<*)
 theory Table_Sizes
-  imports Exec_Tables "Monitor_Impl.Monomorphic_Instance" "VeriMon_Parsers.Log_Native"
+  imports Exec_Tables Tuple_Trie "Monitor_Impl.Monomorphic_Instance"
 begin
-
-hide_const (open) Log_Byte_Parser.sk
 (*>*)
 
 section \<open>Comparing the sizes of tables\<close>
@@ -19,33 +17,35 @@ fun rbt_room :: "('a \<Rightarrow> bool) \<Rightarrow> nat \<Rightarrow> ('a, 'b
 lemma rbt_room_eq: "rbt_room p n t = n - length (filter p (RBT_Impl.keys t))"
   by (induct t arbitrary: n) (simp_all add: Let_def)
 
-text \<open>The count runs with machine words, as a join of tables of similar sizes counts all of them.\<close>
+text \<open>All elements are counted with machine words, as a join of large tables of similar sizes counts
+  them at every time point.\<close>
 
-fun rbt_left :: "('a \<Rightarrow> bool) \<Rightarrow> uint \<Rightarrow> ('a, 'b) rbt \<Rightarrow> uint" where
-  "rbt_left p n RBT_Impl.Empty = n"
-| "rbt_left p n (Branch c l k v r) =
-     (if n = 0 then 0 else rbt_left p (rbt_left p (if p k then n - 1 else n) l) r)"
+definition rbt_free :: "nat \<Rightarrow> ('a, 'b) rbt \<Rightarrow> nat" where
+  "rbt_free = rbt_room (\<lambda>_. True)"
+
+fun rbt_left :: "uint \<Rightarrow> ('a, 'b) rbt \<Rightarrow> uint" where
+  "rbt_left n RBT_Impl.Empty = n"
+| "rbt_left n (Branch c l k v r) = (if n = 0 then 0 else rbt_left (rbt_left (n - 1) l) r)"
 
 lemma nat_of_uint_simps: "nat_of_uint 0 = 0" "nat_of_uint n = 0 \<longleftrightarrow> n = 0"
   "n \<noteq> 0 \<Longrightarrow> nat_of_uint (n - 1) = nat_of_uint n - 1"
   by (transfer, simp add: unat_eq_0 unat_minus_one)+
 
-lemma rbt_left: "nat_of_uint (rbt_left p n t) = rbt_room p (nat_of_uint n) t"
-  by (induct t arbitrary: n) (simp_all add: nat_of_uint_simps)
+lemma rbt_left: "nat_of_uint (rbt_left n t) = rbt_free (nat_of_uint n) t"
+  by (induct t arbitrary: n) (simp_all add: nat_of_uint_simps rbt_free_def)
 
 lemma nat_of_uint_Uint: "integer_of_nat n < uint_bound \<Longrightarrow> nat_of_uint (Uint (integer_of_nat n)) = n"
   unfolding uint_bound_def including integer.lifting by transfer (transfer, simp add: unat_of_nat_eq)
 
-declare [[code drop: rbt_room]]
-
-lemma rbt_room_code[code]:
-  "rbt_room p n t = (let i = integer_of_nat n in if i < uint_bound
-     then nat_of_integer (integer_of_uint (rbt_left p (Uint i) t))
-     else n - length (filter p (RBT_Impl.keys t)))"
+lemma rbt_free_code[code]:
+  "rbt_free n t = (let i = integer_of_nat n in if i < uint_bound
+     then nat_of_integer (integer_of_uint (rbt_left (uint_of_integer i) t))
+     else n - length (RBT_Impl.keys t))"
 proof -
   have "nat_of_integer (integer_of_uint u) = nat_of_uint u" for u
     including integer.lifting by transfer (transfer, simp)
-  then show ?thesis by (simp add: rbt_left nat_of_uint_Uint Let_def rbt_room_eq)
+  then show ?thesis
+    by (simp add: rbt_left nat_of_uint_Uint uint_of_integer_def Let_def) (simp add: rbt_free_def rbt_room_eq)
 qed
 
 definition room_where :: "(event_data tuple \<Rightarrow> bool) \<Rightarrow> nat \<Rightarrow> utable \<Rightarrow> nat" where
@@ -75,18 +75,26 @@ proof -
   then show ?thesis by (simp add: room_def room_where_def)
 qed
 
+lemma room_code[code]:
+  "room n (RBT_set t) = rbt_free n (RBT_Mapping2.impl_of t)"
+  "room n (DList_set d) = room_where (\<lambda>_. True) n (DList_set d)"
+  "room n (Set_Monad xs) = room_where (\<lambda>_. True) n (Set_Monad xs)"
+  "room n (Collect_set P) = room_where (\<lambda>_. True) n (Collect_set P)"
+  "room n (Complement X) = room_where (\<lambda>_. True) n (Complement X)"
+  by (simp_all only: room_def room_where_code(1) rbt_free_def)
+
 definition key_room :: "nat \<Rightarrow> (event_data tuple, 'a) mapping \<Rightarrow> nat" where
   "key_room n m = room n (Mapping.keys m)"
 
 lemma key_room_code[code]:
-  "key_room n (RBT_Mapping t) = rbt_room (\<lambda>_. True) n (RBT_Mapping2.impl_of t)"
+  "key_room n (RBT_Mapping t) = rbt_free n (RBT_Mapping2.impl_of t)"
   "key_room n (Assoc_List_Mapping al) = room n (Mapping.keys (Assoc_List_Mapping al))"
   "key_room n (Mapping f) = room n (Mapping.keys (Mapping f))"
 proof -
-  have "rbt_room (\<lambda>_. True) n (RBT_Mapping2.impl_of (RBT_Mapping2.map (\<lambda>_ _. ()) t)) = rbt_room (\<lambda>_. True) n (RBT_Mapping2.impl_of t)"
-    by (simp add: rbt_room_eq RBT_Mapping2.map.rep_eq)
-  then show "key_room n (RBT_Mapping t) = rbt_room (\<lambda>_. True) n (RBT_Mapping2.impl_of t)"
-    unfolding key_room_def keys_Mapping(1) room_def room_where_code(1) .
+  have "rbt_free n (RBT_Mapping2.impl_of (RBT_Mapping2.map (\<lambda>_ _. ()) t)) = rbt_free n (RBT_Mapping2.impl_of t)"
+    by (simp add: rbt_free_def rbt_room_eq RBT_Mapping2.map.rep_eq)
+  then show "key_room n (RBT_Mapping t) = rbt_free n (RBT_Mapping2.impl_of t)"
+    unfolding key_room_def keys_Mapping(1) room_code(1) .
 qed (simp_all only: key_room_def)
 
 text \<open>The number of different keys in some tables is counted up to a bound, too.  The state has what is

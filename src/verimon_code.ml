@@ -64867,29 +64867,12 @@ let rec kimg x0 t = match x0, t with KProj msk, t -> ed_image (eproj msk) t
 
 let rec de_iset xa = tset (rep_itable xa);;
 
-let uint_bound : Z.t
-  = power power_integer (Z.of_int 2) (len_of_dflt_size Type);;
-
-let uint_half : Uint.t = power power_uint (uint (Z.of_int 2)) wivs_index;;
-
-let rec integer_of_uint
-  n = (if Uint.less n uint_half then Z.of_int n
-        else Z.add (Z.of_int (Stdlib.(-) n uint_half))
-               (power power_integer (Z.of_int 2) wivs_index));;
-
-let rec rbt_left
+let rec rbt_room
   p n x2 = match p, n, x2 with p, n, Empty -> n
     | p, n, Branch (c, l, k, v, r) ->
-        (if (Stdlib.(=):Uint.t -> Uint.t -> bool) n 0 then 0
-          else rbt_left p (rbt_left p (if p k then Stdlib.(-) n 1 else n) l)
-                 r);;
-
-let rec rbt_room
-  p n t =
-    (let i = integer_of_nat n in
-      (if Z.lt i uint_bound
-        then nat_of_integer (integer_of_uint (rbt_left p (uint i) t))
-        else minus_nata n (size_lista (filtera p (keysa t)))));;
+        (if equal_nata n zero_nata then zero_nata
+          else rbt_room p
+                 (rbt_room p (if p k then minus_nata n one_nata else n) l) r);;
 
 let rec de_room_where
   p n x2 = match p, n, x2 with
@@ -64901,7 +64884,47 @@ let rec de_room_where
     | p, n, Complement x ->
         minus_nata n (edl_card (ed_filter p (Complement x)));;
 
-let rec de_room x = de_room_where (fun _ -> true) x;;
+let wivs_overflow_integer : Z.t
+  = power power_integer (Z.of_int 2)
+      (minus_nata (len_of_dflt_size Type) one_nata);;
+
+let wivs_least_integer : Z.t
+  = Z.neg (power power_integer (Z.of_int 2)
+            (minus_nata (len_of_dflt_size Type) one_nata));;
+
+let rec uint_of_integer
+  i = (if Z.leq wivs_least_integer i && Z.lt i wivs_overflow_integer
+        then Z.to_int i else uint i);;
+
+let uint_bound : Z.t
+  = power power_integer (Z.of_int 2) (len_of_dflt_size Type);;
+
+let uint_half : Uint.t = power power_uint (uint (Z.of_int 2)) wivs_index;;
+
+let rec integer_of_uint
+  n = (if Uint.less n uint_half then Z.of_int n
+        else Z.add (Z.of_int (Stdlib.(-) n uint_half))
+               (power power_integer (Z.of_int 2) wivs_index));;
+
+let rec rbt_left
+  n x1 = match n, x1 with n, Empty -> n
+    | n, Branch (c, l, k, v, r) ->
+        (if (Stdlib.(=):Uint.t -> Uint.t -> bool) n 0 then 0
+          else rbt_left (rbt_left (Stdlib.(-) n 1) l) r);;
+
+let rec rbt_free
+  n t = (let i = integer_of_nat n in
+          (if Z.lt i uint_bound
+            then nat_of_integer
+                   (integer_of_uint (rbt_left (uint_of_integer i) t))
+            else minus_nata n (size_lista (keysa t))));;
+
+let rec de_room
+  n x1 = match n, x1 with n, RBT_set t -> rbt_free n (unbox ed_impl_of_v t)
+    | n, DList_set d -> de_room_where (fun _ -> true) n (DList_set d)
+    | n, Set_Monad xs -> de_room_where (fun _ -> true) n (Set_Monad xs)
+    | n, Collect_set p -> de_room_where (fun _ -> true) n (Collect_set p)
+    | n, Complement x -> de_room_where (fun _ -> true) n (Complement x);;
 
 let rec de_leaves_room
   n x1 = match n, x1 with n, VTab (w, a) -> de_room n (de_iset a)
@@ -66017,18 +66040,6 @@ let rec vskip
 let rec wit (WTab (x1, x2, x3, x4)) = x1;;
 
 let rec de_wset a = de_iset (wit a);;
-
-let wivs_overflow_integer : Z.t
-  = power power_integer (Z.of_int 2)
-      (minus_nata (len_of_dflt_size Type) one_nata);;
-
-let wivs_least_integer : Z.t
-  = Z.neg (power power_integer (Z.of_int 2)
-            (minus_nata (len_of_dflt_size Type) one_nata));;
-
-let rec uint_of_integer
-  i = (if Z.leq wivs_least_integer i && Z.lt i wivs_overflow_integer
-        then Z.to_int i else uint i);;
 
 let uint_31 : Uint.t = uint (Z.of_int 31);;
 
@@ -74314,7 +74325,7 @@ let rec keys_left
 
 let rec de_vroom
   n v = (if de_vfin v
-          then (match v with VTab (_, _) -> de_vroom_where (fun _ -> true) n v
+          then (match v with VTab (_, a) -> de_room n (de_iset a)
                  | VOr (_, _) -> de_vroom_where (fun _ -> true) n v
                  | VSel (_, _) -> de_vroom_where (fun _ -> true) n v
                  | VAgg ((true, _), _) -> de_vroom_where (fun _ -> true) n v
@@ -74649,8 +74660,7 @@ let rec looks_up
 let rec key_room
   n x1 = match n, x1 with
     n, RBT_Mapping t ->
-      rbt_room (fun _ -> true) n
-        (impl_ofa (ccompare_list ccompare_event_data) t)
+      rbt_free n (impl_ofa (ccompare_list ccompare_event_data) t)
     | n, Assoc_List_Mapping al ->
         de_room n
           (keys (cenum_list, (ceq_list ceq_event_data),

@@ -319,8 +319,8 @@ fun vkeys :: "(event_data tuple \<Rightarrow> event_data tuple option) \<Rightar
 | "vkeys f V s = add_keys f (vset V) s"
 
 definition vroom :: "nat \<Rightarrow> view \<Rightarrow> nat" where
-  "vroom n V = (if vfin V then (case V of
-       VAgg (False, \<omega>, f, k, pos) W \<Rightarrow> (case vkeys (gkey k pos) W (keys_left n {}) of None \<Rightarrow> 0 | Some (m, _) \<Rightarrow> m)
+  "vroom n V = (if vfin V then (case V of VTab w A \<Rightarrow> room n (iset A)
+     | VAgg (False, \<omega>, f, k, pos) W \<Rightarrow> (case vkeys (gkey k pos) W (keys_left n {}) of None \<Rightarrow> 0 | Some (m, _) \<Rightarrow> m)
      | _ \<Rightarrow> vroom_where (\<lambda>_. True) n V) else room n (vset V))"
 
 text \<open>A table's clustering by group columns, if it has one.\<close>
