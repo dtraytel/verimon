@@ -9,10 +9,23 @@ section \<open>Correctness of the indexed windows\<close>
 subsection \<open>Count set\<close>
 
 lemma icnt_abs_add1: "icnt_abs (icnt_add1 t cc) = cnt_add1 t (icnt_abs cc)"
-  by (cases cc) (simp add: icnt_abs_def icnt_add1_def cnt_add1_def split: option.splits)
+proof -
+  obtain c s where cc: "cc = (c, s)" by (cases cc)
+  have "tmap (snd (tupdate cnt_up t c)) = Mapping.update t (case Mapping.lookup (tmap c) t of None \<Rightarrow> 1 | Some k \<Rightarrow> k + 1) (tmap c)"
+    by (rule mapping_eqI) (auto simp: tupdate lookup_update' split: option.split)
+  then show ?thesis using tupdate(1)[of cnt_up t c]
+    by (cases "tupdate cnt_up t c") (auto simp: cc icnt_abs_def icnt_add1_def cnt_add1_def split: option.splits)
+qed
 
 lemma icnt_abs_del1: "icnt_abs (icnt_del1 t cc) = cnt_del1 t (icnt_abs cc)"
-  by (cases cc) (simp add: icnt_abs_def icnt_del1_def cnt_del1_def split: option.splits)
+proof -
+  obtain c s where cc: "cc = (c, s)" by (cases cc)
+  have "tmap (snd (tupdate cnt_down t c)) = (case Mapping.lookup (tmap c) t of None \<Rightarrow> tmap c
+      | Some k \<Rightarrow> if k \<le> 1 then Mapping.delete t (tmap c) else Mapping.update t (k - 1) (tmap c))"
+    by (rule mapping_eqI) (auto simp: tupdate lookup_update' Mapping_lookup_delete split: option.split)
+  then show ?thesis using tupdate(1)[of cnt_down t c]
+    by (cases "tupdate cnt_down t c") (auto simp: cc icnt_abs_def icnt_del1_def cnt_del1_def split: option.splits)
+qed
 
 lemma icnt_abs_fold_add1: "icnt_abs (fold icnt_add1 xs cc) = fold cnt_add1 xs (icnt_abs cc)"
   by (induct xs arbitrary: cc) (simp_all add: icnt_abs_add1)

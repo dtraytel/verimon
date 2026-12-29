@@ -3082,14 +3082,16 @@ type itable = Abs_itable of itb;;
 
 type wtab = WTab of itable * nat * nat * nat;;
 
+type 'a ttrie = TNil |
+  TLeaf of Uint.t * event_data list * 'a * (event_data list * 'a) list |
+  TNode of 'a ttrie * 'a ttrie * 'a ttrie * 'a ttrie;;
+
 type iuduaux_x = IUDUX_u of uduaux_x |
   IUDUX_win of
     (nat queue *
       ((nat * ((event_data list) set * bool)) queue *
         ((nat * ((event_data list) set * bool)) queue *
-          (nat *
-            (bool *
-              ((((event_data list), nat) mapping * wtab) * itable list))))));;
+          (nat * (bool * ((nat ttrie * wtab) * itable list))))));;
 
 type ucrep = UFlat of ((event_data list), nat) mapping * event_data gagg option
   | UNCnt of
@@ -3133,8 +3135,7 @@ type iudsaux_x = IUDSX_u of udsaux_x |
   IUDSX_win of
     (nat *
       ((nat * (event_data list) set) queue *
-        ((nat * (event_data list) set) queue *
-          (((event_data list), nat) mapping * wtab))))
+        ((nat * (event_data list) set) queue * (nat ttrie * wtab))))
   | IUDSX_gen of
       (nat *
         (nat *
@@ -58940,24 +58941,51 @@ let rec iuw_emb
   aux = (let (nts, (win, (rest, (len, (bend, (cc, dn)))))) = aux in
           (nts, (win, (rest,
                         (len, (bend,
-                                ((fst cc, de_wtab (snd cc)),
-                                  mapa itab dn)))))));;
+                                ((TNil, de_wtab (snd cc)), mapa itab dn)))))));;
 
-let rec iudux_emb = function UDUX_win w -> IUDUX_win (iuw_emb w)
-                    | UDUX_gen v -> IUDUX_u (UDUX_gen v)
-                    | UDUX_wagg (v, va) -> IUDUX_u (UDUX_wagg (v, va));;
+let rec is_emptyb (_A1, _A2) _B
+  = function
+    RBT_Mapping t ->
+      (match ccompare _A1
+        with None ->
+          failwith "is_empty RBT_Mapping: ccompare = None"
+            (fun _ -> is_emptyb (_A1, _A2) _B (RBT_Mapping t))
+        | Some _ -> is_emptyc _A1 t)
+    | Assoc_List_Mapping al -> eq (equal_alist _A2 _B) al empty;;
+
+let ed_mis_empty_nat_v : (((event_data list), nat) mapping -> bool) boxed
+  = Box (is_emptyb
+          ((ccompare_list ccompare_event_data), (equal_list equal_event_data))
+          equal_nat);;
+
+let rec uw_new
+  aux = (let (_, (_, (_, (_, (_, ((c, _), _)))))) = aux in
+          unbox ed_mis_empty_nat_v c);;
+
+let rec iudux_emb
+  = function
+    UDUX_win w ->
+      (if uw_new w then IUDUX_win (iuw_emb w) else IUDUX_u (UDUX_win w))
+    | UDUX_gen v -> IUDUX_u (UDUX_gen v)
+    | UDUX_wagg (v, va) -> IUDUX_u (UDUX_wagg (v, va));;
 
 let rec isw_emb
-  aux = (let (t, (pend, (win, (c, s)))) = aux in
-          (t, (pend, (win, (c, de_wtab s)))));;
+  aux = (let (t, (pend, (win, (_, s)))) = aux in
+          (t, (pend, (win, (TNil, de_wtab s)))));;
 
 let rec ims_emb
   (t, (gc, (msk, (dp, (di, (ti, (ii, (tui, (is, tus))))))))) =
     (t, (gc, (msk, (dp, (di, (de_wtab ti, (ii, (tui, (is, tus)))))))));;
 
-let rec iudsx_emb = function UDSX_win w -> IUDSX_win (isw_emb w)
-                    | UDSX_gen g -> IUDSX_gen (ims_emb g)
-                    | UDSX_wagg (v, va, vb) -> IUDSX_u (UDSX_wagg (v, va, vb));;
+let rec sw_new
+  aux = (let (_, (_, (_, (c, _)))) = aux in unbox ed_mis_empty_nat_v c);;
+
+let rec iudsx_emb
+  = function
+    UDSX_win w ->
+      (if sw_new w then IUDSX_win (isw_emb w) else IUDSX_u (UDSX_win w))
+    | UDSX_gen g -> IUDSX_gen (ims_emb g)
+    | UDSX_wagg (v, va, vb) -> IUDSX_u (UDSX_wagg (v, va, vb));;
 
 let rec linearize x = (let (fs, ls) = rep_queue x in append fs (rev ls));;
 
@@ -59155,26 +59183,11 @@ let rec uua_init
 
 let rec udux_init_agg args p = UDUX_wagg (p, uua_init args p);;
 
-let rec is_emptyb (_A1, _A2) _B
-  = function
-    RBT_Mapping t ->
-      (match ccompare _A1
-        with None ->
-          failwith "is_empty RBT_Mapping: ccompare = None"
-            (fun _ -> is_emptyb (_A1, _A2) _B (RBT_Mapping t))
-        | Some _ -> is_emptyc _A1 t)
-    | Assoc_List_Mapping al -> eq (equal_alist _A2 _B) al empty;;
-
 let ed_mis_empty_sum_v :
   (((event_data list), (nat * Z.t)) mapping -> bool) boxed
   = Box (is_emptyb
           ((ccompare_list ccompare_event_data), (equal_list equal_event_data))
           (equal_prod equal_nat equal_integer));;
-
-let ed_mis_empty_nat_v : (((event_data list), nat) mapping -> bool) boxed
-  = Box (is_emptyb
-          ((ccompare_list ccompare_event_data), (equal_list equal_event_data))
-          equal_nat);;
 
 let rec cachedp
   p = (let (_, (omega, (_, (_, _)))) = p in
@@ -64854,12 +64867,29 @@ let rec kimg x0 t = match x0, t with KProj msk, t -> ed_image (eproj msk) t
 
 let rec de_iset xa = tset (rep_itable xa);;
 
-let rec rbt_room
+let uint_bound : Z.t
+  = power power_integer (Z.of_int 2) (len_of_dflt_size Type);;
+
+let uint_half : Uint.t = power power_uint (uint (Z.of_int 2)) wivs_index;;
+
+let rec integer_of_uint
+  n = (if Uint.less n uint_half then Z.of_int n
+        else Z.add (Z.of_int (Stdlib.(-) n uint_half))
+               (power power_integer (Z.of_int 2) wivs_index));;
+
+let rec rbt_left
   p n x2 = match p, n, x2 with p, n, Empty -> n
     | p, n, Branch (c, l, k, v, r) ->
-        (if equal_nata n zero_nata then zero_nata
-          else rbt_room p
-                 (rbt_room p (if p k then minus_nata n one_nata else n) l) r);;
+        (if (Stdlib.(=):Uint.t -> Uint.t -> bool) n 0 then 0
+          else rbt_left p (rbt_left p (if p k then Stdlib.(-) n 1 else n) l)
+                 r);;
+
+let rec rbt_room
+  p n t =
+    (let i = integer_of_nat n in
+      (if Z.lt i uint_bound
+        then nat_of_integer (integer_of_uint (rbt_left p (uint i) t))
+        else minus_nata n (size_lista (filtera p (keysa t)))));;
 
 let rec de_room_where
   p n x2 = match p, n, x2 with
@@ -65988,7 +66018,97 @@ let rec wit (WTab (x1, x2, x3, x4)) = x1;;
 
 let rec de_wset a = de_iset (wit a);;
 
-let rec icnt_abs cc = (fst cc, de_wset (snd cc));;
+let wivs_overflow_integer : Z.t
+  = power power_integer (Z.of_int 2)
+      (minus_nata (len_of_dflt_size Type) one_nata);;
+
+let wivs_least_integer : Z.t
+  = Z.neg (power power_integer (Z.of_int 2)
+            (minus_nata (len_of_dflt_size Type) one_nata));;
+
+let rec uint_of_integer
+  i = (if Z.leq wivs_least_integer i && Z.lt i wivs_overflow_integer
+        then Z.to_int i else uint i);;
+
+let uint_31 : Uint.t = uint (Z.of_int 31);;
+
+let rec hash_string
+  s n i h =
+    (if Uint.less i n
+      then hash_string s n (Stdlib.(+) i 1)
+             (Stdlib.(+) (Stdlib.( * ) h uint_31) (Char.code (String.get s i)))
+      else h);;
+
+let double_scale : float
+  = Z.to_float (power power_integer (Z.of_int 2) (Nat (Z.of_int 52)));;
+
+let uint_mult : Uint.t = uint (Z.of_string "2177342782468422677");;
+
+let rec drop_bit_uint
+  k w = (if less_nat k (len_of_dflt_size Type)
+          then Uint.shiftr w (integer_of_nat k) else 0);;
+
+let wide_words : bool
+  = less_eq_nat (Nat (Z.of_int 61)) (len_of_dflt_size Type);;
+
+let rec udrop32
+  h = (if wide_words then Uint.shiftr h (Z.of_int 32)
+        else drop_bit_uint (Nat (Z.of_int 32)) h);;
+
+let rec mix
+  h u = (let x = Stdlib.( * ) (Stdlib.(lxor) h u) uint_mult in
+          Stdlib.(lxor) x (udrop32 x));;
+
+let rec hash_double
+  x = (let i = integer_of_double x in
+        mix (uint_of_integer i)
+          (uint_of_integer
+            (integer_of_double
+              (Stdlib.( *. ) (Stdlib.(-.) x (Z.to_float i)) double_scale))));;
+
+let rec hash_event_data
+  = function EInt i -> uint_of_integer i
+    | EFloat x -> hash_double x
+    | EString s ->
+        (let b = (fun x -> x) s in hash_string b (String.length b) 0 1);;
+
+let rec hash_tuple x = fold (fun a h -> mix h (hash_event_data a)) x uint_31;;
+
+let rec udrop2
+  h = (if wide_words then Uint.shiftr h (Z.of_int 2)
+        else drop_bit_uint (Nat (Z.of_int 2)) h);;
+
+let uint_2 : Uint.t = uint (Z.of_int 2);;
+
+let rec low1
+  h = (Stdlib.(=):Uint.t -> Uint.t -> bool) (Stdlib.(land) h uint_2) 0;;
+
+let rec low0 h = (Stdlib.(=):Uint.t -> Uint.t -> bool) (Stdlib.(land) h 1) 0;;
+
+let rec teq
+  x0 x1 = match x0, x1 with [], [] -> true
+    | a :: x, [] -> false
+    | [], b :: y -> false
+    | a :: x, b :: y ->
+        (match comparator_event_data a b with Eqa -> teq x y | Lt -> false
+          | Gt -> false);;
+
+let rec aget k x1 = match k, x1 with k, [] -> None
+               | k, (x, v) :: r -> (if teq k x then Some v else aget k r);;
+
+let rec tget
+  h k x2 = match h, k, x2 with h, k, TNil -> None
+    | h, k, TLeaf (g, x, v, r) ->
+        (if (Stdlib.(=):Uint.t -> Uint.t -> bool) h g
+          then (if teq k x then Some v else aget k r) else None)
+    | h, k, TNode (a, b, c, d) ->
+        tget (udrop2 h) k
+          (if low0 h then (if low1 h then a else b)
+            else (if low1 h then c else d));;
+
+let rec tmap t = Mapping (fun k -> tget (hash_tuple k) k t);;
+
+let rec icnt_abs cc = (tmap (fst cc), de_wset (snd cc));;
 
 let rec iset xa = tset (rep_itable xa);;
 
@@ -73641,12 +73761,86 @@ let rec de_iins xb xc = Abs_itable (tins xb (rep_itable xc));;
 
 let rec de_wins x (WTab (a, n, d, t)) = WTab (de_iins x a, n, d, t);;
 
+let rec cnt_up = function None -> Some one_nata
+                 | Some n -> Some (plus_nata n one_nata);;
+
+let rec tnil = function TNil -> true
+               | TLeaf (v, va, vb, vc) -> false
+               | TNode (v, va, vb, vc) -> false;;
+
+let rec tnode
+  a b c d =
+    (if tnil a && (tnil b && (tnil c && tnil d)) then TNil
+      else TNode (a, b, c, d));;
+
+let rec tleaf
+  g r = (match r with [] -> TNil | (x, v) :: ra -> TLeaf (g, x, v, ra));;
+
+let rec ttwo
+  h t g u =
+    (let m =
+       (fun p q ->
+         (if equal_boola (low0 h) p && equal_boola (low1 h) q then t
+           else (if equal_boola (low0 g) p && equal_boola (low1 g) q then u
+                  else TNil)))
+       in
+      TNode (m true true, m true false, m false true, m false false));;
+
+let rec tone
+  h t = (if low0 h
+          then (if low1 h then TNode (t, TNil, TNil, TNil)
+                 else TNode (TNil, t, TNil, TNil))
+          else (if low1 h then TNode (TNil, TNil, t, TNil)
+                 else TNode (TNil, TNil, TNil, t)));;
+
+let rec tfork
+  h t g u =
+    (if (Stdlib.(=):Uint.t -> Uint.t -> bool) h g then t h
+      else (if equal_boola (low0 h) (low0 g) && equal_boola (low1 h) (low1 g)
+             then tone h (tfork (udrop2 h) t (udrop2 g) u)
+             else ttwo h (t (udrop2 h)) g (u (udrop2 g))));;
+
+let rec adel
+  k x1 = match k, x1 with k, [] -> []
+    | k, (x, v) :: r -> (if teq k x then adel k r else (x, v) :: adel k r);;
+
+let rec talter
+  f h k x3 = match f, h, k, x3 with
+    f, h, k, TNil ->
+      (None, (match f None with None -> TNil | Some w -> TLeaf (h, k, w, [])))
+    | f, h, k, TLeaf (g, x, v, r) ->
+        (if (Stdlib.(=):Uint.t -> Uint.t -> bool) h g
+          then (if teq k x
+                 then (Some v,
+                        (match f (Some v) with None -> tleaf g (adel k r)
+                          | Some w -> TLeaf (g, x, w, r)))
+                 else (let e = aget k r in
+                        (e, (match f e with None -> TLeaf (g, x, v, adel k r)
+                              | Some w ->
+                                TLeaf (g, x, v, (k, w) :: adel k r)))))
+          else (None,
+                 (match f None with None -> TLeaf (g, x, v, r)
+                   | Some w ->
+                     tfork h (fun ha -> TLeaf (ha, k, w, [])) g
+                       (fun ga -> TLeaf (ga, x, v, r)))))
+    | f, h, k, TNode (a, b, c, d) ->
+        (let ha = udrop2 h in
+          (if low0 h
+            then (if low1 h
+                   then (let (e, aa) = talter f ha k a in (e, tnode aa b c d))
+                   else (let (e, ba) = talter f ha k b in (e, tnode a ba c d)))
+            else (if low1 h
+                   then (let (e, ca) = talter f ha k c in (e, tnode a b ca d))
+                   else (let (e, da) = talter f ha k d in
+                          (e, tnode a b c da)))));;
+
+let rec tupdate f k t = talter f (hash_tuple k) k t;;
+
 let rec icnt_add1
   t cc =
     (let (c, s) = cc in
-      (match ed_lookup_nat c t
-        with None -> (ed_update_nat t one_nata c, de_wins t s)
-        | Some k -> (ed_update_nat t (plus_nata k one_nata) c, s)));;
+     let (e, ca) = tupdate cnt_up t c in
+      (ca, (match e with None -> de_wins t s | Some _ -> s)));;
 
 let rec de_icnt_add t cc = fold icnt_add1 (edl_csl t) cc;;
 
@@ -73729,13 +73923,19 @@ let rec de_idel xb xc = Abs_itable (tdel xb (rep_itable xc));;
 
 let rec de_wdel x (WTab (a, n, d, t)) = WTab (de_idel x a, n, suc d, t);;
 
+let rec cnt_down
+  = function None -> None
+    | Some n ->
+        (if less_eq_nat n one_nata then None
+          else Some (minus_nata n one_nata));;
+
 let rec icnt_del1
   t cc =
     (let (c, s) = cc in
-      (match ed_lookup_nat c t with None -> (c, s)
-        | Some k ->
-          (if less_eq_nat k one_nata then (ed_delete_nat t c, de_wdel t s)
-            else (ed_update_nat t (minus_nata k one_nata) c, s))));;
+     let (e, ca) = tupdate cnt_down t c in
+      (ca, (match e with None -> s
+             | Some n ->
+               (if less_eq_nat n one_nata then de_wdel t s else s))));;
 
 let rec de_icnt_del t cc = fold icnt_del1 (edl_csl t) cc;;
 
@@ -74002,8 +74202,7 @@ let rec de_isw_join
     (let (t, (_, (_, (_, s)))) = aux in
       (if (if args_pos args then not (unbox ed_is_empty_v x)
             else unbox ed_is_empty_v x)
-        then aux
-        else (t, (empty_queue, (empty_queue, (ed_mempty_nat, de_wclear s))))));;
+        then aux else (t, (empty_queue, (empty_queue, (TNil, de_wclear s))))));;
 
 let rec iudsx_join
   args x xa2 = match args, x, xa2 with
@@ -75799,9 +75998,6 @@ let rec vc_lsig (VConf (x1, x2, x3, x4, x5)) = x2;;
 
 let rec vc_pf (VConf (x1, x2, x3, x4, x5)) = x4;;
 
-let uint_bound : Z.t
-  = power power_integer (Z.of_int 2) (len_of_dflt_size Type);;
-
 let field_bound : Z.t = min ord_integer (Z.of_int 257) uint_bound;;
 
 let rec istep
@@ -75918,16 +76114,6 @@ let rec iunsigned
       then (let r = ddigits s n i Z.zero in
              (if idx_less r Z.zero then None else Some r))
       else (let (a, b) = ibbase_of s n i in inat_of_digits s n a b));;
-
-let wide_words : bool
-  = less_eq_nat (Nat (Z.of_int 61)) (len_of_dflt_size Type);;
-
-let uint_half : Uint.t = power power_uint (uint (Z.of_int 2)) wivs_index;;
-
-let rec integer_of_uint
-  n = (if Uint.less n uint_half then Z.of_int n
-        else Z.add (Z.of_int (Stdlib.(-) n uint_half))
-               (power power_integer (Z.of_int 2) wivs_index));;
 
 let uint_48 : Uint.t = uint (Z.of_int 48);;
 

@@ -39,20 +39,6 @@ declare [[code drop: str8_eq]]
 code_printing
   constant str8_eq \<rightharpoonup> (OCaml) "String.equal"
 
-text \<open>The hash code of a string reads its bytes, through a conversion trusted like
-  @{const string8_of_bytes}.\<close>
-
-definition bytes_of_string8 :: "string8 \<Rightarrow> bytes" where
-  "bytes_of_string8 s = Abs_bytes (Rep_string8 s)"
-
-lemma Rep_bytes_of_string8[simp]: "Rep_bytes (bytes_of_string8 s) = Rep_string8 s"
-  by (simp add: bytes_of_string8_def Abs_bytes_inverse)
-
-declare [[code drop: bytes_of_string8]]
-
-code_printing
-  constant bytes_of_string8 \<rightharpoonup> (OCaml) "(fun x -> x)"
-
 lemma hashcode_char_code: "hashcode (c :: char) = Uint32_signed (integer_of_char c)"
 proof -
   have "0 \<le> (of_char c :: int) \<and> of_char c < (256 :: int)"

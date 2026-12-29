@@ -1,7 +1,9 @@
 (*<*)
 theory Table_Sizes
-  imports Exec_Tables "Monitor_Impl.Monomorphic_Instance"
+  imports Exec_Tables "Monitor_Impl.Monomorphic_Instance" "VeriMon_Parsers.Log_Native"
 begin
+
+hide_const (open) Log_Byte_Parser.sk
 (*>*)
 
 section \<open>Comparing the sizes of tables\<close>
@@ -16,6 +18,35 @@ fun rbt_room :: "('a \<Rightarrow> bool) \<Rightarrow> nat \<Rightarrow> ('a, 'b
 
 lemma rbt_room_eq: "rbt_room p n t = n - length (filter p (RBT_Impl.keys t))"
   by (induct t arbitrary: n) (simp_all add: Let_def)
+
+text \<open>The count runs with machine words, as a join of tables of similar sizes counts all of them.\<close>
+
+fun rbt_left :: "('a \<Rightarrow> bool) \<Rightarrow> uint \<Rightarrow> ('a, 'b) rbt \<Rightarrow> uint" where
+  "rbt_left p n RBT_Impl.Empty = n"
+| "rbt_left p n (Branch c l k v r) =
+     (if n = 0 then 0 else rbt_left p (rbt_left p (if p k then n - 1 else n) l) r)"
+
+lemma nat_of_uint_simps: "nat_of_uint 0 = 0" "nat_of_uint n = 0 \<longleftrightarrow> n = 0"
+  "n \<noteq> 0 \<Longrightarrow> nat_of_uint (n - 1) = nat_of_uint n - 1"
+  by (transfer, simp add: unat_eq_0 unat_minus_one)+
+
+lemma rbt_left: "nat_of_uint (rbt_left p n t) = rbt_room p (nat_of_uint n) t"
+  by (induct t arbitrary: n) (simp_all add: nat_of_uint_simps)
+
+lemma nat_of_uint_Uint: "integer_of_nat n < uint_bound \<Longrightarrow> nat_of_uint (Uint (integer_of_nat n)) = n"
+  unfolding uint_bound_def including integer.lifting by transfer (transfer, simp add: unat_of_nat_eq)
+
+declare [[code drop: rbt_room]]
+
+lemma rbt_room_code[code]:
+  "rbt_room p n t = (let i = integer_of_nat n in if i < uint_bound
+     then nat_of_integer (integer_of_uint (rbt_left p (Uint i) t))
+     else n - length (filter p (RBT_Impl.keys t)))"
+proof -
+  have "nat_of_integer (integer_of_uint u) = nat_of_uint u" for u
+    including integer.lifting by transfer (transfer, simp)
+  then show ?thesis by (simp add: rbt_left nat_of_uint_Uint Let_def rbt_room_eq)
+qed
 
 definition room_where :: "(event_data tuple \<Rightarrow> bool) \<Rightarrow> nat \<Rightarrow> utable \<Rightarrow> nat" where
   "room_where p n X = n - card (Set.filter p X)"

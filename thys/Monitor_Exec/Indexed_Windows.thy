@@ -1,6 +1,6 @@
 (*<*)
 theory Indexed_Windows
-  imports Window_Dispatch Indexed_Tables
+  imports Window_Dispatch Indexed_Tables Tuple_Trie
 begin
 (*>*)
 
@@ -150,21 +150,29 @@ lemma wset_wtune[simp]: "wset (wtune rq A) = wset A"
 
 subsection \<open>Count set\<close>
 
-type_synonym icntset = "(event_data tuple, nat) mapping \<times> wtab"
+text \<open>The counts are kept in a hash trie.  One descent changes a tuple's count and tells whether the
+  tuple enters or leaves the table.\<close>
+
+type_synonym icntset = "nat ttrie \<times> wtab"
 
 definition icnt_abs :: "icntset \<Rightarrow> cntset" where
-  "icnt_abs cc = (fst cc, wset (snd cc))"
+  "icnt_abs cc = (tmap (fst cc), wset (snd cc))"
+
+fun cnt_up :: "nat option \<Rightarrow> nat option" where
+  "cnt_up None = Some 1"
+| "cnt_up (Some n) = Some (n + 1)"
+
+fun cnt_down :: "nat option \<Rightarrow> nat option" where
+  "cnt_down None = None"
+| "cnt_down (Some n) = (if n \<le> 1 then None else Some (n - 1))"
 
 definition icnt_add1 :: "event_data tuple \<Rightarrow> icntset \<Rightarrow> icntset" where
-  "icnt_add1 t cc = (case cc of (c, s) \<Rightarrow> (case Mapping.lookup c t of
-       None \<Rightarrow> (Mapping.update t 1 c, wins t s)
-     | Some k \<Rightarrow> (Mapping.update t (k + 1) c, s)))"
+  "icnt_add1 t cc = (case cc of (c, s) \<Rightarrow> case tupdate cnt_up t c of (e, c) \<Rightarrow>
+     (c, case e of None \<Rightarrow> wins t s | Some n \<Rightarrow> s))"
 
 definition icnt_del1 :: "event_data tuple \<Rightarrow> icntset \<Rightarrow> icntset" where
-  "icnt_del1 t cc = (case cc of (c, s) \<Rightarrow> (case Mapping.lookup c t of
-       None \<Rightarrow> (c, s)
-     | Some k \<Rightarrow> (if k \<le> 1 then (Mapping.delete t c, wdel t s)
-                  else (Mapping.update t (k - 1) c, s))))"
+  "icnt_del1 t cc = (case cc of (c, s) \<Rightarrow> case tupdate cnt_down t c of (e, c) \<Rightarrow>
+     (c, case e of None \<Rightarrow> s | Some n \<Rightarrow> if n \<le> 1 then wdel t s else s))"
 
 definition icnt_add :: "event_data table \<Rightarrow> icntset \<Rightarrow> icntset" where
   "icnt_add T cc = fold icnt_add1 (csl T) cc"
@@ -180,10 +188,19 @@ definition isw_abs :: "iswaux \<Rightarrow> swaux" where
   "isw_abs aux = (case aux of (t, pend, win, cc) \<Rightarrow> (t, pend, win, icnt_abs cc))"
 
 definition isw_emb :: "swaux \<Rightarrow> iswaux" where
-  "isw_emb aux = (case aux of (t, pend, win, c, s) \<Rightarrow> (t, pend, win, c, wtab s))"
+  "isw_emb aux = (case aux of (t, pend, win, c, s) \<Rightarrow> (t, pend, win, TNil, wtab s))"
 
-lemma isw_abs_emb[simp]: "isw_abs (isw_emb aux) = aux"
-  by (simp add: isw_abs_def isw_emb_def icnt_abs_def split: prod.splits)
+text \<open>The windows are created without tuples.  One that has counts would keep its structure without
+  indices.\<close>
+
+definition sw_new :: "swaux \<Rightarrow> bool" where
+  "sw_new aux = (case aux of (t, pend, win, c, s) \<Rightarrow> Mapping.is_empty c)"
+
+lemma is_empty_iff_empty: "Mapping.is_empty m \<longleftrightarrow> m = Mapping.empty"
+  by (auto simp: Mapping.is_empty_def keys_dom_lookup intro!: mapping_eqI)
+
+lemma isw_abs_emb[simp]: "sw_new aux \<Longrightarrow> isw_abs (isw_emb aux) = aux"
+  by (cases aux) (simp add: sw_new_def isw_abs_def isw_emb_def icnt_abs_def is_empty_iff_empty)
 
 function isw_move :: "args \<Rightarrow> ts \<Rightarrow> (ts \<times> event_data table) queue \<Rightarrow>
     (ts \<times> event_data table) queue \<Rightarrow> icntset \<Rightarrow>
@@ -229,7 +246,7 @@ definition isw_add_new_ts :: "args \<Rightarrow> ts \<Rightarrow> iswaux \<Right
 definition isw_join :: "args \<Rightarrow> event_data table \<Rightarrow> iswaux \<Rightarrow> iswaux" where
   "isw_join args X aux = (case aux of (t, pend, win, c, s) \<Rightarrow>
      (if (if args_pos args then \<not> Set.is_empty X else Set.is_empty X) then aux
-      else (t, empty_queue, empty_queue, Mapping.empty, wclear s)))"
+      else (t, empty_queue, empty_queue, TNil, wclear s)))"
 
 definition isw_add_new_table :: "args \<Rightarrow> event_data table \<Rightarrow> iswaux \<Rightarrow> iswaux" where
   "isw_add_new_table args X aux = (case aux of (t, pend, win, cc) \<Rightarrow>
@@ -444,14 +461,17 @@ definition iuw_abs :: "iuwaux \<Rightarrow> uwaux" where
 
 definition iuw_emb :: "uwaux \<Rightarrow> iuwaux" where
   "iuw_emb aux = (case aux of (nts, win, rest, len, bend, cc, dn) \<Rightarrow>
-     (nts, win, rest, len, bend, (fst cc, wtab (snd cc)), map itab dn))"
+     (nts, win, rest, len, bend, (TNil, wtab (snd cc)), map itab dn))"
 
 lemma iuw_abs_tuple[simp]:
   "iuw_abs (nts, win, rest, len, bend, cc, dn) = (nts, win, rest, len, bend, icnt_abs cc, map iset dn)"
   by (simp add: iuw_abs_def)
 
-lemma iuw_abs_emb[simp]: "iuw_abs (iuw_emb a) = a"
-  by (simp add: iuw_abs_def iuw_emb_def icnt_abs_def comp_def split: prod.splits)
+definition uw_new :: "uwaux \<Rightarrow> bool" where
+  "uw_new aux = (case aux of (nts, win, rest, len, bend, (c, s), dn) \<Rightarrow> Mapping.is_empty c)"
+
+lemma iuw_abs_emb[simp]: "uw_new a \<Longrightarrow> iuw_abs (iuw_emb a) = a"
+  by (cases a) (auto simp: uw_new_def iuw_abs_def iuw_emb_def icnt_abs_def comp_def is_empty_iff_empty)
 
 function iuw_extend :: "args \<Rightarrow> ts \<Rightarrow> uw_entry queue \<Rightarrow> uw_entry queue \<Rightarrow> bool \<Rightarrow> icntset \<Rightarrow>
     uw_entry queue \<times> uw_entry queue \<times> bool \<times> icntset" where
@@ -526,7 +546,7 @@ fun riu :: "iudsaux_x \<Rightarrow> udsaux_x" where
 | "riu (IUDSX_gen g) = UDSX_gen (ims_abs g)"
 
 fun iudsx_emb :: "udsaux_x \<Rightarrow> iudsaux_x" where
-  "iudsx_emb (UDSX_win w) = IUDSX_win (isw_emb w)"
+  "iudsx_emb (UDSX_win w) = (if sw_new w then IUDSX_win (isw_emb w) else IUDSX_u (UDSX_win w))"
 | "iudsx_emb (UDSX_gen g) = IUDSX_gen (ims_emb g)"
 | "iudsx_emb d = IUDSX_u d"
 
@@ -564,7 +584,7 @@ fun riud :: "iuduaux_x \<Rightarrow> uduaux_x" where
 | "riud (IUDUX_win w) = UDUX_win (iuw_abs w)"
 
 fun iudux_emb :: "uduaux_x \<Rightarrow> iuduaux_x" where
-  "iudux_emb (UDUX_win w) = IUDUX_win (iuw_emb w)"
+  "iudux_emb (UDUX_win w) = (if uw_new w then IUDUX_win (iuw_emb w) else IUDUX_u (UDUX_win w))"
 | "iudux_emb d = IUDUX_u d"
 
 lemma riud_iudux_emb[simp]: "riud (iudux_emb d) = d"

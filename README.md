@@ -732,6 +732,14 @@ the tables change fast, the time is that of computing the aggregation at every t
 largest loss measured is a count of four groups over an AND NOT of two windows of 5000 tuples
 that removes few of them, which executes 1.25 times the instructions.
 
+A window whose left operand is closed, such as a ONCE or an EVENTUALLY, counts how often each of its
+tuples occurs in it, and changes a count whenever a tuple enters or leaves. The counts are in a hash
+trie (`Monitor_Exec/Tuple_Trie`): each level looks at two bits of the tuple's hash code, a machine
+word, where a search tree compares tuples, and one descent finds a tuple and inserts, changes or
+deletes it. The trie is a plain immutable datatype. Its correctness (`tupdate`) holds for any hash
+function and any trie, so it needs no invariant. The sizes of a multi-way join's operands are counted
+with machine words, too (`rbt_room_code`).
+
 An aggregation directly over a ONCE or EVENTUALLY is computed together with the window
 (`Monitor_Exec/Since_Agg`, `Until_Agg`). This is faster where the window changes fast, but a join
 then reads the result as a whole. A large window that changes slowly is better named by a LET:

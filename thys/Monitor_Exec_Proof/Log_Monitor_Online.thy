@@ -503,7 +503,7 @@ proof -
     using wf unfolding wf_vstate_def by blast
   note cf = vinit_Inr_state(1)[OF init]
   let ?K = "keep_spec filt \<phi> S" and ?k = "vkeep cf"
-  have K: "sk ?k = ?K"
+  have K: "Log_Byte_Parser.sk ?k = ?K"
     by (simp add: cf sk_vkeep)
   have lk: "vc_lookup cf = lsig_lookup (vc_lsig cf)"
     by (simp add: cf)
@@ -624,7 +624,7 @@ proof -
   note cf = vinit_Inr_state(1)[OF init]
   let ?K = "keep_spec filt \<phi> S" and ?k = "vkeep cf"
   let ?xs = "efinish ?k (b, l, Some ps, sp)"
-  have K: "sk ?k = ?K"
+  have K: "Log_Byte_Parser.sk ?k = ?K"
     by (simp add: cf sk_vkeep)
   have lk: "vc_lookup cf = lsig_lookup (vc_lsig cf)"
     by (simp add: cf)

@@ -711,7 +711,7 @@ lemma vinit_Inr:
     "wf_formula \<phi>" "eminit_verimon ix mw rw (lsig_tsig S) \<phi> = Inr ust" "efail_nodes (eabs (emstate_m ust)) = 0"
   using assms by (auto simp: vinit_def Let_def split: if_splits sum.splits)
 
-lemma sk_vkeep: "sk (vkeep (VConf (vskip_fun (vskip filt \<phi> S)) S' L pf b)) = keep_spec filt \<phi> S"
+lemma sk_vkeep: "Log_Byte_Parser.sk (vkeep (VConf (vskip_fun (vskip filt \<phi> S)) S' L pf b)) = keep_spec filt \<phi> S"
   by (auto simp: fun_eq_iff sk_def vkeep_def vskip_fun vskip_def Let_def keep_spec_def string8_of_bytes_def
       Abs_bytes_inverse)
 
