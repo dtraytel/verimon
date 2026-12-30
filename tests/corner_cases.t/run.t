@@ -101,3 +101,8 @@ The rest of the body is bound with EXISTS or left out with _; a definition may h
   @1 (time point 0): (2,1)
   $ run 'LET z() = P(1,2) IN z()' '@1 P(1,2)\n@2 P(2,2)\n'
   @1 (time point 0): true
+
+A NaN is printed without its sign, which depends on how it was computed.
+  $ run 'r <- SUM x R(x)' '@1 R(inf) R(-inf)\n@2 R(nan)\n'
+  @1 (time point 0): (nan)
+  @2 (time point 1): (nan)

@@ -58,7 +58,8 @@ let run cfg cf st fin n lsig =
   let verbose = V.c_verbose cfg and stop_first = V.c_stop_first cfg in
   let ignore_errors = V.c_ignore_errors cfg in
   let logfile = string_of_chars (V.c_log cfg) in
-  let ff f = Printf.sprintf "%g" f in
+  (* The theorems have a single NaN, whose text must not depend on its sign bit. *)
+  let ff f = if Float.is_nan f then "nan" else Printf.sprintf "%g" f in
   let ln = Verimon_io.init_lines logfile in
   let position off = Verimon_io.position ln off in
   let cur_tp = ref 0 in
