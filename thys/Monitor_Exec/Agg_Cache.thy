@@ -991,9 +991,6 @@ definition uc_res :: "uconstr option \<Rightarrow> eaggp \<Rightarrow> nat \<Rig
 
 text \<open>The grouped representation is read directly, without the projection.\<close>
 
-definition nis_empty :: "'a nmap \<Rightarrow> bool" where
-  "nis_empty M = Mapping.is_empty M"
-
 lemma ugmr_map_values: "ugmr q p f (Mapping.map_values (\<lambda>_ v. g v) m) = ugmr q p (\<lambda>v. f (g v)) m"
   unfolding ugmr_def gmr_def keys_map_values lookup_map_values
   by (rule arg_cong[where f = "Set.filter q"], rule image_cong) (auto split: option.splits)
@@ -1010,18 +1007,18 @@ definition ugres_ns :: "uconstr option \<Rightarrow> bool \<Rightarrow> ty Formu
   "ugres_ns q g0 \<omega> p M = ugres (uqok q) g0 \<omega> p (GSum (nsumm M))"
 
 lemma ugres_nc_code[code]: "ugres_nc q g0 \<omega> p M =
-    (if g0 \<and> nis_empty M then Set.filter (uqok q) {[eval_agg_op \<omega> {}]}
+    (if g0 \<and> Mapping.is_empty M then Set.filter (uqok q) {[eval_agg_op \<omega> {}]}
      else ugmr (uqok q) p (\<lambda>v. EInt (integer_of_int (fst v))) M)"
-  by (simp add: nis_empty_def ugres_nc_def ugres_code nsumm_def ugmr_map_values)
+  by (simp add: ugres_nc_def ugres_code nsumm_def ugmr_map_values)
 
 lemma ugres_ns_code[code]: "ugres_ns q g0 \<omega> p M =
-    (if g0 \<and> nis_empty M then Set.filter (uqok q) {[eval_agg_op \<omega> {}]}
+    (if g0 \<and> Mapping.is_empty M then Set.filter (uqok q) {[eval_agg_op \<omega> {}]}
      else (case fst \<omega> of
        Formula.Agg_Sum \<Rightarrow> ugmr (uqok q) p (\<lambda>v. EInt (snd (fst v))) M
      | Formula.Agg_Avg \<Rightarrow> ugmr (uqok q) p
          (\<lambda>v. EFloat (double_of_event_data (EInt (snd (fst v))) / double_of_int (fst (fst v)))) M
      | _ \<Rightarrow> {}))"
-  by (simp add: nis_empty_def ugres_ns_def ugres_code nsumm_def ugmr_map_values split: Formula.agg_type.splits)
+  by (simp add: ugres_ns_def ugres_code nsumm_def ugmr_map_values split: Formula.agg_type.splits)
 
 lemma uc_res_code[code]: "uc_res q p w x = (case p of (g0, \<omega>, f, k, pos) \<Rightarrow> (case uc_rep x of
      UFlat c ax \<Rightarrow> (case ax of
@@ -1030,12 +1027,12 @@ lemma uc_res_code[code]: "uc_res q p w x = (case p of (g0, \<omega>, f, k, pos) 
        then (if g0 \<and> gempty a then ufilt q {[eval_agg_op \<omega> {}]} else uc_set x)
        else ugres (uqok q) g0 \<omega> pos a)
    | UNCnt M \<Rightarrow> if uc_key x = (q, p) \<and> cachedp p
-       then (if g0 \<and> nis_empty M then ufilt q {[eval_agg_op \<omega> {}]} else uc_set x)
+       then (if g0 \<and> Mapping.is_empty M then ufilt q {[eval_agg_op \<omega> {}]} else uc_set x)
        else ugres_nc q g0 \<omega> pos M
    | UNSum M \<Rightarrow> if uc_key x = (q, p) \<and> cachedp p
-       then (if g0 \<and> nis_empty M then ufilt q {[eval_agg_op \<omega> {}]} else uc_set x)
+       then (if g0 \<and> Mapping.is_empty M then ufilt q {[eval_agg_op \<omega> {}]} else uc_set x)
        else ugres_ns q g0 \<omega> pos M))"
-  by (auto simp: uc_res_def uc_ax_rep uc_cnt_rep ugres_nc_def ugres_ns_def nis_empty_def
+  by (auto simp: uc_res_def uc_ax_rep uc_cnt_rep ugres_nc_def ugres_ns_def
       split: ucrep.splits prod.splits option.splits)
 
 text \<open>@{const nflat} is a lookup function, not a tree, so the code reads counts through the

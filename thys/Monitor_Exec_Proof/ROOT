@@ -20,6 +20,7 @@ session Monitor_Exec_Proof = Monitor_Impl_Proof +
     Release_Window_Simulation
     Trigger_Window_Simulation
     And_Release_Window_Simulation
+    Set_Eval
     Exec_Eval_Simulation
     Indexed_Views_Simulation
     Indexed_Windows_Simulation

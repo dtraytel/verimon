@@ -1,6 +1,6 @@
 (*<*)
 theory And_Release_Window_Simulation
-  imports "Monitor_Exec.Exec_Eval" Trigger_Window_Simulation
+  imports Set_Eval Trigger_Window_Simulation
 begin
 (*>*)
 

@@ -29,6 +29,45 @@ lemma ares_code[code]: "ares (g0, \<omega>, f, k, pos) m = (if g0 \<and> Mapping
     else ugmr_q None pos (aval (fst \<omega>)) m)"
   by (simp only: ares_eq ugmr_eq)
 
+subsection \<open>Values of groups of floats\<close>
+
+text \<open>The entries of the tree of values are the sorted values with their numbers of occurrences.\<close>
+
+lemma csorted_vpairs: "csorted_list_of_set (vpairs (RBT_Mapping t)) = map (\<lambda>(v, c). (v, enat c)) (RBT_Mapping2.entries t)"
+proof -
+  let ?c = "comparator_event_data" and ?es = "RBT_Mapping2.entries t"
+  let ?p = "comparator_prod ?c (\<lambda>x y :: enat. if x = y then order.Eq else if x < y then order.Lt else order.Gt)" and ?xs = "map (\<lambda>(v, c). (v, enat c)) ?es"
+  have c: "ID CCOMPARE(event_data) = Some ?c" by (simp add: ID_def ccompare_event_data_def)
+  have p: "ID CCOMPARE(event_data \<times> enat) = Some ?p"
+    by (simp add: ID_def ccompare_prod_def ccompare_event_data_def ccompare_enat_def)
+  note lin = ID_ccompare[OF p]
+  have lt: "lt_of_comp ?p (x, n) (y, k)" if "lt_of_comp ?c x y" for x y n k
+    using that by (cases "?c x y") (simp_all add: lt_of_comp_def comparator_prod_def comp_lex_unfolds)
+  have "sorted_wrt (le_of_comp ?c) (map fst ?es)" and d: "distinct (map fst ?es)"
+    using mapping_rbt.impl_of[of t] linorder.rbt_sorted_entries[OF ID_ccompare[OF c]]
+      linorder.distinct_entries[OF ID_ccompare[OF c]]
+    by (auto simp: RBT_Mapping2.entries.rep_eq c dest: ord.is_rbt_rbt_sorted)
+  then have "sorted_wrt (lt_of_comp ?c) (map fst ?es)"
+    using linorder.strict_sorted_iff[OF ID_ccompare[OF c]] by blast
+  then have "sorted_wrt (lt_of_comp ?p) ?xs"
+    by (auto simp: sorted_wrt_map intro: lt elim!: sorted_wrt_mono_rel[rotated])
+  then have s: "sorted_wrt (le_of_comp ?p) ?xs" "distinct ?xs"
+    using linorder.strict_sorted_iff[OF lin] by blast+
+  have k: "(v, k) \<in> set ?es \<longleftrightarrow> Mapping.lookup (RBT_Mapping t) v = Some k" for v k
+    unfolding lookup_Mapping_code(1) using map_of_eq_Some_iff[OF d, of v k] by (simp add: c)
+  have "vpairs (RBT_Mapping t) = set ?xs"
+  proof (rule set_eqI)
+    fix x
+    show "x \<in> vpairs (RBT_Mapping t) \<longleftrightarrow> x \<in> set ?xs"
+      by (cases x) (auto simp: vpairs_def Mapping.keys_dom_lookup k image_iff simp del: RBT_Mapping_def split: prod.split; force)
+  qed
+  then show ?thesis using csorted_list_of_set_set[OF p s] by (simp add: csorted_list_of_set_def p del: RBT_Mapping_def)
+qed
+
+lemma vlist_code[code]:
+  "vlist (RBT_Mapping t) = concat (map (\<lambda>(v, c). replicate c v) (RBT_Mapping2.entries t))"
+  by (auto simp: vlist_def flatten_multiset_def csorted_vpairs simp del: RBT_Mapping_def intro!: arg_cong[of _ _ concat])
+
 subsection \<open>Steps in one descent\<close>
 
 text \<open>A step finds its group once; only the last tuple of a group takes a second descent, which deletes the
@@ -136,8 +175,7 @@ lemmas uagg_gen_code[code] = uagg.simps[folded uagg_gen_def]
 definition uagg_sum :: "eaggp \<Rightarrow> utable \<Rightarrow> utable" where
   "uagg_sum = uagg"
 
-lemma uagg_sum_code[code]: "uagg_sum p T = (if arep p then (case astate p T of
-    (n, m) \<Rightarrow> if n = 0 then ares p m else uagg_gen p T) else uagg_gen p T)"
+lemma uagg_sum_code[code]: "uagg_sum p T = (case astate p T of (n, m) \<Rightarrow> if n = 0 then ares p m else uagg_gen p T)"
   using ares_uagg[of p T] by (cases "astate p T") (simp add: uagg_gen_def uagg_sum_def)
 
 text \<open>The empty mappings are built once.\<close>

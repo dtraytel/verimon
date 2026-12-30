@@ -263,7 +263,7 @@ A freeze node starts with several copies of the initial state of its body, and a
 the body has copies of its own. The initial state holds one value for the copies of a node
 (`minit0_Frz_code` in `Monitor_Exec/Exec_Compiler`). The compiler `eof` compiles a freeze node's
 body once and puts the result in the fields of all its copies (`eof_MFrz_code` binds it with
-`let`), and the check for uncovered nodes (`efail_nodes` in `Monitor_Exec/Exec_Eval`) visits the
+`let`), and the check for uncovered nodes (`efail_nodes` in `Monitor_Exec/Exec_Formula`) visits the
 compiled body once. The compiler's correctness proof covers this: it is about initial states,
 where the copies equal the body's state. The safety
 check of a multiway conjunction checks each conjunct once (`safe_formula_Ands_code` in
@@ -476,9 +476,9 @@ monitoring algorithm, the proofs below and the syntax are new.
 | `Monitor_Algorithm/Monitor` | `MLetRec`: the tables of `p` at a time point are computed from the empty table by evaluating the body on the tuples found so far, until nothing is added (`letrec_iter`, `letrec_meval0`); each round starts from the state the body had before, and an iteration that does not stop has no result (`letrec_iter` is a partial function in the option monad). For a linear body, each round evaluates it on the tuples added by the previous one only (`letrec_iter_lin`, `letrec_fix`) |
 | `Monitor_Algorithm_Proof/Progress` | The tables of `p` are known up to the first time point at which the body's is not, given `p` up to that time point (`letrec_progress`); bounds, monotonicity, eventual progress and independence of the trace's unread part |
 | `Monitor_Algorithm_Proof/Monitor_Correctness` | The invariant of `MLetRec` (rule `LetRec` of `wf_mformula`): the body's state is valid for every relation below the fixpoint (`letrec_below`). The loop (`letrec_meval0_correct`) terminates because the tuples found so far lie in the finite fixpoint; for a linear body, the tables found from the added tuples only cover what the whole table gives; the case of `meval_correct`. The loop is proved once for any step that answers the body's function on the subsets of the fixpoint (`letrec_fix_eq`), and a step of `MLetRec` also for another evaluator of the body that gives the same tables on the loop's calls (`letrec_meval1_correct_rel`) |
-| `Monitor_Exec/Exec_Eval`, `Exec_Compiler` | The executable monitor runs a `LetRec` by the algorithm's loop (`letrec_meval1`) with its own evaluator on the body and the rest (node `ELetRec`); a body or rest with an operator that it does not cover is run by the algorithm itself (node `EKernel`), converting only its tables |
-| `Monitor_Exec/Indexed_Eval` | The executable evaluator over indexed tables (`ieval`) runs a `LetRec`'s body itself: the first call on the indexed database, the rounds through the algorithm's `letrec_meval0` on a wrapper (`iwrap`) whose size is that of the body without indices (`isize`). In the body, a join operand that does not read the predicate gets its join's index once, when its table enters the join's buffer (`itune`, `emen`). The rounds of a `LetPast` run in the same way, through `letpast_meval0` |
-| `Monitor_Exec_Proof/Indexed_Eval_Simulation` | Forgetting the indices and views gives `eeval`'s run (`ieval_eeval`, without premises); for `LetRec`, two runs of the loop whose steps agree up to a map of the body's state agree up to that map, also where an iteration does not stop (`letrec_iter_map`, `letrec_meval0_map`) |
+| `Monitor_Exec/Exec_Formula`, `Exec_Compiler` | The executable monitor runs a `LetRec` by the algorithm's loop (`letrec_meval1`) with its own evaluator on the body and the rest (node `ELetRec`). The compiler covers every monitorable formula (`nofail_minit0`, `eminit_verimon_nofail` in `Monitor_Exec_Proof/Exec_Compiler_Total`) |
+| `Monitor_Exec/Indexed_Eval` | The executable evaluator over indexed tables (`ieval`) runs a `LetRec`'s body itself: the first call on the indexed database, the rounds through the algorithm's `letrec_meval0` on a wrapper (`iwrap`) whose size is that of the body without indices (`isize`). In the body, a join operand that does not read the predicate gets its join's index once, when its table enters the join's buffer (`itune`, `emen`). The rounds of a `LetPast` and the replays of a freeze run in the same way, through `letpast_meval0` and `frz_step` |
+| `Monitor_Exec_Proof/Indexed_Eval_Simulation` | Forgetting the indices and views gives the run of `eeval` (`Monitor_Exec_Proof/Set_Eval`), the same evaluator over sets, which is part of the proofs only (`ieval_eeval`, without premises); for `LetRec`, two runs of the loop whose steps agree up to a map of the body's state agree up to that map, also where an iteration does not stop (`letrec_iter_map`, `letrec_meval0_map`) |
 | `Monitor_Exec_Proof/Exec_Eval_Simulation` | The case of `ELetRec` (rule `EsLetRec` of the simulation): the executable body gives the algorithm's tables on each of the loop's calls (`kgood_MLetRec` in `Good_Kernel_Calls`), so the step simulates the algorithm's |
 | `Monitor_Exec/Closure_Linearization` | `sq_opt`, applied first in `eprep` (not with `-no_rw`): a body `c OR (EXISTS z. p(x, z) AND p(z, y))` (either order of the disjuncts and of the atoms, binary or multiway conjunction), where `c` refers to `p` at earlier time points only, becomes `LET __base(x, y) = c IN __base(x, y) OR (EXISTS z. p(x, z) AND __base(z, y))`, which is linear; applied only if the result is monitorable |
 | `Monitor_Exec_Proof/Closure_Linearization_Correctness` | The least relation closed under `c` and composition with itself is the least one closed under `c` and composition with `c` (`lfp_square_linear`); hence the two definitions agree at every time point (`letrec_sat_sq_lin`), and `sq_opt` keeps the free variables, satisfaction, progress, typing and monitorability (`sat_sq_opt`, `progress_sq_opt`, `wty_sq_opt`, `mmonitorable_sq_opt`); its result is linear (`letrec_linear_sq_lin`) |
@@ -549,12 +549,11 @@ check (`letrec_linear_union`) is that a linear body evaluated on a union of tabl
 at most the union of its results on each.
 
 The loop is the algorithm's (`letrec_meval0`), and the executable monitor runs it with its own
-evaluator on the body and on the formula after `IN` (node `ELetRec` in `Monitor_Exec/Exec_Eval`),
+evaluator on the body and on the formula after `IN` (node `ELetRec` in `Monitor_Exec/Exec_Formula`),
 over indexed tables (`ieval` in `Monitor_Exec/Indexed_Eval`): a window in the body keeps its index
 across the rounds and the time points, and a join operand of the body that does not refer to `p`
 gets the index its join probes once per time point, so that each round probes it with the new
-tuples only (`-index none` switches this off). Only a body or formula after `IN` with an operator
-that the evaluator does not cover is left to the algorithm. The transitive
+tuples only (`-index none` switches this off). The transitive
 closure of a chain of edges at one time point takes 0.02 s for 100 edges (about 5 000
 pairs), 0.08 s for 200 and 0.36 s for 400; before the semi-naive iteration, 200 edges took 7
 seconds. The closure by squaring now takes the time of the linear one (0.02 s for 100 edges,
@@ -656,8 +655,9 @@ An aggregation over the window is kept in the same way (`Monitor_Exec/Agg_Summar
 table is its result, and in place of an index there is a summary of each group, from which the
 group's value is read. The summary is the number of tuples, for SUM and AVG also the sum, and for
 MIN, MAX and MED the sorted list of the values. A tuple that enters or leaves changes the summary of
-its group and at most one tuple of the result. Aggregations of floats other than CNT are not kept,
-as a sum of floats depends on the order of the additions.
+its group and at most one tuple of the result. A sum of floats depends on the order of the additions,
+so it is not updated: the summary of a group of floats has its values, in ascending order, and how
+often each occurs, and the group's value is computed anew from them when the group changes.
 
 What a window keeps is decided by the operators above it, when the monitor starts and every 64 time
 points (`reqs`, `itune`). A join asks its operands for the columns it probes them by, and the

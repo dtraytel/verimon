@@ -88,18 +88,6 @@ definition emonitor :: "emstate \<Rightarrow> Formula.prefix \<Rightarrow> (nat 
 definition eindex :: "ipolicy \<Rightarrow> emstate \<Rightarrow> emstate" where
   "eindex ix st = st\<lparr>emstate_ix := ix, emstate_m := etune ix (emstate_m st)\<rparr>"
 
-definition emsim_state :: "nat \<Rightarrow> cols \<Rightarrow> cols \<Rightarrow> ts \<Rightarrow> (mmasaux, muaux_dq, event_data mmtaux) mstate \<Rightarrow>
-    emstate \<Rightarrow> bool" where
-  "emsim_state n ks cs tw st dst \<longleftrightarrow>
-     emstate_i dst = mstate_i st \<and> emstate_j dst = mstate_j st \<and>
-     Rep_mbuf_t (emstate_t dst) = mstate_t st \<and> mstate_n st = n \<and> emstate_n dst = n \<and>
-     emstate_cs dst = cs \<and> esim n ks cs tw (eabs (emstate_m dst)) (mstate_m st)"
-
-context verimon_spec
-begin
-
-end
-
 (*<*)
 end
 (*>*)

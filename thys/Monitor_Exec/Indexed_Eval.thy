@@ -1,6 +1,6 @@
 (*<*)
 theory Indexed_Eval
-  imports Exec_Eval Indexed_Windows Indexed_Views
+  imports Exec_Formula Indexed_Windows Indexed_Views
 begin
 (*>*)
 
@@ -8,10 +8,9 @@ begin
 
 section \<open>Evaluation over indexed tables\<close>
 
-text \<open>@{const eeval} over indexed tables and views of them: a join probes an operand's index
+text \<open>The evaluator works on indexed tables and views of them: a join probes an operand's index
   (@{const vjoin}), the operators that compute a table from another one keep its clusterings, and a
-  union or an anti-join is built only if its consumer reads it as a whole.  Forgetting the
-  clusterings and the views (@{text eabs}) yields the runs of @{const eeval}.\<close>
+  union or an anti-join is built only if its consumer reads it as a whole.\<close>
 
 subsection \<open>Indexed formulas\<close>
 
@@ -29,83 +28,19 @@ type_synonym iebuf2 = "((use \<times> bool) \<times> ireq list \<times> ireq lis
 type_synonym iebufn = "((use \<times> bool) \<times> ireq list list) \<times> ibufn"
 type_synonym ieformula =
   "(iebuf2, iebufn, event_data table mbuf_t \<times> event_data table option mbuf_t, ireq list \<times> iudsaux_x,
-    ireq list \<times> iuduaux_x, view mbuf_t, view option, eformula) geformula"
+    ireq list \<times> iuduaux_x, view mbuf_t, view option) geformula"
 
-lift_definition mbuf_t_map :: "('a \<Rightarrow> 'b) \<Rightarrow> 'a mbuf_t \<Rightarrow> 'b mbuf_t" is map .
+text \<open>The body of a freeze and that of a recursive definition are evaluated over indexed tables like the formula after @{text IN}, each replay or round from the same
+  state: a recursive definition's windows keep their indices across the rounds and the time points.\<close>
 
-lemma Rep_mbuf_t_map[simp]: "Rep_mbuf_t (mbuf_t_map f b) = map f (Rep_mbuf_t b)"
-  by transfer simp
-
-lemma mbuf_t_map_comp[simp]: "mbuf_t_map f (mbuf_t_map g b) = mbuf_t_map (f \<circ> g) b"
-  by transfer simp
-
-lemma mbuf_t_map_id[simp]: "mbuf_t_map (\<lambda>x. x) b = b" "mbuf_t_map id b = b"
-  by (transfer, simp)+
-
-definition ib2 :: "ibuf2 \<Rightarrow> uebuf2" where
-  "ib2 = map_prod (mbuf_t_map vset) (mbuf_t_map vset)"
-
-definition eb2 :: "uebuf2 \<Rightarrow> ibuf2" where
-  "eb2 = map_prod (mbuf_t_map (\<lambda>X. vtab X)) (mbuf_t_map (\<lambda>X. vtab X))"
-
-lemma ib2_eb2[simp]: "ib2 (eb2 b) = b"
-  by (cases b) (simp add: ib2_def eb2_def comp_def)
-
-definition ibn :: "ibufn \<Rightarrow> uebufn" where
-  "ibn = map (mbuf_t_map vset)"
-
-definition ebn :: "uebufn \<Rightarrow> ibufn" where
-  "ebn = map (mbuf_t_map (\<lambda>X. vtab X))"
-
-lemma ibn_ebn[simp]: "ibn (ebn b) = b"
-  by (simp add: ibn_def ebn_def comp_def map_idI)
-
-text \<open>The freeze is run by @{const eeval}, kept plain (@{text EPlain}).  A recursive definition's body
-  is evaluated over indexed tables like the formula after @{text IN}, each round from the same
-  state: its windows keep their indices across the rounds and the time points.\<close>
-
-fun eabs :: "ieformula \<Rightarrow> eformula" where
-  "eabs EFail = EFail"
-| "eabs (ERel rel) = ERel rel"
-| "eabs (EPredS e1 a1) = EPredS e1 a1"
-| "eabs (EPredM e2 a2 tms cs) = EPredM e2 a2 tms cs"
-| "eabs (EAndRel \<phi> conf) = EAndRel (eabs \<phi>) conf"
-| "eabs (ENeg \<phi>) = ENeg (eabs \<phi>)"
-| "eabs (EExists \<phi> b) = EExists (eabs \<phi>) b"
-| "eabs (EAgg g0 \<omega> f k n \<phi>) = EAgg g0 \<omega> f k n (eabs \<phi>)"
-| "eabs (EOr \<phi> \<psi> buf) = EOr (eabs \<phi>) (eabs \<psi>) (ib2 (snd buf))"
-| "eabs (EAnd pl \<phi> pos \<psi> buf) = EAnd pl (eabs \<phi>) pos (eabs \<psi>) (ib2 (snd buf))"
-| "eabs (EPrev I1 \<phi> fst1 pbuf nts1) = EPrev I1 (eabs \<phi>) fst1 (mbuf_t_map vset pbuf) nts1"
-| "eabs (ENext I2 \<phi> fst2 nts2) = ENext I2 (eabs \<phi>) fst2 nts2"
-| "eabs (EAnds ps ns Ld dbuf) = EAnds ps ns (map eabs Ld) (ibn (snd dbuf))"
-| "eabs (ESince dags1 \<phi> \<psi> sbuf aux1) = ESince dags1 (eabs \<phi>) (eabs \<psi>) sbuf (riu (snd aux1))"
-| "eabs (EUntil dags2 msk2 \<phi> \<psi> ubuf nts3 t3 aux3) = EUntil dags2 msk2 (eabs \<phi>) (eabs \<psi>) ubuf nts3 t3 (riud (snd aux3))"
-| "eabs (EAndAssign p4 trm \<phi>) = EAndAssign p4 trm (eabs \<phi>)"
-| "eabs (ETP mt5 i5) = ETP mt5 i5"
-| "eabs (ETS mt6) = ETS mt6"
-| "eabs (ELet p7 m7 \<phi> \<psi>) = ELet p7 m7 (eabs \<phi>) (eabs \<psi>)"
-| "eabs (EFrz p13 m13 \<phi> \<psi> a13 b13 c13 d13 \<chi>1 e13 f13 g13 h13 i13 j13 k13 l13 \<chi>2 n13 o13 \<chi>3 \<chi>4) = EFrz p13 m13 (eabs \<phi>) (eabs \<psi>) a13 b13 c13 d13 (eabs \<chi>1) e13 f13 g13 h13 i13 j13 k13 l13 (eabs \<chi>2) n13 o13 (eabs \<chi>3) (eabs \<chi>4)"
-| "eabs (ELetPast p14 m14 \<phi> \<psi> i14 buf14) = ELetPast p14 m14 (eabs \<phi>) (eabs \<psi>) i14 (map_option vset buf14)"
-| "eabs (ETrigger dags8 pls8 \<phi> \<psi> tbuf8 nts8 aux8) = ETrigger dags8 pls8 (eabs \<phi>) (eabs \<psi>) tbuf8 nts8 aux8"
-| "eabs (ERelease dags9 msk9 \<phi> \<psi> rbuf nts9 t9 aux9) = ERelease dags9 msk9 (eabs \<phi>) (eabs \<psi>) rbuf nts9 t9 aux9"
-| "eabs (EAndTrigger pl10 \<alpha> abuf dags10 \<phi> \<psi> tbuf10 nts10 aux10) = EAndTrigger pl10 (eabs \<alpha>) abuf dags10 (eabs \<phi>) (eabs \<psi>) tbuf10 nts10 aux10"
-| "eabs (EMatchP m11 I11 mr11 mrs11 pls11 Ld11 nbuf11 nts11 aux11) = EMatchP m11 I11 mr11 mrs11 pls11 (map eabs Ld11) nbuf11 nts11 aux11"
-| "eabs (EMatchF m12 I12 mr12 mrs12 pls12 Ld12 nbuf12 nts12 t12 aux12) = EMatchF m12 I12 mr12 mrs12 pls12 (map eabs Ld12) nbuf12 nts12 t12 aux12"
-| "eabs (EPlain x) = x"
-| "eabs (EKernel n15 ks15 cs15 \<chi>15) = EKernel n15 ks15 cs15 \<chi>15"
-| "eabs (ELetRec p16 m16 l16 \<phi> \<psi> i16 b16) = ELetRec p16 m16 l16 (eabs \<phi>) (eabs \<psi>) i16 b16"
-| "eabs (EAndRelease pl17 \<alpha> abuf dags17 \<phi> \<psi> rbuf17 nts17 t17 aux17) = EAndRelease pl17 (eabs \<alpha>) abuf dags17 (eabs \<phi>) (eabs \<psi>) rbuf17 nts17 t17 aux17"
-
-text \<open>The rounds of a recursive definition compare a body's size before and after an evaluation
-  (@{const letrec_meval0}).  For a body with indices the size is that of the formula without them
-  (@{text "size (eabs \<phi>)"}), so that the comparison is the one @{const eeval} makes; the rounds
-  run on a wrapper whose size is this one.\<close>
+text \<open>The loops of freezes and recursive definitions compare a body's size before and after an
+  evaluation (@{const letrec_meval0}); they run on a wrapper with this size.\<close>
 
 fun isize :: "ieformula \<Rightarrow> nat" where
-  "isize EFail = Suc 0"
-| "isize (ERel rel) = Suc 0"
-| "isize (EPredS e1 a1) = Suc 0"
-| "isize (EPredM e2 a2 tms cs) = Suc 0"
+  "isize EFail = 0"
+| "isize (ERel rel) = 0"
+| "isize (EPredS e1 a1) = 0"
+| "isize (EPredM e2 a2 tms cs) = 0"
 | "isize (EAndRel \<phi> conf) = isize \<phi> + Suc 0"
 | "isize (ENeg \<phi>) = isize \<phi> + Suc 0"
 | "isize (EExists \<phi> b) = isize \<phi> + Suc 0"
@@ -118,8 +53,8 @@ fun isize :: "ieformula \<Rightarrow> nat" where
 | "isize (ESince dags1 \<phi> \<psi> sbuf aux1) = isize \<phi> + isize \<psi> + Suc 0"
 | "isize (EUntil dags2 msk2 \<phi> \<psi> ubuf nts3 t3 aux3) = isize \<phi> + isize \<psi> + Suc 0"
 | "isize (EAndAssign p4 trm \<phi>) = isize \<phi> + Suc 0"
-| "isize (ETP mt5 i5) = Suc 0"
-| "isize (ETS mt6) = Suc 0"
+| "isize (ETP mt5 i5) = 0"
+| "isize (ETS mt6) = 0"
 | "isize (ELet p7 m7 \<phi> \<psi>) = isize \<phi> + isize \<psi> + Suc 0"
 | "isize (EFrz p13 m13 \<phi> \<psi> a13 b13 c13 d13 \<chi>1 e13 f13 g13 h13 i13 j13 k13 l13 \<chi>2 n13 o13 \<chi>3 \<chi>4) =
      isize \<phi> + isize \<psi> + isize \<chi>1 + isize \<chi>2 + isize \<chi>3 + isize \<chi>4 + Suc 0"
@@ -129,16 +64,11 @@ fun isize :: "ieformula \<Rightarrow> nat" where
 | "isize (EAndTrigger pl10 \<alpha> abuf dags10 \<phi> \<psi> tbuf10 nts10 aux10) = isize \<alpha> + isize \<phi> + isize \<psi> + Suc 0"
 | "isize (EMatchP m11 I11 mr11 mrs11 pls11 Ld11 nbuf11 nts11 aux11) = sum_list (map (\<lambda>x. Suc (isize x)) Ld11) + Suc 0"
 | "isize (EMatchF m12 I12 mr12 mrs12 pls12 Ld12 nbuf12 nts12 t12 aux12) = sum_list (map (\<lambda>x. Suc (isize x)) Ld12) + Suc 0"
-| "isize (EPlain x) = size x"
-| "isize (EKernel n15 ks15 cs15 \<chi>15) = Suc 0"
 | "isize (ELetRec p16 m16 l16 \<phi> \<psi> i16 b16) = isize \<phi> + isize \<psi> + Suc 0"
 | "isize (EAndRelease pl17 \<alpha> abuf dags17 \<phi> \<psi> rbuf17 nts17 t17 aux17) = isize \<alpha> + isize \<phi> + isize \<psi> + Suc 0"
 
 lemma size_list_sum_list: "size_list f xs = sum_list (map (\<lambda>x. Suc (f x)) xs)"
   by (induct xs) simp_all
-
-lemma isize_eabs: "isize \<phi> = size (eabs \<phi>)"
-  by (induct \<phi> rule: isize.induct) (simp_all add: size_list_sum_list cong: map_cong)
 
 lemma isize_mem: "x \<in> set Ld \<Longrightarrow> isize x < Suc (sum_list (map (\<lambda>x. Suc (isize x)) Ld))"
   by (induct Ld) auto
@@ -154,6 +84,15 @@ definition size_iwrap :: "iwrap \<Rightarrow> nat" where
 instance ..
 
 end
+
+text \<open>Initially, the buffers are empty, nothing is asked, and every union and every join builds its
+  result.\<close>
+
+definition ibuf2_init :: iebuf2 where
+  "ibuf2_init = ((((None, [0, 1]), True), [], []), (mbuf_t_empty, mbuf_t_empty))"
+
+definition ibufn_init :: "nat \<Rightarrow> iebufn" where
+  "ibufn_init n = ((((None, [0..<n]), True), []), map (\<lambda>_. mbuf_t_empty) [0..<n])"
 
 subsection \<open>Index requests\<close>
 
@@ -293,18 +232,14 @@ fun part_req :: "bool \<Rightarrow> use \<Rightarrow> req \<Rightarrow> req" whe
 
 text \<open>What an aggregation asks of the table below it.  If all look-ups in the result are by group columns
   (@{text looks_agg}), the table need not be built.  A table that can keep the aggregation keeps its
-  result.  For the aggregations whose values no summary represents (@{const arep}), it has the
-  clusterings by the group columns instead, unless the consumers want the result as a whole.  Then it has
-  none, so that the aggregation is computed once for all of them (@{const vagg}).\<close>
+  result.\<close>
 
 definition looks_agg :: "eaggp \<Rightarrow> ireq list \<Rightarrow> bool" where
   "looks_agg p q \<longleftrightarrow> \<not> fst p \<and>
      list_all (\<lambda>r. case r of IReq (KProj msk) _ \<Rightarrow> gclu p msk | _ \<Rightarrow> False) (concat (map unselect q))"
 
 fun agg_req :: "eaggp \<Rightarrow> req \<Rightarrow> req" where
-  "agg_req p (r, q) = (let r = (if looks_agg p q then r else join_read Build r) in
-     (r, if arep p then [IReq (KAgg p) (Some q)]
-       else if r = Look then fold req_ins (gclus p (concat (map unselect q))) [] else []))"
+  "agg_req p (r, q) = (if looks_agg p q then r else join_read Build r, [IReq (KAgg p) (Some q)])"
 
 text \<open>What a join asks of the operand at position @{term i}.\<close>
 
@@ -364,39 +299,6 @@ definition pred_req :: "Formula.name \<times> nat \<Rightarrow> req \<Rightarrow
 definition env_req :: "req_env \<Rightarrow> Formula.name \<times> nat \<Rightarrow> req" where
   "env_req E p = (case map_of E p of None \<Rightarrow> (Look, []) | Some rq \<Rightarrow> rq)"
 
-text \<open>The predicates that a formula run by @{const eeval} reads.  It reads their tables as a whole.
-  The predicates of a formula run by the algorithm (@{const EKernel}, for the few recursive
-  definitions that the compiler does not cover) are left out: there, a view is built at each look-up
-  of its predicate, which costs only time.\<close>
-
-fun epreds :: "eformula \<Rightarrow> (Formula.name \<times> nat) list" where
-  "epreds (EPredS e ar) = [(e, ar)]"
-| "epreds (EPredM e ar tms cs) = [(e, ar)]"
-| "epreds (EAndRel \<phi> conf) = epreds \<phi>"
-| "epreds (ENeg \<phi>) = epreds \<phi>"
-| "epreds (EExists \<phi> b) = epreds \<phi>"
-| "epreds (EAgg g0 \<omega> f k n \<phi>) = epreds \<phi>"
-| "epreds (EOr \<phi> \<psi> buf) = epreds \<phi> @ epreds \<psi>"
-| "epreds (EAnd pl \<phi> pos \<psi> buf) = epreds \<phi> @ epreds \<psi>"
-| "epreds (EPrev I \<phi> first buf nts) = epreds \<phi>"
-| "epreds (ENext I \<phi> first nts) = epreds \<phi>"
-| "epreds (EAnds ps ns Ld buf) = concat (map epreds Ld)"
-| "epreds (ESince dags \<phi> \<psi> buf aux) = epreds \<phi> @ epreds \<psi>"
-| "epreds (EUntil dags msk \<phi> \<psi> buf nts t aux) = epreds \<phi> @ epreds \<psi>"
-| "epreds (EAndAssign p t \<phi>) = epreds \<phi>"
-| "epreds (ELet p m \<phi> \<psi>) = epreds \<phi> @ epreds \<psi>"
-| "epreds (EFrz p m \<phi> \<psi> a b c d \<chi>1 e f g h i j k l \<chi>2 n q \<chi>3 \<chi>4) =
-     concat (map epreds [\<phi>, \<psi>, \<chi>1, \<chi>2, \<chi>3, \<chi>4])"
-| "epreds (ELetPast p m \<phi> \<psi> i buf) = epreds \<phi> @ epreds \<psi>"
-| "epreds (ETrigger dags pl \<phi> \<psi> buf nts aux) = epreds \<phi> @ epreds \<psi>"
-| "epreds (ERelease dags msk \<phi> \<psi> buf nts t aux) = epreds \<phi> @ epreds \<psi>"
-| "epreds (EAndTrigger pl \<alpha> abuf dags \<phi> \<psi> buf nts aux) = epreds \<alpha> @ epreds \<phi> @ epreds \<psi>"
-| "epreds (EMatchP m I mr mrs pls Ld buf nts aux) = concat (map epreds Ld)"
-| "epreds (EMatchF m I mr mrs pls Ld buf nts t aux) = concat (map epreds Ld)"
-| "epreds (ELetRec p m lin \<phi> \<psi> i buf) = epreds \<phi> @ epreds \<psi>"
-| "epreds (EAndRelease pl \<alpha> abuf dags \<phi> \<psi> buf nts t aux) = epreds \<alpha> @ epreds \<phi> @ epreds \<psi>"
-| "epreds _ = []"
-
 text \<open>What a formula whose table is asked for @{term rq} asks of the tables of its predicates.
   For the operands of a node, @{text itune} below must use the same requests.  If the two disagreed,
   the definition of a let would keep the wrong clusterings, which costs time but changes no table.
@@ -435,7 +337,8 @@ function (sequential) reqs :: "req \<Rightarrow> ieformula \<Rightarrow> req_env
      filter (\<lambda>e. fst e \<noteq> (p, m)) (env_merge (reqs (Whole, snd (env_req E (p, m))) \<phi>) E))"
 | "reqs rq (ELetRec p m lin \<phi> \<psi> i buf) =
      filter (\<lambda>e. fst e \<noteq> (p, m)) (env_merge (reqs whole \<phi>) (reqs rq \<psi>))"
-| "reqs rq (EPlain x) = map (\<lambda>p. (p, whole)) (remdups (epreds x))"
+| "reqs rq (EFrz p m \<phi> \<psi> jfrz jpsi0 jphi \<alpha>s \<rho> w pR tq rb d po ng lv \<rho>L sx cS \<rho>S \<rho>E) =
+     env_merge (reqs whole \<phi>) (filter (\<lambda>e. fst e \<noteq> (p, m)) (reqs rq \<psi>))"
 | "reqs rq \<phi> = []"
   by pat_completeness auto
 termination
@@ -453,22 +356,6 @@ termination
 declare imebufn_take.simps[simp del]
 
 type_synonym idatabase = "(Formula.name \<times> nat, view list) mapping"
-
-definition dabs :: "idatabase \<Rightarrow> database" where
-  "dabs db = Mapping.map_values (\<lambda>_. map vset) db"
-
-text \<open>A node that @{const eeval} runs builds a view only when it looks up the predicate.  The new code
-  equations of the look-up replace the old ones, so that these are repeated.\<close>
-
-lemma lookup_Mapping_code'[code]:
-  "Mapping.lookup (Mapping.Mapping m) = m"
-  "Mapping.lookup (RBT_Mapping t) = RBT_Mapping2.lookup t"
-  "Mapping.lookup (Assoc_List_Mapping al) = DAList.lookup al"
-  by (rule Mapping.lookup.abs_eq lookup_Mapping_code)+
-
-lemma dabs_code[code]:
-  "dabs db = Mapping.Mapping (\<lambda>p. map_option (map (\<lambda>V. vset V)) (Mapping.lookup db p))"
-  by (rule mapping_eqI) (simp add: dabs_def Mapping.lookup_map_values Mapping.lookup.abs_eq)
 
 definition demb :: "database \<Rightarrow> idatabase" where
   "demb db = Mapping.map_values (\<lambda>_. map (\<lambda>X. vtab X)) db"
@@ -521,43 +408,6 @@ definition ipin1 :: "ireq list \<Rightarrow> view list \<Rightarrow> view list" 
 fun ipinl :: "ireq list list \<Rightarrow> view list list \<Rightarrow> view list list" where
   "ipinl (q # qs) (xs # xss) = ipin1 q xs # ipinl qs xss"
 | "ipinl qs xss = xss"
-
-subsection \<open>Embedding\<close>
-
-text \<open>A formula's state with tables without indices, of which nothing is asked.  Every union
-  and every join builds its result.\<close>
-
-fun iplain :: "eformula \<Rightarrow> ieformula" where
-  "iplain EFail = EFail"
-| "iplain (ERel rel) = ERel rel"
-| "iplain (EPredS e1 a1) = EPredS e1 a1"
-| "iplain (EPredM e2 a2 tms cs) = EPredM e2 a2 tms cs"
-| "iplain (EAndRel \<phi> conf) = EAndRel (iplain \<phi>) conf"
-| "iplain (ENeg \<phi>) = ENeg (iplain \<phi>)"
-| "iplain (EExists \<phi> b) = EExists (iplain \<phi>) b"
-| "iplain (EAgg g0 \<omega> f k n \<phi>) = EAgg g0 \<omega> f k n (iplain \<phi>)"
-| "iplain (EOr \<phi> \<psi> buf) = EOr (iplain \<phi>) (iplain \<psi>) ((((None, [0, 1]), True), [], []), eb2 buf)"
-| "iplain (EAnd pl \<phi> pos \<psi> buf) = EAnd pl (iplain \<phi>) pos (iplain \<psi>) ((((None, [0, 1]), True), [], []), eb2 buf)"
-| "iplain (EPrev I1 \<phi> fst1 pbuf nts1) = EPrev I1 (iplain \<phi>) fst1 (mbuf_t_map (\<lambda>X. vtab X) pbuf) nts1"
-| "iplain (ENext I2 \<phi> fst2 nts2) = ENext I2 (iplain \<phi>) fst2 nts2"
-| "iplain (EAnds ps ns Ld dbuf) = EAnds ps ns (map iplain Ld) ((((None, [0..<length Ld]), True), []), ebn dbuf)"
-| "iplain (ESince dags1 \<phi> \<psi> sbuf aux1) = ESince dags1 (iplain \<phi>) (iplain \<psi>) sbuf ([], iudsx_emb aux1)"
-| "iplain (EUntil dags2 msk2 \<phi> \<psi> ubuf nts3 t3 aux3) = EUntil dags2 msk2 (iplain \<phi>) (iplain \<psi>) ubuf nts3 t3 ([], iudux_emb aux3)"
-| "iplain (EAndAssign p4 trm \<phi>) = EAndAssign p4 trm (iplain \<phi>)"
-| "iplain (ETP mt5 i5) = ETP mt5 i5"
-| "iplain (ETS mt6) = ETS mt6"
-| "iplain (ELet p7 m7 \<phi> \<psi>) = ELet p7 m7 (iplain \<phi>) (iplain \<psi>)"
-| "iplain (EFrz p13 m13 \<phi> \<psi> a13 b13 c13 d13 \<chi>1 e13 f13 g13 h13 i13 j13 k13 l13 \<chi>2 n13 o13 \<chi>3 \<chi>4) = EPlain (EFrz p13 m13 \<phi> \<psi> a13 b13 c13 d13 \<chi>1 e13 f13 g13 h13 i13 j13 k13 l13 \<chi>2 n13 o13 \<chi>3 \<chi>4)"
-| "iplain (ELetPast p14 m14 \<phi> \<psi> i14 buf14) = ELetPast p14 m14 (iplain \<phi>) (iplain \<psi>) i14 (map_option (\<lambda>X. vtab X) buf14)"
-| "iplain (ETrigger dags8 pls8 \<phi> \<psi> tbuf8 nts8 aux8) = ETrigger dags8 pls8 (iplain \<phi>) (iplain \<psi>) tbuf8 nts8 aux8"
-| "iplain (ERelease dags9 msk9 \<phi> \<psi> rbuf nts9 t9 aux9) = ERelease dags9 msk9 (iplain \<phi>) (iplain \<psi>) rbuf nts9 t9 aux9"
-| "iplain (EAndTrigger pl10 \<alpha> abuf dags10 \<phi> \<psi> tbuf10 nts10 aux10) = EAndTrigger pl10 (iplain \<alpha>) abuf dags10 (iplain \<phi>) (iplain \<psi>) tbuf10 nts10 aux10"
-| "iplain (EMatchP m11 I11 mr11 mrs11 pls11 Ld11 nbuf11 nts11 aux11) = EMatchP m11 I11 mr11 mrs11 pls11 (map iplain Ld11) nbuf11 nts11 aux11"
-| "iplain (EMatchF m12 I12 mr12 mrs12 pls12 Ld12 nbuf12 nts12 t12 aux12) = EMatchF m12 I12 mr12 mrs12 pls12 (map iplain Ld12) nbuf12 nts12 t12 aux12"
-| "iplain (EPlain u) = EPlain (EPlain u)"
-| "iplain (EKernel n15 ks15 cs15 \<chi>15) = EPlain (EKernel n15 ks15 cs15 \<chi>15)"
-| "iplain (ELetRec p16 m16 l16 \<phi> \<psi> i16 b16) = ELetRec p16 m16 l16 (iplain \<phi>) (iplain \<psi>) i16 b16"
-| "iplain (EAndRelease pl17 \<alpha> abuf dags17 \<phi> \<psi> rbuf17 nts17 t17 aux17) = EAndRelease pl17 (iplain \<alpha>) abuf dags17 (iplain \<phi>) (iplain \<psi>) rbuf17 nts17 t17 aux17"
 
 subsection \<open>Computing the requests\<close>
 
@@ -618,6 +468,11 @@ termination
     (auto dest!: set_zip_rightD intro: size_list_estimation' simp: less_Suc_eq_le)
 
 subsection \<open>Evaluator\<close>
+
+text \<open>The loops of freezes and recursive definitions exchange tables without indices with the body.\<close>
+
+definition iset_run :: "view list \<times> ieformula \<Rightarrow> event_data table list \<times> iwrap" where
+  "iset_run = map_prod (map vset) IWrap"
 
 text \<open>@{const meprev_next} on indexed tables, tail-recursive.\<close>
 
@@ -717,8 +572,32 @@ function (sequential) ieval :: "nat \<Rightarrow> ts list \<Rightarrow> idatabas
           (ys, \<psi>') = ieval j ts (Mapping.update (p, m) xs db) \<psi>
       in (ys, ELet p m \<phi>' \<psi>'))"
 | "ieval j ts db (EFrz p m \<phi> \<psi> jfrz jpsi0 jphi \<alpha>s \<rho> w pR tq rb d po ng lv \<rho>L sx cS \<rho>S \<rho>E) =
-     map_prod (map (\<lambda>X. vtab X)) iplain
-       (eeval j ts (dabs db) (eabs (EFrz p m \<phi> \<psi> jfrz jpsi0 jphi \<alpha>s \<rho> w pR tq rb d po ng lv \<rho>L sx cS \<rho>S \<rho>E)))"
+     (let (Vs, \<phi>') = ieval j ts db \<phi>; xs = map vset Vs;
+          db0 = Mapping.update (p, m) [] db;
+          (zs0, \<psi>') = ieval j ts db0 \<psi>;
+          (rs, \<rho>') = ieval j ts db0 \<rho>;
+          \<rho>0 = (if isize \<rho>' = isize \<rho> then \<rho>' else \<rho>);
+          zs0_out = drop (jfrz - jpsi0) zs0;
+          jfrz' = jfrz + length zs0_out;
+          \<alpha>s1 = drop (jfrz - jphi + length zs0_out) (\<alpha>s @ xs);
+          lr = (case lv of None \<Rightarrow> None | Some g \<Rightarrow>
+            if zs0_out = [] \<and> \<alpha>s1 \<noteq> []
+            then Some (g, iset_run (ieval j ts (Mapping.update (p, m) (replicate (length ts) (vtab (hd \<alpha>s1))) db) \<rho>L))
+            else None);
+          fd = (case sx of FSSep L _ _ _ _ _ _ _ \<Rightarrow>
+              Some (iset_run (ieval j ts (Mapping.update (p, m) (replicate (length ts) (vtab L)) db) \<rho>S),
+                iset_run (ieval j ts (Mapping.update (p, m) (replicate (length ts) (vtab {})) db) \<rho>E))
+            | _ \<Rightarrow> None);
+          (ys, \<alpha>s', lv', (r, w', pR', tq', rb'), sx', rS, rE) =
+            frz_step size (\<lambda>ts db w. iset_run (ieval j ts (demb db) (unwrap w))) (frz_kops m cS) (p, m)
+              (Mapping.map_values (\<lambda>_ _. []) db) (frz_fill ng (\<alpha>s @ xs)) d po j jfrz' \<alpha>s1 xs lr fd sx
+              (IWrap \<rho>S) (IWrap \<rho>E)
+              (IWrap \<rho>0, w, pR + length rs, if d = \<infinity> then [] else tq @ ts,
+                drop (min jfrz' (pR + length rs) - (pR - length rb)) (rb @ map vset rs));
+          lv'' = (if po then None else lv')
+      in (zs0_out @ map (\<lambda>X. vtab X) ys,
+        EFrz p m \<phi>' \<psi>' (jfrz' + length ys) (jpsi0 + length zs0) (jphi + length xs) \<alpha>s' (unwrap r) w' pR' tq' rb' d po ng
+          (frz_keep_lv lv'' (IWrap \<rho>L)) (unwrap (frz_keep_st lv'' (IWrap \<rho>L))) sx' cS (unwrap rS) (unwrap rE)))"
 | "ieval j ts db (ELetPast p m \<phi> \<psi> i buf) =
      (let (xs, i', buf, w) = letpast_meval0 (\<lambda>ts db w. map_prod (map (\<lambda>V. VTab None (imat V))) IWrap
             (ieval j ts db (unwrap w)))
@@ -763,15 +642,12 @@ function (sequential) ieval :: "nat \<Rightarrow> ts list \<Rightarrow> idatabas
             (mebuf2_add (map vset xs) (map vset ys) buf) t (nts @@ ts);
           (zs, aux'') = eraux_eval (args_ivl dags) nt aux'
       in (map (\<lambda>X. vtab X) zs, ERelease dags msk \<phi>' \<psi>' buf' nts' nt aux''))"
-| "ieval j ts db (EPlain x) = map_prod (map (\<lambda>X. vtab X)) EPlain (eeval j ts (dabs db) x)"
-| "ieval j ts db (EKernel n ks cs \<chi>) =
-     map_prod (map (\<lambda>X. vtab X)) iplain (eeval j ts (dabs db) (EKernel n ks cs \<chi>))"
 | "ieval j ts db (ELetRec p m lin \<phi> \<psi> i ybuf) =
      (let (ys0, \<phi>0) = ieval j ts (Mapping.update (p, m) [] db) \<phi>;
           (xs, i, ybuf, w) =
             (if isize \<phi>0 \<noteq> isize \<phi> then ([], i, ybuf, IWrap \<phi>)
              else letrec_meval0 lin
-               (\<lambda>ts db w. map_prod (map vset) IWrap (ieval j ts (demb db) (unwrap w)))
+               (\<lambda>ts db w. iset_run (ieval j ts (demb db) (unwrap w)))
                j (p, m) i (ybuf @ map vset ys0) [] (Mapping.map_values (\<lambda>_ _. []) db) (IWrap \<phi>0));
           (ys, \<psi>) = ieval j ts (Mapping.update (p, m) (map (\<lambda>X. vtab X) xs) db) \<psi>
       in (ys, ELetRec p m lin (unwrap w) \<psi> i ybuf))"
@@ -789,30 +665,6 @@ termination
   by (relation "measure (\<lambda>(_, _, _, \<phi>). isize \<phi>)")
     (auto simp: size_iwrap_def intro: isize_mem)
 
-subsection \<open>Forgetting the indices\<close>
-
-lemma mbuf_t_map_code[code]: "mbuf_t_map f (MBuf2_t q) = mbuf_t_empty @@ map f (linearize q)"
-  by transfer simp
-
-lemma mbuf_t_map_append[simp]: "mbuf_t_map f (b @@ xs) = mbuf_t_map f b @@ map f xs"
-  by transfer simp
-
-lemma mbuf_t_map_Cons[simp]: "mbuf_t_map f (mbuf_t_Cons x b) = mbuf_t_Cons (f x) (mbuf_t_map f b)"
-  by transfer simp
-
-lemma mbuf_t_map_empty[simp]: "mbuf_t_map f mbuf_t_empty = mbuf_t_empty"
-  by transfer simp
-
-lemma mbuf_t_is_empty_map[simp]: "mbuf_t_is_empty (mbuf_t_map f b) = mbuf_t_is_empty b"
-  by transfer simp
-
-lemma ib2_add[simp]: "ib2 (mebuf2_add xs ys b) = mebuf2_add (map vset xs) (map vset ys) (ib2 b)"
-  by (cases b) (simp add: ib2_def)
-
-lemma map_eabs[simp]: "map eabs (map snd R) = map (eabs \<circ> snd) R"
-  by simp
-
-lemma map_vset_vtab[simp]: "map (vset \<circ> (\<lambda>X. VTab w (itab X))) Xs = Xs"
-  by (simp add: map_idI)
-
+(*<*)
 end
+(*>*)

@@ -214,8 +214,7 @@ proof -
     by (simp add: ed_image_def utable_of_list_def urbt_foldr RBT_set_conv_keys ID_ccompare_etuple)
 qed
 
-text \<open>The other representations reach the image only from a formula the kernel evaluates
-  (\<open>EKernel\<close>); a list becomes a tree.\<close>
+text \<open>The other representations do not occur; a list would become a tree.\<close>
 
 lemma ed_image_other[code]:
   "ed_image h (Set_Monad xs) = utable_of_list (map h xs)"

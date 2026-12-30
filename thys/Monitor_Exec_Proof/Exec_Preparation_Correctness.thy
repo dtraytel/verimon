@@ -969,8 +969,8 @@ context verimon_spec
 begin
 
 theorem emonitor_mverdicts_push:
-  assumes zf: "efail_nodes (eabs (emstate_m (eof_state (Formula.nfv \<phi>) (Formula.fv_list (eprep rw \<phi>))
-      (ecols (Formula.fv_list (eprep rw \<phi>))) (minit_safe (eprep rw \<phi>))))) = 0"
+  assumes zf: "efail_nodes (emstate_m (eof_state (Formula.nfv \<phi>) (Formula.fv_list (eprep rw \<phi>))
+      (ecols (Formula.fv_list (eprep rw \<phi>))) (minit_safe (eprep rw \<phi>)))) = 0"
     and f: "pfinite \<pi>" and wty: "wty_prefix SIG \<pi>"
   shows "flatten_verdicts (emonitor (eof_state (Formula.nfv \<phi>) (Formula.fv_list (eprep rw \<phi>))
       (ecols (Formula.fv_list (eprep rw \<phi>))) (minit_safe (eprep rw \<phi>))) \<pi>) =
@@ -1084,7 +1084,7 @@ text \<open>The state of @{const eminit_verimon} simulates the kernel's initial 
 
 theorem eminit_verimon_emgood:
   assumes init: "eminit_verimon ix mw rw sig \<phi> = Inr ust"
-    and zf: "efail_nodes (eabs (emstate_m ust)) = 0"
+    and zf: "efail_nodes (emstate_m ust) = 0"
   shows "emgood (map_sig (convert_tysym o check_subst) sig) (convert_tysym o check_subst o TAny)
     (eprep rw (\<psi>_mw mw)) (Formula.nfv (eprep rw (\<psi>_mw mw))) (ecols (Formula.fv_list (eprep rw (\<psi>_mw mw)))) pnil ust"
 proof -
@@ -1100,9 +1100,9 @@ proof -
   have R: "eminit_push rw ?\<psi> = eof_state (Formula.nfv ?\<chi>) (Formula.fv_list ?\<chi>)
       (ecols (Formula.fv_list ?\<chi>)) (minit_safe ?\<chi>)"
     unfolding n[symmetric] by (rule eminit_push_eq)
-  have zf': "efail_nodes (eabs (emstate_m (eof_state (Formula.nfv ?\<chi>) (Formula.fv_list ?\<chi>)
-      (ecols (Formula.fv_list ?\<chi>)) (minit_safe ?\<chi>)))) = 0"
-    using zf by (simp only: ust eabs_eindex R)
+  have zf': "efail_nodes (emstate_m (eof_state (Formula.nfv ?\<chi>) (Formula.fv_list ?\<chi>)
+      (ecols (Formula.fv_list ?\<chi>)) (minit_safe ?\<chi>))) = 0"
+    using zf by (simp only: ust efail_nodes_eindex R)
   have e: "emsim_state (Formula.nfv ?\<chi>) (Formula.fv_list ?\<chi>) (ecols (Formula.fv_list ?\<chi>)) 0 (minit_safe ?\<chi>) ust"
     using p.emsim_state_dof[OF zf'] unfolding ust R by (simp add: emsim_state_def eindex_def)
   have w: "kwf_mstate (map_sig (convert_tysym o check_subst) sig) (convert_tysym o check_subst o TAny)
@@ -1118,7 +1118,7 @@ text \<open>Started from the state of @{const eminit_verimon}, the executable mo
 
 theorem eminit_verimon_mverdicts:
   assumes init: "eminit_verimon ix mw rw sig \<phi> = Inr ust"
-    and zf: "efail_nodes (eabs (emstate_m ust)) = 0"
+    and zf: "efail_nodes (emstate_m ust) = 0"
     and f: "pfinite \<pi>" and wty: "wty_prefix (map_sig (convert_tysym o check_subst) sig) \<pi>"
   shows "flatten_verdicts (emonitor ust \<pi>) =
     (\<lambda>(i, t, v). (i, t, restrict (ecols (Formula.fv_list \<phi>)) (Formula.fv_list \<phi>) v)) ` monitor_\<phi>.Mt \<pi>"
@@ -1131,9 +1131,9 @@ proof -
   have R: "eminit_push rw ?\<psi> = eof_state (Formula.nfv ?\<psi>) (Formula.fv_list ?\<chi>)
       (ecols (Formula.fv_list ?\<chi>)) (minit_safe ?\<chi>)"
     by (rule eminit_push_eq)
-  have zf': "efail_nodes (eabs (emstate_m (eof_state (Formula.nfv ?\<psi>) (Formula.fv_list ?\<chi>)
-      (ecols (Formula.fv_list ?\<chi>)) (minit_safe ?\<chi>)))) = 0"
-    using zf by (simp only: ust eabs_eindex R)
+  have zf': "efail_nodes (emstate_m (eof_state (Formula.nfv ?\<psi>) (Formula.fv_list ?\<chi>)
+      (ecols (Formula.fv_list ?\<chi>)) (minit_safe ?\<chi>))) = 0"
+    using zf by (simp only: ust efail_nodes_eindex R)
   have cs: "ecols (Formula.fv_list ?\<psi>) = ?cs"
     by (rule ecols_cong) (simp add: fvi_\<psi>_mw)
   have A: "flatten_verdicts (emonitor ust \<pi>) =

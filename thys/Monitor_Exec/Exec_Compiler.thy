@@ -10,9 +10,7 @@ section \<open>Compilation of kernel formulas\<close>
 
 text \<open>The executable columns are the kernel's in ascending order.  Uncovered nodes compile to
   \<open>EFail\<close>, which the caller rules out with @{const efail_nodes}.  A recursive definition runs
-  the kernel's fixpoint loop with the executable evaluator (\<open>ELetRec\<close>); its body and the
-  formula after \<open>IN\<close> are compiled, and either one with an uncovered node stays a kernel formula
-  (\<open>EKernel\<close>).\<close>
+  the kernel's fixpoint loop with the executable evaluator (\<open>ELetRec\<close>).\<close>
 
 subsection \<open>Compiler\<close>
 
@@ -35,14 +33,14 @@ definition eagg_gcols :: "aggargs \<Rightarrow> cols" where
 text \<open>A constraint over a fused aggregating Since becomes its guard, so that the groups failing
   it are never built.\<close>
 
-fun eset_q :: "uconstr \<Rightarrow> eformula \<Rightarrow> eformula option" where
-  "eset_q c (ESince args \<phi> \<psi> buf aux) =
-     (case aux of UDSX_wagg p None a \<Rightarrow> Some (ESince args \<phi> \<psi> buf (UDSX_wagg p (Some c) a))
+fun eset_q :: "uconstr \<Rightarrow> ieformula \<Rightarrow> ieformula option" where
+  "eset_q c (ESince args \<phi> \<psi> buf (rq, aux)) =
+     (case aux of IUDSX_u (UDSX_wagg p None a) \<Rightarrow> Some (ESince args \<phi> \<psi> buf (rq, IUDSX_u (UDSX_wagg p (Some c) a)))
       | _ \<Rightarrow> None)"
 | "eset_q c \<phi> = None"
 
 function (sequential) eof ::
-    "nat \<Rightarrow> cols \<Rightarrow> cols \<Rightarrow> (mmasaux, muaux_dq, event_data mmtaux) mformula \<Rightarrow> eformula" where
+    "nat \<Rightarrow> cols \<Rightarrow> cols \<Rightarrow> (mmasaux, muaux_dq, event_data mmtaux) mformula \<Rightarrow> ieformula" where
   "eof n ks cs (MRel rel) = ERel (etabc ks cs rel)"
 | "eof n ks cs (MPred e tms mode) =
      (if mode = Match then (if ks = pred_cols tms then EPredM e (length tms) tms cs else EFail)
@@ -63,11 +61,11 @@ function (sequential) eof ::
       then EExists (eof (Suc n) kks ccs \<phi>) (ex_drop0 ccs) else EFail)"
 | "eof n ks cs (MOr k1 \<phi> k2 \<psi> buf) =
      (if k1 = ks \<and> set k2 = set ks \<and> buf = ([], [])
-      then EOr (eof n ks cs \<phi>) (eof n k2 cs \<psi>) (mbuf_t_empty, mbuf_t_empty) else EFail)"
+      then EOr (eof n ks cs \<phi>) (eof n k2 cs \<psi>) ibuf2_init else EFail)"
 | "eof n ks cs (MAnd k1 \<phi> pos k2 \<psi> buf) =
      (let c1 = ecols k1; c2 = ecols k2 in
       if ks = cols_union k1 k2 \<and> cs = merge_cols c1 c2 \<and> (pos \<or> set k2 \<subseteq> set k1) \<and> buf = ([], [])
-      then EAnd (mk_djoin c1 c2) (eof n k1 c1 \<phi>) pos (eof n k2 c2 \<psi>) (mbuf_t_empty, mbuf_t_empty)
+      then EAnd (mk_djoin c1 c2) (eof n k1 c1 \<phi>) pos (eof n k2 c2 \<psi>) ibuf2_init
       else EFail)"
 | "eof n ks cs (MPrev I \<phi> first buf nts) =
      (if buf = [] then EPrev I (eof n ks cs \<phi>) first mbuf_t_empty (mbuf_t_empty @@ nts) else EFail)"
@@ -80,7 +78,7 @@ function (sequential) eof ::
             length buf = length L \<and> (\<forall>b \<in> set buf. b = []) \<and>
             (\<forall>c \<in> set nss. set c \<subseteq> set (eands_cols c0 css))
          then EAnds (join_plan (c0 # css)) (map (mk_djoin (eands_cols c0 css)) nss)
-                (map (\<lambda>(k, \<phi>). eof n k (ecols k) \<phi>) (zip (kpos @ kneg) L)) (map (\<lambda>_. mbuf_t_empty) L)
+                (map (\<lambda>(k, \<phi>). eof n k (ecols k) \<phi>) (zip (kpos @ kneg) L)) (ibufn_init (length L))
          else EFail))"
 | "eof n ks cs (MAgg args \<phi>) =
      (let m = length (aggargs_tys args); k0 = aggargs_cols args; g = eagg_gcols args;
@@ -98,7 +96,7 @@ function (sequential) eof ::
         None \<Rightarrow>
           (if args_n args = n \<and> ks = kR \<and> cs = cR \<and> set kL \<subseteq> set kR \<and> buf = init_mbuf2S
            then ESince (eargs cR cL args) \<phi>d \<psi>d init_mebuf2S
-                  (udsx_init (eargs cR cL args) (emsk cR cL))
+                  ([], iudsx_emb (udsx_init (eargs cR cL args) (emsk cR cL)))
            else EFail)
       | Some ag \<Rightarrow>
           (let m = length (aggargs_tys ag); g = eagg_gcols ag; y = aggargs_y ag in
@@ -107,13 +105,13 @@ function (sequential) eof ::
               y \<notin> set g \<and> (aggargs_g0 ag \<longrightarrow> g = []) \<and> Formula.fv_trm (aggargs_f ag) \<subseteq> set kR
            then (if cpos cR (set cL) = {}
                  then ESince (eargs cR cL args) \<phi>d \<psi>d init_mebuf2S
-                        (udsx_init_agg (eargs cR cL args)
+                        ([], iudsx_emb (udsx_init_agg (eargs cR cL args)
                           (aggargs_g0 ag, aggargs_\<omega> ag, reindex_trm cR (aggargs_f ag),
-                           m, ins_pos g y) None)
+                           m, ins_pos g y) None))
                  else EAgg (aggargs_g0 ag) (aggargs_\<omega> ag) (reindex_trm cR (aggargs_f ag))
                         m (ins_pos g y)
                         (ESince (eargs cR cL args) \<phi>d \<psi>d init_mebuf2S
-                          (udsx_init (eargs cR cL args) (emsk cR cL))))
+                          ([], iudsx_emb (udsx_init (eargs cR cL args) (emsk cR cL)))))
            else EFail))"
 | "eof n ks cs (MUntil args \<phi> \<psi> buf nts t aux) =
      (let kL = args_L args; kR = args_R args; cL = ecols kL; cR = ecols kR;
@@ -123,7 +121,7 @@ function (sequential) eof ::
           (if args_n args = n \<and> ks = kR \<and> cs = cR \<and> set kL \<subseteq> set kR \<and>
               buf = ([], []) \<and> nts = [] \<and> t = 0
            then EUntil (eargs cR cL args) (emsk cR cL) \<phi>d \<psi>d (mbuf_t_empty, mbuf_t_empty) mbuf_t_empty 0
-                  (udux_init (eargs cR cL args))
+                  ([], iudux_emb (udux_init (eargs cR cL args)))
            else EFail)
       | Some ag \<Rightarrow>
           (let m = length (aggargs_tys ag); g = eagg_gcols ag; y = aggargs_y ag in
@@ -133,13 +131,13 @@ function (sequential) eof ::
            then (if cpos cR (set cL) = {} \<and> memL (args_ivl args) 0
                  then EUntil (eargs cR cL args) (emsk cR cL) \<phi>d \<psi>d (mbuf_t_empty, mbuf_t_empty)
                         mbuf_t_empty 0
-                        (udux_init_agg (eargs cR cL args)
+                        ([], iudux_emb (udux_init_agg (eargs cR cL args)
                           (aggargs_g0 ag, aggargs_\<omega> ag, reindex_trm cR (aggargs_f ag),
-                           m, ins_pos g y))
+                           m, ins_pos g y)))
                  else EAgg (aggargs_g0 ag) (aggargs_\<omega> ag) (reindex_trm cR (aggargs_f ag))
                   m (ins_pos g y)
                   (EUntil (eargs cR cL args) (emsk cR cL) \<phi>d \<psi>d (mbuf_t_empty, mbuf_t_empty)
-                    mbuf_t_empty 0 (udux_init (eargs cR cL args))))
+                    mbuf_t_empty 0 ([], iudux_emb (udux_init (eargs cR cL args)))))
            else EFail))"
 | "eof n ks cs (MAndAssign k0 \<phi> conf) =
      (let y = fst conf; t = snd conf; c0 = ecols k0 in
@@ -199,14 +197,7 @@ function (sequential) eof ::
 | "eof n ks cs (MTP mt i) = (if ks = mtrm_ecols mt \<and> cs = ks then ETP mt i else EFail)"
 | "eof n ks cs (MTS mt) = (if ks = mtrm_ecols mt \<and> cs = ks then ETS mt else EFail)"
 | "eof n ks cs (MLetRec p m kks lin \<phi> \<psi> i ybuf) =
-     (if cs = ecols ks then
-        (if ecols kks = [0..<m] then
-           (let \<phi>d = eof m kks [0..<m] \<phi>; \<psi>d = eof n ks cs \<psi> in
-            ELetRec p m lin
-              (if efail_nodes \<phi>d = 0 then \<phi>d else EKernel m kks [0..<m] \<phi>)
-              (if efail_nodes \<psi>d = 0 then \<psi>d else EKernel n ks cs \<psi>) i ybuf)
-         else EKernel n ks cs (MLetRec p m kks lin \<phi> \<psi> i ybuf))
-      else EFail)"
+     (if ecols kks = [0..<m] then ELetRec p m lin (eof m kks [0..<m] \<phi>) (eof n ks cs \<psi>) i ybuf else EFail)"
 | "eof n ks cs (MAndRelease k \<alpha> buf1 args \<phi> \<psi> buf2 nts t aux) =
      (let kL = args_L args; kR = args_R args; cR = ecols kR; cL = ecols kL in
       if k = ks \<and> set kR \<subseteq> set ks \<and> set kL = set kR \<and> args_pos args \<and>
@@ -261,10 +252,6 @@ lemma Rep_mbuf_t_empty_append[simp]: "Rep_mbuf_t (mbuf_t_empty @@ xs) = xs"
 lemma rbufS_init[simp]: "rbufS init_mebuf2S = init_mbuf2S"
   by simp
 
-abbreviation (input) eofc :: "nat \<Rightarrow> ts \<Rightarrow> ty Formula.formula \<Rightarrow> bool" where
-  "eofc n tw \<phi> \<equiv> esim n (Formula.fv_list \<phi>) (ecols (Formula.fv_list \<phi>)) tw
-     (eof n (Formula.fv_list \<phi>) (ecols (Formula.fv_list \<phi>)) (minit0 n \<phi>)) (minit0 n \<phi>)"
-
 abbreviation (input) eofz :: "nat \<Rightarrow> ty Formula.formula \<Rightarrow> bool" where
   "eofz n \<phi> \<equiv> efail_nodes (eof n (Formula.fv_list \<phi>) (ecols (Formula.fv_list \<phi>)) (minit0 n \<phi>)) = 0"
 
@@ -274,7 +261,7 @@ definition eof_state :: "nat \<Rightarrow> cols \<Rightarrow> cols \<Rightarrow>
     (mmasaux, muaux_dq, event_data mmtaux) mstate \<Rightarrow> emstate" where
   "eof_state n ks cs st =
      \<lparr> emstate_ix = IxNone, emstate_i = mstate_i st, emstate_j = mstate_j st,
-       emstate_m = iplain (eof n ks cs (mstate_m st)),
+       emstate_m = eof n ks cs (mstate_m st),
        emstate_n = n, emstate_cs = cs, emstate_t = mbuf_t_empty @@ mstate_t st \<rparr>"
 
 text \<open>The kernel's window initialisations are locale definitions; constants for the

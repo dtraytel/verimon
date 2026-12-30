@@ -476,7 +476,7 @@ subsection \<open>Prepared formulas compile\<close>
 
 theorem eminit_verimon_nofail:
   assumes "wf_formula \<phi>" and init: "eminit_verimon ix mw rw sig \<phi> = Inr ust"
-  shows "efail_nodes (eabs (emstate_m ust)) = 0"
+  shows "efail_nodes (emstate_m ust) = 0"
 proof -
   interpret verimon_prepare rw sig \<phi>
     by unfold_locales (use assms in \<open>auto simp: eminit_verimon_def isl_def\<close>)

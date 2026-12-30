@@ -8,14 +8,16 @@ section \<open>Summaries of groups\<close>
 
 text \<open>An aggregation keeps for each group a summary of its tuples from which the group's value is
   read: their number, for a sum or an average also the sum, and for a minimum, a maximum or a median
-  the sorted list of the values.  A summary is a function of the group, so that it does not depend on
-  the order in which tuples entered and left.\<close>
+  the sorted list of the values.  A sum of floats depends on the order of the additions; so a group of
+  floats keeps its values and how often each of them occurs, and is evaluated anew when it changes.
+  A summary is a function of the group, so that it does not depend on the order in which tuples
+  entered and left.\<close>
 
-datatype asum = SCnt nat | SSum nat integer | SRank list_aux
+datatype asum = SCnt nat | SSum nat integer | SRank list_aux | SVals nat "(event_data, nat) mapping"
 
 subsection \<open>Values that a summary represents\<close>
 
-text \<open>Sums and averages of floats depend on the order of addition, and are not kept.\<close>
+text \<open>Well-typed values all have a summary.\<close>
 
 fun ival :: "event_data \<Rightarrow> integer" where
   "ival (EInt i) = i" | "ival _ = 0"
@@ -25,10 +27,10 @@ fun sval :: "event_data \<Rightarrow> string8" where
 
 fun agood :: "ty Formula.agg_op \<Rightarrow> event_data \<Rightarrow> bool" where
   "agood (Formula.Agg_Cnt, ty) v = True"
-| "agood (Formula.Agg_Sum, ty) v = (case v of EInt _ \<Rightarrow> True | _ \<Rightarrow> False)"
-| "agood (Formula.Agg_Avg, ty) v = (case v of EInt _ \<Rightarrow> True | _ \<Rightarrow> False)"
-| "agood (_, ty) v = (case v of
-     EInt _ \<Rightarrow> ty \<noteq> TString | EString _ \<Rightarrow> ty = TString | _ \<Rightarrow> False)"
+| "agood (Formula.Agg_Sum, ty) v = (ty = TFloat \<or> (case v of EInt _ \<Rightarrow> True | _ \<Rightarrow> False))"
+| "agood (Formula.Agg_Avg, ty) v = (ty = TFloat \<or> (case v of EInt _ \<Rightarrow> True | _ \<Rightarrow> False))"
+| "agood (_, ty) v = (ty = TFloat \<or> (case v of
+     EInt _ \<Rightarrow> ty \<noteq> TString | EString _ \<Rightarrow> ty = TString | _ \<Rightarrow> False))"
 
 subsection \<open>Steps\<close>
 
@@ -41,24 +43,36 @@ fun rank_del :: "event_data \<Rightarrow> list_aux \<Rightarrow> list_aux" where
 | "rank_del v (LString l) = LString (remove_treelist (sval v) l)"
 
 definition snil :: "ty Formula.agg_op \<Rightarrow> asum" where
-  "snil \<omega> = (case fst \<omega> of Formula.Agg_Cnt \<Rightarrow> SCnt 0
+  "snil \<omega> = (if fst \<omega> \<noteq> Formula.Agg_Cnt \<and> snd \<omega> = TFloat then SVals 0 Mapping.empty
+     else case fst \<omega> of
+       Formula.Agg_Cnt \<Rightarrow> SCnt 0
      | Formula.Agg_Sum \<Rightarrow> SSum 0 0 | Formula.Agg_Avg \<Rightarrow> SSum 0 0
      | _ \<Rightarrow> SRank (if snd \<omega> = TString then LString empty_treelist else LInt empty_treelist))"
+
+definition vins :: "event_data \<Rightarrow> (event_data, nat) mapping \<Rightarrow> (event_data, nat) mapping" where
+  "vins v m = Mapping.update v (case Mapping.lookup m v of None \<Rightarrow> 1 | Some c \<Rightarrow> Suc c) m"
+
+definition vdel :: "event_data \<Rightarrow> (event_data, nat) mapping \<Rightarrow> (event_data, nat) mapping" where
+  "vdel v m = (case Mapping.lookup m v of None \<Rightarrow> m
+     | Some c \<Rightarrow> if c \<le> 1 then Mapping.delete v m else Mapping.update v (c - 1) m)"
 
 fun sins :: "event_data \<Rightarrow> asum \<Rightarrow> asum" where
   "sins v (SCnt n) = SCnt (Suc n)"
 | "sins v (SSum n i) = SSum (Suc n) (i + ival v)"
 | "sins v (SRank l) = SRank (rank_ins v l)"
+| "sins v (SVals n m) = SVals (Suc n) (vins v m)"
 
 fun sdel :: "event_data \<Rightarrow> asum \<Rightarrow> asum" where
   "sdel v (SCnt n) = SCnt (n - 1)"
 | "sdel v (SSum n i) = SSum (n - 1) (i - ival v)"
 | "sdel v (SRank l) = SRank (rank_del v l)"
+| "sdel v (SVals n m) = SVals (n - 1) (vdel v m)"
 
 fun ssize :: "asum \<Rightarrow> nat" where
   "ssize (SCnt n) = n"
 | "ssize (SSum n i) = n"
 | "ssize (SRank l) = get_length l"
+| "ssize (SVals n m) = n"
 
 definition med :: "list_aux \<Rightarrow> event_data" where
   "med l = (let u = get_length l; u' = u div 2 in EFloat (if even u
@@ -66,12 +80,33 @@ definition med :: "list_aux \<Rightarrow> event_data" where
          double_of_event_data_agg (get_edata_list l u')) / double_of_int 2
      else double_of_event_data_agg (get_edata_list l u')))"
 
+definition vpairs :: "(event_data, nat) mapping \<Rightarrow> (event_data \<times> enat) set" where
+  "vpairs m = (\<lambda>v. (v, enat (the (Mapping.lookup m v)))) ` Mapping.keys m"
+
+definition vlist :: "(event_data, nat) mapping \<Rightarrow> event_data list" where
+  "vlist m = flatten_multiset (vpairs m)"
+
+definition eval_vals :: "Formula.agg_type \<Rightarrow> event_data list \<Rightarrow> event_data" where
+  "eval_vals a vs = (case vs of [] \<Rightarrow> Formula.aggreg_default_value a TFloat
+     | v # us \<Rightarrow> (case a of Formula.Agg_Cnt \<Rightarrow> EInt (integer_of_int (length vs))
+       | Formula.Agg_Min \<Rightarrow> foldl min v us
+       | Formula.Agg_Max \<Rightarrow> foldl max v us
+       | Formula.Agg_Sum \<Rightarrow> foldl (+) v us
+       | Formula.Agg_Avg \<Rightarrow> EFloat (double_of_event_data_agg (foldl (+) v us) / double_of_int (length vs))
+       | Formula.Agg_Med \<Rightarrow> EFloat (let u = length vs; u' = u div 2 in
+           if even u then (double_of_event_data_agg (vs ! (u' - 1)) + double_of_event_data_agg (vs ! u')) / double_of_int 2
+           else double_of_event_data_agg (vs ! u'))))"
+
+lemma eval_agg_op_vals: "finite_multiset M \<Longrightarrow> eval_agg_op (a, TFloat) M = eval_vals a (flatten_multiset M)"
+  by (cases a) (simp_all add: eval_vals_def Let_def split: list.split)
+
 fun aval :: "Formula.agg_type \<Rightarrow> asum \<Rightarrow> event_data" where
   "aval a (SCnt n) = EInt (integer_of_int n)"
 | "aval a (SSum n i) = (if a = Formula.Agg_Avg
      then EFloat (double_of_event_data_agg (EInt i) / double_of_int n) else EInt i)"
 | "aval a (SRank l) = (case a of Formula.Agg_Min \<Rightarrow> get_edata_list l 0
      | Formula.Agg_Max \<Rightarrow> get_edata_list l (get_length l - 1) | _ \<Rightarrow> med l)"
+| "aval a (SVals n m) = eval_vals a (vlist m)"
 
 subsection \<open>The summary of a group\<close>
 
@@ -103,8 +138,24 @@ lemma length_tlm[simp]: "length_treelist (tlm M) = size M"
 lemma get_tlm: "get_treelist (tlm M) n = sorted_list_of_multiset M ! n"
   by (simp add: tlm_def get_treelist.abs_eq sorted_sort_id)
 
+definition vcount :: "event_data multiset \<Rightarrow> (event_data, nat) mapping" where
+  "vcount M = Mapping.Mapping (\<lambda>v. if v \<in># M then Some (count M v) else None)"
+
+lemma lookup_vcount: "Mapping.lookup (vcount M) v = (if v \<in># M then Some (count M v) else None)"
+  by (simp add: vcount_def Mapping.lookup.abs_eq)
+
+lemma vcount_empty[simp]: "vcount {#} = Mapping.empty"
+  by (rule mapping_eqI) (simp add: lookup_vcount)
+
+lemma vins_vcount[simp]: "vins v (vcount M) = vcount (add_mset v M)"
+  by (rule mapping_eqI) (auto simp: vins_def lookup_vcount lookup_update' not_in_iff)
+
+lemma vdel_vcount[simp]: "vdel v (vcount (add_mset v M)) = vcount M"
+  by (rule mapping_eqI) (auto simp: vdel_def lookup_vcount lookup_update' Mapping_lookup_delete not_in_iff)
+
 definition smry :: "ty Formula.agg_op \<Rightarrow> event_data multiset \<Rightarrow> asum" where
-  "smry \<omega> M = (case fst \<omega> of Formula.Agg_Cnt \<Rightarrow> SCnt (size M)
+  "smry \<omega> M = (if fst \<omega> \<noteq> Formula.Agg_Cnt \<and> snd \<omega> = TFloat then SVals (size M) (vcount M)
+     else case fst \<omega> of Formula.Agg_Cnt \<Rightarrow> SCnt (size M)
      | Formula.Agg_Sum \<Rightarrow> SSum (size M) (sum_mset (image_mset ival M))
      | Formula.Agg_Avg \<Rightarrow> SSum (size M) (sum_mset (image_mset ival M))
      | _ \<Rightarrow> SRank (if snd \<omega> = TString then LString (tlm (image_mset sval M))
@@ -264,10 +315,19 @@ proof -
   have sz: "size ?V = length (flatten_multiset ?M)"
     using mset_flatten_values[OF G(1), of f] by (metis size_mset)
   have ne: "?V \<noteq> {#}" using G by (simp add: gvals_def mset_set_empty_iff)
-  consider (c) "a = Formula.Agg_Cnt" | (s) "a = Formula.Agg_Sum \<or> a = Formula.Agg_Avg"
-    | (r) "a \<in> {Formula.Agg_Min, Formula.Agg_Max, Formula.Agg_Med}" by (cases a) auto
+  consider (f) "ty = TFloat" "a \<noteq> Formula.Agg_Cnt" | (c) "a = Formula.Agg_Cnt"
+    | (s) "ty \<noteq> TFloat" "a = Formula.Agg_Sum \<or> a = Formula.Agg_Avg"
+    | (r) "ty \<noteq> TFloat" "a \<in> {Formula.Agg_Min, Formula.Agg_Max, Formula.Agg_Med}" by (cases a) auto
   then show ?thesis
   proof cases
+    case f
+    have "count ?V v = card (Set.filter (\<lambda>x. umeval_trm f x = v) G)" for v
+      using G(1) by (auto simp: gvals_def count_image_mset' Set.filter_eq intro!: arg_cong[of _ _ card])
+    then have "vpairs (vcount ?V) = ?M"
+      using G(1) by (auto simp: vpairs_def uagg_values gvals_def lookup_vcount Mapping.keys_dom_lookup dom_def
+        ecard_def image_iff split: if_splits)
+    then show ?thesis using f by (simp add: w smry_def vlist_def eval_agg_op_vals[OF fin])
+  next
     case c
     show ?thesis using ne sz fin by (cases "flatten_multiset ?M") (auto simp: w c smry_def)
   next
@@ -334,6 +394,21 @@ text \<open>The state has the number of tuples whose value no summary represents
   is the aggregation's result.  An infinite table counts as one that has such tuples.\<close>
 
 type_synonym asums = "(event_data tuple, asum) mapping"
+
+text \<open>Testing a mapping for emptiness does not compare its values, which may be mappings themselves.\<close>
+
+lemma is_empty_Mapping_code[code]:
+  fixes t :: "('a :: ccompare, 'b) mapping_rbt"
+  shows "Mapping.is_empty (RBT_Mapping t) = (case ID CCOMPARE('a) of
+      None \<Rightarrow> Code.abort (STR ''is_empty RBT_Mapping: ccompare = None'') (\<lambda>_. Mapping.is_empty (RBT_Mapping t))
+    | Some _ \<Rightarrow> RBT_Mapping2.is_empty t)"
+    "Mapping.is_empty (Assoc_List_Mapping al) = (case DAList.impl_of al of [] \<Rightarrow> True | _ # _ \<Rightarrow> False)"
+proof -
+  have "al = DAList.empty \<longleftrightarrow> DAList.impl_of al = []"
+    by (metis DAList.empty.rep_eq impl_of_inject)
+  then show "Mapping.is_empty (Assoc_List_Mapping al) = (case DAList.impl_of al of [] \<Rightarrow> True | _ # _ \<Rightarrow> False)"
+    unfolding is_empty_Mapping(2) by (simp split: list.split)
+qed (rule is_empty_Mapping(1))
 
 fun agrp :: "eaggp \<Rightarrow> utable \<Rightarrow> event_data tuple \<Rightarrow> utable" where
   "agrp (g0, \<omega>, f, k, pos) T g = {x \<in> T. gkey k pos x = Some g \<and> agood \<omega> (umeval_trm f x)}"

@@ -8,6 +8,88 @@ section \<open>Correctness of indexed evaluation\<close>
 
 subsection \<open>Forgetting the indices\<close>
 
+lift_definition mbuf_t_map :: "('a \<Rightarrow> 'b) \<Rightarrow> 'a mbuf_t \<Rightarrow> 'b mbuf_t" is map .
+
+lemma Rep_mbuf_t_map[simp]: "Rep_mbuf_t (mbuf_t_map f b) = map f (Rep_mbuf_t b)"
+  by transfer simp
+
+lemma mbuf_t_map_comp[simp]: "mbuf_t_map f (mbuf_t_map g b) = mbuf_t_map (f \<circ> g) b"
+  by transfer simp
+
+lemma mbuf_t_map_id[simp]: "mbuf_t_map (\<lambda>x. x) b = b" "mbuf_t_map id b = b"
+  by (transfer, simp)+
+
+definition ib2 :: "ibuf2 \<Rightarrow> uebuf2" where
+  "ib2 = map_prod (mbuf_t_map vset) (mbuf_t_map vset)"
+
+definition ibn :: "ibufn \<Rightarrow> uebufn" where
+  "ibn = map (mbuf_t_map vset)"
+
+fun eabs :: "ieformula \<Rightarrow> eformula" where
+  "eabs EFail = EFail"
+| "eabs (ERel rel) = ERel rel"
+| "eabs (EPredS e1 a1) = EPredS e1 a1"
+| "eabs (EPredM e2 a2 tms cs) = EPredM e2 a2 tms cs"
+| "eabs (EAndRel \<phi> conf) = EAndRel (eabs \<phi>) conf"
+| "eabs (ENeg \<phi>) = ENeg (eabs \<phi>)"
+| "eabs (EExists \<phi> b) = EExists (eabs \<phi>) b"
+| "eabs (EAgg g0 \<omega> f k n \<phi>) = EAgg g0 \<omega> f k n (eabs \<phi>)"
+| "eabs (EOr \<phi> \<psi> buf) = EOr (eabs \<phi>) (eabs \<psi>) (ib2 (snd buf))"
+| "eabs (EAnd pl \<phi> pos \<psi> buf) = EAnd pl (eabs \<phi>) pos (eabs \<psi>) (ib2 (snd buf))"
+| "eabs (EPrev I1 \<phi> fst1 pbuf nts1) = EPrev I1 (eabs \<phi>) fst1 (mbuf_t_map vset pbuf) nts1"
+| "eabs (ENext I2 \<phi> fst2 nts2) = ENext I2 (eabs \<phi>) fst2 nts2"
+| "eabs (EAnds ps ns Ld dbuf) = EAnds ps ns (map eabs Ld) (ibn (snd dbuf))"
+| "eabs (ESince dags1 \<phi> \<psi> sbuf aux1) = ESince dags1 (eabs \<phi>) (eabs \<psi>) sbuf (riu (snd aux1))"
+| "eabs (EUntil dags2 msk2 \<phi> \<psi> ubuf nts3 t3 aux3) = EUntil dags2 msk2 (eabs \<phi>) (eabs \<psi>) ubuf nts3 t3 (riud (snd aux3))"
+| "eabs (EAndAssign p4 trm \<phi>) = EAndAssign p4 trm (eabs \<phi>)"
+| "eabs (ETP mt5 i5) = ETP mt5 i5"
+| "eabs (ETS mt6) = ETS mt6"
+| "eabs (ELet p7 m7 \<phi> \<psi>) = ELet p7 m7 (eabs \<phi>) (eabs \<psi>)"
+| "eabs (EFrz p13 m13 \<phi> \<psi> a13 b13 c13 d13 \<chi>1 e13 f13 g13 h13 i13 j13 k13 l13 \<chi>2 n13 o13 \<chi>3 \<chi>4) = EFrz p13 m13 (eabs \<phi>) (eabs \<psi>) a13 b13 c13 d13 (eabs \<chi>1) e13 f13 g13 h13 i13 j13 k13 l13 (eabs \<chi>2) n13 o13 (eabs \<chi>3) (eabs \<chi>4)"
+| "eabs (ELetPast p14 m14 \<phi> \<psi> i14 buf14) = ELetPast p14 m14 (eabs \<phi>) (eabs \<psi>) i14 (map_option vset buf14)"
+| "eabs (ETrigger dags8 pls8 \<phi> \<psi> tbuf8 nts8 aux8) = ETrigger dags8 pls8 (eabs \<phi>) (eabs \<psi>) tbuf8 nts8 aux8"
+| "eabs (ERelease dags9 msk9 \<phi> \<psi> rbuf nts9 t9 aux9) = ERelease dags9 msk9 (eabs \<phi>) (eabs \<psi>) rbuf nts9 t9 aux9"
+| "eabs (EAndTrigger pl10 \<alpha> abuf dags10 \<phi> \<psi> tbuf10 nts10 aux10) = EAndTrigger pl10 (eabs \<alpha>) abuf dags10 (eabs \<phi>) (eabs \<psi>) tbuf10 nts10 aux10"
+| "eabs (EMatchP m11 I11 mr11 mrs11 pls11 Ld11 nbuf11 nts11 aux11) = EMatchP m11 I11 mr11 mrs11 pls11 (map eabs Ld11) nbuf11 nts11 aux11"
+| "eabs (EMatchF m12 I12 mr12 mrs12 pls12 Ld12 nbuf12 nts12 t12 aux12) = EMatchF m12 I12 mr12 mrs12 pls12 (map eabs Ld12) nbuf12 nts12 t12 aux12"
+| "eabs (ELetRec p16 m16 l16 \<phi> \<psi> i16 b16) = ELetRec p16 m16 l16 (eabs \<phi>) (eabs \<psi>) i16 b16"
+| "eabs (EAndRelease pl17 \<alpha> abuf dags17 \<phi> \<psi> rbuf17 nts17 t17 aux17) = EAndRelease pl17 (eabs \<alpha>) abuf dags17 (eabs \<phi>) (eabs \<psi>) rbuf17 nts17 t17 aux17"
+
+lemma isize_eabs: "isize \<phi> = size (eabs \<phi>)"
+  by (induct \<phi> rule: isize.induct) (simp_all add: size_list_sum_list cong: map_cong)
+
+lemma efail_nodes_eabs[simp]: "efail_nodes (eabs \<phi>) = efail_nodes \<phi>"
+  by (induct \<phi> rule: eabs.induct) (simp_all add: comp_def cong: map_cong)
+
+definition dabs :: "idatabase \<Rightarrow> database" where
+  "dabs db = Mapping.map_values (\<lambda>_. map vset) db"
+
+lemma mbuf_t_map_append[simp]: "mbuf_t_map f (b @@ xs) = mbuf_t_map f b @@ map f xs"
+  by transfer simp
+
+lemma mbuf_t_map_Cons[simp]: "mbuf_t_map f (mbuf_t_Cons x b) = mbuf_t_Cons (f x) (mbuf_t_map f b)"
+  by transfer simp
+
+lemma mbuf_t_map_empty[simp]: "mbuf_t_map f mbuf_t_empty = mbuf_t_empty"
+  by transfer simp
+
+lemma ibuf_init[simp]: "ib2 (snd ibuf2_init) = (mbuf_t_empty, mbuf_t_empty)"
+  "ibn (snd (ibufn_init n)) = map (\<lambda>_. mbuf_t_empty) [0..<n]"
+  by (simp_all add: ibuf2_init_def ibufn_init_def ib2_def ibn_def)
+
+lemma mbuf_t_is_empty_map[simp]: "mbuf_t_is_empty (mbuf_t_map f b) = mbuf_t_is_empty b"
+  by transfer simp
+
+lemma ib2_add[simp]: "ib2 (mebuf2_add xs ys b) = mebuf2_add (map vset xs) (map vset ys) (ib2 b)"
+  by (cases b) (simp add: ib2_def)
+
+lemma map_eabs[simp]: "map eabs (map snd R) = map (eabs \<circ> snd) R"
+  by simp
+
+lemma map_vset_vtab[simp]: "map (vset \<circ> (\<lambda>X. VTab w (itab X))) Xs = Xs"
+  by (simp add: map_idI)
+
+
 lemma vset_vbuild[simp]: "vset (vbuild V) = vset V"
   by (simp add: vbuild_def vnone_empty)
 
@@ -36,10 +118,6 @@ lemma dabs_map_values[simp]:
 
 lemma size_iwrap_eabs: "size (eabs (unwrap w)) = size w"
   by (simp add: size_iwrap_def isize_eabs)
-
-lemma eabs_iplain[simp]: "eabs (iplain \<phi>) = \<phi>"
-  by (induct \<phi> rule: iplain.induct)
-    (auto simp: comp_def option.map_comp option.map_ident intro!: map_idI)
 
 lemma eabs_itune[simp]: "eabs (itune S rq \<phi>) = eabs \<phi>"
 proof (induct S rq \<phi> rule: itune.induct)
@@ -337,6 +415,139 @@ proof (induct lin eval j p i ys xs db \<phi> rule: letrec_meval0.induct)
   qed
 qed
 
+subsection \<open>The step of a freeze under a map of the body's state\<close>
+
+text \<open>Two evaluators that agree up to a size-preserving map of the body's state run the freeze step
+  alike.\<close>
+
+context
+  fixes g :: "'m1 \<Rightarrow> 'm2" and sz1 :: "'m1 \<Rightarrow> nat" and sz2 :: "'m2 \<Rightarrow> nat"
+    and ev1 :: "ts list \<Rightarrow> ('k, 'a list) mapping \<Rightarrow> 'm1 \<Rightarrow> 't list \<times> 'm1"
+    and ev2 :: "ts list \<Rightarrow> ('k, 'a list) mapping \<Rightarrow> 'm2 \<Rightarrow> 't list \<times> 'm2"
+    and N :: nat
+  assumes sz: "\<And>\<psi>. sz2 (g \<psi>) = sz1 \<psi>"
+    and nat: "\<And>ts db \<psi>. sz1 \<psi> = N \<Longrightarrow> ev2 ts db (g \<psi>) = apsnd g (ev1 ts db \<psi>)"
+begin
+
+abbreviation (input) "loop_map \<equiv> \<lambda>(ys, as, lv, s). (ys, as, map_option (apsnd g) lv, apfst g s)"
+
+lemma frz_adv_st_map: "sz1 (fst s) = N \<Longrightarrow>
+    frz_adv_st sz2 ev2 pm dbe fl d j i (apfst g s) = apfst g (frz_adv_st sz1 ev1 pm dbe fl d j i s)"
+  by (cases s) (auto simp: frz_adv_st_def Let_def nat sz split: prod.splits)
+
+lemma frz_loop_map: "sz1 (fst s) = N \<Longrightarrow>
+    frz_loop sz2 ev2 pm dbe fl d po j i \<alpha>s (apfst g s) = loop_map (frz_loop sz1 ev1 pm dbe fl d po j i \<alpha>s s)"
+proof (induct \<alpha>s arbitrary: i s)
+  case Nil
+  then show ?case by (simp add: frz_adv_st_map)
+next
+  case (Cons \<alpha> \<alpha>s)
+  obtain \<rho> w pR tq rb where s1: "frz_adv_st sz1 ev1 pm dbe fl d j i s = (\<rho>, w, pR, tq, rb)" by (metis prod_cases5)
+  have N: "sz1 \<rho> = N" using size_frz_adv_st[of sz1 ev1 pm dbe fl d j i s] s1 Cons(2) by simp
+  obtain us \<sigma> where e: "ev1 [] (Mapping.update pm (replicate (frz_cut po w i j) \<alpha>) dbe) \<rho> = (us, \<sigma>)" by fastforce
+  show ?case
+    using Cons(1)[of "(\<rho>, w, pR, tq, rb)" "Suc i"] N
+    by (simp add: frz_adv_st_map[OF Cons(2)] s1 nat[OF N] e split: list.split prod.split)
+qed
+
+lemma frz_live_loop_map: "sz1 (fst s) = N \<Longrightarrow>
+    frz_live_loop sz2 ev2 pm dbe fl d po j i \<alpha>s (map_option (apsnd (apsnd g)) lr) (apfst g s) =
+    loop_map (frz_live_loop sz1 ev1 pm dbe fl d po j i \<alpha>s lr s)"
+  by (simp add: frz_live_loop_def frz_loop_map frz_adv_st_map split: option.split list.split prod.split)
+
+lemma frz_copies_map: "sz1 (fst s) = N \<Longrightarrow>
+    frz_copies sz2 ev2 emp pm dbe j i L (g \<sigma>S) (g \<sigma>E) (apfst g s) =
+    map_option (map_prod g (apfst g)) (frz_copies sz1 ev1 emp pm dbe j i L \<sigma>S \<sigma>E s)"
+  by (cases s) (auto simp: frz_copies_def nat sz split: prod.splits)
+
+abbreviation (input) "step_map \<equiv> \<lambda>(ys, as, lv, s, sx, \<rho>S, \<rho>E). (ys, as, map_option (apsnd g) lv, apfst g s, sx, g \<rho>S, g \<rho>E)"
+
+lemma frz_stock_map:
+  assumes N: "sz1 (fst s) = N"
+  shows "frz_stock sz2 ev2 ops pm dbe fl d po j i \<alpha>s xsr (map_option (apsnd (apsnd g)) lr) c (g \<sigma>S) (g \<sigma>E) (apfst g s) =
+    step_map (frz_stock sz1 ev1 ops pm dbe fl d po j i \<alpha>s xsr lr c \<sigma>S \<sigma>E s)"
+proof -
+  obtain ys as lv s' where l: "frz_live_loop sz1 ev1 pm dbe fl d po j i \<alpha>s lr s = (ys, as, lv, s')" by (metis prod_cases4)
+  have N': "sz1 (fst s') = N" using frz_live_loop_size[OF l] N by simp
+  show ?thesis
+    by (simp add: frz_stock_def frz_live_loop_map[OF N] l frz_copies_map[OF N'] Let_def split: prod.split option.split)
+qed
+
+lemma frz_step_map:
+  assumes N: "sz1 (fst s) = N"
+  shows "frz_step sz2 ev2 ops pm dbe fl d po j i \<alpha>s xsr (map_option (apsnd (apsnd g)) lr)
+      (map_option (map_prod (apsnd g) (apsnd g)) fd) sx (g \<sigma>S) (g \<sigma>E) (apfst g s) =
+    step_map (frz_step sz1 ev1 ops pm dbe fl d po j i \<alpha>s xsr lr fd sx \<sigma>S \<sigma>E s)"
+proof (cases sx)
+  case (FSSep L nL pX buf rg bo tk Lr)
+  obtain L1 nL1 nf where ab: "frz_absorb ops xsr (L, nL, 0) = (L1, nL1, nf)"
+    by (metis prod_cases3)
+  define Lr1 where "Lr1 = frz_unions ops xsr Lr"
+  define ep where "ep = (frz_epoch \<le> Suc tk)"
+  define nP where "nP = (if ep then fo_cd ops (frz_unions ops \<alpha>s Lr1) else 0)"
+  define pr where "pr = (nf = 0 \<and> ep \<and> 2 * nP + 256 < nL1)"
+  define rb where "rb = (0 < nf \<or> pr)"
+  define Ln where "Ln = (if pr then frz_unions ops \<alpha>s Lr1 else L1)"
+  define nLn where "nLn = (if pr then nP else nL1)"
+  define tk' where "tk' = (if ep then 0 else Suc tk)"
+  define Lr' where "Lr' = (if ep then fo_emp ops else Lr1)"
+  define s1 where "s1 = (if rb then frz_adv_st sz1 ev1 pm dbe fl d j i s else s)"
+  define s2 where "s2 = (if rb then frz_adv_st sz2 ev2 pm dbe fl d j i (apfst g s) else apfst g s)"
+  define c1 where "c1 = (if rb then frz_copies sz1 ev1 (fo_emp ops) pm dbe j i Ln \<sigma>S \<sigma>E s1
+    else (case fd of Some ((uS, \<rho>S), (uE, \<rho>E)) \<Rightarrow> if sz1 \<rho>S = sz1 \<sigma>S \<and> sz1 \<rho>E = sz1 \<sigma>E
+        then Some (\<rho>S, \<rho>E, pX + length uS, drop (min i (pX + length uS) - (pX - length buf)) (buf @ zip uS uE))
+        else None
+      | None \<Rightarrow> None))"
+  define c2 where "c2 = (if rb then frz_copies sz2 ev2 (fo_emp ops) pm dbe j i Ln (g \<sigma>S) (g \<sigma>E) s2
+    else (case (map_option (map_prod (apsnd g) (apsnd g)) fd) of Some ((uS, \<rho>S), (uE, \<rho>E)) \<Rightarrow> if sz2 \<rho>S = sz2 (g \<sigma>S) \<and> sz2 \<rho>E = sz2 (g \<sigma>E)
+        then Some (\<rho>S, \<rho>E, pX + length uS, drop (min i (pX + length uS) - (pX - length buf)) (buf @ zip uS uE))
+        else None
+      | None \<Rightarrow> None))"
+  have e1: "frz_step sz1 ev1 ops pm dbe fl d po j i \<alpha>s xsr lr fd sx \<sigma>S \<sigma>E s = (case c1 of
+      None \<Rightarrow> frz_stock sz1 ev1 ops pm dbe fl d po j i \<alpha>s xsr None (0, bo, 0, fo_emp ops, 0, 0, 0, [Ln]) \<sigma>S \<sigma>E s1
+    | Some (\<rho>S2, \<rho>E2, pX', buf') \<Rightarrow>
+      (let ys = frz_emit (fo_cmb ops) \<alpha>s buf';
+           s'' = frz_adv_st sz1 ev1 pm dbe fl d j (i + length ys) s1;
+           k = j - fst (snd s'');
+           rg' = rg + (frz_lambda * nLn + (if rb then k * nLn else 0)) -
+                 frz_cut po (fst (snd s'')) i j * sum_list (map (fo_cd ops) xsr)
+       in if k * max 1 nLn + frz_c0 < rg'
+         then (ys, drop (length ys) \<alpha>s, None, s'', FSStock 0 (2 * bo) 0 (fo_emp ops) 0 0 0 [Ln], \<sigma>S, \<sigma>E)
+         else (ys, drop (length ys) \<alpha>s, None, s'', FSSep Ln nLn pX' (drop (length ys) buf') rg' bo tk' Lr', \<rho>S2, \<rho>E2)))"
+    unfolding FSSep frz_step_sep_eq[OF ab] Let_def
+    by (simp only: Lr1_def ep_def nP_def pr_def rb_def Ln_def nLn_def tk'_def Lr'_def s1_def c1_def)
+  have e2: "frz_step sz2 ev2 ops pm dbe fl d po j i \<alpha>s xsr (map_option (apsnd (apsnd g)) lr) (map_option (map_prod (apsnd g) (apsnd g)) fd) sx (g \<sigma>S) (g \<sigma>E) (apfst g s) = (case c2 of
+      None \<Rightarrow> frz_stock sz2 ev2 ops pm dbe fl d po j i \<alpha>s xsr None (0, bo, 0, fo_emp ops, 0, 0, 0, [Ln]) (g \<sigma>S) (g \<sigma>E) s2
+    | Some (\<rho>S2, \<rho>E2, pX', buf') \<Rightarrow>
+      (let ys = frz_emit (fo_cmb ops) \<alpha>s buf';
+           s'' = frz_adv_st sz2 ev2 pm dbe fl d j (i + length ys) s2;
+           k = j - fst (snd s'');
+           rg' = rg + (frz_lambda * nLn + (if rb then k * nLn else 0)) -
+                 frz_cut po (fst (snd s'')) i j * sum_list (map (fo_cd ops) xsr)
+       in if k * max 1 nLn + frz_c0 < rg'
+         then (ys, drop (length ys) \<alpha>s, None, s'', FSStock 0 (2 * bo) 0 (fo_emp ops) 0 0 0 [Ln], (g \<sigma>S), (g \<sigma>E))
+         else (ys, drop (length ys) \<alpha>s, None, s'', FSSep Ln nLn pX' (drop (length ys) buf') rg' bo tk' Lr', \<rho>S2, \<rho>E2)))"
+    unfolding FSSep frz_step_sep_eq[OF ab] Let_def
+    by (simp only: Lr1_def ep_def nP_def pr_def rb_def Ln_def nLn_def tk'_def Lr'_def s2_def c2_def)
+  have N1: "sz1 (fst s1) = N"
+    using size_frz_adv_st[of sz1 ev1 pm dbe fl d j i s] N by (simp add: s1_def)
+  have s2: "s2 = apfst g s1"
+    by (simp add: s1_def s2_def frz_adv_st_map[OF N])
+  have c2: "c2 = map_option (map_prod g (apfst g)) c1"
+    by (cases rb) (auto simp: c1_def c2_def s2 frz_copies_map[OF N1] sz split: option.splits)
+  note stN = frz_stock_map[OF N1, where lr = None, unfolded option.map(1)]
+  show ?thesis
+  proof (cases c1)
+    case None
+    then show ?thesis unfolding e1 e2 by (simp add: c2 s2 stN)
+  next
+    case (Some c)
+    then show ?thesis unfolding e1 e2 by (cases c) (simp add: c2 s2 frz_adv_st_map[OF N1] Let_def)
+  qed
+qed (simp_all add: frz_step_def frz_stock_map[OF N] frz_live_loop_map[OF N] split: prod.split)
+
+end
+
 subsection \<open>Evaluator\<close>
 
 text \<open>Evaluation over indexed tables computes what @{const eeval} computes once the indices are
@@ -354,9 +565,6 @@ proof (rule map_cong[OF refl])
   then show "eeval j ts (dabs db) (eabs x) = map_prod (map vset) eabs (ieval j ts db x)"
     using assms[OF x] by simp
 qed
-
-lemma ieval_fallback: "map_prod (map (\<lambda>X. vtab X)) iplain E = (xs, \<phi>') \<Longrightarrow> E = (map vset xs, eabs \<phi>')"
-  by (cases E) (auto simp: comp_def)
 
 theorem ieval_eeval:
   "ieval j ts db \<phi> = (xs, \<phi>') \<Longrightarrow> eeval j ts (dabs db) (eabs \<phi>) = (map vset xs, eabs \<phi>')"
@@ -447,11 +655,94 @@ next
   show ?case
     unfolding e xs \<phi>' by (simp add: comp_def)
 next
-  case (27 j ts db x)
-  then show ?case by (cases "eeval j ts (dabs db) x") (auto simp: comp_def)
-next
-  case 20
-  then show ?case by (intro ieval_fallback) (simp only: ieval.simps)
+  case (20 j ts db p m \<phi> \<psi> jfrz jpsi0 jphi \<alpha>s \<rho> w pR tq rb d po ng lv \<rho>L sx cS \<rho>S \<rho>E)
+  let ?db0 = "Mapping.update (p, m) [] db" and ?upd = "\<lambda>L. Mapping.update (p, m) (replicate (length ts) (vtab L)) db"
+  let ?evi = "\<lambda>ts db w. iset_run (ieval j ts (demb db) (unwrap w))"
+  obtain Vs \<phi>1 where 1: "ieval j ts db \<phi> = (Vs, \<phi>1)" by fastforce
+  obtain zs0 \<psi>1 where 2: "ieval j ts ?db0 \<psi> = (zs0, \<psi>1)" by fastforce
+  obtain rs \<rho>1 where 3: "ieval j ts ?db0 \<rho> = (rs, \<rho>1)" by fastforce
+  let ?g = "eabs \<circ> unwrap" and ?xs = "map vset Vs"
+  let ?r0 = "if isize \<rho>1 = isize \<rho> then \<rho>1 else \<rho>"
+  define zo where "zo = drop (jfrz - jpsi0) zs0"
+  define jf where "jf = jfrz + length zo"
+  define as1 where "as1 = drop (jfrz - jphi + length zo) (\<alpha>s @ ?xs)"
+  define lr where "lr = (case lv of None \<Rightarrow> None | Some g \<Rightarrow> if zo = [] \<and> as1 \<noteq> []
+    then Some (g, iset_run (ieval j ts (?upd (hd as1)) \<rho>L)) else None)"
+  define fd where "fd = (case sx of FSSep L _ _ _ _ _ _ _ \<Rightarrow>
+      Some (iset_run (ieval j ts (?upd L) \<rho>S), iset_run (ieval j ts (?upd {}) \<rho>E)) | _ \<Rightarrow> None)"
+  let ?s = "(w, pR + length rs, if d = \<infinity> then [] else tq @ ts,
+    drop (min jf (pR + length rs) - (pR - length rb)) (rb @ map vset rs))"
+  obtain ys as' lv' r s' sx' rS rE where st: "frz_step size ?evi (frz_kops m cS) (p, m)
+      (Mapping.map_values (\<lambda>_ _. []) db) (frz_fill ng (\<alpha>s @ ?xs)) d po j jf as1 ?xs lr fd sx
+      (IWrap \<rho>S) (IWrap \<rho>E) (IWrap ?r0, ?s) = (ys, as', lv', (r, s'), sx', rS, rE)"
+    by (metis surj_pair)
+  obtain w' pR' tq' rb' where s': "s' = (w', pR', tq', rb')" by (metis prod_cases4)
+  define lv2 where "lv2 = (if po then None else lv')"
+  have ie: "ieval j ts db (EFrz p m \<phi> \<psi> jfrz jpsi0 jphi \<alpha>s \<rho> w pR tq rb d po ng lv \<rho>L sx cS \<rho>S \<rho>E) =
+    (zo @ map (\<lambda>X. vtab X) ys, EFrz p m \<phi>1 \<psi>1 (jf + length ys) (jpsi0 + length zs0) (jphi + length ?xs) as'
+      (unwrap r) w' pR' tq' rb' d po ng (frz_keep_lv lv2 (IWrap \<rho>L)) (unwrap (frz_keep_st lv2 (IWrap \<rho>L)))
+      sx' cS (unwrap rS) (unwrap rE))"
+    unfolding ieval.simps(20) 1 2 3 Let_def prod.case zo_def[symmetric] jf_def[symmetric] as1_def[symmetric]
+      lr_def[symmetric] fd_def[symmetric] st s' lv2_def ..
+  have e1: "eeval j ts (dabs db) (eabs \<phi>) = (?xs, eabs \<phi>1)" by (rule 20(1)[OF 1])
+  have e2: "eeval j ts (Mapping.update (p, m) [] (dabs db)) (eabs \<psi>) = (map vset zs0, eabs \<psi>1)"
+    using 20(2)[OF 1[symmetric] refl refl refl 2] by simp
+  have e3: "eeval j ts (Mapping.update (p, m) [] (dabs db)) (eabs \<rho>) = (map vset rs, eabs \<rho>1)"
+    using 20(3)[OF 1[symmetric] refl refl refl 2[symmetric] refl 3] by simp
+  have r0: "?r0 = \<rho>1"
+    using psize_snd_eeval[OF total_eeval[rule_format], of j ts "Mapping.update (p, m) [] (dabs db)" "eabs \<rho>"]
+    by (simp add: e3 isize_eabs)
+  note IHL = 20(4)[OF 1[symmetric] refl refl refl 2[symmetric] refl 3[symmetric] refl refl refl refl refl, folded zo_def, folded as1_def]
+  note IHS = 20(5)[OF 1[symmetric] refl refl refl 2[symmetric] refl 3[symmetric] refl refl refl refl refl refl]
+  note IHE = 20(6)[OF 1[symmetric] refl refl refl 2[symmetric] refl 3[symmetric] refl refl refl refl refl refl]
+  note IHR = 20(7)[OF 1[symmetric] refl refl refl 2[symmetric] refl 3[symmetric] refl refl refl refl refl refl refl]
+  have run: "eeval j ts (Mapping.update (p, m) (replicate (length ts) L) (dabs db)) (eabs \<chi>) =
+      apsnd ?g (iset_run (ieval j ts (?upd L) \<chi>))"
+    if "\<And>xs \<chi>'. ieval j ts (?upd L) \<chi> = (xs, \<chi>') \<Longrightarrow> eeval j ts (dabs (?upd L)) (eabs \<chi>) = (map vset xs, eabs \<chi>')" for L \<chi>
+    using that by (cases "ieval j ts (?upd L) \<chi>") (simp add: iset_run_def)
+  have lr': "(case lv of None \<Rightarrow> None | Some g \<Rightarrow> if map vset zo = [] \<and> as1 \<noteq> []
+      then Some (g, eeval j ts (Mapping.update (p, m) (replicate (length ts) (hd as1)) (dabs db)) (eabs \<rho>L)) else None) =
+    map_option (apsnd (apsnd ?g)) lr"
+    unfolding lr_def by (cases lv) (simp_all add: run[OF IHL])
+  have fd': "(case sx of FSSep L _ _ _ _ _ _ _ \<Rightarrow>
+      Some (eeval j ts (Mapping.update (p, m) (replicate (length ts) L) (dabs db)) (eabs \<rho>S),
+        eeval j ts (Mapping.update (p, m) (replicate (length ts) {}) (dabs db)) (eabs \<rho>E)) | _ \<Rightarrow> None) =
+    map_option (map_prod (apsnd ?g) (apsnd ?g)) fd"
+    unfolding fd_def by (cases sx) (simp_all add: run[OF IHS] run[OF IHE])
+  have ev: "eeval j ts' db' (?g w) = apsnd ?g (?evi ts' db' w)" if "size w = isize \<rho>1" for ts' db' w
+    using IHR[of w ts' db'] that by (cases "ieval j ts' (demb db') (unwrap w)") (simp add: iset_run_def size_iwrap_def r0)
+  have "frz_step size (eeval j) (frz_kops m cS) (p, m)
+      (Mapping.map_values (\<lambda>_ _. []) db) (frz_fill ng (\<alpha>s @ ?xs)) d po j jf as1 ?xs
+      (map_option (apsnd (apsnd ?g)) lr) (map_option (map_prod (apsnd ?g) (apsnd ?g)) fd) sx
+      (?g (IWrap \<rho>S)) (?g (IWrap \<rho>E)) (apfst ?g (IWrap \<rho>1, ?s)) =
+    (case (ys, as', lv', (r, s'), sx', rS, rE) of (ys, as, lv, s, sx, \<rho>S, \<rho>E) \<Rightarrow>
+      (ys, as, map_option (apsnd ?g) lv, apfst ?g s, sx, ?g \<rho>S, ?g \<rho>E))"
+    unfolding st[unfolded r0, symmetric]
+    by (rule frz_step_map[where g = ?g and N = "isize \<rho>1"]) (simp add: size_iwrap_eabs, erule ev, simp add: size_iwrap_def)
+  then have st': "frz_step size (eeval j) (frz_kops m cS) (p, m)
+      (Mapping.map_values (\<lambda>_ _. []) (dabs db)) (frz_fill ng (\<alpha>s @ ?xs)) d po j jf as1 ?xs
+      (map_option (apsnd (apsnd ?g)) lr) (map_option (map_prod (apsnd ?g) (apsnd ?g)) fd) sx
+      (eabs \<rho>S) (eabs \<rho>E) (eabs \<rho>1, ?s) =
+    (ys, as', map_option (apsnd ?g) lv', (?g r, s'), sx', ?g rS, ?g rE)"
+    unfolding map_values_dabs comp_apply apfst_conv prod.case iwrap.sel .
+  have kl: "frz_keep_lv (map_option (apsnd ?g) l) (eabs \<rho>L) = frz_keep_lv l (IWrap \<rho>L)"
+    "frz_keep_st (map_option (apsnd ?g) l) (eabs \<rho>L) = eabs (unwrap (frz_keep_st l (IWrap \<rho>L)))" for l
+    by (auto simp: frz_keep_lv_def frz_keep_st_def size_iwrap_def isize_eabs split: option.split)
+  have lv2: "(if po then None else map_option (apsnd ?g) lv') = map_option (apsnd ?g) lv2"
+    by (simp add: lv2_def)
+  have zo: "drop (jfrz - jpsi0) (map vset zs0) = map vset zo" "length (map vset zo) = length zo"
+    by (simp_all add: zo_def drop_map)
+  have ee: "eeval j ts (dabs db) (eabs (EFrz p m \<phi> \<psi> jfrz jpsi0 jphi \<alpha>s \<rho> w pR tq rb d po ng lv \<rho>L sx cS \<rho>S \<rho>E)) =
+    (map vset zo @ ys, EFrz p m (eabs \<phi>1) (eabs \<psi>1) (jf + length ys) (jpsi0 + length zs0) (jphi + length ?xs) as'
+      (eabs (unwrap r)) w' pR' tq' rb' d po ng (frz_keep_lv lv2 (IWrap \<rho>L)) (eabs (unwrap (frz_keep_st lv2 (IWrap \<rho>L))))
+      sx' cS (eabs (unwrap rS)) (eabs (unwrap rE)))"
+    unfolding eabs.simps eeval.simps(20) e1 e2 e3 Let_def prod.case zo length_map jf_def[symmetric] as1_def[symmetric]
+      lr' fd' st'[unfolded s'] lv2 kl comp_apply ..
+  have "xs = zo @ map (\<lambda>X. vtab X) ys" and \<phi>': "\<phi>' = EFrz p m \<phi>1 \<psi>1 (jf + length ys) (jpsi0 + length zs0)
+      (jphi + length ?xs) as' (unwrap r) w' pR' tq' rb' d po ng (frz_keep_lv lv2 (IWrap \<rho>L))
+      (unwrap (frz_keep_st lv2 (IWrap \<rho>L))) sx' cS (unwrap rS) (unwrap rE)"
+    using 20(8)[unfolded ie] by simp_all
+  then show ?case unfolding ee by (simp add: comp_def)
 next
   case (11 j ts db I \<phi> first buf nts)
   obtain xs1 \<phi>1 where 1: "ieval j ts db \<phi> = (xs1, \<phi>1)" by fastforce
@@ -490,17 +781,13 @@ next
     using 21(3) 21(2)[OF lp[symmetric] refl refl refl e] body
     by (auto simp: lp e option.map_comp comp_def simp del: One_nat_def)
 next
-  case 28
-  then show ?case
-    by (simp only: eabs.simps) (intro ieval_fallback, simp only: ieval.simps)
-next
-  case (29 j ts db p m lin \<phi> \<psi> i ybuf)
+  case (27 j ts db p m lin \<phi> \<psi> i ybuf)
   let ?pm = "(p, m)"
-  let ?evi = "\<lambda>ts db w. map_prod (map vset) IWrap (ieval j ts (demb db) (unwrap w))"
+  let ?evi = "\<lambda>ts db w. iset_run (ieval j ts (demb db) (unwrap w))"
   let ?db0 = "Mapping.map_values (\<lambda>_ _. []) db :: database"
   obtain ys0 \<phi>0 where b: "ieval j ts (Mapping.update ?pm [] db) \<phi> = (ys0, \<phi>0)" by fastforce
   have e0: "eeval j ts (Mapping.update ?pm [] (dabs db)) (eabs \<phi>) = (map vset ys0, eabs \<phi>0)"
-    using 29(1)[OF b] by simp
+    using 27(1)[OF b] by simp
   obtain xs1 i1 ybuf1 w1 where lr:
     "(if isize \<phi>0 \<noteq> isize \<phi> then ([], i, ybuf, IWrap \<phi>)
       else letrec_meval0 lin ?evi j ?pm i (ybuf @ map vset ys0) [] ?db0 (IWrap \<phi>0)) = (xs1, i1, ybuf1, w1)"
@@ -513,8 +800,8 @@ next
     case True
     have nat: "eeval j [] d ((eabs \<circ> unwrap) w) = apsnd (eabs \<circ> unwrap) (?evi [] d w)"
       if "size w = size (IWrap \<phi>0)" for d w
-      using 29(2)[OF b[symmetric] refl _ that, of "[]" d] True
-      by (cases "ieval j [] (demb d) (unwrap w)") simp
+      using 27(2)[OF b[symmetric] refl _ that, of "[]" d] True
+      by (cases "ieval j [] (demb d) (unwrap w)") (simp add: iset_run_def)
     have "letrec_meval0 lin (eeval j) j ?pm i (ybuf @ map vset ys0) [] ?db0 ((eabs \<circ> unwrap) (IWrap \<phi>0)) =
         apsnd (apsnd (apsnd (eabs \<circ> unwrap))) (letrec_meval0 lin ?evi j ?pm i (ybuf @ map vset ys0) [] ?db0 (IWrap \<phi>0))"
       by (rule letrec_meval0_map[where eval = ?evi]) (simp_all only: size_iwrap_eabs comp_def nat[unfolded comp_def])
@@ -525,8 +812,8 @@ next
   qed
   obtain ys \<psi>1 where e: "ieval j ts (Mapping.update ?pm (map (\<lambda>X. vtab X) xs1) db) \<psi> = (ys, \<psi>1)" by fastforce
   have "eeval j ts (dabs (Mapping.update ?pm (map (\<lambda>X. vtab X) xs1) db)) (eabs \<psi>) = (map vset ys, eabs \<psi>1)"
-    by (rule 29(3)[OF b[symmetric] refl lr[symmetric] refl refl refl e])
-  then show ?case using 29(4) b lr e body by (auto simp: comp_def)
+    by (rule 27(3)[OF b[symmetric] refl lr[symmetric] refl refl refl e])
+  then show ?case using 27(4) b lr e body by (auto simp: comp_def)
 next
   case (24 j ts db m I mr mrs pls Ld dbuf nts daux)
   have R: "map (\<lambda>x. eeval j ts (dabs db) (eabs x)) Ld = map (\<lambda>x. map_prod (map vset) eabs (ieval j ts db x)) Ld"

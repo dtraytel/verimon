@@ -242,8 +242,8 @@ definition stream_prefix :: "(string \<Rightarrow> bool) \<Rightarrow> (string \
 lemma vinit_Inr_state:
   assumes "vinit bt ix mw rw filt S pf \<phi> = Inr (cf, (e, ust, n))"
   shows "cf = VConf (vskip_fun (vskip filt \<phi> S)) S (lsig_lookup_fun S) pf bt" and "e = einit" and "n = 0"
-    and "eminit_verimon ix mw rw (lsig_tsig S) \<phi> = Inr ust" and "efail_nodes (eabs (emstate_m ust)) = 0"
-  using assms by (auto simp: vinit_def Let_def split: if_splits sum.splits)
+    and "eminit_verimon ix mw rw (lsig_tsig S) \<phi> = Inr ust" and "efail_nodes (emstate_m ust) = 0"
+  using assms eminit_verimon_nofail by (auto simp: vinit_def split: if_splits sum.splits)
 
 lemma emonitor_Rep: "emonitor ds \<pi> = emsteps0_stateless (Rep_prefix \<pi>) ds"
   by (simp add: emonitor_def emsteps_stateless.rep_eq)

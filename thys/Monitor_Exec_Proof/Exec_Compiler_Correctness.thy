@@ -10,7 +10,10 @@ text \<open>@{const eof} answers @{const EFail} where it has no executable node 
   Nothing relates @{const EFail} to a kernel formula, so the results assume @{term "eofz n \<phi>"}.\<close>
 
 lemma efail_nodes_eset_q: "eset_q c d = Some d' \<Longrightarrow> efail_nodes d' = efail_nodes d"
-  by (cases d) (auto split: udsaux_x.splits option.splits)
+  by (induct c d rule: eset_q.induct) (auto split: iudsaux_x.splits udsaux_x.splits option.splits)
+
+lemma eabs_eof_z: "eabs x = y \<Longrightarrow> efail_nodes x = 0 \<Longrightarrow> efail_nodes y = 0"
+  by (metis efail_nodes_eabs)
 
 lemma rdsx_udsx_init[simp]: "rdsx (udsx_init args msk) = esx_init args msk"
   by (rule esx_init_rdsx[symmetric])
@@ -20,6 +23,10 @@ lemma rdux_udux_init[simp]: "rdux (udux_init args) = eux_init args"
 
 lemma rdux_udux_init_agg[simp]: "rdux (udux_init_agg args p) = eux_init_agg args p"
   by (rule eux_init_agg_rdux[symmetric])
+
+abbreviation (input) eofc :: "nat \<Rightarrow> ts \<Rightarrow> ty Formula.formula \<Rightarrow> bool" where
+  "eofc n tw \<phi> \<equiv> esim n (Formula.fv_list \<phi>) (ecols (Formula.fv_list \<phi>)) tw
+     (eabs (eof n (Formula.fv_list \<phi>) (ecols (Formula.fv_list \<phi>)) (minit0 n \<phi>))) (minit0 n \<phi>)"
 
 subsection \<open>Ascending column lists\<close>
 
@@ -65,7 +72,7 @@ proof -
   have "table (Formula.fv_list \<phi>) rel"
     using qtableD(1)[OF qtable_eq_relI[OF fv1 fv2 simple refl, of UNIV]] by (simp add: \<phi> rel)
   then show ?thesis
-    unfolding m eof.simps by (rule EsRel[OF eframe_fv_list])
+    unfolding m eof.simps eabs.simps by (rule EsRel[OF eframe_fv_list])
 qed
 
 subsection \<open>Initial temporal structures\<close>
@@ -165,10 +172,10 @@ lemma eof_until_z:
 
 lemma esim_dof_since:
   assumes a: "args = init_args I n kL kR pos None"
-    and s1: "esim n kL (ecols kL) tw (eof n kL (ecols kL) \<phi>) \<phi>"
-    and s2: "esim n kR (ecols kR) tw (eof n kR (ecols kR) \<psi>) \<psi>"
+    and s1: "esim n kL (ecols kL) tw (eabs (eof n kL (ecols kL) \<phi>)) \<phi>"
+    and s2: "esim n kR (ecols kR) tw (eabs (eof n kR (ecols kR) \<psi>)) \<psi>"
     and dL: "distinct kL" and dR: "distinct kR" and sub: "set kL \<subseteq> set kR"
-  shows "esim n kR (ecols kR) tw (eof n kR (ecols kR) (MSince args \<phi> \<psi> init_mbuf2S (init_mmasaux args)))
+  shows "esim n kR (ecols kR) tw (eabs (eof n kR (ecols kR) (MSince args \<phi> \<psi> init_mbuf2S (init_mmasaux args))))
      (MSince args \<phi> \<psi> init_mbuf2S (init_mmasaux args))"
 proof -
   have ag: "args_agg args = None" "args_n args = n" "args_L args = kL" "args_R args = kR"
@@ -184,10 +191,10 @@ qed
 
 lemma esim_dof_until:
   assumes a: "args = init_args I n kL kR pos None"
-    and s1: "esim n kL (ecols kL) tw (eof n kL (ecols kL) \<phi>) \<phi>"
-    and s2: "esim n kR (ecols kR) tw (eof n kR (ecols kR) \<psi>) \<psi>"
+    and s1: "esim n kL (ecols kL) tw (eabs (eof n kL (ecols kL) \<phi>)) \<phi>"
+    and s2: "esim n kR (ecols kR) tw (eabs (eof n kR (ecols kR) \<psi>)) \<psi>"
     and dL: "distinct kL" and dR: "distinct kR" and sub: "set kL \<subseteq> set kR"
-  shows "esim n kR (ecols kR) tw (eof n kR (ecols kR) (MUntil args \<phi> \<psi> ([], []) [] 0 (init_muaux_dq args)))
+  shows "esim n kR (ecols kR) tw (eabs (eof n kR (ecols kR) (MUntil args \<phi> \<psi> ([], []) [] 0 (init_muaux_dq args))))
      (MUntil args \<phi> \<psi> ([], []) [] 0 (init_muaux_dq args))"
 proof -
   have ag: "args_agg args = None" "args_n args = n" "args_L args = kL" "args_R args = kR"
@@ -219,10 +226,10 @@ lemma eof_trigger_z:
 
 lemma esim_dof_trigger:
   assumes a: "args = init_args I n kL kR pos None" and m0: "mem I 0"
-    and s1: "esim n kL (ecols kL) tw (eof n kL (ecols kL) \<phi>) \<phi>"
-    and s2: "esim n kR (ecols kR) tw (eof n kR (ecols kR) \<psi>) \<psi>"
+    and s1: "esim n kL (ecols kL) tw (eabs (eof n kL (ecols kL) \<phi>)) \<phi>"
+    and s2: "esim n kR (ecols kR) tw (eabs (eof n kR (ecols kR) \<psi>)) \<psi>"
     and dL: "distinct kL" and dR: "distinct kR" and sub: "set kL \<subseteq> set kR"
-  shows "esim n kR (ecols kR) tw (eof n kR (ecols kR) (MTrigger args \<phi> \<psi> ([], []) [] (init_mmtaux args)))
+  shows "esim n kR (ecols kR) tw (eabs (eof n kR (ecols kR) (MTrigger args \<phi> \<psi> ([], []) [] (init_mmtaux args))))
      (MTrigger args \<phi> \<psi> ([], []) [] (init_mmtaux args))"
 proof -
   have ag: "args_L args = kL" "args_R args = kR" "args_ivl args = I"
@@ -245,10 +252,10 @@ lemma eof_release_z:
 
 lemma esim_dof_release:
   assumes a: "args = init_args I n kL kR pos None"
-    and s1: "esim n kL (ecols kL) tw (eof n kL (ecols kL) \<phi>) \<phi>"
-    and s2: "esim n kR (ecols kR) tw (eof n kR (ecols kR) \<psi>) \<psi>"
+    and s1: "esim n kL (ecols kL) tw (eabs (eof n kL (ecols kL) \<phi>)) \<phi>"
+    and s2: "esim n kR (ecols kR) tw (eabs (eof n kR (ecols kR) \<psi>)) \<psi>"
     and dL: "distinct kL" and dR: "distinct kR" and sub: "set kL \<subseteq> set kR"
-  shows "esim n kR (ecols kR) tw (eof n kR (ecols kR) (MRelease args \<phi> \<psi> ([], []) [] 0 []))
+  shows "esim n kR (ecols kR) tw (eabs (eof n kR (ecols kR) (MRelease args \<phi> \<psi> ([], []) [] 0 [])))
      (MRelease args \<phi> \<psi> ([], []) [] 0 [])"
 proof -
   have ag: "args_L args = kL" "args_R args = kR"
@@ -290,8 +297,8 @@ lemma esim_dof_agg:
     and s: "efail_nodes (eof (length (aggargs_tys ag) + n) (aggargs_cols ag)
         (ecols (aggargs_cols ag)) \<phi>) = 0 \<Longrightarrow>
       esim (length (aggargs_tys ag) + n) (aggargs_cols ag) (ecols (aggargs_cols ag)) tw
-        (eof (length (aggargs_tys ag) + n) (aggargs_cols ag) (ecols (aggargs_cols ag)) \<phi>) \<phi>"
-  shows "esim n ks (ecols ks) tw (eof n ks (ecols ks) (MAgg ag \<phi>)) (MAgg ag \<phi>)"
+        (eabs (eof (length (aggargs_tys ag) + n) (aggargs_cols ag) (ecols (aggargs_cols ag)) \<phi>)) \<phi>"
+  shows "esim n ks (ecols ks) tw (eabs (eof n ks (ecols ks) (MAgg ag \<phi>))) (MAgg ag \<phi>)"
 proof -
   let ?m = "length (aggargs_tys ag)" and ?g = "eagg_gcols ag" and ?y = "aggargs_y ag"
     and ?k0 = "aggargs_cols ag"
@@ -299,11 +306,11 @@ proof -
     "ecols ?k0 = agg_cols ?m ?g" "?y \<notin> set ?g" "aggargs_g0 ag \<longrightarrow> ?g = []"
     "Formula.fv_trm (aggargs_f ag) \<subseteq> set ?k0"
     using z by (simp_all add: Let_def split: if_splits)
-  have d: "eof n ks (ecols ks) (MAgg ag \<phi>) = EAgg (aggargs_g0 ag) (aggargs_\<omega> ag)
+  have d: "eabs (eof n ks (ecols ks) (MAgg ag \<phi>)) = EAgg (aggargs_g0 ag) (aggargs_\<omega> ag)
       (reindex_trm (agg_cols ?m ?g) (aggargs_f ag)) ?m (ins_pos ?g ?y)
-      (eof (?m + n) ?k0 (agg_cols ?m ?g) \<phi>)"
+      (eabs (eof (?m + n) ?k0 (agg_cols ?m ?g) \<phi>))"
     using c by (simp add: Let_def)
-  have zc: "efail_nodes (eof (?m + n) ?k0 (ecols ?k0) \<phi>) = 0" using z unfolding d c(3) by simp
+  have zc: "efail_nodes (eof (?m + n) ?k0 (ecols ?k0) \<phi>) = 0" using eabs_eof_z[OF d z] unfolding c(3) by simp
   show ?thesis unfolding d
     by (rule EsAgg[OF eframe_dcols[OF ek] s[OF zc, unfolded c(3)] refl refl c(4) _ c(6) c(1,2)])
       (use c(5) in simp)
@@ -311,11 +318,11 @@ qed
 
 lemma esim_dof_since_agg:
   assumes a: "args = init_args I nn kL kR pos (Some ag)"
-    and s1: "esim nn kL (ecols kL) tw (eof nn kL (ecols kL) \<phi>) \<phi>"
-    and s2: "esim nn kR (ecols kR) tw (eof nn kR (ecols kR) \<psi>) \<psi>"
+    and s1: "esim nn kL (ecols kL) tw (eabs (eof nn kL (ecols kL) \<phi>)) \<phi>"
+    and s2: "esim nn kR (ecols kR) tw (eabs (eof nn kR (ecols kR) \<psi>)) \<psi>"
     and dL: "distinct kL" and dR: "distinct kR" and ek: "distinct ks" and sub: "set kL \<subseteq> set kR"
     and z: "efail_nodes (eof n ks (ecols ks) (MSince args \<phi> \<psi> init_mbuf2S (init_mmasaux args))) = 0"
-  shows "esim n ks (ecols ks) tw (eof n ks (ecols ks) (MSince args \<phi> \<psi> init_mbuf2S (init_mmasaux args)))
+  shows "esim n ks (ecols ks) tw (eabs (eof n ks (ecols ks) (MSince args \<phi> \<psi> init_mbuf2S (init_mmasaux args))))
      (MSince args \<phi> \<psi> init_mbuf2S (init_mmasaux args))"
 proof -
   let ?m = "length (aggargs_tys ag)" and ?g = "eagg_gcols ag" and ?y = "aggargs_y ag"
@@ -340,8 +347,8 @@ proof -
     have rla: "esince_rel kR ?cR kL ?cL args tw (init_mmasaux args)
         (esx_init_agg (eargs ?cR ?cL args) ?p) init_mbuf2S init_mbuf2S"
       by (rule esince_rel_init_agg[OF a eframe_dcols[OF dR] eframe_dcols[OF dL] sub cL ok])
-    have d: "eof n ks (ecols ks) (MSince args \<phi> \<psi> init_mbuf2S (init_mmasaux args)) =
-        ESince (eargs ?cR ?cL args) (eof nn kL ?cL \<phi>) (eof nn kR ?cR \<psi>) init_mebuf2S
+    have d: "eabs (eof n ks (ecols ks) (MSince args \<phi> \<psi> init_mbuf2S (init_mmasaux args))) =
+        ESince (eargs ?cR ?cL args) (eabs (eof nn kL ?cL \<phi>)) (eabs (eof nn kR ?cR \<psi>)) init_mebuf2S
           (udsx_init_agg (eargs ?cR ?cL args) ?p None)"
       using True c by (simp add: ag sub Let_def del: init_mmsaux.simps)
     show ?thesis unfolding d
@@ -349,9 +356,9 @@ proof -
             c(2)[symmetric] c(3,4)], use s1 s2 c(6) rla in \<open>simp_all add: ag\<close>)
   next
     case False
-    have d: "eof n ks (ecols ks) (MSince args \<phi> \<psi> init_mbuf2S (init_mmasaux args)) =
+    have d: "eabs (eof n ks (ecols ks) (MSince args \<phi> \<psi> init_mbuf2S (init_mmasaux args))) =
         EAgg (aggargs_g0 ag) (aggargs_\<omega> ag) (reindex_trm ?cR (aggargs_f ag)) ?m (ins_pos ?g ?y)
-          (ESince (eargs ?cR ?cL args) (eof nn kL ?cL \<phi>) (eof nn kR ?cR \<psi>) init_mebuf2S
+          (ESince (eargs ?cR ?cL args) (eabs (eof nn kL ?cL \<phi>)) (eabs (eof nn kR ?cR \<psi>)) init_mebuf2S
             (udsx_init (eargs ?cR ?cL args) (emsk ?cR ?cL)))"
       using False c by (simp add: ag sub Let_def del: init_mmsaux.simps)
     show ?thesis unfolding d
@@ -362,11 +369,11 @@ qed
 
 lemma esim_dof_until_agg:
   assumes a: "args = init_args I nn kL kR pos (Some ag)"
-    and s1: "esim nn kL (ecols kL) tw (eof nn kL (ecols kL) \<phi>) \<phi>"
-    and s2: "esim nn kR (ecols kR) tw (eof nn kR (ecols kR) \<psi>) \<psi>"
+    and s1: "esim nn kL (ecols kL) tw (eabs (eof nn kL (ecols kL) \<phi>)) \<phi>"
+    and s2: "esim nn kR (ecols kR) tw (eabs (eof nn kR (ecols kR) \<psi>)) \<psi>"
     and dL: "distinct kL" and dR: "distinct kR" and ek: "distinct ks" and sub: "set kL \<subseteq> set kR"
     and z: "efail_nodes (eof n ks (ecols ks) (MUntil args \<phi> \<psi> ([], []) [] 0 (init_muaux_dq args))) = 0"
-  shows "esim n ks (ecols ks) tw (eof n ks (ecols ks) (MUntil args \<phi> \<psi> ([], []) [] 0 (init_muaux_dq args)))
+  shows "esim n ks (ecols ks) tw (eabs (eof n ks (ecols ks) (MUntil args \<phi> \<psi> ([], []) [] 0 (init_muaux_dq args))))
      (MUntil args \<phi> \<psi> ([], []) [] 0 (init_muaux_dq args))"
 proof -
   let ?m = "length (aggargs_tys ag)" and ?g = "eagg_gcols ag" and ?y = "aggargs_y ag"
@@ -392,8 +399,8 @@ proof -
         (eux_init_agg (eargs ?cR ?cL args) ?p) ([], []) ([], []) []"
       by (rule euntil_rel_init_agg[OF a eframe_dcols[OF dR] eframe_dcols[OF dL] sub cL
             conjunct2[OF True] ok])
-    have d: "eof n ks (ecols ks) (MUntil args \<phi> \<psi> ([], []) [] 0 (init_muaux_dq args)) =
-        EUntil (eargs ?cR ?cL args) (emsk ?cR ?cL) (eof nn kL ?cL \<phi>) (eof nn kR ?cR \<psi>)
+    have d: "eabs (eof n ks (ecols ks) (MUntil args \<phi> \<psi> ([], []) [] 0 (init_muaux_dq args))) =
+        EUntil (eargs ?cR ?cL args) (emsk ?cR ?cL) (eabs (eof nn kL ?cL \<phi>)) (eabs (eof nn kR ?cR \<psi>))
           (mbuf_t_empty, mbuf_t_empty) mbuf_t_empty 0 (udux_init_agg (eargs ?cR ?cL args) ?p)"
       using True c by (simp add: ag sub Let_def)
     show ?thesis unfolding d
@@ -401,9 +408,9 @@ proof -
             c(7) c(2)[symmetric] c(3,4)], use s1 s2 c(6) rla in \<open>simp_all add: ag\<close>)
   next
     case False
-    have d: "eof n ks (ecols ks) (MUntil args \<phi> \<psi> ([], []) [] 0 (init_muaux_dq args)) =
+    have d: "eabs (eof n ks (ecols ks) (MUntil args \<phi> \<psi> ([], []) [] 0 (init_muaux_dq args))) =
         EAgg (aggargs_g0 ag) (aggargs_\<omega> ag) (reindex_trm ?cR (aggargs_f ag)) ?m (ins_pos ?g ?y)
-          (EUntil (eargs ?cR ?cL args) (emsk ?cR ?cL) (eof nn kL ?cL \<phi>) (eof nn kR ?cR \<psi>)
+          (EUntil (eargs ?cR ?cL args) (emsk ?cR ?cL) (eabs (eof nn kL ?cL \<phi>)) (eabs (eof nn kR ?cR \<psi>))
             (mbuf_t_empty, mbuf_t_empty) mbuf_t_empty 0 (udux_init (eargs ?cR ?cL args)))"
       using False c by (simp add: ag sub Let_def)
     show ?thesis unfolding d
@@ -415,21 +422,22 @@ qed
 subsection \<open>Guard of a fused Since\<close>
 
 lemma esim_eset_q:
-  assumes s: "esim n ks cs tw d \<phi>"
+  assumes s: "esim n ks cs tw (eabs d) \<phi>"
     and wf: "eframe ks cs"
     and fv1: "Formula.fv_trm t1 \<subseteq> set cs" and fv2: "Formula.fv_trm t2 \<subseteq> set cs"
-  shows "esim n ks cs tw (case eset_q (reindex_constraint cs (t1, p, c, t2)) d of
-      Some d' \<Rightarrow> d' | None \<Rightarrow> EAndRel d (reindex_constraint cs (t1, p, c, t2)))
+  shows "esim n ks cs tw (eabs (case eset_q (reindex_constraint cs (t1, p, c, t2)) d of
+      Some d' \<Rightarrow> d' | None \<Rightarrow> EAndRel d (reindex_constraint cs (t1, p, c, t2))))
     (MAndRel ks \<phi> (t1, p, c, t2))"
 proof (cases "eset_q (reindex_constraint cs (t1, p, c, t2)) d")
   case None
   then show ?thesis using EsAndRel[OF wf s fv1 fv2] by simp
 next
   case (Some d')
-  then obtain dags \<phi>d \<psi>d dbuf ap a where d: "d = ESince dags \<phi>d \<psi>d dbuf (UDSX_wagg ap None a)"
-    and d': "d' = ESince dags \<phi>d \<psi>d dbuf (UDSX_wagg ap (Some (reindex_constraint cs (t1, p, c, t2))) a)"
-    using Some by (cases d) (auto split: udsaux_x.splits option.splits)
-  have "esim n ks cs tw d' (MAndRel ks \<phi> (t1, p, c, t2))"
+  then obtain dags \<phi>d \<psi>d dbuf ap a where d: "eabs d = ESince dags \<phi>d \<psi>d dbuf (UDSX_wagg ap None a)"
+    and d': "eabs d' = ESince dags \<phi>d \<psi>d dbuf (UDSX_wagg ap (Some (reindex_constraint cs (t1, p, c, t2))) a)"
+    by (induct "reindex_constraint cs (t1, p, c, t2)" d rule: eset_q.induct)
+      (auto split: iudsaux_x.splits udsaux_x.splits option.splits)
+  have "esim n ks cs tw (eabs d') (MAndRel ks \<phi> (t1, p, c, t2))"
     using s[unfolded d]
   proof (cases rule: esim.cases)
     case EsSince
@@ -494,39 +502,13 @@ next
       and ks = "Formula.fv_list \<psi>" and cs = "ecols (Formula.fv_list \<psi>)", unfolded list.map(1) sx])
 next
   case (LetRec p \<phi> \<psi>)
-  let ?m = "Formula.nfv \<phi>"
-  let ?\<phi>d = "eof ?m (Formula.fv_list \<phi>) [0..<?m] (minit0 ?m \<phi>)"
-  let ?\<psi>d = "eof n (Formula.fv_list \<psi>) (ecols (Formula.fv_list \<psi>)) (minit0 n \<psi>)"
-  have c: "ecols (Formula.fv_list \<phi>) = [0..<?m]"
+  have c: "ecols (Formula.fv_list \<phi>) = [0..<Formula.nfv \<phi>]"
     by (rule ecols_upt) (use LetRec.hyps(2) fvi_less_nfv[of \<phi>] in auto)
-  have s1: "esim ?m (Formula.fv_list \<phi>) [0..<?m] tw
-      (if efail_nodes ?\<phi>d = 0 then ?\<phi>d else EKernel ?m (Formula.fv_list \<phi>) [0..<?m] (minit0 ?m \<phi>))
-      (minit0 ?m \<phi>)"
-  proof (cases "efail_nodes ?\<phi>d = 0")
-    case True
-    then show ?thesis
-      using LetRec.IH(1)[OF fvi_less_nfv] unfolding c by simp
-  next
-    case False
-    then show ?thesis
-      using eframe_fv_list[of \<phi>] unfolding c by (simp add: EsKernel)
-  qed
-  have s2: "esim n (Formula.fv_list \<psi>) (ecols (Formula.fv_list \<psi>)) tw
-      (if efail_nodes ?\<psi>d = 0 then ?\<psi>d else EKernel n (Formula.fv_list \<psi>) (ecols (Formula.fv_list \<psi>))
-        (minit0 n \<psi>))
-      (minit0 n \<psi>)"
-  proof (cases "efail_nodes ?\<psi>d = 0")
-    case True
-    have "eofc n tw \<psi>"
-      using LetRec.prems(1) True by (intro LetRec.IH(2)) simp_all
-    with True show ?thesis by simp
-  next
-    case False
-    then show ?thesis
-      using eframe_fv_list[of \<psi>] by (simp add: EsKernel)
-  qed
-  show ?case
-    using s1 s2 eframe_fv_list[of \<psi>] c by (auto simp: Let_def intro!: EsLetRec)
+  have z1: "eofz (Formula.nfv \<phi>) \<phi>" and z2: "eofz n \<psi>"
+    using LetRec.prems(2) unfolding c by (simp_all split: if_splits)
+  have s1: "eofc (Formula.nfv \<phi>) tw \<phi>" by (rule LetRec.IH(1)[OF fvi_less_nfv z1])
+  have s2: "eofc n tw \<psi>" using LetRec.prems(1) z2 by (intro LetRec.IH(2)) simp_all
+  show ?case using s1[unfolded c] s2 eframe_fv_list[of \<psi>] c by (auto intro!: EsLetRec)
 next
   case (LetPast p \<phi> \<psi>)
   have c: "ecols (Formula.fv_list \<phi>) = [0..<Formula.nfv \<phi>]"
@@ -704,7 +686,7 @@ next
   have bn: "\<forall>x \<in> \<Union> (Formula.fv ` set neg). x < n" using b Ands.hyps(5) by blast
   define Ks where "Ks = map Formula.fv_list pos @ map Formula.fv_list neg"
   define L where "L = map (minit0 n) pos @ map (minit0 n) (map remove_neg neg)"
-  define Ld where "Ld = map (\<lambda>(k, \<phi>). eof n k (ecols k) \<phi>) (zip Ks L)"
+  define Ld where "Ld = map (\<lambda>(k, \<phi>). eabs (eof n k (ecols k) \<phi>)) (zip Ks L)"
   let ?c0 = "ecols (Formula.fv_list p)"
   let ?css = "map ecols (map Formula.fv_list ps)"
   let ?nss = "map ecols (map Formula.fv_list neg)"
@@ -713,7 +695,7 @@ next
   have e2: "?c0 # ?css @ ?nss = map ecols Ks" unfolding e1[symmetric] by simp
   have lK: "length Ks = length L" by (simp add: Ks_def L_def)
   have lLd: "length Ld = length L" by (simp add: Ld_def lK)
-  have Ldi: "\<And>i. i < length L \<Longrightarrow> Ld ! i = eof n (Ks ! i) (ecols (Ks ! i)) (L ! i)"
+  have Ldi: "\<And>i. i < length L \<Longrightarrow> Ld ! i = eabs (eof n (Ks ! i) (ecols (Ks ! i)) (L ! i))"
     by (simp add: Ld_def lK)
   have fvrn: "\<And>\<chi>. Formula.fv_list (remove_neg \<chi>) = Formula.fv_list \<chi>"
     by (case_tac \<chi>) simp_all
@@ -729,14 +711,14 @@ next
   have chk: "ecols (Formula.fv_list (Formula.Ands l)) = eands_cols ?c0 ?css \<and>
       (\<forall>c \<in> set ?nss. set c \<subseteq> set (eands_cols ?c0 ?css))"
     using zz lenL pl by (auto simp: Let_def split: if_splits)
-  have d: "eof n (Formula.fv_list (Formula.Ands l)) (ecols (Formula.fv_list (Formula.Ands l)))
+  have d: "eabs (eof n (Formula.fv_list (Formula.Ands l)) (ecols (Formula.fv_list (Formula.Ands l)))
       (MAnds (Formula.fv_list (Formula.Ands l)) (Formula.fv_list p # map Formula.fv_list ps)
         (map Formula.fv_list neg) L (replicate (length l) []))
-    = EAnds (join_plan (?c0 # ?css)) (map (mk_djoin (eands_cols ?c0 ?css)) ?nss) Ld (map (\<lambda>_. mbuf_t_empty) L)"
-    using chk lenL lenl pl unfolding Ld_def e1[symmetric] by (simp add: Let_def)
-  have zall: "\<forall>x \<in> set Ld. efail_nodes x = 0" using zz unfolding d by simp
+   ) = EAnds (join_plan (?c0 # ?css)) (map (mk_djoin (eands_cols ?c0 ?css)) ?nss) Ld (map (\<lambda>_. mbuf_t_empty) L)"
+    using chk lenL lenl pl unfolding Ld_def e1[symmetric] by (simp add: Let_def comp_def case_prod_beta map_replicate_const)
+  have zall: "\<forall>x \<in> set Ld. efail_nodes x = 0" using eabs_eof_z[OF d zz] by simp
   have zi: "\<And>i. i < length L \<Longrightarrow> efail_nodes (eof n (Ks ! i) (ecols (Ks ! i)) (L ! i)) = 0"
-    using zall Ldi lLd by (metis nth_mem)
+    using bspec[OF zall nth_mem] Ldi lLd by simp
   have pL: "\<forall>i < length L. esim n (Ks ! i) (ecols (Ks ! i)) tw (Ld ! i) (L ! i)"
   proof (intro allI impI)
     fix i assume i: "i < length L"
@@ -748,7 +730,7 @@ next
         by (simp_all add: Ks_def L_def nth_append)
       have ip: "pos ! i \<in> set pos" using True by simp
       have bi: "\<forall>x \<in> Formula.fv (pos ! i). x < n" using b ip by auto
-      show "esim n (Ks ! i) (ecols (Ks ! i)) tw (eof n (Ks ! i) (ecols (Ks ! i)) (L ! i)) (L ! i)"
+      show "esim n (Ks ! i) (ecols (Ks ! i)) tw (eabs (eof n (Ks ! i) (ecols (Ks ! i)) (L ! i))) (L ! i)"
         using Ands.IH(1)[unfolded list_all_iff] ip bi zi[OF i] unfolding c l' by blast
     next
       case False
@@ -761,7 +743,7 @@ next
       have ip: "remove_neg (neg ! ?j) \<in> set (map remove_neg neg)" using j by simp
       have bi: "\<forall>x \<in> Formula.fv (remove_neg (neg ! ?j)). x < n"
         using bn j by (auto simp: fv_remove_neg[symmetric])
-      show "esim n (Ks ! i) (ecols (Ks ! i)) tw (eof n (Ks ! i) (ecols (Ks ! i)) (L ! i)) (L ! i)"
+      show "esim n (Ks ! i) (ecols (Ks ! i)) tw (eabs (eof n (Ks ! i) (ecols (Ks ! i)) (L ! i))) (L ! i)"
         using Ands.IH(2)[unfolded list_all_iff] ip bi zi[OF i] unfolding c l' by blast
     qed
   qed
@@ -1093,10 +1075,10 @@ next
   define ks where "ks = Formula.fv_list (Formula.MatchP I r)"
   define dss where "dss = map Formula.fv_list \<phi>s"
   define L where "L = map (minit0 n) \<phi>s"
-  define Ld where "Ld = map (\<lambda>(k, \<phi>). eof n k (ecols k) \<phi>) (zip dss L)"
+  define Ld where "Ld = map (\<lambda>(k, \<phi>). eabs (eof n k (ecols k) \<phi>)) (zip dss L)"
   have lL: "length L = length \<phi>s" and ld: "length dss = length \<phi>s" and lLd: "length Ld = length \<phi>s"
     by (simp_all add: L_def dss_def Ld_def)
-  have Ldi: "\<And>i. i < length \<phi>s \<Longrightarrow> Ld ! i = eof n (dss ! i) (ecols (dss ! i)) (L ! i)"
+  have Ldi: "\<And>i. i < length \<phi>s \<Longrightarrow> Ld ! i = eabs (eof n (dss ! i) (ecols (dss ! i)) (L ! i))"
     by (simp add: Ld_def L_def dss_def)
   have m: "minit0 n (Formula.MatchP I r) = MMatchP I ks dss mr (sorted_list_of_set (RPDs mr)) L
       (replicate (length \<phi>s) []) [] []"
@@ -1106,12 +1088,12 @@ next
     using MatchP.prems(2) unfolding m ks_def[symmetric] .
   have chk: "\<forall>c \<in> set (map ecols dss). set c \<subseteq> set (ecols ks)"
     using zz lL ld by (auto simp: Let_def split: if_splits)
-  have d: "eof n ks (ecols ks)
+  have d: "eabs (eof n ks (ecols ks)
       (MMatchP I ks dss mr (sorted_list_of_set (RPDs mr)) L (replicate (length \<phi>s) []) [] [])
-    = EMatchP (length (ecols ks)) I mr (sorted_list_of_set (RPDs mr))
+   ) = EMatchP (length (ecols ks)) I mr (sorted_list_of_set (RPDs mr))
         (map (emb_plan (ecols ks)) (map ecols dss)) Ld (map (\<lambda>_. mbuf_t_empty) L) (mbuf_t_empty @@ []) []"
-    using chk lL ld unfolding Ld_def by (simp add: Let_def)
-  have zall: "\<forall>x \<in> set Ld. efail_nodes x = 0" using zz unfolding d by simp
+    using chk lL ld unfolding Ld_def by (simp add: Let_def comp_def case_prod_beta)
+  have zall: "\<forall>x \<in> set Ld. efail_nodes x = 0" using eabs_eof_z[OF d zz] by simp
   have pL: "\<forall>i < length L. esim n (dss ! i) (map ecols dss ! i) tw (Ld ! i) (L ! i)"
   proof (intro allI impI)
     fix i assume i: "i < length L"
@@ -1119,7 +1101,7 @@ next
     have mem: "\<phi>s ! i \<in> safe_atms r" using nth_mem[OF i'] at by blast
     have bi: "\<forall>x \<in> Formula.fv (\<phi>s ! i). x < n" using b sub i' by auto
     have zi: "eofz n (\<phi>s ! i)"
-      using zall nth_mem[of i Ld] Ldi[OF i'] lLd i' by (simp add: dss_def L_def)
+      using bspec[OF zall nth_mem, of i] Ldi[OF i'] lLd i' by (simp add: dss_def L_def)
     have "eofc n tw (\<phi>s ! i)" using MatchP.IH mem bi zi by blast
     then show "esim n (dss ! i) (map ecols dss ! i) tw (Ld ! i) (L ! i)"
       using Ldi[OF i'] i' by (simp add: dss_def L_def)
@@ -1147,10 +1129,10 @@ next
   define ks where "ks = Formula.fv_list (Formula.MatchF I r)"
   define dss where "dss = map Formula.fv_list \<phi>s"
   define L where "L = map (minit0 n) \<phi>s"
-  define Ld where "Ld = map (\<lambda>(k, \<phi>). eof n k (ecols k) \<phi>) (zip dss L)"
+  define Ld where "Ld = map (\<lambda>(k, \<phi>). eabs (eof n k (ecols k) \<phi>)) (zip dss L)"
   have lL: "length L = length \<phi>s" and ld: "length dss = length \<phi>s" and lLd: "length Ld = length \<phi>s"
     by (simp_all add: L_def dss_def Ld_def)
-  have Ldi: "\<And>i. i < length \<phi>s \<Longrightarrow> Ld ! i = eof n (dss ! i) (ecols (dss ! i)) (L ! i)"
+  have Ldi: "\<And>i. i < length \<phi>s \<Longrightarrow> Ld ! i = eabs (eof n (dss ! i) (ecols (dss ! i)) (L ! i))"
     by (simp add: Ld_def L_def dss_def)
   have m: "minit0 n (Formula.MatchF I r) = MMatchF I ks dss mr (sorted_list_of_set (LPDs mr)) L
       (replicate (length \<phi>s) []) [] 0 []"
@@ -1160,12 +1142,12 @@ next
     using MatchF.prems(2) unfolding m ks_def[symmetric] .
   have chk: "\<forall>c \<in> set (map ecols dss). set c \<subseteq> set (ecols ks)"
     using zz lL ld by (auto simp: Let_def split: if_splits)
-  have d: "eof n ks (ecols ks)
+  have d: "eabs (eof n ks (ecols ks)
       (MMatchF I ks dss mr (sorted_list_of_set (LPDs mr)) L (replicate (length \<phi>s) []) [] 0 [])
-    = EMatchF (length (ecols ks)) I mr (sorted_list_of_set (LPDs mr))
+   ) = EMatchF (length (ecols ks)) I mr (sorted_list_of_set (LPDs mr))
         (map (emb_plan (ecols ks)) (map ecols dss)) Ld (map (\<lambda>_. mbuf_t_empty) L) (mbuf_t_empty @@ []) 0 []"
-    using chk lL ld unfolding Ld_def by (simp add: Let_def)
-  have zall: "\<forall>x \<in> set Ld. efail_nodes x = 0" using zz unfolding d by simp
+    using chk lL ld unfolding Ld_def by (simp add: Let_def comp_def case_prod_beta)
+  have zall: "\<forall>x \<in> set Ld. efail_nodes x = 0" using eabs_eof_z[OF d zz] by simp
   have pL: "\<forall>i < length L. esim n (dss ! i) (map ecols dss ! i) tw (Ld ! i) (L ! i)"
   proof (intro allI impI)
     fix i assume i: "i < length L"
@@ -1173,7 +1155,7 @@ next
     have mem: "\<phi>s ! i \<in> safe_atms r" using nth_mem[OF i'] at by blast
     have bi: "\<forall>x \<in> Formula.fv (\<phi>s ! i). x < n" using b sub i' by auto
     have zi: "eofz n (\<phi>s ! i)"
-      using zall nth_mem[of i Ld] Ldi[OF i'] lLd i' by (simp add: dss_def L_def)
+      using bspec[OF zall nth_mem, of i] Ldi[OF i'] lLd i' by (simp add: dss_def L_def)
     have "eofc n tw (\<phi>s ! i)" using MatchF.IH mem bi zi by blast
     then show "esim n (dss ! i) (map ecols dss ! i) tw (Ld ! i) (L ! i)"
       using Ldi[OF i'] i' by (simp add: dss_def L_def)
@@ -1202,7 +1184,7 @@ text \<open>Started on the compiled initial state, the executable monitor output
   verdicts, provided the state has no @{const EFail} node.\<close>
 
 lemma emsim_state_eof_state:
-  assumes n: "mstate_n st = n" and p: "esim n ks cs tw (eof n ks cs (mstate_m st)) (mstate_m st)"
+  assumes n: "mstate_n st = n" and p: "esim n ks cs tw (eabs (eof n ks cs (mstate_m st))) (mstate_m st)"
   shows "emsim_state n ks cs tw st (eof_state n ks cs st)"
   by (simp add: emsim_state_def eof_state_def n p mbuf_t_append.rep_eq)
 
@@ -1210,8 +1192,8 @@ context verimon_spec
 begin
 
 lemma emsim_state_dof:
-  assumes zf: "efail_nodes (eabs (emstate_m (eof_state (Formula.nfv \<phi>) (Formula.fv_list \<phi>)
-      (ecols (Formula.fv_list \<phi>)) (minit_safe \<phi>)))) = 0"
+  assumes zf: "efail_nodes (emstate_m (eof_state (Formula.nfv \<phi>) (Formula.fv_list \<phi>)
+      (ecols (Formula.fv_list \<phi>)) (minit_safe \<phi>))) = 0"
   shows "emsim_state (Formula.nfv \<phi>) (Formula.fv_list \<phi>) (ecols (Formula.fv_list \<phi>)) 0 (minit_safe \<phi>)
     (eof_state (Formula.nfv \<phi>) (Formula.fv_list \<phi>) (ecols (Formula.fv_list \<phi>)) (minit_safe \<phi>))"
 proof -
@@ -1224,7 +1206,7 @@ proof -
   have zf': "eofz (Formula.nfv \<phi>) \<phi>"
     using zf unfolding eof_state_def mm0 by simp
   have p: "esim (Formula.nfv \<phi>) (Formula.fv_list \<phi>) (ecols (Formula.fv_list \<phi>)) 0
-      (eof (Formula.nfv \<phi>) (Formula.fv_list \<phi>) (ecols (Formula.fv_list \<phi>)) (mstate_m (minit_safe \<phi>)))
+      (eabs (eof (Formula.nfv \<phi>) (Formula.fv_list \<phi>) (ecols (Formula.fv_list \<phi>)) (mstate_m (minit_safe \<phi>))))
       (mstate_m (minit_safe \<phi>))"
     unfolding mm0 by (rule esim_dof_minit0[OF s b zf'])
   show ?thesis
@@ -1232,8 +1214,8 @@ proof -
 qed
 
 theorem emonitor_mverdicts_dof:
-  assumes zf: "efail_nodes (eabs (emstate_m (eof_state (Formula.nfv \<phi>) (Formula.fv_list \<phi>)
-      (ecols (Formula.fv_list \<phi>)) (minit_safe \<phi>)))) = 0"
+  assumes zf: "efail_nodes (emstate_m (eof_state (Formula.nfv \<phi>) (Formula.fv_list \<phi>)
+      (ecols (Formula.fv_list \<phi>)) (minit_safe \<phi>))) = 0"
     and f: "pfinite \<pi>" and wty: "wty_prefix SIG \<pi>"
   shows "flatten_verdicts (emonitor (eof_state (Formula.nfv \<phi>) (Formula.fv_list \<phi>)
       (ecols (Formula.fv_list \<phi>)) (minit_safe \<phi>)) \<pi>) =

@@ -1,6 +1,6 @@
 (*<*)
 theory Exec_Eval_Simulation
-  imports "Monitor_Exec.Exec_Eval" Window_Dispatch_Simulation Release_Window_Simulation Trigger_Window_Simulation And_Release_Window_Simulation Good_Kernel_Calls "Monitor_Impl_Proof.Monitor_Instance_Valid"
+  imports Set_Eval Window_Dispatch_Simulation Release_Window_Simulation Trigger_Window_Simulation And_Release_Window_Simulation Good_Kernel_Calls "Monitor_Impl_Proof.Monitor_Instance_Valid"
 begin
 (*>*)
 
@@ -3019,10 +3019,6 @@ next
       unfolding f
       by (rule esim.EsLetPast[OF wf s1 s2])
   qed
-next
-  case (EsKernel ks cs n tw \<phi>)
-  from EsKernel.prems(2) show ?case
-    by (auto intro!: esim.EsKernel[OF EsKernel.hyps(1)])
 next
   case (EsLetRec ks cs m kks tw \<phi>d \<phi> n \<psi>d \<psi> p lin i ybuf)
   note wf = EsLetRec.hyps(1) and sim1 = EsLetRec.hyps(2)

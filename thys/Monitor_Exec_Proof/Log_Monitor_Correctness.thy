@@ -1,6 +1,6 @@
 (*<*)
 theory Log_Monitor_Correctness
-  imports "Monitor_Exec.Log_Monitor" Exec_Preparation_Correctness "Monitor_Impl_Proof.Monitor_Instance_Valid"
+  imports "Monitor_Exec.Log_Monitor" Exec_Compiler_Total "Monitor_Impl_Proof.Monitor_Instance_Valid"
 begin
 (*>*)
 
@@ -708,8 +708,8 @@ definition keep_spec :: "bool \<Rightarrow> 't Formula.formula \<Rightarrow> lsi
 lemma vinit_Inr:
   assumes "vinit bt ix mw rw filt S pf \<phi> = Inr (cf, z)"
   obtains ust where "cf = VConf (vskip_fun (vskip filt \<phi> S)) S (lsig_lookup_fun S) pf bt" "z = (einit, ust, 0)"
-    "wf_formula \<phi>" "eminit_verimon ix mw rw (lsig_tsig S) \<phi> = Inr ust" "efail_nodes (eabs (emstate_m ust)) = 0"
-  using assms by (auto simp: vinit_def Let_def split: if_splits sum.splits)
+    "wf_formula \<phi>" "eminit_verimon ix mw rw (lsig_tsig S) \<phi> = Inr ust" "efail_nodes (emstate_m ust) = 0"
+  using assms eminit_verimon_nofail by (auto simp: vinit_def split: if_splits sum.splits)
 
 lemma sk_vkeep: "Log_Byte_Parser.sk (vkeep (VConf (vskip_fun (vskip filt \<phi> S)) S' L pf b)) = keep_spec filt \<phi> S"
   by (auto simp: fun_eq_iff sk_def vkeep_def vskip_fun vskip_def Let_def keep_spec_def string8_of_bytes_def

@@ -615,29 +615,6 @@ lemma gd_sum_mupd[code]:
 
 text \<open>Likewise for the count set by group.\<close>
 
-lemma nis_empty_code[code]:
-  fixes t :: "(event_data list, 'a \<times> ucnt) mapping_rbt"
-  shows "nis_empty (RBT_Mapping t) = (case ID CCOMPARE(event_data list) of
-      None \<Rightarrow> Code.abort (STR ''nis_empty RBT_Mapping: ccompare = None'') (\<lambda>_. nis_empty (RBT_Mapping t))
-    | Some _ \<Rightarrow> RBT_Mapping2.is_empty t)"
-    "nis_empty (Assoc_List_Mapping al) = (case DAList.impl_of al of [] \<Rightarrow> True | _ \<Rightarrow> False)"
-proof -
-  show "nis_empty (RBT_Mapping t) = (case ID CCOMPARE(event_data list) of
-      None \<Rightarrow> Code.abort (STR ''nis_empty RBT_Mapping: ccompare = None'') (\<lambda>_. nis_empty (RBT_Mapping t))
-    | Some _ \<Rightarrow> RBT_Mapping2.is_empty t)"
-  proof (cases "ID CCOMPARE(event_data list)")
-    case None
-    then show ?thesis unfolding nis_empty_def by (simp only: option.case Code.abort_def)
-  next
-    case (Some c)
-    then show ?thesis unfolding nis_empty_def using is_empty_Mapping(1)[of t] by (simp only: option.case)
-  qed
-  have "al = DAList.empty \<longleftrightarrow> DAList.impl_of al = []"
-    by (metis DAList.empty.rep_eq DAList.impl_of_inject)
-  then show "nis_empty (Assoc_List_Mapping al) = (case DAList.impl_of al of [] \<Rightarrow> True | _ \<Rightarrow> False)"
-    unfolding nis_empty_def is_empty_Mapping(2) by (simp split: list.splits)
-qed
-
 lemma nins_mupd[code]: "nins k si su t M = (mupdw (drop k t) (\<lambda>ov. case ov of
      None \<Rightarrow> (si t, Mapping.update t 1 Mapping.empty)
    | Some (a, I) \<Rightarrow> (case mupd t cnt_inc I of
@@ -918,7 +895,7 @@ lemma edl_lookup_nflat[code_unfold]: "ed_lookup_nat (nflat k M) t = nlk k M t"
 setup \<open>Monomorphize.monomorphize_cmd
   (maps (fn (tn, ty) =>
      [("nins", "edl_nins_" ^ tn, [ty]), ("ndel", "edl_ndel_" ^ tn, [ty]),
-      ("nlk", "edl_nlk_" ^ tn, [ty]), ("nis_empty", "edl_nis_empty_" ^ tn, [ty]),
+      ("nlk", "edl_nlk_" ^ tn, [ty]),
       ("nflat_x", "edl_nflat_x_" ^ tn, [ty])])
      [("gcnt", "nat"), ("gsum", "nat \<times> integer")])
   ["etuple_dict_simps"]\<close>

@@ -449,19 +449,17 @@ definition vfinish :: "vconf \<Rightarrow> nat option \<Rightarrow> vstate \<Rig
   "vfinish cf fin z = (case vitems cf (efinish (vkeep cf) (fst z)) (snd z) of
      (vs, mst) \<Rightarrow> vs @ (case fin of None \<Rightarrow> [] | Some t \<Rightarrow> [fst (vtp (fst (fst z)) [] t mst)]))"
 
-text \<open>The initial state requires a well-formed formula whose preparation succeeds and that the
-  compiler covers.\<close>
+text \<open>The initial state requires a well-formed formula whose preparation succeeds.  The compiler covers
+  every such formula (@{text eminit_verimon_nofail}).\<close>
 
-datatype vinit_error = VI_WF | VI_PREPARE String.literal | VI_FRAGMENT nat
+datatype vinit_error = VI_WF | VI_PREPARE String.literal
 
 definition vinit :: "bool \<Rightarrow> ipolicy \<Rightarrow> bool \<Rightarrow> bool \<Rightarrow> bool \<Rightarrow> lsig \<Rightarrow> (bytes \<Rightarrow> double option) \<Rightarrow>
     tysym Formula.formula \<Rightarrow> vinit_error + vconf \<times> vstate" where
   "vinit bt ix mw rw filt S pf \<phi> = (if \<not> wf_formula \<phi> then Inl VI_WF else
      (case eminit_verimon ix mw rw (lsig_tsig S) \<phi> of
        Inl e \<Rightarrow> Inl (VI_PREPARE e)
-     | Inr ust \<Rightarrow> (let n = efail_nodes (eabs (emstate_m ust)) in
-         if n = 0 then Inr (VConf (vskip_fun (vskip filt \<phi> S)) S (lsig_lookup_fun S) pf bt, (einit, ust, 0))
-         else Inl (VI_FRAGMENT n))))"
+     | Inr ust \<Rightarrow> Inr (VConf (vskip_fun (vskip filt \<phi> S)) S (lsig_lookup_fun S) pf bt, (einit, ust, 0))))"
 
 text \<open>For the driver: the least input offset that later outputs may report, apart from the pending
   item.\<close>

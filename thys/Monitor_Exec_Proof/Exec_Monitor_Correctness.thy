@@ -35,6 +35,15 @@ proof (induct vs arbitrary: i tq acc i' tq' vs')
   qed
 qed simp
 
+subsection \<open>Simulation of the state\<close>
+
+definition emsim_state :: "nat \<Rightarrow> cols \<Rightarrow> cols \<Rightarrow> ts \<Rightarrow> (mmasaux, muaux_dq, event_data mmtaux) mstate \<Rightarrow>
+    emstate \<Rightarrow> bool" where
+  "emsim_state n ks cs tw st dst \<longleftrightarrow>
+     emstate_i dst = mstate_i st \<and> emstate_j dst = mstate_j st \<and>
+     Rep_mbuf_t (emstate_t dst) = mstate_t st \<and> mstate_n st = n \<and> emstate_n dst = n \<and>
+     emstate_cs dst = cs \<and> esim n ks cs tw (eabs (emstate_m dst)) (mstate_m st)"
+
 subsection \<open>Irrelevance of the indices\<close>
 
 text \<open>The indices a state keeps do not change its verdicts, so they can be chosen when the monitor
@@ -52,6 +61,9 @@ lemma eforget_eindex[simp]: "eforget (eindex ix st) = eforget st"
 
 lemma eabs_eindex[simp]: "eabs (emstate_m (eindex ix st)) = eabs (emstate_m st)"
   by (simp add: eindex_def)
+
+lemma efail_nodes_eindex[simp]: "efail_nodes (emstate_m (eindex ix st)) = efail_nodes (emstate_m st)"
+  using efail_nodes_eabs[of "emstate_m (eindex ix st)"] by simp
 
 lemma emstep_eforget:
   assumes "eforget s1 = eforget s2"

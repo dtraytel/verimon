@@ -398,13 +398,7 @@ termination
 text \<open>An aggregation is read off a table that has its result.  A selection of such a table has it, too, if
   it removes so few tuples that the table's clusterings are kept (@{text vkept}).  Otherwise it
   is computed if the tables cannot be asked for single groups, and else it is a view.  A table is only
-  asked for the aggregation itself (@{text agg_req} below) unless its values have no summaries.  The type
-  of the operator tells this for floats (@{text arep}), except for AVG and MED, whose own type is always
-  that of floats.  Without a kept result, these are thus computed at once.\<close>
-
-definition arep :: "eaggp \<Rightarrow> bool" where
-  "arep p = (case p of (g0, \<omega>, f, k, pos) \<Rightarrow>
-     snd \<omega> \<noteq> TFloat \<or> fst \<omega> = Formula.Agg_Cnt \<or> fst \<omega> = Formula.Agg_Avg \<or> fst \<omega> = Formula.Agg_Med)"
+  asked for the aggregation itself (@{text agg_req} below).\<close>
 
 fun vkept :: "eaggp \<Rightarrow> view \<Rightarrow> itable option" where
   "vkept p (VTab w A) = (if iderived (KAgg p) A then Some A else None)"
@@ -416,7 +410,7 @@ fun vkept :: "eaggp \<Rightarrow> view \<Rightarrow> itable option" where
 definition vagg :: "eaggp \<Rightarrow> view \<Rightarrow> view" where
   "vagg p V = (case vkept p V of
      Some A \<Rightarrow> VTab (case V of VTab w _ \<Rightarrow> w | _ \<Rightarrow> origin V) (iview (KAgg p) A)
-   | None \<Rightarrow> if fst p \<or> (case V of VTab _ A \<Rightarrow> arep p \<or> igroups p A = None | _ \<Rightarrow> vbare V)
+   | None \<Rightarrow> if fst p \<or> (case V of VTab _ _ \<Rightarrow> True | _ \<Rightarrow> vbare V)
        then VTab (origin (VAgg p V)) (itab (uagg p (vset V))) else VAgg p V)"
 
 definition vview :: "tkey \<Rightarrow> view \<Rightarrow> view" where

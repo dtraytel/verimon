@@ -1,6 +1,6 @@
 (*<*)
 theory CLI_Correctness
-  imports "VeriMon_CLI.CLI" "Monitor_Exec_Proof.Log_Monitor_Online" "Monitor_Exec_Proof.Exec_Compiler_Total"
+  imports "VeriMon_CLI.CLI" "Monitor_Exec_Proof.Log_Monitor_Online"
 begin
 (*>*)
 
