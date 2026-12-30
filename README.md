@@ -573,15 +573,15 @@ Performance
 exercise one operator or one shape of formula. It times VeriMon, and, for comparison, an
 installed MonPoly (`--monpoly`) or another build of VeriMon (`--bins`), and compares their
 verdicts; see `evaluation/perf/README.md`. On its latest recorded run, against VeriMon 2.0, the
-current version takes 0.59 of the CPU time (geometric mean over the 379 formulas both finish, 0.70
-without the `state` and `aggstate` groups; none is more than 1.15x slower; 0.08 on `andrelease`,
-0.17 on `state`, 0.19 on `restrict`, 0.28 on `ceq`, 0.41 on `cyclic`, 0.45 on `aggstate`) and a
-median of 19 MB more memory, and finishes the 36 formulas VeriMon 2.0 does not (LETREC, twelve
+current version takes 0.58 of the CPU time (geometric mean over the 379 formulas both finish, 0.69
+without the `state` and `aggstate` groups; none is more than 1.11x slower; 0.10 on `andrelease`,
+0.15 on `state`, 0.18 on `restrict`, 0.28 on `ceq`, 0.35 on `aggstate`, 0.40 on `cyclic`) and a
+median of 18 MB more memory, and finishes the 36 formulas VeriMon 2.0 does not (LETREC, twelve
 timeouts, two then unmonitorable), with the same verdicts except at the last time point of three
 releases, which only the current version outputs. Against MonPoly's own algorithm, VeriMon
-takes 0.50 of the CPU time (geometric mean over the 350 formulas both finish, 0.56 without the
-`state` and `aggstate` groups; faster on 330, more than 1.1x slower on 10, at most 1.9x), with the
-same verdicts everywhere. MonPoly does not monitor 56 of the other formulas and times out on nine.
+takes 0.46 of the CPU time (geometric mean over the 351 formulas both finish, 0.53 without the
+`state` and `aggstate` groups; faster on 344, more than 1.1x slower on 5, at most 1.35x), with the
+same verdicts everywhere. MonPoly does not monitor 56 of the other formulas and times out on eight.
 VeriMon 1 (`monpoly -verified`) finishes 225 formulas, on which VeriMon takes 0.16 of its time.
 
 Since the first VeriMon 2.0, VeriMon evaluates the time points of a chunk of the log in one step of the
@@ -698,8 +698,7 @@ asks once per key. If an AND NOT removes at most a sixteenth of a table that has
 the aggregation is instead updated by the tuples removed. Where the result is read as a whole, or
 looked into by the aggregated value, the OR or AND NOT is built. So it is where a join would look up
 more than a quarter of the groups, or test the result for tuples (`costly`): then the aggregation is
-computed once for all uses of the result. An AVG or MED of floats, which a table does not keep, is
-also computed once.
+computed once for all uses of the result.
 
 `(ONCE[0,1000] A(x,y)) AND B(y,z)`, where 10 of the window's 10 000 tuples change per time point,
 takes 0.10 s instead of 0.7 s without indices, and a window of which a fifth changes takes the same

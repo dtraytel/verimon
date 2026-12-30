@@ -136,7 +136,7 @@ that the aggregation is over a table (`agg-cntlet`), or none, so that it is comp
 `agg-few`, `agg-few-many`), many (`agg-antimany`), or few by a large right operand (`agg-few-big`).
 In others, computing single groups would not pay: a large table looks up nearly all (`agg-big`), six
 uses do (`agg-uses`), or they test the result for tuples (`agg-tests`); the values are floats, whose
-average is not kept (`agg-avguses`); or the windows change fast (`agg-fastlet`, `agg-fastor`).
+average is computed anew for each group that changes (`agg-avguses`); or the windows change fast (`agg-fastlet`, `agg-fastor`).
 
 ## Results
 
