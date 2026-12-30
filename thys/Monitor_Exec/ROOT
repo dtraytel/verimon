@@ -40,6 +40,7 @@ session Monitor_Exec = Monitor_Impl +
     Exec_Compiler
     Freeze_Hoisting
     Freeze_Floating
+    Let_Inlining
     Release_Sharing
     Closure_Linearization
     Exec_Preparation

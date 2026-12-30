@@ -246,7 +246,8 @@ linear one (`sq_opt`), frozen predicates are hoisted (`frz_opt`; a hoisted atom 
 left operand of the conjunction it lands in is not repeated, and a predicate bound by `LET` to a
 formula that never lags counts as not lagging), quantifiers and equalities with constants are moved
 inward (`push_ex`), and subformulas are floated out of freezes (`float_opt`, below). Before the
-multiway conversion, the right operands of releases are shared (`share_opt`, below). With `-no_rw`,
+multiway conversion, definitions that are used once are inlined (`inline_opt`, below), and the right
+operands of releases are shared (`share_opt`, below). With `-no_rw`,
 VeriMon rewrites nothing: not the front end's elimination of syntactic sugar and folding of ground
 terms, not the rewrites into a monitorable formula, and not these; the monitor runs on the formula
 as given, after the multiway conversion of conjunctions unless `-no_mw` is given (`eminit_verimon_no_rw` and
@@ -305,6 +306,17 @@ which it does not depend. The safety check of a release checks each operand once
 (`safe_formula_Release_code`). So releases nested in each other's right operands, with or without
 freezes between them, take time linear in the depth per time point (`tests/release_share.t`), except
 with `-no_rw`, where each level doubles it.
+
+`inline_opt` (`Monitor_Exec/Let_Inlining`) replaces the use of a predicate bound by `LET` by its definition if
+there is only one: `LET r(x,y) = ONCE[0,4] A(x,y) IN B(x,z) AND NOT EXISTS y. r(x,y)` becomes `B(x,z)
+AND NOT EXISTS y. ONCE[0,4] A(x,y)`. A name saves no work there, but hides the definition from the
+rewrites, here from `push_ex`, which moves the quantifier into the window, and from the multiway
+conversion; and it fixes the order of the window's columns, which the use may need in another one. The
+formulas of the suite's `state` group that name a window once take 0.2 to 1.0 of the time without the
+name. A definition stays if it is used below an aggregation, since a window that has a name keeps
+the aggregation up to date; in the body of `FRZ`, `LETPAST` or `LETREC`; as an operand of `TRIGGER`,
+`RELEASE` or in a regular expression; with an argument that is not a variable; or if the result were not
+monitorable. A definition that is not used is dropped.
 
 `thys/MFODL_Parser/README.md` and `thys/VeriMon_CLI/README.md` list where VeriMon's reading of
 the inputs differs from MonPoly's.

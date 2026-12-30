@@ -1,6 +1,6 @@
 (*<*)
 theory Exec_Preparation
-  imports Exec_Compiler Freeze_Hoisting Freeze_Floating Release_Sharing Closure_Linearization "MFODL_Logic.Preparation"
+  imports Exec_Compiler Freeze_Hoisting Freeze_Floating Let_Inlining Release_Sharing Closure_Linearization "MFODL_Logic.Preparation"
 begin
 (*>*)
 
@@ -225,14 +225,15 @@ next
     by (induction r) auto
 qed (auto simp: fold_map comp_def cong: fold_cong)
 
-text \<open>With rewriting on, @{const share_opt} comes first: the multiway conversion copies a release's
+text \<open>With rewriting on, @{const inline_opt} comes first, so that the multiway conversion joins what the
+  definitions hid from it.  Then follows @{const share_opt}: the multiway conversion copies a release's
   right operand, and @{const float_opt} moves the definitions that it introduces out of the freezes on
   which they do not depend.\<close>
 
 definition eminit_verimon where
   "eminit_verimon ix mw rw sig \<phi> =
      map_sum id (\<lambda>\<psi>. eindex ix (eminit_push rw
-       ((if mw then convert_multiway else id) (if rw then share_opt \<psi> else \<psi>))))
+       ((if mw then convert_multiway else id) (if rw then share_opt (inline_opt \<psi>) else \<psi>))))
        (prepare_verimon rw sig \<phi>)"
 
 subsection \<open>Monitoring without rewriting\<close>

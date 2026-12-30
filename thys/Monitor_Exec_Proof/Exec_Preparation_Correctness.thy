@@ -1,6 +1,6 @@
 (*<*)
 theory Exec_Preparation_Correctness
-  imports "Monitor_Exec.Exec_Preparation" Exec_Compiler_Correctness Freeze_Hoisting_Correctness Freeze_Floating_Correctness Release_Sharing_Correctness Closure_Linearization_Correctness "Monitor_Algorithm_Proof.Correct_Preparation" "Monitor_Impl_Proof.Monitor_Instance_Valid"
+  imports "Monitor_Exec.Exec_Preparation" Exec_Compiler_Correctness Freeze_Hoisting_Correctness Freeze_Floating_Correctness Let_Inlining_Correctness Release_Sharing_Correctness Closure_Linearization_Correctness "Monitor_Algorithm_Proof.Correct_Preparation" "Monitor_Impl_Proof.Monitor_Instance_Valid"
 begin
 (*>*)
 
@@ -1004,29 +1004,29 @@ subsection \<open>VeriMon's preparation\<close>
 
 text \<open>@{const prepare_verimon} type checks and, with rewriting on, possibly rewrites the input
   formula; @{const eminit_push} builds the executable state from it, with rewriting on after
-  @{const share_opt}, then optionally after multi-way conversion, and with rewriting on after the
+  @{const inline_opt} and @{const share_opt}, then optionally after multi-way conversion, and with rewriting on after the
   rewrites of @{const eprep}.\<close>
 
-lemma verimon_spec_share_opt: "verimon_spec \<phi> S E \<Longrightarrow> verimon_spec (share_opt \<phi>) S E"
+lemma verimon_spec_share_opt: "verimon_spec \<phi> S E \<Longrightarrow> verimon_spec (share_opt (inline_opt \<phi>)) S E"
   by (auto simp: verimon_spec_def verimon_spec_axioms_def wty_mfodl_def wty_share_opt
-    mmonitorable_share_opt)
+    mmonitorable_share_opt wty_inline_opt mmonitorable_inline_opt)
 
-text \<open>Facts about the formula with the releases shared only if rewriting is on.\<close>
+text \<open>Facts about the formula with definitions inlined and releases shared only if rewriting is on.\<close>
 
 lemma verimon_spec_share_if:
-  "verimon_spec \<phi> S E \<Longrightarrow> verimon_spec (if rw then share_opt \<phi> else \<phi>) S E"
+  "verimon_spec \<phi> S E \<Longrightarrow> verimon_spec (if rw then share_opt (inline_opt \<phi>) else \<phi>) S E"
   by (simp add: verimon_spec_share_opt)
 
-lemma fvi_share_if: "Formula.fvi b (if rw then share_opt \<phi> else \<phi>) = Formula.fvi b \<phi>"
+lemma fvi_share_if: "Formula.fvi b (if rw then share_opt (inline_opt \<phi>) else \<phi>) = Formula.fvi b \<phi>"
   by simp
 
-lemma nfv_share_if: "Formula.nfv (if rw then share_opt \<phi> else \<phi>) = Formula.nfv \<phi>"
+lemma nfv_share_if: "Formula.nfv (if rw then share_opt (inline_opt \<phi>) else \<phi>) = Formula.nfv \<phi>"
   by simp
 
 context verimon_prepare
 begin
 
-definition "\<psi>_sh = (if rw then share_opt \<psi> else \<psi>)"
+definition "\<psi>_sh = (if rw then share_opt (inline_opt \<psi>) else \<psi>)"
 
 definition "\<psi>_mw mw = (if mw then convert_multiway else id) \<psi>_sh"
 

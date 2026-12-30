@@ -529,6 +529,8 @@ locale compositional = congruence ev tab
   assumes movable: "movable ev False Formula.Frz" "movable ev True Formula.LetPast" "movable ev True Formula.LetRec"
     and ev_vars: "set vs = Formula.fv \<phi> \<Longrightarrow> ev V \<phi> x \<Longrightarrow> \<exists>y. ev V (map_vars (var_pos vs) \<phi>) y \<and>
       (\<forall>V' p. V' (p, length vs) = Some (tab (length vs) y) \<longrightarrow> ev V' (Formula.Pred p (map Formula.Var vs)) x)"
+    and ev_inst: "Formula.fv \<phi> = {0..<n} \<Longrightarrow> ev V \<phi> y \<Longrightarrow> V (p, n) = Some (tab n y) \<Longrightarrow>
+      ev V (Formula.Pred p (map (\<lambda>i. Formula.Var (g i)) [0..<n])) x \<Longrightarrow> ev V (map_vars g \<phi>) x"
 
 subsection \<open>Levels in the new formula\<close>
 
@@ -1485,6 +1487,8 @@ locale functional =
     and val_Ands: "map (val V) l = map (val V') l' \<Longrightarrow> val V (Formula.Ands l) = val V' (Formula.Ands l')"
     and val_Match: "Regex.map_regex (val V) r = Regex.map_regex (val V') r' \<Longrightarrow>
       val V (Formula.MatchF I r) = val V' (Formula.MatchF I r') \<and> val V (Formula.MatchP I r) = val V' (Formula.MatchP I r')"
+    and val_inst: "Formula.fv \<phi> = {0..<n} \<Longrightarrow> V (p, n) = Some (val V \<phi>) \<Longrightarrow>
+      val V (Formula.Pred p (map (\<lambda>i. Formula.Var (g i)) [0..<n])) = val V (map_vars g \<phi>)"
 begin
 
 lemma unaryI:
@@ -1537,6 +1541,10 @@ proof (unfold_locales, goal_cases)
   case (4 vs \<phi> V x)
   then show ?case
     using val_vars by metis
+next
+  case (5 \<phi> n V y p f x)
+  then show ?case
+    using val_inst[of \<phi> n V p f] by simp
 qed (rule movable_functional; simp add: binding)+
 
 lemma val_float_rw: "val V (float_rw \<phi>) = val V \<phi>"
@@ -1577,6 +1585,12 @@ next
     using arg_cong[OF 15, of "Regex.match (\<lambda>i P. P v i)"] by (simp add: match_map_regex)
   then show ?case
     by (simp add: fun_eq_iff)
+next
+  case (16 \<phi> n V p f)
+  have "Formula.sat \<sigma> V v i (map_vars f \<phi>) = Formula.sat \<sigma> V (map (\<lambda>i. v ! f i) [0..<n]) i \<phi>" for v i
+    by (rule sat_map_vars) (simp add: 16(1))
+  then show ?case
+    using 16(2) by (simp add: fun_eq_iff o_def)
 qed (simp_all add: fun_eq_iff)
 
 interpretation progress: functional "\<lambda>P \<phi>. progress \<sigma> P \<phi> j" for \<sigma> j
@@ -1685,6 +1699,12 @@ qed
 
 interpretation wty: compositional "\<lambda>S \<phi> E. S, E \<turnstile> \<phi>" "\<lambda>k E. tabulate E 0 k"
 proof (unfold_locales, goal_cases)
+  case (5 \<phi> n S E' p f E)
+  have "E (f i) = E' i" if "i < n" for i
+    using 5(3,4) that by (auto simp: wty_iffs tabulate_alt list.rel_map list_all2_conv_all_nth elim: wty_trm.cases)
+  then show ?case
+    by (intro wty_map_vars[OF 5(2)]) (simp add: 5(1))
+next
   case 1
   show ?case
     using wty.movable_Let unfolding movable_def by (simp add: wty_iffs(7,8))

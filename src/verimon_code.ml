@@ -63478,6 +63478,97 @@ let rec convert_multiway
     | LetRec (p, phi, psi) ->
         LetRec (p, convert_multiway phi, convert_multiway psi);;
 
+let rec var_of
+  t = (match t with Var x -> x | Const _ -> zero_nata | Plus (_, _) -> zero_nata
+        | Minus (_, _) -> zero_nata | UMinus _ -> zero_nata
+        | Mult (_, _) -> zero_nata | Div (_, _) -> zero_nata
+        | Mod (_, _) -> zero_nata | F2i _ -> zero_nata | I2f _ -> zero_nata);;
+
+let rec inline
+  pn phi x2 = match pn, phi, x2 with
+    pn, phi, Pred (e, ts) ->
+      (if equal_proda equal_string8 equal_nat (e, size_list ts) pn &&
+            list_all is_Var ts
+        then map_vars (fun i -> var_of (nth ts i)) phi else Pred (e, ts))
+    | pn, phi, Let (p, alpha, beta) ->
+        Let (p, inline pn phi alpha,
+              (if Stdlib.(=) p (fst pn) ||
+                    membera equal_string8 (pred_names phi) p
+                then beta else inline pn phi beta))
+    | pn, phi, Frz (p, alpha, beta) -> Frz (p, alpha, beta)
+    | pn, phi, LetPast (p, alpha, beta) -> LetPast (p, alpha, beta)
+    | pn, phi, LetRec (p, alpha, beta) -> LetRec (p, alpha, beta)
+    | pn, phi, Eq (t1, t2) -> Eq (t1, t2)
+    | pn, phi, Less (t1, t2) -> Less (t1, t2)
+    | pn, phi, LessEq (t1, t2) -> LessEq (t1, t2)
+    | pn, phi, TP t -> TP t
+    | pn, phi, TS t -> TS t
+    | pn, phi, Neg alpha -> Neg (inline pn phi alpha)
+    | pn, phi, Or (alpha, beta) -> Or (inline pn phi alpha, inline pn phi beta)
+    | pn, phi, And (alpha, beta) ->
+        And (inline pn phi alpha, inline pn phi beta)
+    | pn, phi, Ands l -> Ands (mapa (inline pn phi) l)
+    | pn, phi, Exists (t, alpha) -> Exists (t, inline pn phi alpha)
+    | pn, phi, Agg (y, omega, tys, f, alpha) -> Agg (y, omega, tys, f, alpha)
+    | pn, phi, Prev (i, alpha) -> Prev (i, inline pn phi alpha)
+    | pn, phi, Next (i, alpha) -> Next (i, inline pn phi alpha)
+    | pn, phi, Since (alpha, i, beta) ->
+        Since (inline pn phi alpha, i, inline pn phi beta)
+    | pn, phi, Until (alpha, i, beta) ->
+        Until (inline pn phi alpha, i, inline pn phi beta)
+    | pn, phi, Trigger (alpha, i, beta) -> Trigger (alpha, i, beta)
+    | pn, phi, Release (alpha, i, beta) -> Release (alpha, i, beta)
+    | pn, phi, MatchF (i, r) -> MatchF (i, r)
+    | pn, phi, MatchP (i, r) -> MatchP (i, r);;
+
+let rec count_list _A
+  x0 y = match x0, y with [], y -> zero_nata
+    | x :: xs, y ->
+        (if eq _A x y then plus_nata (count_list _A xs y) one_nata
+          else count_list _A xs y);;
+
+let rec inline_let
+  p phi psi =
+    (let n = nfv phi in
+     let psia = inline (p, n) phi psi in
+      (if nat_subset (unbox nat_atLeastLessThan_v zero_nata n)
+            (fvi zero_nata phi) &&
+            (less_eq_nat (count_list equal_string8 (pred_names psi) p)
+               one_nata &&
+              (not (membera equal_string8 (pred_names phi) p) &&
+                not (membera equal_string8 (pred_names psia) p)))
+        then psia else Let (p, phi, psi)));;
+
+let rec inline_rw
+  = function Pred (e, ts) -> Pred (e, ts)
+    | Let (p, phi, psi) -> inline_let p (inline_rw phi) (inline_rw psi)
+    | Frz (p, phi, psi) -> Frz (p, inline_rw phi, inline_rw psi)
+    | LetPast (p, phi, psi) -> LetPast (p, inline_rw phi, inline_rw psi)
+    | LetRec (p, phi, psi) -> LetRec (p, inline_rw phi, inline_rw psi)
+    | Eq (t1, t2) -> Eq (t1, t2)
+    | Less (t1, t2) -> Less (t1, t2)
+    | LessEq (t1, t2) -> LessEq (t1, t2)
+    | TP t -> TP t
+    | TS t -> TS t
+    | Neg phi -> Neg (inline_rw phi)
+    | Or (phi, psi) -> Or (inline_rw phi, inline_rw psi)
+    | And (phi, psi) -> And (inline_rw phi, inline_rw psi)
+    | Ands l -> Ands (mapa inline_rw l)
+    | Exists (t, phi) -> Exists (t, inline_rw phi)
+    | Agg (y, omega, tys, f, phi) -> Agg (y, omega, tys, f, inline_rw phi)
+    | Prev (i, phi) -> Prev (i, inline_rw phi)
+    | Next (i, phi) -> Next (i, inline_rw phi)
+    | Since (phi, i, psi) -> Since (inline_rw phi, i, inline_rw psi)
+    | Until (phi, i, psi) -> Until (inline_rw phi, i, inline_rw psi)
+    | Trigger (phi, i, psi) -> Trigger (inline_rw phi, i, inline_rw psi)
+    | Release (phi, i, psi) -> Release (inline_rw phi, i, inline_rw psi)
+    | MatchF (i, r) -> MatchF (i, map_regex inline_rw r)
+    | MatchP (i, r) -> MatchP (i, map_regex inline_rw r);;
+
+let rec inline_opt
+  phi = (let phia = inline_rw phi in
+          (if mmonitorable phia then phia else phi));;
+
 let rec emstate_ix_update
   emstate_ixa
     (Emstate_ext
@@ -65567,7 +65658,7 @@ let rec eminit_verimon
         eindex ix
           (eminit_push rw
             ((if mw then convert_multiway else id)
-              (if rw then share_opt psi else psi))))
+              (if rw then share_opt (inline_opt psi) else psi))))
       (prepare_verimon rw siga phi);;
 
 let rec ix_list
