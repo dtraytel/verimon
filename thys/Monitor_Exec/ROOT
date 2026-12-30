@@ -21,6 +21,7 @@ session Monitor_Exec = Monitor_Impl +
     Table_Sizes
     Multiway_Join
     Exec_Since
+    Replay_Window
     Exec_Until
     Exec_Agg
     Since_Agg

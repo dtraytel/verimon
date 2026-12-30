@@ -108,6 +108,32 @@ lemma esince_relD_buf:
              fst (snd (snd buf)), snd (snd (snd buf)))"
   by (cases buf) (auto elim!: esince_relE)
 
+lemma esince_rel_index:
+  "esince_rel kR cR kL cL args tw aux daux buf dbuf \<Longrightarrow>
+    esince_rel kR cR kL cL args tw aux (esx_index (eargs cR cL args) daux) buf dbuf"
+  unfolding esince_rel_def by (blast intro: esxaux'_index)
+
+lemma esim_since_index:
+  assumes "esim n ks cs tw (ESince args \<phi> \<psi> buf aux) m"
+  shows "esim n ks cs tw (ESince args \<phi> \<psi> buf (udsx_index args aux)) m"
+  using assms
+proof cases
+  case EsSince
+  then show ?thesis
+    unfolding EsSince(1) by (intro esim.EsSince) (simp_all add: esx_index_rdsx[symmetric], erule esince_rel_index)
+next
+  case EsSinceFused
+  then show ?thesis
+    unfolding EsSinceFused(1) by (intro esim.EsSinceFused) (simp_all add: esx_index_rdsx[symmetric], erule esince_rel_index)
+next
+  case EsSinceGuard
+  then show ?thesis
+    unfolding EsSinceGuard(1) by (intro esim.EsSinceGuard) (simp_all add: esx_index_rdsx[symmetric], erule esince_rel_index)
+qed
+
+lemma esim_uindex: "esim n ks cs tw d m \<Longrightarrow> esim n ks cs tw (frz_uindex sx d) m"
+  by (cases d) (auto simp: frz_uindex_def esim_since_index split: frz_sep.split)
+
 lemma esince_rel_add:
   assumes r: "esince_rel kR cR kL cL args tw aux daux buf dbuf"
     and lx: "list_all (ftable kL) xs" and ly: "list_all (ftable kR) ys"
@@ -2959,7 +2985,7 @@ next
         (map_frz_sep id (etabc ks cs) sx) cs \<rho>Sd \<rho>Ed) =
       (map (etabc ks cs) ?zout @ dys, EFrz p m \<phi>d2 \<psi>d2 (jfrz + length ?zout + length dys) (jpsi0 + length zs0)
         (jphi + length as0) das' \<rho>d3 w3 pR3 tq3 (map (etabc ks cs) rb3) d po ng
-        (frz_keep_lv ?lvd \<rho>Ld) (frz_keep_st ?lvd \<rho>Ld) dsx3 cs \<rho>Sd3 \<rho>Ed3)"
+        (frz_keep_lv ?lvd \<rho>Ld) (frz_keep_st ?lvd \<rho>Ld) dsx3 cs (frz_uindex dsx3 \<rho>Sd3) (frz_uindex dsx3 \<rho>Ed3))"
     by (simp only: eeval.simps d1 d2 d4 std length_map d3[unfolded sd3]
         Let_def[where s = "Mapping.update (p, m) [] db"]
         Let_def[where s = "(?as, \<phi>d2)"] Let_def[where s = "(map (etabc ks cs) zs0, \<psi>d2)"]
@@ -2972,14 +2998,14 @@ next
           (map_frz_sep id (etabc ks cs) sx) cs \<rho>Sd \<rho>Ed)
         = (map (etabc ks cs) xs, EFrz p m \<phi>d2 \<psi>d2 ?jfrz1 (jpsi0 + length zs0) (jphi + length as0) as'
             \<rho>d3 w3 pR3 tq3 (map (etabc ks cs) rb3) d po ng (frz_keep_lv ?lvk \<rho>L) (frz_keep_st ?lvd \<rho>Ld)
-            (map_frz_sep id (etabc ks cs) sx3) cs \<rho>Sd3 \<rho>Ed3)"
+            (map_frz_sep id (etabc ks cs) sx3) cs (frz_uindex sx3 \<rho>Sd3) (frz_uindex sx3 \<rho>Ed3))"
       unfolding dq x using frel keep(1) by simp
     show "esim n ks cs (enext tw ts) (EFrz p m \<phi>d2 \<psi>d2 ?jfrz1 (jpsi0 + length zs0) (jphi + length as0) as'
             \<rho>d3 w3 pR3 tq3 (map (etabc ks cs) rb3) d po ng (frz_keep_lv ?lvk \<rho>L) (frz_keep_st ?lvd \<rho>Ld)
-            (map_frz_sep id (etabc ks cs) sx3) cs \<rho>Sd3 \<rho>Ed3) \<phi>'"
+            (map_frz_sep id (etabc ks cs) sx3) cs (frz_uindex sx3 \<rho>Sd3) (frz_uindex sx3 \<rho>Ed3)) \<phi>'"
       unfolding f
       by (rule esim.EsFrz[OF wf s1 s2])
-        (use R3 szL szLd keep(2) frel cS in \<open>simp_all add: R_def Rs_def\<close>)
+        (use R3 szL szLd keep(2) frel cS in \<open>simp_all add: R_def Rs_def esim_uindex\<close>)
   qed
 next
   case (EsLetPast ks cs m kks tw \<phi>d \<phi> n \<psi>d \<psi> p i buf)

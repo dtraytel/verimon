@@ -198,6 +198,60 @@ proof -
       (rule EsSince[OF eframe_dcols[OF dR] _ _ sub ag(1,3,4) refl], use s1 s2 rl in \<open>simp_all add: ag\<close>)
 qed
 
+text \<open>The copies of a freeze's body start with the structure for replays.\<close>
+
+lemma minit0_MSince:
+  "minit0 n \<phi> = MSince args \<alpha> \<beta> buf aux \<Longrightarrow> buf = init_mbuf2S \<and> aux = init_mmasaux args \<and>
+    args = init_args (args_ivl args) (args_n args) (args_L args) (args_R args) (args_pos args) (args_agg args)"
+  by (cases \<phi>) (auto simp: default_maux.init_since_def default_maux.init_until_def default_maux.init_trigger_def
+    default_maux.init_and_trigger_def init_and_release_def init_args_def Let_def simp del: init_mmsaux.simps
+    split: if_splits Formula.formula.splits prod.splits)
+
+lemma eabs_ereplay: "eabs (ereplay d) = map_since (\<lambda>_. udsx_replay) (eabs d)"
+  unfolding ereplay_def by (cases d) auto
+
+lemma esince_rel_replay:
+  assumes a: "args = init_args I n kL kR pos agg"
+    and fR: "eframe kR cR" and fL: "eframe kL cL" and sub: "set kL \<subseteq> set kR"
+  shows "esince_rel kR cR kL cL args tw (init_mmasaux args) (ESX_rep rp_init) init_mbuf2S init_mbuf2S"
+proof -
+  have v: "valid_mmasaux args 0 (init_mmasaux args) []"
+    unfolding a by (rule valid_init_mmasaux[OF sub eframeD(1)[OF fL] eframeD(1)[OF fR]])
+  have s: "esxaux' kR cR cL args 0 (ESX_rep rp_init) []"
+    using rp_valid_init[OF fR fL sub] by (simp add: esxaux'_def)
+  show ?thesis using esince_relI[OF v s, where tw = tw and kL = kL and xs = "[]" and ys = "[]" and tss = "[]"
+      and sk = False] by (simp only: list.map list.pred_inject sorted0 list.set(1) empty_iff ball_empty le0
+        simp_thms)
+qed
+
+lemma udsx_replay_cases: "udsx_replay d = (case esx_agg (rdsx d) of None \<Rightarrow> UDSX_rep rp_init | Some p \<Rightarrow> d)"
+  by (cases d) simp_all
+
+lemma esim_since_replay:
+  assumes "esim n ks cs tw (ESince dargs \<alpha>d \<beta>d dbuf daux) (minit0 m \<phi>)"
+  shows "esim n ks cs tw (ESince dargs \<alpha>d \<beta>d dbuf (udsx_replay daux)) (minit0 m \<phi>)"
+  using assms
+proof cases
+  case (EsSince args kL cL \<alpha> \<beta> aux buf)
+  note [simp del] = init_mmsaux.simps
+  have i: "buf = init_mbuf2S" "aux = init_mmasaux args"
+    and a: "args = init_args (args_ivl args) (args_n args) kL ks (args_pos args) (args_agg args)"
+    using minit0_MSince[OF EsSince(1)] EsSince by simp_all
+  have b: "rbufS dbuf = init_mbuf2S"
+    using EsSince unfolding i esince_rel_def by auto
+  have rl: "esince_rel ks cs kL cL args tw aux (rdsx (udsx_replay daux)) buf (rbufS dbuf)"
+    using esince_rel_replay[OF a assms[THEN esim_dframe] esim_dframe[OF EsSince(3)]] EsSince
+    by (simp add: i b udsx_replay_cases)
+  show ?thesis
+    unfolding EsSince(1)
+    by (rule esim.EsSince[OF _ EsSince(3,4) _ _ _ _ _ rl])
+      (use EsSince in \<open>simp_all add: udsx_replay_cases\<close>)
+qed (use assms in \<open>simp_all add: udsx_replay_cases\<close>)
+
+lemma esim_replay:
+  "esim n ks cs tw d (minit0 m \<phi>) \<Longrightarrow> esim n ks cs tw (map_since (\<lambda>_. udsx_replay) d) (minit0 m \<phi>)"
+  by (cases d) (auto intro: esim_since_replay)
+
 lemma esim_dof_until:
   assumes a: "args = init_args I n kL kR pos None"
     and s1: "esim n kL (ecols kL) tw (eabs (eof n kL (ecols kL) \<phi>)) \<phi>"
@@ -507,7 +561,8 @@ next
       FSSep _ _ _ _ _ _ _ _ \<Rightarrow> False | _ \<Rightarrow> True)"
     by (simp add: frz_sep_init_def)
   show ?case using s1[unfolded c] s2 eframe_fv_list[of \<psi>] c nsep ncase
-    by (auto intro!: EsFrz[where rb = "[]" and sx = "frz_sep_init (p, Formula.nfv \<phi>) \<psi>"
+    using esim_replay[OF s2]
+    by (auto simp: eabs_ereplay intro!: EsFrz[where rb = "[]" and sx = "frz_sep_init (p, Formula.nfv \<phi>) \<psi>"
       and ks = "Formula.fv_list \<psi>" and cs = "ecols (Formula.fv_list \<psi>)", unfolded list.map(1) sx])
 next
   case (LetRec p \<phi> \<psi>)

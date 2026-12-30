@@ -1,6 +1,6 @@
 (*<*)
 theory Indexed_Windows
-  imports Agg_Cache Exec_Until Indexed_Tables Tuple_Trie
+  imports Agg_Cache Exec_Until Replay_Window Indexed_Tables Tuple_Trie
 begin
 (*>*)
 
@@ -504,9 +504,11 @@ text \<open>
   containing zero), a sliding window; the choice is made once and the operations dispatch on it.
   A window whose union is only aggregated is computed together with the aggregation, which the compiler
   fuses into the node; a fused Since also carries the node's guard, which only the read uses.
+  The copies of a freeze's body start with the structure for replays.
 \<close>
 
 datatype iudsaux_x = IUDSX_gen iemsaux | IUDSX_win iswaux | IUDSX_agg eaggp "uconstr option" uswaggc
+  | IUDSX_rep "event_data rpwin"
 
 definition iudsx_init :: "args \<Rightarrow> bool list \<Rightarrow> iudsaux_x" where
   "iudsx_init args msk = (if args_L args = [] then IUDSX_win isw_init else IUDSX_gen (ims_init msk))"
@@ -518,26 +520,47 @@ fun iudsx_add_new_ts :: "args \<Rightarrow> ts \<Rightarrow> iudsaux_x \<Rightar
   "iudsx_add_new_ts args nt (IUDSX_gen g) = IUDSX_gen (ieadd_new_ts_msaux args nt g)"
 | "iudsx_add_new_ts args nt (IUDSX_win w) = IUDSX_win (isw_add_new_ts args nt w)"
 | "iudsx_add_new_ts args nt (IUDSX_agg p q a) = IUDSX_agg p q (usc_add_new_ts args p q nt a)"
+| "iudsx_add_new_ts args nt (IUDSX_rep d) = IUDSX_rep (rp_add_new_ts args nt d)"
 
 fun iudsx_join :: "args \<Rightarrow> utable \<Rightarrow> iudsaux_x \<Rightarrow> iudsaux_x" where
   "iudsx_join args X (IUDSX_gen g) = IUDSX_gen (iegc_join_lz args X g)"
 | "iudsx_join args X (IUDSX_win w) = IUDSX_win (isw_join args X w)"
 | "iudsx_join args X (IUDSX_agg p q a) = IUDSX_agg p q (usc_join args p q X a)"
+| "iudsx_join args X (IUDSX_rep d) = IUDSX_rep (rp_join X d)"
 
 fun iudsx_add_new_table :: "args \<Rightarrow> utable \<Rightarrow> iudsaux_x \<Rightarrow> iudsaux_x" where
   "iudsx_add_new_table args X (IUDSX_gen g) = IUDSX_gen (ieadd_new_table_lz args X g)"
 | "iudsx_add_new_table args X (IUDSX_win w) = IUDSX_win (isw_add_new_table args X w)"
 | "iudsx_add_new_table args X (IUDSX_agg p q a) = IUDSX_agg p q (usc_add_new_table args p q X a)"
+| "iudsx_add_new_table args X (IUDSX_rep d) = IUDSX_rep (rp_add_new_table X d)"
 
 fun iudsx_result :: "args \<Rightarrow> iudsaux_x \<Rightarrow> itable" where
   "iudsx_result args (IUDSX_gen g) = ieresult_msaux g"
 | "iudsx_result args (IUDSX_win w) = isw_result w"
 | "iudsx_result args (IUDSX_agg p q a) = itab (usc_result q args p a)"
+| "iudsx_result args (IUDSX_rep d) = itab (rp_result args d)"
 
 fun iudsx_tune :: "ireq list \<Rightarrow> iudsaux_x \<Rightarrow> iudsaux_x" where
   "iudsx_tune rq (IUDSX_gen g) = IUDSX_gen (iems_tune rq g)"
 | "iudsx_tune rq (IUDSX_win w) = IUDSX_win (isw_tune rq w)"
 | "iudsx_tune rq (IUDSX_agg p q a) = IUDSX_agg p q a"
+| "iudsx_tune rq (IUDSX_rep d) = IUDSX_rep d"
+
+text \<open>An initial structure becomes one for replays.  Once a replay continues step by step, the tables
+  that it has kept enter the structure that the node has otherwise.\<close>
+
+fun iudsx_replay :: "iudsaux_x \<Rightarrow> iudsaux_x" where
+  "iudsx_replay (IUDSX_agg p q a) = IUDSX_agg p q a"
+| "iudsx_replay _ = IUDSX_rep rp_init"
+
+definition iudsx_event :: "args \<Rightarrow> utable + ts \<times> utable \<Rightarrow> iudsaux_x \<Rightarrow> iudsaux_x" where
+  "iudsx_event args e d = (case e of Inl X \<Rightarrow> iudsx_join args X d
+     | Inr (t, Y) \<Rightarrow> iudsx_add_new_table args Y (iudsx_add_new_ts args t d))"
+
+fun iudsx_index :: "args \<Rightarrow> iudsaux_x \<Rightarrow> iudsaux_x" where
+  "iudsx_index args (IUDSX_rep (t, q)) = iudsx_add_new_ts args t
+     (fold (iudsx_event args) (linearize q) (iudsx_init args (emsk (args_R args) (args_L args))))"
+| "iudsx_index args d = d"
 
 subsection \<open>Dispatched Until structures\<close>
 
@@ -574,28 +597,29 @@ type_synonym uebuf2S = "event_data mebuf2S"
 
 subsection \<open>Traversal of the Since buffer\<close>
 
-text \<open>The indices are chosen once per time point, after its table is added.\<close>
+text \<open>The indices are chosen once per time point, after its table is added.  The parameter @{text rd}
+  reads the result, either at once or by keeping the structure to read it later.\<close>
 
-fun iuedsx_eval_since :: "ireq list \<Rightarrow> args \<Rightarrow> itable list \<Rightarrow> uebuf2S \<Rightarrow> iudsaux_x \<Rightarrow>
-    itable list \<times> uebuf2S \<times> iudsaux_x" where
-  "iuedsx_eval_since rq args rs (xs, ys, ts, skew) aux =
+fun iuedsx_eval_since :: "(args \<Rightarrow> iudsaux_x \<Rightarrow> 'z) \<Rightarrow> ireq list \<Rightarrow> args \<Rightarrow> 'z list \<Rightarrow> uebuf2S \<Rightarrow>
+    iudsaux_x \<Rightarrow> 'z list \<times> uebuf2S \<times> iudsaux_x" where
+  "iuedsx_eval_since rd rq args rs (xs, ys, ts, skew) aux =
     (case mbuf_t_cases ys of (None, ys') \<Rightarrow>
       (case mbuf_t_cases xs of (Some x, xs') \<Rightarrow>
         (case mbuf_t_cases ts of (Some t, ts') \<Rightarrow>
           (if skew \<or> memL (args_ivl args) 0
            then (rev rs, ((mbuf_t_Cons x xs'), mbuf_t_empty, (mbuf_t_Cons t ts'), skew), aux)
            else (let aux' = iudsx_join args x (iudsx_add_new_ts args t aux)
-             in (rev (iudsx_result args aux' # rs), (xs', mbuf_t_empty, ts', True), aux')))
+             in (rev (rd args aux' # rs), (xs', mbuf_t_empty, ts', True), aux')))
         | (None, ts') \<Rightarrow> (rev rs, ((mbuf_t_Cons x xs'), mbuf_t_empty, mbuf_t_empty, skew), aux))
       | (None, xs') \<Rightarrow> (rev rs, (mbuf_t_empty, mbuf_t_empty, ts, skew), aux))
     | (Some y, ys') \<Rightarrow>
-      if skew then iuedsx_eval_since rq args rs (xs, ys', ts, False) (iudsx_tune rq (iudsx_add_new_table args y aux))
+      if skew then iuedsx_eval_since rd rq args rs (xs, ys', ts, False) (iudsx_tune rq (iudsx_add_new_table args y aux))
       else
       (case mbuf_t_cases xs of (Some x1, xs1) \<Rightarrow>
         (case mbuf_t_cases ts of (Some t1, ts1) \<Rightarrow>
           (let aux1 = iudsx_tune rq
                  (iudsx_add_new_table args y (iudsx_join args x1 (iudsx_add_new_ts args t1 aux)))
-           in iuedsx_eval_since rq args (iudsx_result args aux1 # rs) (xs1, ys', ts1, False) aux1)
+           in iuedsx_eval_since rd rq args (rd args aux1 # rs) (xs1, ys', ts1, False) aux1)
         | (None, ts1) \<Rightarrow> (rev rs, ((mbuf_t_Cons x1 xs1), (mbuf_t_Cons y ys'), ts1, skew), aux))
       | (None, xs1) \<Rightarrow> (rev rs, (mbuf_t_empty, (mbuf_t_Cons y ys'), ts, skew), aux)))"
 

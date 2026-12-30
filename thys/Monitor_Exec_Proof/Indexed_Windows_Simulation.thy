@@ -261,6 +261,7 @@ fun riu :: "iudsaux_x \<Rightarrow> udsaux_x" where
   "riu (IUDSX_gen g) = UDSX_gen (ims_abs g)"
 | "riu (IUDSX_win w) = UDSX_win (isw_abs w)"
 | "riu (IUDSX_agg p q a) = UDSX_wagg p q a"
+| "riu (IUDSX_rep d) = UDSX_rep d"
 
 fun riud :: "iuduaux_x \<Rightarrow> uduaux_x" where
   "riud (IUDUX_gen d) = UDUX_gen d"
@@ -287,6 +288,17 @@ lemma riu_join[simp]: "riu (iudsx_join args X d) = udsx_join args X (riu d)"
 
 lemma riu_add_new_table[simp]: "riu (iudsx_add_new_table args X d) = udsx_add_new_table args X (riu d)"
   by (cases d) (simp_all add: isw_abs_add_new_table ims_abs_add_new_table_lz)
+
+lemma riu_replay[simp]: "riu (iudsx_replay d) = udsx_replay (riu d)"
+  by (cases d) simp_all
+
+lemma riu_index[simp]: "riu (iudsx_index args d) = udsx_index args (riu d)"
+proof -
+  have "riu (fold (iudsx_event args) es d) = fold (udsx_event args) es (riu d)" for es d
+    by (induct es arbitrary: d) (simp_all add: iudsx_event_def udsx_event_def split: sum.split)
+  then show ?thesis
+    by (cases "(args, d)" rule: iudsx_index.cases) simp_all
+qed
 
 lemma iset_iudsx_result[simp]: "iset (iudsx_result args d) = udsx_result args (riu d)"
   by (cases d) (simp_all add: iset_isw_result iset_ieresult)
@@ -323,31 +335,35 @@ next
   then show ?thesis by (cases "uua_eval args p (args_n args) nt a") (simp add: comp_def)
 qed
 
+text \<open>The results are read by @{text rd}, and @{text h} is the table that this gives.\<close>
+
 lemma iuedsx_eval_since_abs:
-  "uedsx_eval_since args (map iset rs) buf (riu aux) =
-     (case iuedsx_eval_since rq args rs buf aux of (zs, b, a) \<Rightarrow> (map iset zs, b, riu a))"
-proof (induct rq args rs buf aux rule: iuedsx_eval_since.induct)
-  case (1 rq args rs xs ys ts skew aux)
+  assumes rd: "\<And>args d. h (rd args d) = udsx_result args (riu d)"
+  shows "uedsx_eval_since args (map h rs) buf (riu aux) =
+     (case iuedsx_eval_since rd rq args rs buf aux of (zs, b, a) \<Rightarrow> (map h zs, b, riu a))"
+  using assms
+proof (induct rd rq args rs buf aux rule: iuedsx_eval_since.induct)
+  case (1 rd rq args rs xs ys ts skew aux)
   obtain y ys' where y: "mbuf_t_cases ys = (y, ys')" by (cases "mbuf_t_cases ys")
   obtain x xs' where x: "mbuf_t_cases xs = (x, xs')" by (cases "mbuf_t_cases xs")
   obtain t ts' where t: "mbuf_t_cases ts = (t, ts')" by (cases "mbuf_t_cases ts")
   note simps = uedsx_eval_since.simps[of args _ xs ys ts skew]
-    iuedsx_eval_since.simps[of rq args _ xs ys ts skew]
+    iuedsx_eval_since.simps[of rd rq args _ xs ys ts skew]
   show ?case
   proof (cases y)
     case None
     then show ?thesis
-      unfolding simps using x y t by (cases x; cases t) (simp_all add: rev_map Let_def)
+      unfolding simps using x y t by (cases x; cases t) (simp_all add: rev_map Let_def 1(3))
   next
     case Y: (Some y1)
     show ?thesis
     proof (cases skew)
       case True
-      have IH: "uedsx_eval_since args (map iset rs) (xs, ys', ts, False)
+      have IH: "uedsx_eval_since args (map h rs) (xs, ys', ts, False)
           (udsx_add_new_table args y1 (riu aux)) =
-        (case iuedsx_eval_since rq args rs (xs, ys', ts, False) (iudsx_tune rq (iudsx_add_new_table args y1 aux)) of
-          (zs, b, a) \<Rightarrow> (map iset zs, b, riu a))"
-        using 1(1)[OF y[symmetric] Y True] by simp
+        (case iuedsx_eval_since rd rq args rs (xs, ys', ts, False) (iudsx_tune rq (iudsx_add_new_table args y1 aux)) of
+          (zs, b, a) \<Rightarrow> (map h zs, b, riu a))"
+        using 1(1)[OF y[symmetric] Y True] by (simp add: 1(3))
       show ?thesis
         unfolding simps using y Y True IH by simp
     next
@@ -366,13 +382,13 @@ proof (induct rq args rs buf aux rule: iuedsx_eval_since.induct)
           case T: (Some t1)
           let ?a = "iudsx_tune rq
             (iudsx_add_new_table args y1 (iudsx_join args x1 (iudsx_add_new_ts args t1 aux)))"
-          have IH: "uedsx_eval_since args (map iset (iudsx_result args ?a # rs)) (xs', ys', ts', False)
+          have IH: "uedsx_eval_since args (map h (rd args ?a # rs)) (xs', ys', ts', False)
               (riu ?a) =
-            (case iuedsx_eval_since rq args (iudsx_result args ?a # rs) (xs', ys', ts', False) ?a of
-              (zs, b, a) \<Rightarrow> (map iset zs, b, riu a))"
-            by (rule 1(2)[OF y[symmetric] Y False x[symmetric] X t[symmetric] T refl])
+            (case iuedsx_eval_since rd rq args (rd args ?a # rs) (xs', ys', ts', False) ?a of
+              (zs, b, a) \<Rightarrow> (map h zs, b, riu a))"
+            by (rule 1(2)[OF y[symmetric] Y False x[symmetric] X t[symmetric] T refl 1(3)])
           show ?thesis
-            unfolding simps using x y t Y X T False IH by (simp add: Let_def)
+            unfolding simps using x y t Y X T False IH by (simp add: Let_def 1(3))
         qed
       qed
     qed

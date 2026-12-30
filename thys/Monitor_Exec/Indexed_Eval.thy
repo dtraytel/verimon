@@ -474,6 +474,37 @@ text \<open>The loops of freezes and recursive definitions exchange tables witho
 definition iset_run :: "view list \<times> ieformula \<Rightarrow> event_data table list \<times> iwrap" where
   "iset_run = map_prod (map vset) IWrap"
 
+text \<open>A freeze looks at few of the results of the replays of its body.  So the results of a Since at the
+  top of the body are only read when the freeze does (@{text irun}).\<close>
+
+datatype lview = LTab utable | LRead args iudsaux_x
+
+fun lset :: "lview \<Rightarrow> utable" where
+  "lset (LTab X) = X"
+| "lset (LRead args aux) = iset (iudsx_result args aux)"
+
+definition irun :: "(ieformula \<Rightarrow> view list \<times> ieformula) \<Rightarrow> ts list \<Rightarrow> ieformula \<Rightarrow> lview list \<times> iwrap" where
+  "irun ev ts e = (case e of
+     ESince args \<phi> \<psi> buf (rq, aux) \<Rightarrow>
+       (let (xs, \<phi>') = ev \<phi>; (ys, \<psi>') = ev \<psi>;
+            (zs, buf', aux') = iuedsx_eval_since LRead rq args []
+              (mebuf2S_add (map vset xs) (map vset ys) ts buf) aux
+        in (zs, IWrap (ESince args \<phi>' \<psi>' buf' (rq, aux'))))
+   | _ \<Rightarrow> (let (xs, e') = ev e in (map (LTab \<circ> vset) xs, IWrap e')))"
+
+lemma irun_cong[fundef_cong]:
+  "ts = ts' \<Longrightarrow> e = e' \<Longrightarrow> (\<And>\<phi>. isize \<phi> \<le> isize e' \<Longrightarrow> ev \<phi> = ev' \<phi>) \<Longrightarrow> irun ev ts e = irun ev' ts' e'"
+  by (cases e') (simp_all add: irun_def)
+
+text \<open>The copies of the separable mode are not replayed but continue, and all their results are read.\<close>
+
+definition frz_index :: "('a, 't) frz_sep \<Rightarrow> ieformula \<Rightarrow> ieformula" where
+  "frz_index sx e = (case sx of FSSep _ _ _ _ _ _ _ _ \<Rightarrow> map_since (\<lambda>args. apsnd (iudsx_index args)) e | _ \<Rightarrow> e)"
+
+definition lops :: "('a, utable) frz_ops \<Rightarrow> ('a, lview) frz_ops" where
+  "lops ops = FrzOps (\<lambda>y z \<alpha>. LTab (fo_cmb ops (lset y) (lset z) \<alpha>)) (fo_un ops) (fo_fr ops) (fo_cd ops)
+     (fo_emp ops) (fo_smp ops)"
+
 text \<open>@{const meprev_next} on indexed tables, tail-recursive.\<close>
 
 fun iprev_next :: "\<I> \<Rightarrow> view mbuf_t \<Rightarrow> ts mbuf_t \<Rightarrow> view list \<Rightarrow>
@@ -552,7 +583,7 @@ function (sequential) ieval :: "nat \<Rightarrow> ts list \<Rightarrow> idatabas
       in (Rep_mbuf_t zs, EAnds ps ns (map snd R) (((u', w), pins), dbuf')))"
 | "ieval j ts db (ESince dags \<phi> \<psi> buf (rq, aux)) =
      (let (xs, \<phi>') = ieval j ts db \<phi>; (ys, \<psi>') = ieval j ts db \<psi>;
-          (zs, buf', aux') = iuedsx_eval_since rq dags []
+          (zs, buf', aux') = iuedsx_eval_since iudsx_result rq dags []
             (mebuf2S_add (map vset xs) (map vset ys) ts buf) aux
       in (map (VTab None) zs, ESince dags \<phi>' \<psi>' buf' (rq, aux')))"
 | "ieval j ts db (EUntil dags msk \<phi> \<psi> buf nts t (rq, aux)) =
@@ -575,29 +606,30 @@ function (sequential) ieval :: "nat \<Rightarrow> ts list \<Rightarrow> idatabas
      (let (Vs, \<phi>') = ieval j ts db \<phi>; xs = map vset Vs;
           db0 = Mapping.update (p, m) [] db;
           (zs0, \<psi>') = ieval j ts db0 \<psi>;
-          (rs, \<rho>') = ieval j ts db0 \<rho>;
-          \<rho>0 = (if isize \<rho>' = isize \<rho> then \<rho>' else \<rho>);
+          (rs, \<rho>') = irun (ieval j ts db0) ts \<rho>;
+          \<rho>0 = (if size \<rho>' = isize \<rho> then \<rho>' else IWrap \<rho>);
           zs0_out = drop (jfrz - jpsi0) zs0;
           jfrz' = jfrz + length zs0_out;
           \<alpha>s1 = drop (jfrz - jphi + length zs0_out) (\<alpha>s @ xs);
           lr = (case lv of None \<Rightarrow> None | Some g \<Rightarrow>
             if zs0_out = [] \<and> \<alpha>s1 \<noteq> []
-            then Some (g, iset_run (ieval j ts (Mapping.update (p, m) (replicate (length ts) (vtab (hd \<alpha>s1))) db) \<rho>L))
+            then Some (g, irun (ieval j ts (Mapping.update (p, m) (replicate (length ts) (vtab (hd \<alpha>s1))) db)) ts \<rho>L)
             else None);
           fd = (case sx of FSSep L _ _ _ _ _ _ _ \<Rightarrow>
-              Some (iset_run (ieval j ts (Mapping.update (p, m) (replicate (length ts) (vtab L)) db) \<rho>S),
-                iset_run (ieval j ts (Mapping.update (p, m) (replicate (length ts) (vtab {})) db) \<rho>E))
+              Some (irun (ieval j ts (Mapping.update (p, m) (replicate (length ts) (vtab L)) db)) ts \<rho>S,
+                irun (ieval j ts (Mapping.update (p, m) (replicate (length ts) (vtab {})) db)) ts \<rho>E)
             | _ \<Rightarrow> None);
           (ys, \<alpha>s', lv', (r, w', pR', tq', rb'), sx', rS, rE) =
-            frz_step size (\<lambda>ts db w. iset_run (ieval j ts (demb db) (unwrap w))) (frz_kops m cS) (p, m)
-              (Mapping.map_values (\<lambda>_ _. []) db) (frz_fill ng (\<alpha>s @ xs)) d po j jfrz' \<alpha>s1 xs lr fd sx
-              (IWrap \<rho>S) (IWrap \<rho>E)
-              (IWrap \<rho>0, w, pR + length rs, if d = \<infinity> then [] else tq @ ts,
-                drop (min jfrz' (pR + length rs) - (pR - length rb)) (rb @ map vset rs));
+            frz_step size (\<lambda>ts db w. irun (ieval j ts (demb db)) ts (unwrap w)) (lops (frz_kops m cS)) (p, m)
+              (Mapping.map_values (\<lambda>_ _. []) db) (frz_fill ng (\<alpha>s @ xs)) d po j jfrz' \<alpha>s1 xs lr fd
+              (map_frz_sep id LTab sx) (IWrap \<rho>S) (IWrap \<rho>E)
+              (\<rho>0, w, pR + length rs, if d = \<infinity> then [] else tq @ ts,
+                drop (min jfrz' (pR + length rs) - (pR - length rb)) (map LTab rb @ rs));
           lv'' = (if po then None else lv')
-      in (zs0_out @ map (\<lambda>X. vtab X) ys,
-        EFrz p m \<phi>' \<psi>' (jfrz' + length ys) (jpsi0 + length zs0) (jphi + length xs) \<alpha>s' (unwrap r) w' pR' tq' rb' d po ng
-          (frz_keep_lv lv'' (IWrap \<rho>L)) (unwrap (frz_keep_st lv'' (IWrap \<rho>L))) sx' cS (unwrap rS) (unwrap rE)))"
+      in (zs0_out @ map (\<lambda>y. vtab (lset y)) ys,
+        EFrz p m \<phi>' \<psi>' (jfrz' + length ys) (jpsi0 + length zs0) (jphi + length xs) \<alpha>s' (unwrap r) w' pR' tq'
+          (map lset rb') d po ng (frz_keep_lv lv'' (IWrap \<rho>L)) (unwrap (frz_keep_st lv'' (IWrap \<rho>L)))
+          (map_frz_sep id lset sx') cS (frz_index sx' (unwrap rS)) (frz_index sx' (unwrap rE))))"
 | "ieval j ts db (ELetPast p m \<phi> \<psi> i buf) =
      (let (xs, i', buf, w) = letpast_meval0 (\<lambda>ts db w. map_prod (map (\<lambda>V. VTab None (imat V))) IWrap
             (ieval j ts db (unwrap w)))
@@ -663,7 +695,7 @@ function (sequential) ieval :: "nat \<Rightarrow> ts list \<Rightarrow> idatabas
   by pat_completeness (simp_all only: prod.inject geformula.inject geformula.distinct simp_thms)
 termination
   by (relation "measure (\<lambda>(_, _, _, \<phi>). isize \<phi>)")
-    (auto simp: size_iwrap_def intro: isize_mem)
+    (auto simp: size_iwrap_def intro: isize_mem split: if_splits)
 
 (*<*)
 end

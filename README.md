@@ -275,6 +275,15 @@ in the nesting depth of freezes: forty nested sinces of `tests/frz_atom.t` are c
 second. The evaluation advances the copies separately, so a freeze in the body of another one
 multiplies its time per time point by a constant factor.
 
+For every frozen table, a copy of the body is run again over the time points that the body looks back
+to, and one of its results is used. If the body is a SINCE or ONCE at the top, the copy thus keeps no
+counts or indices, but only the window's tables in the order in which they came
+(`Monitor_Exec/Replay_Window`). The result is computed when the freeze reads it, in one pass from the
+newest table to the oldest one, which filters each table of the right operand once by all later tables
+of the left one. Where the body can be run with the union of the frozen tables instead (the separable
+mode in `Monitor_Algorithm/Monitor`), its copies are not run again but advance with the log. When they
+start, the tables that they kept enter the window's usual structure.
+
 `float_opt` (`Monitor_Exec/Freeze_Floating`) avoids this where the body does not need it. A
 subformula of the body of `FRZ p(xs) = phi IN psi` that does not depend on `p` has the same value in
 every copy, so it is bound with `LET` outside the freeze: `FRZ q(x) = S(x) IN ONCE[1,2] ((NOT q(x))

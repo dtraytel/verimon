@@ -90,6 +90,16 @@ fun efail_nodes :: "('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl) geformula \<Rightarrow> 
      efail_nodes \<alpha> + efail_nodes \<phi> + efail_nodes \<psi>"
 | "efail_nodes \<phi> = 0"
 
+text \<open>A map of the structure of a Since at the top of a formula.\<close>
+
+fun map_since :: "(args \<Rightarrow> 'bs \<Rightarrow> 'bs) \<Rightarrow> ('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl) geformula \<Rightarrow>
+    ('b2, 'bn, 'ba, 'bs, 'bu, 'bp, 'bl) geformula" where
+  "map_since f (ESince args \<phi> \<psi> buf aux) = ESince args \<phi> \<psi> buf (f args aux)"
+| "map_since f \<phi> = \<phi>"
+
+lemma size_map_since[simp]: "size (map_since f \<phi>) = size \<phi>"
+  by (cases \<phi>) simp_all
+
 (*<*)
 end
 (*>*)

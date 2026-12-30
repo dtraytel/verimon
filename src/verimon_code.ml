@@ -2819,7 +2819,9 @@ type iudsaux_x =
         ((nat *
            ((nat * (event_data list) set) queue *
              (nat * (event_data list) set) queue)) *
-          ucache);;
+          ucache)
+  | IUDSX_rep of
+      (nat * ((event_data list) set, (nat * (event_data list) set)) sum queue);;
 
 type 'a mbuf_t = MBuf2_t of 'a queue;;
 
@@ -8955,6 +8957,9 @@ type 'a wresult = Abs_wresult of ('a option * 'a ttrie);;
 type 'a wf_table = Wf_table_of_wf_set of 'a wf_set |
   Wf_table_of_idx of 'a wf_idx | Wf_table_of_set of nat list * ('a list) set |
   Wf_table_of_keys of nat list * (('a list), nat) mapping;;
+
+type lview = LTab of (event_data list) set |
+  LRead of unit args_ext * iudsaux_x;;
 
 type cst = CInt of int | CStr of char list | CFloat of char list |
   CRegexp of char list;;
@@ -59425,6 +59430,59 @@ let rec args_agg
   (Args_ext (args_ivl, args_n, args_L, args_R, args_pos, args_agg, more)) =
     args_agg;;
 
+let rp_init : nat * (('a list) set, (nat * ('a list) set)) sum queue
+  = (zero_nata, empty_queue);;
+
+let rec iudsx_replay = function IUDSX_agg (p, q, a) -> IUDSX_agg (p, q, a)
+                       | IUDSX_gen v -> IUDSX_rep rp_init
+                       | IUDSX_win v -> IUDSX_rep rp_init
+                       | IUDSX_rep v -> IUDSX_rep rp_init;;
+
+let rec map_since
+  f x1 = match f, x1 with
+    f, ESince (args, phi, psi, buf, aux) ->
+      ESince (args, phi, psi, buf, f args aux)
+    | f, EFail -> EFail
+    | f, ERel v -> ERel v
+    | f, EPredS (v, va) -> EPredS (v, va)
+    | f, EPredM (v, va, vb, vc) -> EPredM (v, va, vb, vc)
+    | f, EAndRel (v, va) -> EAndRel (v, va)
+    | f, ENeg v -> ENeg v
+    | f, EExists (v, va) -> EExists (v, va)
+    | f, EAgg (v, va, vb, vc, vd, ve) -> EAgg (v, va, vb, vc, vd, ve)
+    | f, EOr (v, va, vb) -> EOr (v, va, vb)
+    | f, EAnd (v, va, vb, vc, vd) -> EAnd (v, va, vb, vc, vd)
+    | f, EPrev (v, va, vb, vc, vd) -> EPrev (v, va, vb, vc, vd)
+    | f, ENext (v, va, vb, vc) -> ENext (v, va, vb, vc)
+    | f, EAnds (v, va, vb, vc) -> EAnds (v, va, vb, vc)
+    | f, EUntil (v, va, vb, vc, vd, ve, vf, vg) ->
+        EUntil (v, va, vb, vc, vd, ve, vf, vg)
+    | f, EAndAssign (v, va, vb) -> EAndAssign (v, va, vb)
+    | f, ETP (v, va) -> ETP (v, va)
+    | f, ETS v -> ETS v
+    | f, ELet (v, va, vb, vc) -> ELet (v, va, vb, vc)
+    | f, EFrz (v, va, vb, vc, vd, ve, vf, vg, vh, vi, vj, vk, vl, vm, vn, vo,
+                vp, vq, vr, vs, vt, vu)
+        -> EFrz (v, va, vb, vc, vd, ve, vf, vg, vh, vi, vj, vk, vl, vm, vn, vo,
+                  vp, vq, vr, vs, vt, vu)
+    | f, ELetPast (v, va, vb, vc, vd, ve) -> ELetPast (v, va, vb, vc, vd, ve)
+    | f, ETrigger (v, va, vb, vc, vd, ve, vf) ->
+        ETrigger (v, va, vb, vc, vd, ve, vf)
+    | f, ERelease (v, va, vb, vc, vd, ve, vf, vg) ->
+        ERelease (v, va, vb, vc, vd, ve, vf, vg)
+    | f, EAndTrigger (v, va, vb, vc, vd, ve, vf, vg, vh) ->
+        EAndTrigger (v, va, vb, vc, vd, ve, vf, vg, vh)
+    | f, EMatchP (v, va, vb, vc, vd, ve, vf, vg, vh) ->
+        EMatchP (v, va, vb, vc, vd, ve, vf, vg, vh)
+    | f, EMatchF (v, va, vb, vc, vd, ve, vf, vg, vh, vi) ->
+        EMatchF (v, va, vb, vc, vd, ve, vf, vg, vh, vi)
+    | f, ELetRec (v, va, vb, vc, vd, ve, vf) ->
+        ELetRec (v, va, vb, vc, vd, ve, vf)
+    | f, EAndRelease (v, va, vb, vc, vd, ve, vf, vg, vh, vi) ->
+        EAndRelease (v, va, vb, vc, vd, ve, vf, vg, vh, vi);;
+
+let rec ereplay x = map_since (fun _ -> apsnd iudsx_replay) x;;
+
 let rec smp_cols = function [] -> []
                    | Var y :: ts -> y :: smp_cols ts
                    | Const v :: ts -> []
@@ -59457,7 +59515,7 @@ let rec eset_q
       (match aux with IUDSX_gen _ -> None | IUDSX_win _ -> None
         | IUDSX_agg (p, None, a) ->
           Some (ESince (args, phi, psi, buf, (rq, IUDSX_agg (p, Some c, a))))
-        | IUDSX_agg (_, Some _, _) -> None)
+        | IUDSX_agg (_, Some _, _) -> None | IUDSX_rep _ -> None)
     | c, EFail -> None
     | c, ERel v -> None
     | c, EPredS (v, va) -> None
@@ -59862,8 +59920,8 @@ nat_subset (fvi_trm zero_nata (aggargs_f ag))
                          | FSSep (_, _, _, _, _, _, _, _) -> false))))
              then (let e = eof n ks cs psi in
                     EFrz (p, m, eof m kks (upt zero_nata m) phi, e, jfrz, jpsi0,
-                           jphi, [], e, w, pR, tq, [], d, po, ng, lv, e, sx, cs,
-                           e, e))
+                           jphi, [], ereplay e, w, pR, tq, [], d, po, ng, lv,
+                           ereplay e, sx, cs, e, e))
              else EFail)
     | n, ks, cs, MLetPast (p, m, kks, phi, psi, i, buf) ->
         (if equal_lista equal_nat (ecols kks) (upt zero_nata m) && is_none buf
@@ -67439,6 +67497,9 @@ let rec de_isw_add_new_table
         then (t, (pend, (append_queue (t, x) win, de_icnt_add x cc)))
         else (t, (append_queue (t, x) pend, (win, cc)))));;
 
+let rec rp_add_new_table
+  y d = (let (t, q) = d in (t, append_queue (Inr (t, y)) q));;
+
 let rec edl_gval
   omega x1 g = match omega, x1, g with
     omega, GCnt m, g ->
@@ -67656,7 +67717,8 @@ let rec iudsx_add_new_table
     args, x, IUDSX_gen g -> IUDSX_gen (de_ieadd_new_table_lz args x g)
     | args, x, IUDSX_win w -> IUDSX_win (de_isw_add_new_table args x w)
     | args, x, IUDSX_agg (p, q, a) ->
-        IUDSX_agg (p, q, usc_add_new_table args p q x a);;
+        IUDSX_agg (p, q, usc_add_new_table args p q x a)
+    | args, x, IUDSX_rep d -> IUDSX_rep (rp_add_new_table x d);;
 
 let rec takedropWhile_queue_rev
   f q xs =
@@ -67812,6 +67874,14 @@ let rec de_isw_add_new_ts
      let (winb, ccb) = de_isw_expire args nt wina cca in
       (nt, (penda, (winb, ccb))));;
 
+let rec rp_old
+  args nt e =
+    (match e with Inl _ -> true
+      | Inr (t, _) -> not (memR (args_ivl args) (minus_nata nt t)));;
+
+let rec rp_add_new_ts
+  args nt d = (let (_, q) = d in (nt, dropWhile_queue (rp_old args nt) q));;
+
 let rec gstepv_del
   omega k ev t a =
     (match a
@@ -67961,7 +68031,8 @@ let rec iudsx_add_new_ts
     args, nt, IUDSX_gen g -> IUDSX_gen (de_ieadd_new_ts_msaux args nt g)
     | args, nt, IUDSX_win w -> IUDSX_win (de_isw_add_new_ts args nt w)
     | args, nt, IUDSX_agg (p, q, a) ->
-        IUDSX_agg (p, q, usc_add_new_ts args p q nt a);;
+        IUDSX_agg (p, q, usc_add_new_ts args p q nt a)
+    | args, nt, IUDSX_rep d -> IUDSX_rep (rp_add_new_ts args nt d);;
 
 let rec prepend_queue_t
   a q = (let (fs, ls) = q in
@@ -67971,169 +68042,6 @@ let rec prepend_queue_t
 let rec prepend_queue xb xc = Abs_queue (prepend_queue_t xb (rep_queue xc));;
 
 let rec mbuf_t_Cons x (MBuf2_t xs) = MBuf2_t (prepend_queue x xs);;
-
-let rec wit (WTab (x1, x2, x3, x4)) = x1;;
-
-let rec de_ieresult_msaux
-  (nt, (gc, (msk, (data_prev,
-                    (data_in,
-                      (table_in,
-                        (idx_in, (tuple_in, (idx_since, tuple_since)))))))))
-    = wit table_in;;
-
-let rec de_isw_result aux = (let (_, (_, (_, cc))) = aux in wit (snd cc));;
-
-let edl_mis_empty_gsum_v :
-  (((event_data list), ((nat * Z.t) * ((event_data list), nat) mapping))
-     mapping ->
-    bool)
-    boxed
-  = Box (is_emptyb (ccompare_list ccompare_event_data));;
-
-let edl_mis_empty_gcnt_v :
-  (((event_data list), (nat * ((event_data list), nat) mapping)) mapping ->
-    bool)
-    boxed
-  = Box (is_emptyb (ccompare_list ccompare_event_data));;
-
-let rec edl_gempty = function GCnt m -> unbox ed_mis_empty_nat_v m
-                     | GSum m -> unbox ed_mis_empty_sum_v m
-                     | GRank (m, ty) -> unbox ed_mis_empty_rank_v m;;
-
-let rec ugres_ns
-  q g0 omega p m =
-    (if g0 && unbox edl_mis_empty_gsum_v m
-      then ed_filter (uqok q)
-             (ed_insert
-               [eval_agg_op omega
-                  (set_empty
-                    ((ceq_prod ceq_event_data ceq_enat),
-                      (ccompare_prod ccompare_event_data ccompare_enat))
-                    (of_phantom
-                      (set_impl_proda set_impl_event_data set_impl_enat)))]
-               ed_bot)
-      else (match fst omega with Agg_Cnt -> ed_bot | Agg_Min -> ed_bot
-             | Agg_Max -> ed_bot
-             | Agg_Sum -> ugmr_q q p (fun v -> EInt (snd (fst v))) m
-             | Agg_Avg ->
-               ugmr_q q p
-                 (fun v ->
-                   EFloat
-                     (Stdlib.(/.) (double_of_event_data (EInt (snd (fst v))))
-                       (double_of_int (int_of_nat (fst (fst v))))))
-                 m
-             | Agg_Med -> ed_bot));;
-
-let rec ugres_nc
-  q g0 omega p m =
-    (if g0 && unbox edl_mis_empty_gcnt_v m
-      then ed_filter (uqok q)
-             (ed_insert
-               [eval_agg_op omega
-                  (set_empty
-                    ((ceq_prod ceq_event_data ceq_enat),
-                      (ccompare_prod ccompare_event_data ccompare_enat))
-                    (of_phantom
-                      (set_impl_proda set_impl_event_data set_impl_enat)))]
-               ed_bot)
-      else ugmr_q q p (fun v -> EInt (integer_of_int (int_of_nat (fst v)))) m);;
-
-let rec uc_set x = (let (_, (_, c)) = rep_ucache x in c);;
-
-let rec uc_rep x = (let (_, (r, _)) = rep_ucache x in r);;
-
-let rec uc_key x = (let (k, (_, _)) = rep_ucache x in k);;
-
-let rec ufilt q x = ed_filter (uqok q) x;;
-
-let rec uc_res
-  q p w x =
-    (let (g0, (omega, (_, (_, pos)))) = p in
-      (match uc_rep x
-        with UFlat (c, None) -> ufilt q (uagg p (unbox ed_keys_nat_v c))
-        | UFlat (_, Some a) ->
-          (if equal_proda
-                (equal_option
-                  (equal_prod equal_trm
-                    (equal_prod equal_bool
-                      (equal_prod equal_mconstraint equal_trm))))
-                (equal_prod equal_bool
-                  (equal_prod (equal_prod equal_agg_type equal_ty)
-                    (equal_prod equal_trm (equal_prod equal_nat equal_nat))))
-                (uc_key x) (q, p) &&
-                cachedp p
-            then (if g0 && edl_gempty a
-                   then ufilt q
-                          (ed_insert
-                            [eval_agg_op omega
-                               (set_empty
-                                 ((ceq_prod ceq_event_data ceq_enat),
-                                   (ccompare_prod ccompare_event_data
-                                     ccompare_enat))
-                                 (of_phantom
-                                   (set_impl_proda set_impl_event_data
-                                     set_impl_enat)))]
-                            ed_bot)
-                   else uc_set x)
-            else ugres_q q g0 omega pos a)
-        | UNCnt m ->
-          (if equal_proda
-                (equal_option
-                  (equal_prod equal_trm
-                    (equal_prod equal_bool
-                      (equal_prod equal_mconstraint equal_trm))))
-                (equal_prod equal_bool
-                  (equal_prod (equal_prod equal_agg_type equal_ty)
-                    (equal_prod equal_trm (equal_prod equal_nat equal_nat))))
-                (uc_key x) (q, p) &&
-                cachedp p
-            then (if g0 && unbox edl_mis_empty_gcnt_v m
-                   then ufilt q
-                          (ed_insert
-                            [eval_agg_op omega
-                               (set_empty
-                                 ((ceq_prod ceq_event_data ceq_enat),
-                                   (ccompare_prod ccompare_event_data
-                                     ccompare_enat))
-                                 (of_phantom
-                                   (set_impl_proda set_impl_event_data
-                                     set_impl_enat)))]
-                            ed_bot)
-                   else uc_set x)
-            else ugres_nc q g0 omega pos m)
-        | UNSum m ->
-          (if equal_proda
-                (equal_option
-                  (equal_prod equal_trm
-                    (equal_prod equal_bool
-                      (equal_prod equal_mconstraint equal_trm))))
-                (equal_prod equal_bool
-                  (equal_prod (equal_prod equal_agg_type equal_ty)
-                    (equal_prod equal_trm (equal_prod equal_nat equal_nat))))
-                (uc_key x) (q, p) &&
-                cachedp p
-            then (if g0 && unbox edl_mis_empty_gsum_v m
-                   then ufilt q
-                          (ed_insert
-                            [eval_agg_op omega
-                               (set_empty
-                                 ((ceq_prod ceq_event_data ceq_enat),
-                                   (ccompare_prod ccompare_event_data
-                                     ccompare_enat))
-                                 (of_phantom
-                                   (set_impl_proda set_impl_event_data
-                                     set_impl_enat)))]
-                            ed_bot)
-                   else uc_set x)
-            else ugres_ns q g0 omega pos m)));;
-
-let rec usc_result
-  q args p aux = (let ((_, (_, _)), x) = aux in uc_res q p (args_n args) x);;
-
-let rec iudsx_result
-  args x1 = match args, x1 with args, IUDSX_gen g -> de_ieresult_msaux g
-    | args, IUDSX_win w -> de_isw_result w
-    | args, IUDSX_agg (p, q, a) -> de_itab (usc_result q args p a);;
 
 let rec agg_only
   = function [] -> []
@@ -68197,7 +68105,8 @@ let rec de_isw_tune
 let rec iudsx_tune
   rq x1 = match rq, x1 with rq, IUDSX_gen g -> IUDSX_gen (de_iems_tune rq g)
     | rq, IUDSX_win w -> IUDSX_win (de_isw_tune rq w)
-    | rq, IUDSX_agg (p, q, a) -> IUDSX_agg (p, q, a);;
+    | rq, IUDSX_agg (p, q, a) -> IUDSX_agg (p, q, a)
+    | rq, IUDSX_rep d -> IUDSX_rep d;;
 
 let rec tm_delete_set
   x m = (if unbox ed_finite_v x then fold tm_delete (edl_csl x) m
@@ -68221,6 +68130,8 @@ let rec de_wsub_idx
 let rec de_wclear
   (WTab (a, n, d, t)) =
     WTab (de_itab ed_bot, n, plus_nata d (edl_card (de_iset a)), t);;
+
+let rec wit (WTab (x1, x2, x3, x4)) = x1;;
 
 let rec de_wset a = de_iset (wit a);;
 
@@ -68377,6 +68288,8 @@ let rec de_isw_join
             else unbox ed_is_empty_v x)
         then aux else (t, (empty_queue, (empty_queue, (TNil, de_wclear s))))));;
 
+let rec rp_join x d = (let (t, q) = d in (t, append_queue (Inl x) q));;
+
 let rec usc_join
   args p q x aux =
     (let ((t, (_, _)), _) = aux in
@@ -68391,10 +68304,11 @@ let rec iudsx_join
   args x xa2 = match args, x, xa2 with
     args, x, IUDSX_gen g -> IUDSX_gen (de_iegc_join_lz args x g)
     | args, x, IUDSX_win w -> IUDSX_win (de_isw_join args x w)
-    | args, x, IUDSX_agg (p, q, a) -> IUDSX_agg (p, q, usc_join args p q x a);;
+    | args, x, IUDSX_agg (p, q, a) -> IUDSX_agg (p, q, usc_join args p q x a)
+    | args, x, IUDSX_rep d -> IUDSX_rep (rp_join x d);;
 
 let rec iuedsx_eval_since
-  rq args rs (xs, (ys, (ts, skew))) aux =
+  rd rq args rs (xs, (ys, (ts, skew))) aux =
     (match mbuf_t_cases ys
       with (None, _) ->
         (match mbuf_t_cases xs
@@ -68414,11 +68328,11 @@ let rec iuedsx_eval_since
                            aux))
                   else (let auxa =
                           iudsx_join args x (iudsx_add_new_ts args t aux) in
-                         (rev (iudsx_result args auxa :: rs),
+                         (rev (rd args auxa :: rs),
                            ((xsa, (mbuf_t_empty, (tsa, true))), auxa))))))
       | (Some y, ysa) ->
         (if skew
-          then iuedsx_eval_since rq args rs (xs, (ysa, (ts, false)))
+          then iuedsx_eval_since rd rq args rs (xs, (ysa, (ts, false)))
                  (iudsx_tune rq (iudsx_add_new_table args y aux))
           else (match mbuf_t_cases xs
                  with (None, _) ->
@@ -68438,8 +68352,7 @@ let rec iuedsx_eval_since
                               (iudsx_join args x1
                                 (iudsx_add_new_ts args t1 aux)))
                           in
-                         iuedsx_eval_since rq args
-                           (iudsx_result args aux1 :: rs)
+                         iuedsx_eval_since rd rq args (rd args aux1 :: rs)
                            (xs1, (ysa, (ts1, false))) aux1)))));;
 
 let ed_set_eq_v : ((event_data list) set -> (event_data list) set -> bool) boxed
@@ -69648,6 +69561,8 @@ let rec uua_extend
                         (uag_ins p w (fst (snd e)) cc ax)
                  else (win, (resta, (bend, (cc, ax)))))));;
 
+let rec ufilt q x = ed_filter (uqok q) x;;
+
 let rec uag_res
   q p w c ax =
     (match ax with None -> ufilt q (uagg p (unbox ed_keys_nat_v c))
@@ -69738,6 +69653,215 @@ let rec mebuf2S_add
     (mbuf_t_append xs xsa,
       (mbuf_t_append ys ysa, (mbuf_t_append ts tsa, skew)));;
 
+let rec de_ieresult_msaux
+  (nt, (gc, (msk, (data_prev,
+                    (data_in,
+                      (table_in,
+                        (idx_in, (tuple_in, (idx_since, tuple_since)))))))))
+    = wit table_in;;
+
+let rec de_isw_result aux = (let (_, (_, (_, cc))) = aux in wit (snd cc));;
+
+let rec esemi (_A1, _A2)
+  msk pos a b =
+    filter ((ceq_list _A1), (ccompare_list _A2))
+      (fun aa ->
+        equal_boola
+          (member ((ceq_list _A1), (ccompare_list _A2)) (eproj msk aa) b) pos)
+      a;;
+
+let rec rp_semi (_A1, _A2)
+  msk pos k y =
+    (match k with None -> y
+      | Some x ->
+        (if membera equal_bool msk true then esemi (_A1, _A2) msk pos y x
+          else (if equal_boola
+                     (member ((ceq_list _A1), (ccompare_list _A2)) [] x) pos
+                 then y
+                 else set_empty ((ceq_list _A1), (ccompare_list _A2))
+                        (of_phantom set_impl_lista))));;
+
+let rec rp_acc (_A1, _A2)
+  pos k x =
+    Some (match k with None -> x
+           | Some z ->
+             (if pos then inf_seta ((ceq_list _A1), (ccompare_list _A2)) z x
+               else sup_seta ((ceq_list _A1), (ccompare_list _A2)) z x));;
+
+let rec rp_read (_A1, _A2)
+  i msk pos t k a x6 = match i, msk, pos, t, k, a, x6 with
+    i, msk, pos, t, k, a, [] -> a
+    | i, msk, pos, t, k, a, Inl x :: es ->
+        rp_read (_A1, _A2) i msk pos t (rp_acc (_A1, _A2) pos k x) a es
+    | i, msk, pos, t, k, a, Inr (u, y) :: es ->
+        rp_read (_A1, _A2) i msk pos t k
+          (if memL i (minus_nata t u)
+            then sup_seta ((ceq_list _A1), (ccompare_list _A2)) a
+                   (rp_semi (_A1, _A2) msk pos k y)
+            else a)
+          es;;
+
+let rec rp_result (_A1, _A2)
+  args d =
+    (let (t, q) = d in
+      rp_read (_A1, _A2) (args_ivl args) (emsk (args_R args) (args_L args))
+        (args_pos args) t None
+        (set_empty ((ceq_list _A1), (ccompare_list _A2))
+          (of_phantom set_impl_lista))
+        (rev (linearize q)));;
+
+let edl_mis_empty_gsum_v :
+  (((event_data list), ((nat * Z.t) * ((event_data list), nat) mapping))
+     mapping ->
+    bool)
+    boxed
+  = Box (is_emptyb (ccompare_list ccompare_event_data));;
+
+let edl_mis_empty_gcnt_v :
+  (((event_data list), (nat * ((event_data list), nat) mapping)) mapping ->
+    bool)
+    boxed
+  = Box (is_emptyb (ccompare_list ccompare_event_data));;
+
+let rec edl_gempty = function GCnt m -> unbox ed_mis_empty_nat_v m
+                     | GSum m -> unbox ed_mis_empty_sum_v m
+                     | GRank (m, ty) -> unbox ed_mis_empty_rank_v m;;
+
+let rec ugres_ns
+  q g0 omega p m =
+    (if g0 && unbox edl_mis_empty_gsum_v m
+      then ed_filter (uqok q)
+             (ed_insert
+               [eval_agg_op omega
+                  (set_empty
+                    ((ceq_prod ceq_event_data ceq_enat),
+                      (ccompare_prod ccompare_event_data ccompare_enat))
+                    (of_phantom
+                      (set_impl_proda set_impl_event_data set_impl_enat)))]
+               ed_bot)
+      else (match fst omega with Agg_Cnt -> ed_bot | Agg_Min -> ed_bot
+             | Agg_Max -> ed_bot
+             | Agg_Sum -> ugmr_q q p (fun v -> EInt (snd (fst v))) m
+             | Agg_Avg ->
+               ugmr_q q p
+                 (fun v ->
+                   EFloat
+                     (Stdlib.(/.) (double_of_event_data (EInt (snd (fst v))))
+                       (double_of_int (int_of_nat (fst (fst v))))))
+                 m
+             | Agg_Med -> ed_bot));;
+
+let rec ugres_nc
+  q g0 omega p m =
+    (if g0 && unbox edl_mis_empty_gcnt_v m
+      then ed_filter (uqok q)
+             (ed_insert
+               [eval_agg_op omega
+                  (set_empty
+                    ((ceq_prod ceq_event_data ceq_enat),
+                      (ccompare_prod ccompare_event_data ccompare_enat))
+                    (of_phantom
+                      (set_impl_proda set_impl_event_data set_impl_enat)))]
+               ed_bot)
+      else ugmr_q q p (fun v -> EInt (integer_of_int (int_of_nat (fst v)))) m);;
+
+let rec uc_set x = (let (_, (_, c)) = rep_ucache x in c);;
+
+let rec uc_rep x = (let (_, (r, _)) = rep_ucache x in r);;
+
+let rec uc_key x = (let (k, (_, _)) = rep_ucache x in k);;
+
+let rec uc_res
+  q p w x =
+    (let (g0, (omega, (_, (_, pos)))) = p in
+      (match uc_rep x
+        with UFlat (c, None) -> ufilt q (uagg p (unbox ed_keys_nat_v c))
+        | UFlat (_, Some a) ->
+          (if equal_proda
+                (equal_option
+                  (equal_prod equal_trm
+                    (equal_prod equal_bool
+                      (equal_prod equal_mconstraint equal_trm))))
+                (equal_prod equal_bool
+                  (equal_prod (equal_prod equal_agg_type equal_ty)
+                    (equal_prod equal_trm (equal_prod equal_nat equal_nat))))
+                (uc_key x) (q, p) &&
+                cachedp p
+            then (if g0 && edl_gempty a
+                   then ufilt q
+                          (ed_insert
+                            [eval_agg_op omega
+                               (set_empty
+                                 ((ceq_prod ceq_event_data ceq_enat),
+                                   (ccompare_prod ccompare_event_data
+                                     ccompare_enat))
+                                 (of_phantom
+                                   (set_impl_proda set_impl_event_data
+                                     set_impl_enat)))]
+                            ed_bot)
+                   else uc_set x)
+            else ugres_q q g0 omega pos a)
+        | UNCnt m ->
+          (if equal_proda
+                (equal_option
+                  (equal_prod equal_trm
+                    (equal_prod equal_bool
+                      (equal_prod equal_mconstraint equal_trm))))
+                (equal_prod equal_bool
+                  (equal_prod (equal_prod equal_agg_type equal_ty)
+                    (equal_prod equal_trm (equal_prod equal_nat equal_nat))))
+                (uc_key x) (q, p) &&
+                cachedp p
+            then (if g0 && unbox edl_mis_empty_gcnt_v m
+                   then ufilt q
+                          (ed_insert
+                            [eval_agg_op omega
+                               (set_empty
+                                 ((ceq_prod ceq_event_data ceq_enat),
+                                   (ccompare_prod ccompare_event_data
+                                     ccompare_enat))
+                                 (of_phantom
+                                   (set_impl_proda set_impl_event_data
+                                     set_impl_enat)))]
+                            ed_bot)
+                   else uc_set x)
+            else ugres_nc q g0 omega pos m)
+        | UNSum m ->
+          (if equal_proda
+                (equal_option
+                  (equal_prod equal_trm
+                    (equal_prod equal_bool
+                      (equal_prod equal_mconstraint equal_trm))))
+                (equal_prod equal_bool
+                  (equal_prod (equal_prod equal_agg_type equal_ty)
+                    (equal_prod equal_trm (equal_prod equal_nat equal_nat))))
+                (uc_key x) (q, p) &&
+                cachedp p
+            then (if g0 && unbox edl_mis_empty_gsum_v m
+                   then ufilt q
+                          (ed_insert
+                            [eval_agg_op omega
+                               (set_empty
+                                 ((ceq_prod ceq_event_data ceq_enat),
+                                   (ccompare_prod ccompare_event_data
+                                     ccompare_enat))
+                                 (of_phantom
+                                   (set_impl_proda set_impl_event_data
+                                     set_impl_enat)))]
+                            ed_bot)
+                   else uc_set x)
+            else ugres_ns q g0 omega pos m)));;
+
+let rec usc_result
+  q args p aux = (let ((_, (_, _)), x) = aux in uc_res q p (args_n args) x);;
+
+let rec iudsx_result
+  args x1 = match args, x1 with args, IUDSX_gen g -> de_ieresult_msaux g
+    | args, IUDSX_win w -> de_isw_result w
+    | args, IUDSX_agg (p, q, a) -> de_itab (usc_result q args p a)
+    | args, IUDSX_rep d ->
+        de_itab (rp_result (ceq_event_data, ccompare_event_data) args d);;
+
 let rec de_rw_eval
   args nt ax =
     (let (msk, (c, (outs, (u, s)))) = de_rw_shift args nt (fst (snd ax)) ax in
@@ -69748,6 +69872,14 @@ let rec mebufn_add
 
 let rec mebuf2_add
   xsa ysa (xs, ys) = (mbuf_t_append xs xsa, mbuf_t_append ys ysa);;
+
+let rec map_frz_sep
+  f1 f2 x2 = match f1, f2, x2 with f1, f2, FSOff -> FSOff
+    | f1, f2, FSStock (x21, x22, x23, x24, x25, x26, x27, x28) ->
+        FSStock (x21, x22, x23, f1 x24, x25, x26, x27, mapa f1 x28)
+    | f1, f2, FSSep (x31, x32, x33, x34, x35, x36, x37, x38) ->
+        FSSep (f1 x31, x32, x33, mapa (map_prod f2 f2) x34, x35, x36, x37,
+                f1 x38);;
 
 let rec de_iuw_tune
   rq aux =
@@ -69936,6 +70068,27 @@ let rec letpast_meval0 (_B1, _B2) _D
                    else letpast_meval0 (_B1, _B2) _D eval j
                           (plus_nata i (size_list xs)) (append ys ysa) ysa p []
                           (map_values _B1 (fun _ _ -> []) db) phia))));;
+
+let rec iudsx_event
+  args e d =
+    (match e with Inl x -> iudsx_join args x d
+      | Inr (t, y) -> iudsx_add_new_table args y (iudsx_add_new_ts args t d));;
+
+let rec iudsx_index
+  args x1 = match args, x1 with
+    args, IUDSX_rep (t, q) ->
+      iudsx_add_new_ts args t
+        (fold (iudsx_event args) (linearize q)
+          (iudsx_init args (emsk (args_R args) (args_L args))))
+    | args, IUDSX_gen v -> IUDSX_gen v
+    | args, IUDSX_win v -> IUDSX_win v
+    | args, IUDSX_agg (v, va, vb) -> IUDSX_agg (v, va, vb);;
+
+let rec frz_index
+  sx e =
+    (match sx with FSOff -> e | FSStock (_, _, _, _, _, _, _, _) -> e
+      | FSSep (_, _, _, _, _, _, _, _) ->
+        map_since (fun args -> apsnd (iudsx_index args)) e);;
 
 let rec letrec_iter_lin (_A1, _A2, _A3)
   step x d =
@@ -70150,15 +70303,122 @@ let rec built
 let rec inode
   wa n qs op v w = (let u = op v w in (built wa u, noted wa n qs [v; w] u));;
 
-let rec demb
-  db = map_values (ccompare_prod ccompare_string8 ccompare_nat)
-         (fun _ -> mapa (fun x -> VTab (None, de_itab x))) db;;
+let rec lset = function LTab x -> x
+               | LRead (args, aux) -> de_iset (iudsx_result args aux);;
+
+let rec fo_smp (FrzOps (x1, x2, x3, x4, x5, x6)) = x6;;
 
 let rec fo_emp (FrzOps (x1, x2, x3, x4, x5, x6)) = x5;;
 
 let rec fo_cmb (FrzOps (x1, x2, x3, x4, x5, x6)) = x1;;
 
+let rec fo_un (FrzOps (x1, x2, x3, x4, x5, x6)) = x2;;
+
+let rec fo_fr (FrzOps (x1, x2, x3, x4, x5, x6)) = x3;;
+
 let rec fo_cd (FrzOps (x1, x2, x3, x4, x5, x6)) = x4;;
+
+let rec lops
+  ops = FrzOps
+          ((fun y z alpha -> LTab (fo_cmb ops (lset y) (lset z) alpha)),
+            fo_un ops, fo_fr ops, fo_cd ops, fo_emp ops, fo_smp ops);;
+
+let rec irun
+  ev ts e =
+    (match e
+      with EFail ->
+        (let (xs, ea) = ev e in
+          (mapa (comp (fun a -> LTab a) de_vset) xs, IWrap ea))
+      | ERel _ ->
+        (let (xs, ea) = ev e in
+          (mapa (comp (fun a -> LTab a) de_vset) xs, IWrap ea))
+      | EPredS (_, _) ->
+        (let (xs, ea) = ev e in
+          (mapa (comp (fun a -> LTab a) de_vset) xs, IWrap ea))
+      | EPredM (_, _, _, _) ->
+        (let (xs, ea) = ev e in
+          (mapa (comp (fun a -> LTab a) de_vset) xs, IWrap ea))
+      | EAndRel (_, _) ->
+        (let (xs, ea) = ev e in
+          (mapa (comp (fun a -> LTab a) de_vset) xs, IWrap ea))
+      | ENeg _ ->
+        (let (xs, ea) = ev e in
+          (mapa (comp (fun a -> LTab a) de_vset) xs, IWrap ea))
+      | EExists (_, _) ->
+        (let (xs, ea) = ev e in
+          (mapa (comp (fun a -> LTab a) de_vset) xs, IWrap ea))
+      | EAgg (_, _, _, _, _, _) ->
+        (let (xs, ea) = ev e in
+          (mapa (comp (fun a -> LTab a) de_vset) xs, IWrap ea))
+      | EOr (_, _, _) ->
+        (let (xs, ea) = ev e in
+          (mapa (comp (fun a -> LTab a) de_vset) xs, IWrap ea))
+      | EAnd (_, _, _, _, _) ->
+        (let (xs, ea) = ev e in
+          (mapa (comp (fun a -> LTab a) de_vset) xs, IWrap ea))
+      | EPrev (_, _, _, _, _) ->
+        (let (xs, ea) = ev e in
+          (mapa (comp (fun a -> LTab a) de_vset) xs, IWrap ea))
+      | ENext (_, _, _, _) ->
+        (let (xs, ea) = ev e in
+          (mapa (comp (fun a -> LTab a) de_vset) xs, IWrap ea))
+      | EAnds (_, _, _, _) ->
+        (let (xs, ea) = ev e in
+          (mapa (comp (fun a -> LTab a) de_vset) xs, IWrap ea))
+      | ESince (args, phi, psi, buf, (rq, aux)) ->
+        (let (xs, phia) = ev phi in
+         let (ys, psia) = ev psi in
+         let (zs, (bufa, auxa)) =
+           iuedsx_eval_since (fun a b -> LRead (a, b)) rq args []
+             (mebuf2S_add (mapa de_vset xs) (mapa de_vset ys) ts buf) aux
+           in
+          (zs, IWrap (ESince (args, phia, psia, bufa, (rq, auxa)))))
+      | EUntil (_, _, _, _, _, _, _, _) ->
+        (let (xs, ea) = ev e in
+          (mapa (comp (fun a -> LTab a) de_vset) xs, IWrap ea))
+      | EAndAssign (_, _, _) ->
+        (let (xs, ea) = ev e in
+          (mapa (comp (fun a -> LTab a) de_vset) xs, IWrap ea))
+      | ETP (_, _) ->
+        (let (xs, ea) = ev e in
+          (mapa (comp (fun a -> LTab a) de_vset) xs, IWrap ea))
+      | ETS _ ->
+        (let (xs, ea) = ev e in
+          (mapa (comp (fun a -> LTab a) de_vset) xs, IWrap ea))
+      | ELet (_, _, _, _) ->
+        (let (xs, ea) = ev e in
+          (mapa (comp (fun a -> LTab a) de_vset) xs, IWrap ea))
+      | EFrz (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _)
+        -> (let (xs, ea) = ev e in
+             (mapa (comp (fun a -> LTab a) de_vset) xs, IWrap ea))
+      | ELetPast (_, _, _, _, _, _) ->
+        (let (xs, ea) = ev e in
+          (mapa (comp (fun a -> LTab a) de_vset) xs, IWrap ea))
+      | ETrigger (_, _, _, _, _, _, _) ->
+        (let (xs, ea) = ev e in
+          (mapa (comp (fun a -> LTab a) de_vset) xs, IWrap ea))
+      | ERelease (_, _, _, _, _, _, _, _) ->
+        (let (xs, ea) = ev e in
+          (mapa (comp (fun a -> LTab a) de_vset) xs, IWrap ea))
+      | EAndTrigger (_, _, _, _, _, _, _, _, _) ->
+        (let (xs, ea) = ev e in
+          (mapa (comp (fun a -> LTab a) de_vset) xs, IWrap ea))
+      | EMatchP (_, _, _, _, _, _, _, _, _) ->
+        (let (xs, ea) = ev e in
+          (mapa (comp (fun a -> LTab a) de_vset) xs, IWrap ea))
+      | EMatchF (_, _, _, _, _, _, _, _, _, _) ->
+        (let (xs, ea) = ev e in
+          (mapa (comp (fun a -> LTab a) de_vset) xs, IWrap ea))
+      | ELetRec (_, _, _, _, _, _, _) ->
+        (let (xs, ea) = ev e in
+          (mapa (comp (fun a -> LTab a) de_vset) xs, IWrap ea))
+      | EAndRelease (_, _, _, _, _, _, _, _, _, _) ->
+        (let (xs, ea) = ev e in
+          (mapa (comp (fun a -> LTab a) de_vset) xs, IWrap ea)));;
+
+let rec demb
+  db = map_values (ccompare_prod ccompare_string8 ccompare_nat)
+         (fun _ -> mapa (fun x -> VTab (None, de_itab x))) db;;
 
 let rec frz_adv
   d w jfrz j tq =
@@ -70240,8 +70500,6 @@ let rec frz_live_loop (_B1, _B2)
                in
               (y :: zs, (alpha_sa, (lv, sa))))));;
 
-let rec fo_un (FrzOps (x1, x2, x3, x4, x5, x6)) = x2;;
-
 let rec frz_unions ops xs = fold (fun alpha l -> fo_un ops l alpha) xs;;
 
 let frz_lambda : nat = Nat (Z.of_int 6);;
@@ -70264,8 +70522,6 @@ let rec frz_copies (_B1, _B2)
                           (zip (append rb uS) (append rb uE)))))
         else None));;
 
-let rec fo_fr (FrzOps (x1, x2, x3, x4, x5, x6)) = x3;;
-
 let rec frz_absorb
   ops xs =
     fold (fun alpha (l, (n, f)) ->
@@ -70274,8 +70530,6 @@ let rec frz_absorb
       xs;;
 
 let frz_epoch : nat = Nat (Z.of_int 64);;
-
-let rec fo_smp (FrzOps (x1, x2, x3, x4, x5, x6)) = x6;;
 
 let frz_sample : nat = Nat (Z.of_int 8);;
 
@@ -70566,7 +70820,7 @@ let rec ieval
         (let (xs, phia) = ieval j ts db phi in
          let (ys, psia) = ieval j ts db psi in
          let (zs, (bufa, auxa)) =
-           iuedsx_eval_since rq dags []
+           iuedsx_eval_since iudsx_result rq dags []
              (mebuf2S_add (mapa de_vset xs) (mapa de_vset ys) ts buf) aux
            in
           (mapa (fun a -> VTab (None, a)) zs,
@@ -70620,9 +70874,11 @@ let rec ieval
                 (p, m) [] db
               in
             let (zs0, psia) = ieval j ts db0 psi in
-            let (rs, rhoa) = ieval j ts db0 rho in
+            let (rs, rhoa) = irun (ieval j ts db0) ts rho in
             let rho_0 =
-              (if equal_nata (isize rhoa) (isize rho) then rhoa else rho) in
+              (if equal_nata (size_iwrapa rhoa) (isize rho) then rhoa
+                else IWrap rho)
+              in
             let zs0_out = drop (minus_nata jfrz jpsi0) zs0 in
             let jfrza = plus_nata jfrz (size_list zs0_out) in
             let alpha_s1 =
@@ -70633,39 +70889,37 @@ let rec ieval
               (match lv with None -> None
                 | Some g ->
                   (if null zs0_out && not (null alpha_s1)
-                    then Some (g, iset_run
-                                    (ieval j ts
-                                      (updateb
-((ccompare_prod ccompare_string8 ccompare_nat),
-  (equal_prod equal_string8 equal_nat))
-(p, m) (replicate (size_list ts) (VTab (None, de_itab (hda alpha_s1)))) db)
-                                      rho_L))
+                    then Some (g, irun (ieval j ts
+ (updateb
+   ((ccompare_prod ccompare_string8 ccompare_nat),
+     (equal_prod equal_string8 equal_nat))
+   (p, m) (replicate (size_list ts) (VTab (None, de_itab (hda alpha_s1)))) db))
+                                    ts rho_L)
                     else None))
               in
             let fd =
               (match sx with FSOff -> None
                 | FSStock (_, _, _, _, _, _, _, _) -> None
                 | FSSep (l, _, _, _, _, _, _, _) ->
-                  Some (iset_run
-                          (ieval j ts
-                            (updateb
-                              ((ccompare_prod ccompare_string8 ccompare_nat),
-                                (equal_prod equal_string8 equal_nat))
-                              (p, m)
-                              (replicate (size_list ts)
-                                (VTab (None, de_itab l)))
-                              db)
-                            rho_S),
-                         iset_run
-                           (ieval j ts
-                             (updateb
-                               ((ccompare_prod ccompare_string8 ccompare_nat),
-                                 (equal_prod equal_string8 equal_nat))
-                               (p, m)
-                               (replicate (size_list ts)
-                                 (VTab (None, de_itab ed_bot)))
-                               db)
-                             rho_E)))
+                  Some (irun (ieval j ts
+                               (updateb
+                                 ((ccompare_prod ccompare_string8 ccompare_nat),
+                                   (equal_prod equal_string8 equal_nat))
+                                 (p, m)
+                                 (replicate (size_list ts)
+                                   (VTab (None, de_itab l)))
+                                 db))
+                          ts rho_S,
+                         irun (ieval j ts
+                                (updateb
+                                  ((ccompare_prod ccompare_string8
+                                     ccompare_nat),
+                                    (equal_prod equal_string8 equal_nat))
+                                  (p, m)
+                                  (replicate (size_list ts)
+                                    (VTab (None, de_itab ed_bot)))
+                                  db))
+                           ts rho_E))
               in
             let (ys, (alpha_sa, (lva, (a, b)))) =
               frz_step
@@ -70673,16 +70927,18 @@ let rec ieval
                   (equal_prod equal_string8 equal_nat))
                 size_iwrapa
                 (fun tsa dba wa ->
-                  iset_run (ieval j tsa (demb dba) (unwrap wa)))
-                (frz_kops m cS) (p, m)
+                  irun (ieval j tsa (demb dba)) tsa (unwrap wa))
+                (lops (frz_kops m cS)) (p, m)
                 (map_values (ccompare_prod ccompare_string8 ccompare_nat)
                   (fun _ _ -> []) db)
                 (frz_fill
                   ((ceq_list ceq_event_data),
                     (ccompare_list ccompare_event_data), set_impl_list)
                   ng (append alpha_s xs))
-                d po j jfrza alpha_s1 xs lr fd sx (IWrap rho_S) (IWrap rho_E)
-                (IWrap rho_0,
+                d po j jfrza alpha_s1 xs lr fd
+                (map_frz_sep id (fun a -> LTab a) sx) (IWrap rho_S)
+                (IWrap rho_E)
+                (rho_0,
                   (w, (plus_nata pR (size_list rs),
                         ((if equal_enat d Infinity_enat then []
                            else append tq ts),
@@ -70690,19 +70946,22 @@ let rec ieval
                                  (ed_min_nat jfrza
                                    (plus_nata pR (size_list rs)))
                                  (minus_nata pR (size_list rb)))
-                            (append rb (mapa de_vset rs))))))
+                            (append (mapa (fun a -> LTab a) rb) rs)))))
               in
              (let (r, (wa, (pRa, (tqa, rba)))) = a in
                (fun (sxa, (rS, rE)) ->
                  (let lvb = (if po then None else lva) in
-                   (append zs0_out (mapa (fun x -> VTab (None, de_itab x)) ys),
+                   (append zs0_out
+                      (mapa (fun y -> VTab (None, de_itab (lset y))) ys),
                      EFrz (p, m, phia, psia, plus_nata jfrza (size_list ys),
                             plus_nata jpsi0 (size_list zs0),
                             plus_nata jphi (size_list xs), alpha_sa, unwrap r,
-                            wa, pRa, tqa, rba, d, po, ng,
+                            wa, pRa, tqa, mapa lset rba, d, po, ng,
                             frz_keep_lv size_iwrap lvb (IWrap rho_L),
                             unwrap (frz_keep_st size_iwrap lvb (IWrap rho_L)),
-                            sxa, cS, unwrap rS, unwrap rE)))))
+                            map_frz_sep id lset sxa, cS,
+                            frz_index sxa (unwrap rS),
+                            frz_index sxa (unwrap rE))))))
                b)
     | j, ts, db, ELetPast (p, m, phi, psi, i, buf) ->
         (let (xs, (ia, (bufa, w))) =

@@ -23,6 +23,15 @@ type_synonym eformula = "(uebuf2, uebufn, event_data table mbuf_t \<times> event
 
 subsection \<open>Evaluation\<close>
 
+definition frz_uindex :: "('a, 't) frz_sep \<Rightarrow> eformula \<Rightarrow> eformula" where
+  "frz_uindex sx e = (case sx of FSSep _ _ _ _ _ _ _ _ \<Rightarrow> map_since udsx_index e | _ \<Rightarrow> e)"
+
+lemma size_frz_uindex[simp]: "size (frz_uindex sx e) = size e"
+  by (simp add: frz_uindex_def split: frz_sep.split)
+
+lemma frz_uindex_map[simp]: "frz_uindex (map_frz_sep f g sx) e = frz_uindex sx e"
+  by (cases sx) (simp_all add: frz_uindex_def)
+
 function (sequential) eeval :: "nat \<Rightarrow> ts list \<Rightarrow> database \<Rightarrow> eformula \<Rightarrow>
     event_data table list \<times> eformula" where
   "eeval j ts db EFail = ([], EFail)"
@@ -110,7 +119,8 @@ function (sequential) eeval :: "nat \<Rightarrow> ts list \<Rightarrow> database
             (\<rho>, w, pR + length rs, if d = \<infinity> then [] else tq @ ts,
               drop (min jfrz (pR + length rs) - (pR - length rb)) (rb @ rs))
       in (zs0_out @ ys, EFrz p m \<phi> \<psi> (jfrz + length ys) (jpsi0 + length zs0) (jphi + length xs) \<alpha>s' \<rho> w pR tq rb d po ng
-        (frz_keep_lv (if po then None else lv) \<rho>L) (frz_keep_st (if po then None else lv) \<rho>L) sx cS \<rho>S \<rho>E))"
+        (frz_keep_lv (if po then None else lv) \<rho>L) (frz_keep_st (if po then None else lv) \<rho>L) sx cS
+        (frz_uindex sx \<rho>S) (frz_uindex sx \<rho>E)))"
 | "eeval j ts db (ELetPast p m \<phi> \<psi> i buf) =
      (let (xs, i, buf, \<phi>) =
             letpast_meval0 (eeval j) j i [] (list_of_option buf) (p, m) ts db \<phi>;
@@ -228,7 +238,8 @@ next
     using frz_step_size[OF lp0] s\<rho> s' by simp_all
   have "snd (eeval j ts db (EFrz p m \<phi> \<psi> jfrz jpsi0 jphi \<alpha>s \<rho> w pR tq rb d po ng lv \<rho>L sx cS \<rho>S \<rho>E)) =
     EFrz p m \<phi>' \<psi>' (jf + length ys) (jpsi0 + length zs0) (jphi + length xs) as' \<rho>'' w' pR' tq' rb' d po ng
-      (frz_keep_lv (if po then None else lv') \<rho>L) (frz_keep_st (if po then None else lv') \<rho>L) sx' cS \<rho>S' \<rho>E'"
+      (frz_keep_lv (if po then None else lv') \<rho>L) (frz_keep_st (if po then None else lv') \<rho>L) sx' cS
+      (frz_uindex sx' \<rho>S') (frz_uindex sx' \<rho>E')"
     by (simp only: eeval.psimps(20)[OF 20(1)] \<phi>' \<psi>' \<rho>' st lp0[unfolded s'] Let_def[where s = ?db0]
         Let_def[where s = "(xs, \<phi>')"] Let_def[where s = "(zs0, \<psi>')"] Let_def[where s = "(rs, \<rho>')"]
         Let_def[where s = "(zo, jf, fl, as, lr, fd)"]

@@ -39,6 +39,12 @@ fun eset_q :: "uconstr \<Rightarrow> ieformula \<Rightarrow> ieformula option" w
       | _ \<Rightarrow> None)"
 | "eset_q c \<phi> = None"
 
+text \<open>The copies of a freeze's body that are replayed for every frozen table start with the structure for
+  replays, if a Since is at the top of the body.\<close>
+
+definition ereplay :: "ieformula \<Rightarrow> ieformula" where
+  "ereplay = map_since (\<lambda>args. apsnd iudsx_replay)"
+
 function (sequential) eof ::
     "nat \<Rightarrow> cols \<Rightarrow> cols \<Rightarrow> (mmasaux, muaux_dq, event_data mmtaux) mformula \<Rightarrow> ieformula" where
   "eof n ks cs (MRel rel) = ERel (etabc ks cs rel)"
@@ -150,7 +156,7 @@ function (sequential) eof ::
      (if ecols kks = [0..<m] \<and> \<alpha>s = [] \<and> rb = [] \<and> cS = ks \<and>
          (case sx of FSSep _ _ _ _ _ _ _ _ \<Rightarrow> False | _ \<Rightarrow> True)
       then EFrz p m (eof m kks [0..<m] \<phi>) (eof n ks cs \<psi>) jfrz jpsi0 jphi []
-        (eof n ks cs \<psi>) w pR tq [] d po ng lv (eof n ks cs \<psi>) sx cs (eof n ks cs \<psi>) (eof n ks cs \<psi>)
+        (ereplay (eof n ks cs \<psi>)) w pR tq [] d po ng lv (ereplay (eof n ks cs \<psi>)) sx cs (eof n ks cs \<psi>) (eof n ks cs \<psi>)
       else EFail)"
 | "eof n ks cs (MLetPast p m kks \<phi> \<psi> i buf) =
      (if ecols kks = [0..<m] \<and> buf = None
@@ -236,7 +242,7 @@ lemma eof_MFrz_code:
      (if ecols kks = [0..<m] \<and> \<alpha>s = [] \<and> rb = [] \<and> cS = ks \<and>
          (case sx of FSSep _ _ _ _ _ _ _ _ \<Rightarrow> False | _ \<Rightarrow> True)
       then (let e = eof n ks cs \<psi> in
-        EFrz p m (eof m kks [0..<m] \<phi>) e jfrz jpsi0 jphi [] e w pR tq [] d po ng lv e sx cs e e)
+        EFrz p m (eof m kks [0..<m] \<phi>) e jfrz jpsi0 jphi [] (ereplay e) w pR tq [] d po ng lv (ereplay e) sx cs e e)
       else EFail)"
   by (simp only: eof.simps(16) Let_def)
 

@@ -13,7 +13,7 @@ lemma esx_post_eq: "esx_post d = (case esx_agg d of None \<Rightarrow> id | Some
 
 lemma esxaux'_tables:
   "esxaux' kR cR cL args cur daux auxlist \<Longrightarrow> \<forall>(t, rel) \<in> set auxlist. table kR rel"
-  by (cases daux) (auto simp: esxaux'_def esaux'_def)
+  by (cases daux) (auto simp: esxaux'_def esaux'_def dest: rp_valid_tables)
 
 lemma esxaux'_init:
   assumes fR: "eframe kR cR" and fL: "eframe kL cL" and sub: "set kL \<subseteq> set kR"
@@ -53,6 +53,10 @@ next
       (filter (\<lambda>(t, rel). memR (args_ivl (eargs cR cL args)) (nt - t)) (eauxlist kR cR auxlist))"
     by (rule valid_sa_add_new_ts[OF vs nt])
   then show ?thesis using c w unfolding ESX_wagg by (simp add: esxaux'_def eauxlist_filter)
+next
+  case (ESX_rep d)
+  then show ?thesis using rp_valid_add_new_ts[OF _ nt, of kR cR cL args d auxlist] v
+    by (simp add: esxaux'_def)
 qed
 
 lemma esxaux'_join:
@@ -89,6 +93,10 @@ next
     using valid_sa_join[OF vs t1' refl] c by simp
   then show ?thesis using c eauxlist_wf_join[OF w sub t1, of "args_pos args"] unfolding ESX_wagg
     by (simp add: esxaux'_def eauxlist_join[OF fR fL sub w t1])
+next
+  case (ESX_rep d)
+  then show ?thesis using rp_valid_join[OF _ fL sub t1, of cR args cur d auxlist] v
+    by (simp add: esxaux'_def)
 qed
 
 lemma esxaux'_add_new_table:
@@ -132,6 +140,10 @@ next
     by (rule valid_sa_add_new_table[OF vs tt ff])
   then show ?thesis using c eauxlist_wf_add_new_table[OF w t2, of cur] unfolding ESX_wagg
     by (simp add: esxaux'_def eauxlist_add_new_table[symmetric])
+next
+  case (ESX_rep d)
+  then show ?thesis using rp_valid_add_new_table[OF _ t2 f2, of cR cL args cur d auxlist] v
+    by (simp add: esxaux'_def)
 qed
 
 lemma esxaux'_result:
@@ -161,7 +173,86 @@ next
           memL (args_ivl (eargs cR cL args)) (cur - t)] {})"
     by (rule valid_sa_result[OF vs])
   then show ?thesis unfolding ESX_wagg by (simp add: etabc_result)
+next
+  case (ESX_rep d)
+  then show ?thesis using rp_valid_result[of kR cR cL args cur d auxlist] v
+    by (simp add: esxaux'_def)
 qed
+
+text \<open>The structure for replays has kept what the other structures need to catch up.\<close>
+
+lemma esx_event_simps:
+  "esx_event args (Inl X) d = esx_join args X d"
+  "esx_event args (Inr (t, Y)) d = esx_add_new_table args Y (esx_add_new_ts args t d)"
+  by (simp_all add: esx_event_def)
+
+lemma esxaux'_replay:
+  assumes f: "eframe kR cR" "eframe cL cL" "set cL \<subseteq> set kR"
+  shows "\<forall>e \<in> set es. evt_ok kR cL e \<Longrightarrow> sorted (etimes es) \<Longrightarrow>
+    \<forall>t \<in> set (etimes es). t \<le> cur \<and> memR (args_ivl args) (cur - t) \<Longrightarrow>
+    esxaux' kR cR cL args (if etimes es = [] then 0 else last (etimes es))
+      (fold (esx_event (eargs cR cL args)) (map (evt_emb kR cR) es) (esx_init (eargs cR cL args) (emsk cR cL)))
+      (kaux kR cL (args_pos args) es)"
+proof (induct es rule: rev_induct)
+  case Nil
+  then show ?case using esxaux'_init[OF f] by simp
+next
+  case (snoc e es)
+  let ?c = "if etimes es = [] then 0 else last (etimes es)"
+  let ?d = "fold (esx_event (eargs cR cL args)) (map (evt_emb kR cR) es) (esx_init (eargs cR cL args) (emsk cR cL))"
+  have IH: "esxaux' kR cR cL args ?c ?d (kaux kR cL (args_pos args) es)"
+    using snoc by (cases e) (auto simp: sorted_append)
+  show ?case
+  proof (cases e)
+    case (Inl X)
+    then have X: "table cL X" using snoc(2) by (simp add: evt_ok_def)
+    show ?thesis
+      using esxaux'_join[OF IH f X] etabc_same[OF eframeD(1)[OF f(2)] X]
+      by (auto simp: Inl esx_event_simps evt_emb_def split: if_splits)
+  next
+    case (Inr p)
+    obtain u Y where p: "p = (u, Y)" by fastforce
+    have Y: "table kR Y" "finite Y" using snoc(2) by (simp_all add: Inr p evt_ok_def)
+    have le: "t \<le> u" "memR (args_ivl args) (u - t)" if "t \<in> set (etimes es)" for t
+    proof -
+      show "t \<le> u" using that snoc(3) by (simp add: Inr p sorted_append)
+      have "memR (args_ivl args) (cur - t)" "u - t \<le> cur - t"
+        using that snoc(4) by (simp_all add: Inr p diff_le_mono)
+      then show "memR (args_ivl args) (u - t)" by (rule memR_antimono)
+    qed
+    then have c: "?c \<le> u" by auto
+    have "filter (\<lambda>(t, rel). memR (args_ivl args) (u - t)) (kaux kR cL (args_pos args) es) = kaux kR cL (args_pos args) es"
+      using set_kaux[of kR cL "args_pos args" es] le(2) by (intro filter_True) auto
+    from esxaux'_add_new_table[OF esxaux'_add_new_ts[OF IH c, unfolded this] Y] show ?thesis
+      by (simp add: Inr p esx_event_simps evt_emb_def)
+  qed
+qed
+
+lemma esxaux'_index:
+  assumes "esxaux' kR cR cL args cur daux auxlist"
+  shows "esxaux' kR cR cL args cur (esx_index (eargs cR cL args) daux) auxlist"
+proof (cases daux)
+  case (ESX_rep d)
+  obtain t q where d: "d = (t, q)" by fastforce
+  obtain es where f: "eframe kR cR" "eframe cL cL" "set cL \<subseteq> set kR" and ok: "\<forall>e \<in> set es. evt_ok kR cL e"
+    and s: "sorted (etimes es)" and e: "\<forall>t \<in> set (etimes es). t \<le> cur \<and> memR (args_ivl args) (cur - t)"
+    and q: "t = cur" "linearize q = map (evt_emb kR cR) es" and aux: "auxlist = kaux kR cL (args_pos args) es"
+    using assms unfolding ESX_rep d esxaux'_def rp_valid_def rp_events_def by auto
+  have "filter (\<lambda>(t, rel). memR (args_ivl args) (cur - t)) auxlist = auxlist"
+    using set_kaux[of kR cL "args_pos args" es] e unfolding aux by (intro filter_True) auto
+  then show ?thesis
+    using esxaux'_add_new_ts[OF esxaux'_replay[OF f ok s e], of cur] e
+    by (simp add: ESX_rep d q aux[symmetric] split: if_splits)
+qed (use assms in simp_all)
+
+lemma esx_agg_event[simp]: "esx_agg (esx_event args e d) = esx_agg d"
+  by (simp add: esx_event_def split: sum.split)
+
+lemma esx_agg_fold_event[simp]: "esx_agg (fold (esx_event args) es d) = esx_agg d"
+  by (induct es arbitrary: d) simp_all
+
+lemma esx_agg_index[simp]: "esx_agg (esx_index args d) = esx_agg d"
+  by (cases "(args, d)" rule: esx_index.cases) simp_all
 
 lemma esx_agg_eval_since:
   "esx_eval_since args rs buf daux = (dzs, buf', daux') \<Longrightarrow> esx_agg daux' = esx_agg daux"
@@ -339,6 +430,26 @@ lemma esx_add_new_table_rdsx:
   by (cases d) (simp_all add: sa_add_new_table_rsc)
 
 text \<open>The representation reports the result already read through the guard.\<close>
+
+lemma esx_event_rdsx: "esx_event args e (rdsx d) = rdsx (udsx_event args e d)"
+  by (simp add: esx_event_def udsx_event_def esx_join_rdsx esx_add_new_ts_rdsx esx_add_new_table_rdsx
+    split: sum.split)
+
+lemma esx_index_rdsx: "esx_index args (rdsx d) = rdsx (udsx_index args d)"
+proof -
+  have "fold (esx_event args) es (rdsx d) = rdsx (fold (udsx_event args) es d)" for es d
+    by (induct es arbitrary: d) (simp_all add: esx_event_rdsx)
+  then show ?thesis
+    by (cases "(args, d)" rule: udsx_index.cases) (simp_all add: esx_init_rdsx esx_add_new_ts_rdsx)
+qed
+
+lemma usx_q_index[simp]: "usx_q (udsx_index args d) = usx_q d"
+proof -
+  have "usx_q (fold (udsx_event args) es d) = usx_q d" for es d
+    by (induct es arbitrary: d) (simp_all add: udsx_event_def split: sum.split)
+  then show ?thesis
+    by (cases "(args, d)" rule: udsx_index.cases) simp_all
+qed
 
 lemma esx_result_rdsx:
   "usx_q d = q \<Longrightarrow> ufilt q (esx_result args (rdsx d)) = udsx_result args d"

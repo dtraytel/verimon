@@ -1,6 +1,6 @@
 (*<*)
 theory Window_Dispatch
-  imports "Monitor_Exec.Indexed_Windows" Agg_Cache_Simulation Exec_Until_Spec
+  imports "Monitor_Exec.Indexed_Windows" Agg_Cache_Simulation Replay_Window_Simulation Exec_Until_Spec
 begin
 (*>*)
 
@@ -15,6 +15,7 @@ text \<open>
 subsection \<open>Since structures\<close>
 
 datatype esaux_x = ESX_gen "event_data emsaux" | ESX_win swaux | ESX_wagg eaggp swagg
+  | ESX_rep "event_data rpwin"
 
 text \<open>The aggregating window is chosen by the compiler, which knows the aggregation fused into the
   node.\<close>
@@ -30,26 +31,40 @@ fun esx_add_new_ts :: "args \<Rightarrow> ts \<Rightarrow> esaux_x \<Rightarrow>
   "esx_add_new_ts args nt (ESX_gen d) = ESX_gen (eadd_new_ts_msaux args nt d)"
 | "esx_add_new_ts args nt (ESX_win w) = ESX_win (sw_add_new_ts args nt w)"
 | "esx_add_new_ts args nt (ESX_wagg p a) = ESX_wagg p (sa_add_new_ts args p nt a)"
+| "esx_add_new_ts args nt (ESX_rep d) = ESX_rep (rp_add_new_ts args nt d)"
 
 fun esx_join :: "args \<Rightarrow> event_data table \<Rightarrow> esaux_x \<Rightarrow> esaux_x" where
   "esx_join args X (ESX_gen d) = ESX_gen (egc_join_lz args X d)"
 | "esx_join args X (ESX_win w) = ESX_win (sw_join args X w)"
 | "esx_join args X (ESX_wagg p a) = ESX_wagg p (sa_join args p X a)"
+| "esx_join args X (ESX_rep d) = ESX_rep (rp_join X d)"
 
 fun esx_add_new_table :: "args \<Rightarrow> event_data table \<Rightarrow> esaux_x \<Rightarrow> esaux_x" where
   "esx_add_new_table args X (ESX_gen d) = ESX_gen (eadd_new_table_lz args X d)"
 | "esx_add_new_table args X (ESX_win w) = ESX_win (sw_add_new_table args X w)"
 | "esx_add_new_table args X (ESX_wagg p a) = ESX_wagg p (sa_add_new_table args p X a)"
+| "esx_add_new_table args X (ESX_rep d) = ESX_rep (rp_add_new_table X d)"
 
 fun esx_result :: "args \<Rightarrow> esaux_x \<Rightarrow> event_data table" where
   "esx_result args (ESX_gen d) = eresult_msaux args d"
 | "esx_result args (ESX_win w) = sw_result args w"
 | "esx_result args (ESX_wagg p a) = sa_result args p a"
+| "esx_result args (ESX_rep d) = rp_result args d"
+
+definition esx_event :: "args \<Rightarrow> event_data table + ts \<times> event_data table \<Rightarrow> esaux_x \<Rightarrow> esaux_x" where
+  "esx_event args e d = (case e of Inl X \<Rightarrow> esx_join args X d
+     | Inr (t, Y) \<Rightarrow> esx_add_new_table args Y (esx_add_new_ts args t d))"
+
+fun esx_index :: "args \<Rightarrow> esaux_x \<Rightarrow> esaux_x" where
+  "esx_index args (ESX_rep (t, q)) = esx_add_new_ts args t
+     (fold (esx_event args) (linearize q) (esx_init args (emsk (args_R args) (args_L args))))"
+| "esx_index args d = d"
 
 fun esx_post :: "esaux_x \<Rightarrow> event_data table \<Rightarrow> event_data table" where
   "esx_post (ESX_gen d) = id"
 | "esx_post (ESX_win w) = id"
 | "esx_post (ESX_wagg p a) = uagg p"
+| "esx_post (ESX_rep d) = id"
 
 lemma esx_post_add_new_ts[simp]: "esx_post (esx_add_new_ts args nt d) = esx_post d"
   by (cases d) simp_all
@@ -70,6 +85,7 @@ fun esx_agg :: "esaux_x \<Rightarrow> eaggp option" where
   "esx_agg (ESX_gen d) = None"
 | "esx_agg (ESX_win w) = None"
 | "esx_agg (ESX_wagg p a) = Some p"
+| "esx_agg (ESX_rep d) = None"
 
 lemma esx_agg_add_new_ts[simp]: "esx_agg (esx_add_new_ts args nt d) = esx_agg d"
   by (cases d) simp_all
@@ -93,7 +109,8 @@ definition esxaux' :: "cols \<Rightarrow> cols \<Rightarrow> cols \<Rightarrow> 
    | ESX_win w \<Rightarrow> cL = [] \<and> (\<forall>(t, rel) \<in> set auxlist. table kR rel) \<and>
        valid_sw (eargs cR cL args) cur w (eauxlist kR cR auxlist)
    | ESX_wagg p a \<Rightarrow> cL = [] \<and> (\<forall>(t, rel) \<in> set auxlist. table kR rel) \<and>
-       valid_sa (eargs cR cL args) p cur a (eauxlist kR cR auxlist))"
+       valid_sa (eargs cR cL args) p cur a (eauxlist kR cR auxlist)
+   | ESX_rep d \<Rightarrow> rp_valid kR cR cL args cur d auxlist)"
 
 text \<open>The kernel's @{text eval_since} with the dispatching operations put in.\<close>
 
@@ -193,12 +210,13 @@ subsubsection \<open>Dispatched Since and Until structures\<close>
 text \<open>A fused aggregating window carries the node's guard, which only the read uses.\<close>
 
 datatype udsaux_x = UDSX_gen "event_data emsaux" | UDSX_win swaux
-  | UDSX_wagg eaggp "uconstr option" uswaggc
+  | UDSX_wagg eaggp "uconstr option" uswaggc | UDSX_rep "event_data rpwin"
 
 fun rdsx :: "udsaux_x \<Rightarrow> esaux_x" where
   "rdsx (UDSX_gen d) = ESX_gen d"
 | "rdsx (UDSX_win w) = ESX_win w"
 | "rdsx (UDSX_wagg p q a) = ESX_wagg p (rsc a)"
+| "rdsx (UDSX_rep d) = ESX_rep d"
 
 fun usx_q :: "udsaux_x \<Rightarrow> uconstr option" where
   "usx_q (UDSX_wagg p q a) = q"
@@ -215,21 +233,38 @@ fun udsx_add_new_ts :: "args \<Rightarrow> ts \<Rightarrow> udsaux_x \<Rightarro
   "udsx_add_new_ts args nt (UDSX_gen d) = UDSX_gen (eadd_new_ts_msaux args nt d)"
 | "udsx_add_new_ts args nt (UDSX_win w) = UDSX_win (sw_add_new_ts args nt w)"
 | "udsx_add_new_ts args nt (UDSX_wagg p q a) = UDSX_wagg p q (usc_add_new_ts args p q nt a)"
+| "udsx_add_new_ts args nt (UDSX_rep d) = UDSX_rep (rp_add_new_ts args nt d)"
 
 fun udsx_join :: "args \<Rightarrow> utable \<Rightarrow> udsaux_x \<Rightarrow> udsaux_x" where
   "udsx_join args X (UDSX_gen d) = UDSX_gen (egc_join_lz args X d)"
 | "udsx_join args X (UDSX_win w) = UDSX_win (sw_join args X w)"
 | "udsx_join args X (UDSX_wagg p q a) = UDSX_wagg p q (usc_join args p q X a)"
+| "udsx_join args X (UDSX_rep d) = UDSX_rep (rp_join X d)"
 
 fun udsx_add_new_table :: "args \<Rightarrow> utable \<Rightarrow> udsaux_x \<Rightarrow> udsaux_x" where
   "udsx_add_new_table args X (UDSX_gen d) = UDSX_gen (eadd_new_table_lz args X d)"
 | "udsx_add_new_table args X (UDSX_win w) = UDSX_win (sw_add_new_table args X w)"
 | "udsx_add_new_table args X (UDSX_wagg p q a) = UDSX_wagg p q (usc_add_new_table args p q X a)"
+| "udsx_add_new_table args X (UDSX_rep d) = UDSX_rep (rp_add_new_table X d)"
 
 fun udsx_result :: "args \<Rightarrow> udsaux_x \<Rightarrow> utable" where
   "udsx_result args (UDSX_gen d) = eresult_msaux args d"
 | "udsx_result args (UDSX_win w) = sw_result args w"
 | "udsx_result args (UDSX_wagg p q a) = usc_result q args p a"
+| "udsx_result args (UDSX_rep d) = rp_result args d"
+
+fun udsx_replay :: "udsaux_x \<Rightarrow> udsaux_x" where
+  "udsx_replay (UDSX_wagg p q a) = UDSX_wagg p q a"
+| "udsx_replay _ = UDSX_rep rp_init"
+
+definition udsx_event :: "args \<Rightarrow> utable + ts \<times> utable \<Rightarrow> udsaux_x \<Rightarrow> udsaux_x" where
+  "udsx_event args e d = (case e of Inl X \<Rightarrow> udsx_join args X d
+     | Inr (t, Y) \<Rightarrow> udsx_add_new_table args Y (udsx_add_new_ts args t d))"
+
+fun udsx_index :: "args \<Rightarrow> udsaux_x \<Rightarrow> udsaux_x" where
+  "udsx_index args (UDSX_rep (t, q)) = udsx_add_new_ts args t
+     (fold (udsx_event args) (linearize q) (udsx_init args (emsk (args_R args) (args_L args))))"
+| "udsx_index args d = d"
 
 lemma usx_q_add_new_ts[simp]: "usx_q (udsx_add_new_ts args nt d) = usx_q d"
   by (cases d) simp_all
