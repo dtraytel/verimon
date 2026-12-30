@@ -140,7 +140,11 @@ average is computed anew for each group that changes (`agg-avguses`); or the win
 
 ## Results
 
-`report.md` and `ratios.svg` compare the current VeriMon (`verimon`) with the first VeriMon 2.0
+The comparison with MonPoly (at the end) is of the current version. The others are of the version
+before it, which did not yet inline definitions that are used once, nor replay the window at the top
+of a freeze from its tables; `verimon` stands for that version in the tables up to there.
+
+`report.md` and `ratios.svg` compare VeriMon (`verimon`) with the first VeriMon 2.0
 (`verimon/old`, built from the `src/` of 445dd17, with its `-mem` changed to print `VmHWM` as the
 current one does instead of `VmPeak`). The tables below also have the version before the general
 Since kept its state in hash tries and the aggregations of floats were maintained
@@ -265,44 +269,51 @@ takes 3.49 s, `agg-cntlet`, the same with a name for the window, 0.18 s.
 ### Against MonPoly and VeriMon 1
 
 `report_monpoly.md` and `ratios_monpoly.svg` compare the current VeriMon with MonPoly's own
-algorithm, and `report_v1.md` and `ratios_v1.svg` with VeriMon 1 (`monpoly -verified`). MonPoly is
-the `master` branch of its repository (025a1423), built with `dune build --profile release`; all
-are compiled by OCaml 4.14.1 without flambda. The times against MonPoly's own algorithm
-are from the two runs above, after which the 5 formulas that were more than 1.05x slower ran another
-12 times. The comparison with VeriMon 1 was not
-repeated for the current version: it is from one run of `verimon/prev` with one worker (2644 s).
+algorithm, and `report_v1.md` and `ratios_v1.svg` an earlier version with VeriMon 1 (`monpoly
+-verified`). MonPoly is the `master` branch of its repository (025a1423), built with `dune build
+--profile release`; all are compiled by OCaml 4.14.1 without flambda. The times against MonPoly's own
+algorithm are from two runs of the suite with the two systems in either order (1744 s and 1814 s of
+wall time), after which the 5 formulas with a ratio above 0.95 ran another 12 times. The comparison
+with VeriMon 1 was not repeated: it is from one run of `verimon/prev` with one worker (2644 s).
 
-| CPU time | verimon / monpoly | verimon / monpoly-verified |
+| CPU time | verimon / monpoly | verimon/prev / monpoly-verified |
 |---|---|---|
-| formulas both finish | 351 | 225 |
-| geometric mean | 0.46 | 0.16 |
+| formulas both finish | 350 | 225 |
+| geometric mean | 0.45 | 0.16 |
 | the same without `state` and `aggstate` | 0.53 | 0.16 |
 | median | 0.58 | 0.18 |
-| verimon faster | 344 | 225 |
-| within 10% | 11 | none |
-| more than 1.1x slower | 5 | none |
+| verimon faster | 348 | 225 |
+| within 10% | 12 | none |
+| more than 1.1x slower | 1 | none |
 | more than 2x slower | none | none |
-| timeouts (5 s) of the other system | 8 | 160 |
+| timeouts (5 s) of the other system | 9 | 160 |
 | not monitorable by the other system | 56 | 30 |
 | verdict disagreements | none | 1 (below) |
 
-The largest ratios are those of `frz-sincelag30` (1.34, 0.15 s to 0.20 s), `frz-sincelag` (1.34,
-0.12 s to 0.17 s), `state-notex-f` (1.32, 0.52 s to 0.69 s), `frz-neglag` (1.25) and `state-perm-f`
-(1.19); every other formula is at most 1.03x. They have two causes. The three `frz` formulas have a
-window below a freeze, which is run again over its whole interval for every time point at which the
-predicate is frozen. A time point that is run again takes about 1.4 times as long as in MonPoly, as the
-window maintains hash tries that are read only once. The two `state` formulas read a window that
-changes fast by way of a LET, once without its last column and once with its columns in another order.
-Either sorts the window's tuples again at every time point. With the window in place of the name, the
-projection moves into the window and its columns are in the needed order, and VeriMon is faster than
-MonPoly (0.41 s against 0.48 s, and 0.47 s against 0.52 s). The gains are
-largest for `frz-nested` (0.02) and for the slowly changing windows of the `state` and `aggstate`
-groups (0.02 to 0.06 for 15 formulas, such as `state-fraud`, 3.43 s to 0.09 s). MonPoly times out on
-eight formulas: `state-negwins`, `agg-cntlet`, `agg-cntand`, `agg-antimany`, `agg-medlet` and
-`agg-three` (0.12 to 0.47 s for VeriMon), and `agg-cntonce` and `agg-big` (3.5 and 4.3 s); it
-finishes `state-orwins` in 4.84 s in one of the two runs (0.12 s for VeriMon). It does not monitor
-the `letrec` and `vm_only` groups, all but one formula each of `andtrigger` and `andrelease`, `rst-since1`, `rst-until1`, `frz-relnest`, `frzrw-ors`,
-`state-letpast` and `state-letpast-m`, which VeriMon runs in 0.01 to 1.9 s.
+VeriMon is slower on two formulas: `pol-sincefutb` (1.13, 1.16 s to 1.31 s) and `state-two-f` (1.03).
+The first conjoins a Since and a negated Eventually to a predicate, on the bursty log. No single
+operator accounts for the difference: without the Eventually VeriMon is faster (1.11 s against
+1.34 s), and so it is without the Since (0.30 s against 0.52 s).
+
+The five formulas that were more than 1.1x slower in the version before are now faster than in
+MonPoly. `frz-sincelag` (1.34 to 0.51), `frz-sincelag30` (1.34 to 0.72) and `frz-neglag` (1.25 to
+0.75) have a window at the top of a freeze, which is run again over its interval for every time point
+at which the predicate is frozen; this now reads the tables of the interval instead of maintaining the
+window's hash tries, which were read only once. `state-notex-f` (1.32 to 0.70) and `state-perm-f` (1.19
+to 0.86) read a window that changes fast by way of a LET, without its last column or with its columns
+in another order, which sorted the window's tuples again at every time point; a definition that is
+used once is now inlined, so that the projection moves into the window. This also helps where the
+window changes slowly: `state-semi` takes 0.09 s instead of 0.54 s.
+
+The gains are largest for `frz-nested` (0.02) and for the slowly changing windows of the `state` and
+`aggstate` groups (such as `state-fraud`, 3.51 s to 0.10 s). MonPoly times out on nine formulas:
+`state-negwins`, `state-orwins`, `agg-cntlet`, `agg-cntand`, `agg-antimany`, `agg-medlet` and
+`agg-three` (0.12 to 0.47 s for VeriMon), and `agg-cntonce` and `agg-big` (3.6 and 4.4 s). On two of
+them a system is close to the timeout: MonPoly finished `state-orwins` in one repetition (4.92 s), and
+VeriMon timed out on `agg-big` in one repetition of the first run. MonPoly does not monitor the `letrec` and
+`vm_only` groups, all but one formula each of `andtrigger` and `andrelease`, `rst-since1`,
+`rst-until1`, `frz-relnest`, `frzrw-ors`, `state-letpast` and `state-letpast-m`, which VeriMon runs in
+0.01 to 1.9 s.
 
 VeriMon 1 is slower on every formula. The verdicts differ on `match-pcnt`, where VeriMon 1 also
 outputs one for the time point that is added at the end of the log (`@MaxTS`); all other lines are
