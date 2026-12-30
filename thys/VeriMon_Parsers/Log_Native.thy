@@ -215,41 +215,30 @@ lemmas skip_u = skip_white_u skip_simple_u skip_quoted_u skip_comment_u
 lemma eskip_u: "I (eskip_u l s n i) = eskip l s (I n) (I i)"
   by (cases l) (simp_all add: eskip_u_def eskip_code skip_u)
 
-subsection \<open>Skipping events of unused predicates\<close>
+subsection \<open>Scanning events\<close>
 
-text \<open>Once the parser has decided to skip an event (states @{const F_SKIP}, @{const F_SFIELD1},
-  @{const F_SAFTER} and @{const F_SFIELDN}), @{text fskip_u} scans over its parentheses, commas and
-  unquoted fields without building tokens.  It stops before anything else, such as a quoted
-  field, the next predicate or the end of the chunk, which the loop then lexes as usual.\<close>
+text \<open>Between the name of an event's predicate and the end of its tuples, the text consists of
+  parentheses, commas and mostly unquoted fields.  @{text fscan_u} scans it, and the events that
+  follow, without building tokens.  It stops before anything else, such as a quoted field, the next
+  time-stamp or the end of the chunk, which the loop then lexes as usual.  The events of a predicate
+  that is not recorded are scanned likewise, but their fields are dropped.\<close>
 
-text \<open>The states of the parser in a skipped event, which @{text sq_st} maps to the parser's.\<close>
+text \<open>The states of the parser in an event that is recorded (\<open>m\<close>) or skipped, which @{text ev_st}
+  maps to the parser's.  The fields read so far are in reverse order.\<close>
 
-datatype sq = SQ_SKIP | SQ_F1 | SQ_AFTER | SQ_FN
+datatype sq = SQ_TUPLES | SQ_F1 | SQ_AFTER | SQ_FN
 
-fun sq_st :: "sq \<Rightarrow> 's \<Rightarrow> ('s \<times> 's list) list \<Rightarrow> 's fpstate" where
-  "sq_st SQ_SKIP ts evs = F_SKIP ts evs"
-| "sq_st SQ_F1 ts evs = F_SFIELD1 ts evs"
-| "sq_st SQ_AFTER ts evs = F_SAFTER ts evs"
-| "sq_st SQ_FN ts evs = F_SFIELDN ts evs"
+fun ev_st :: "sq \<Rightarrow> bool \<Rightarrow> 's \<Rightarrow> ('s \<times> 's list) list \<Rightarrow> 's \<Rightarrow> 's list \<Rightarrow> 's fpstate" where
+  "ev_st SQ_TUPLES m ts evs p fs = (if m then F_TUPLES ts evs p else F_SKIP ts evs)"
+| "ev_st SQ_F1 m ts evs p fs = (if m then F_FIELD1 ts evs p else F_SFIELD1 ts evs)"
+| "ev_st SQ_AFTER m ts evs p fs = (if m then F_AFTER ts evs p fs else F_SAFTER ts evs)"
+| "ev_st SQ_FN m ts evs p fs = (if m then F_FIELDN ts evs p fs else F_SFIELDN ts evs)"
 
-partial_function (tailrec) fskip_u :: "bytes \<Rightarrow> uint \<Rightarrow> uint \<Rightarrow> sq \<Rightarrow> uint \<times> sq" where
-  "fskip_u s n i q = (let i = skip_white_u s n i in if i < n then (let c = bytes_at_u s i in
-     case q of
-       SQ_SKIP \<Rightarrow> (if c = CHR ''('' then fskip_u s n (i + 1) SQ_F1 else (i, q))
-     | SQ_AFTER \<Rightarrow> (if c = CHR '','' then fskip_u s n (i + 1) SQ_FN
-         else if c = CHR '')'' then fskip_u s n (i + 1) SQ_SKIP else (i, q))
-     | _ \<Rightarrow> (if c = CHR '')'' \<and> q = SQ_F1 then fskip_u s n (i + 1) SQ_SKIP
-         else if simple_c c then (let j = skip_simple_u s n (i + 1) in
-           if j < n then (let d = bytes_at_u s j in
-             if d = CHR '','' then fskip_u s n (j + 1) SQ_FN
-             else if d = CHR '')'' then fskip_u s n (j + 1) SQ_SKIP
-             else if d = CHR '' '' \<or> d = CHR 0x09 \<or> d = CHR 0x0A \<or> d = CHR 0x0D then fskip_u s n (j + 1) SQ_AFTER
-             else (i, q))
-           else (i, q))
-         else (i, q)))
-   else (i, q))"
+definition add_field :: "bool \<Rightarrow> bytes \<Rightarrow> uint \<Rightarrow> uint \<Rightarrow> bytes list \<Rightarrow> bytes list" where
+  "add_field m s i j fs = (if m then bytes_sub_u s i j # fs else fs)"
 
-declare fskip_u.simps[code]
+definition add_tuple :: "bool \<Rightarrow> 's \<Rightarrow> 's list \<Rightarrow> ('s \<times> 's list) list \<Rightarrow> ('s \<times> 's list) list" where
+  "add_tuple m p fs evs = (if m then (p, rev fs) # evs else evs)"
 
 lemma eloop_white: "eloop k s (I n) b (I i) E_INIT p sp acc = eloop k s (I n) b (I (skip_white_u s n i)) E_INIT p sp acc"
   by (subst eloop_eskip) (simp add: eskip_code skip_u)
@@ -260,20 +249,70 @@ lemma skip_white_u_ge: "I i \<le> I (skip_white_u s n i)"
 lemma skip_simple_u_ge: "I i \<le> I (skip_simple_u s n i)"
   using eskip_ge[of "I i" "E_SIMPLE [] 0 0" s "I n"] by (simp add: eskip_code skip_u)
 
+lemma measure_scan_u:
+  assumes "skip_white_u s n i < n"
+  shows "nat_of_integer (I n - I (skip_white_u s n i + 1)) < nat_of_integer (I n - I i)"
+    "skip_simple_u s n (skip_white_u s n i + 1) < n \<Longrightarrow>
+      nat_of_integer (I n - I (skip_simple_u s n (skip_white_u s n i + 1) + 1)) < nat_of_integer (I n - I i)"
+proof -
+  have x: "I i \<le> I (skip_white_u s n i)"
+    by (rule skip_white_u_ge)
+  show "nat_of_integer (I n - I (skip_white_u s n i + 1)) < nat_of_integer (I n - I i)"
+    using measure_succ_less(1)[OF x] assms by (simp add: I_succ I_less_iff)
+  assume j: "skip_simple_u s n (skip_white_u s n i + 1) < n"
+  have "I i \<le> I (skip_simple_u s n (skip_white_u s n i + 1))"
+    using x skip_simple_u_ge[of "skip_white_u s n i + 1" s n] I_succ[OF assms] by simp
+  then show "nat_of_integer (I n - I (skip_simple_u s n (skip_white_u s n i + 1) + 1)) < nat_of_integer (I n - I i)"
+    using measure_succ_less(1) j by (simp add: I_succ I_less_iff)
+qed
+
+function fscan_u :: "(bytes \<Rightarrow> bool) \<Rightarrow> bytes \<Rightarrow> uint \<Rightarrow> uint \<Rightarrow> sq \<Rightarrow> bool \<Rightarrow> bytes \<Rightarrow>
+    (bytes \<times> bytes list) list \<Rightarrow> bytes \<Rightarrow> bytes list \<Rightarrow> uint \<times> bytes fpstate" where
+  "fscan_u k s n i q m ts evs p fs = (let i = skip_white_u s n i in if i < n then (let c = bytes_at_u s i in
+     case q of
+       SQ_TUPLES \<Rightarrow> (if c = CHR ''('' then fscan_u k s n (i + 1) SQ_F1 m ts evs p []
+         else if simple_c c then (let j = skip_simple_u s n (i + 1) in
+           if j < n \<and> bytes_at_u s j = CHR ''('' then (let r = bytes_sub_u s i j in
+             fscan_u k s n (j + 1) SQ_F1 (m \<and> r = p \<or> k r) ts evs r [])
+           else (i, ev_st q m ts evs p fs))
+         else (i, ev_st q m ts evs p fs))
+     | SQ_AFTER \<Rightarrow> (if c = CHR '','' then fscan_u k s n (i + 1) SQ_FN m ts evs p fs
+         else if c = CHR '')'' then fscan_u k s n (i + 1) SQ_TUPLES m ts (add_tuple m p fs evs) p []
+         else (i, ev_st q m ts evs p fs))
+     | _ \<Rightarrow> (if c = CHR '')'' \<and> q = SQ_F1 then fscan_u k s n (i + 1) SQ_TUPLES m ts (add_tuple m p [] evs) p []
+         else if simple_c c then (let j = skip_simple_u s n (i + 1) in
+           if j < n then (let d = bytes_at_u s j in
+             if d = CHR '','' then fscan_u k s n (j + 1) SQ_FN m ts evs p (add_field m s i j fs)
+             else if d = CHR '')'' then
+               fscan_u k s n (j + 1) SQ_TUPLES m ts (add_tuple m p (add_field m s i j fs) evs) p []
+             else if d = CHR '' '' \<or> d = CHR 0x09 \<or> d = CHR 0x0A \<or> d = CHR 0x0D then
+               fscan_u k s n (j + 1) SQ_AFTER m ts evs p (add_field m s i j fs)
+             else (i, ev_st q m ts evs p fs))
+           else (i, ev_st q m ts evs p fs))
+         else (i, ev_st q m ts evs p fs)))
+   else (i, ev_st q m ts evs p fs))"
+  by pat_completeness auto
+termination
+  by (relation "measure (\<lambda>(k, s, n, i, q, m, ts, evs, p, fs). nat_of_integer (I n - I i))")
+    (simp_all add: measure_scan_u)
+
+declare fscan_u.simps[simp del]
+
 lemma eloop_tok:
   assumes "I x < I n" "elex_step s b (I x) (bytes_at s (I x)) E_INIT = R_TOK t pos E_INIT"
     "efeed k t pos p sp acc = (acc, p')" "start pos p' sp = sp"
   shows "eloop k s (I n) b (I x) E_INIT p sp acc = eloop k s (I n) b (I x + 1) E_INIT p' sp acc"
   using assms by (subst eloop.simps) simp
 
-lemma eloop_field:
+text \<open>An unquoted string, followed by white space or by a token of one character.\<close>
+
+lemma eloop_str:
   assumes xn: "x < n" and c: "simple_c (bytes_at s (I x))" and j: "j = skip_simple_u s n (x + 1)" "j < n"
-    and q: "q = SQ_F1 \<or> q = SQ_FN"
-    and d: "(bytes_at s (I j) = CHR '','' \<and> q' = SQ_FN) \<or> (bytes_at s (I j) = CHR '')'' \<and> q' = SQ_SKIP) \<or>
-      ((bytes_at s (I j) = CHR '' '' \<or> bytes_at s (I j) = CHR 0x09 \<or> bytes_at s (I j) = CHR 0x0A \<or>
-        bytes_at s (I j) = CHR 0x0D) \<and> q' = SQ_AFTER)"
-  shows "eloop k s (I n) b (I x) E_INIT (Some (sq_st q ts evs)) sp acc =
-    eloop k s (I n) b (I j + 1) E_INIT (Some (sq_st q' ts evs)) sp acc"
+    and f1: "efeed k (T_STR (bytes_sub_u s x j)) (b + I x) P sp acc = (acc, P1)" "\<And>pos. start pos P1 sp = sp"
+    and d: "isWhiteSpace (bytes_at s (I j)) \<and> P2 = P1 \<or>
+      elex_init (b + I j) (I j) (bytes_at s (I j)) = R_TOK t (b + I j) E_INIT \<and>
+      efeed k t (b + I j) P1 sp acc = (acc, P2) \<and> start (b + I j) P2 sp = sp"
+  shows "eloop k s (I n) b (I x) E_INIT P sp acc = eloop k s (I n) b (I j + 1) E_INIT P2 sp acc"
 proof -
   have Ix1: "I (x + 1) = I x + 1"
     using xn by (rule I_succ)
@@ -284,242 +323,239 @@ proof -
   have nw: "\<not> isWhiteSpace (bytes_at s (I x))"
     using c by (auto simp: isWhiteSpace_def)
   have step1: "eloop k s (I n) b (I x) E_INIT P sp acc =
-      eloop k s (I n) b (I x + 1) (E_SIMPLE [] (I x) (b + I x)) P sp acc" for P
+      eloop k s (I n) b (I x + 1) (E_SIMPLE [] (I x) (b + I x)) P sp acc"
     using xn sc nw by (subst eloop.simps) (simp add: I_less_iff elex_step_def elex_init_simple)
   have step2: "eloop k s (I n) b (I x + 1) (E_SIMPLE [] (I x) (b + I x)) P sp acc =
-      eloop k s (I n) b (I j) (E_SIMPLE [] (I x) (b + I x)) P sp acc" for P
+      eloop k s (I n) b (I j) (E_SIMPLE [] (I x) (b + I x)) P sp acc"
     by (subst eloop_eskip) (simp add: eskip_code j skip_u Ix1)
   let ?d = "bytes_at s (I j)"
   let ?m = "T_STR (mk_str [] s (I x) (I j))"
   have nsd: "\<not> isSimpleChar ?d" "?d \<noteq> CHR 0x22"
-    using d by (auto simp: isSimpleChar_def)
+    using d by (auto simp: isSimpleChar_def isWhiteSpace_def elex_init_def split: if_splits)
   have E: "elex_step s b (I j) ?d (E_SIMPLE [] (I x) (b + I x)) = close_tok ?m (b + I x) (elex_init (b + I j) (I j) ?d)"
     using nsd by (simp add: elex_step_def)
-  have f1: "efeed k ?m (b + I x) (Some (sq_st q ts evs)) sp acc = (acc, Some (F_SAFTER ts evs))"
-    using q by (auto simp: efeed_def)
-  have st: "start pos (Some (F_SAFTER ts evs)) sp = sp" for pos
-    by (simp add: start_def)
-  have step3: "eloop k s (I n) b (I j) (E_SIMPLE [] (I x) (b + I x)) (Some (sq_st q ts evs)) sp acc =
-      eloop k s (I n) b (I j + 1) E_INIT (Some (sq_st q' ts evs)) sp acc"
-  proof -
-    consider (comma) "?d = CHR '',''" "q' = SQ_FN" | (rp) "?d = CHR '')''" "q' = SQ_SKIP"
-      | (ws) "isWhiteSpace ?d" "q' = SQ_AFTER"
-      using d by (auto simp: isWhiteSpace_def)
+  have m: "?m = T_STR (bytes_sub_u s x j)"
+    by (simp add: mk_str_def bytes_sub_u_def)
+  have "eloop k s (I n) b (I j) (E_SIMPLE [] (I x) (b + I x)) P sp acc = eloop k s (I n) b (I j + 1) E_INIT P2 sp acc"
+  proof (cases "isWhiteSpace ?d")
+    case True
+    then have "elex_init (b + I j) (I j) ?d = R_NEXT E_INIT"
+      by (simp add: elex_init_def)
+    moreover have "P2 = P1"
+      using d True by (auto simp: elex_init_def)
+    ultimately show ?thesis
+      using jn f1 by (subst eloop.simps) (simp add: E close_tok_def m)
+  next
+    case False
     then show ?thesis
-    proof cases
-      case comma
-      then have "elex_init (b + I j) (I j) ?d = R_TOK T_COMMA (b + I j) E_INIT"
-        by (simp add: elex_init_def isWhiteSpace_def)
-      then have E': "elex_step s b (I j) ?d (E_SIMPLE [] (I x) (b + I x)) = R_TOK2 ?m (b + I x) T_COMMA (b + I j) E_INIT"
-        unfolding E by (simp add: close_tok_def)
-      have f2: "efeed k T_COMMA pos (Some (F_SAFTER ts evs)) sp acc = (acc, Some (F_SFIELDN ts evs))" for pos
-        by (simp add: efeed_def)
-      show ?thesis
-        using comma(2) jn by (subst eloop.simps) (simp add: E' f1 f2 st start_def)
-    next
-      case rp
-      then have "elex_init (b + I j) (I j) ?d = R_TOK T_RPAREN (b + I j) E_INIT"
-        by (simp add: elex_init_def isWhiteSpace_def)
-      then have E': "elex_step s b (I j) ?d (E_SIMPLE [] (I x) (b + I x)) = R_TOK2 ?m (b + I x) T_RPAREN (b + I j) E_INIT"
-        unfolding E by (simp add: close_tok_def)
-      have f2: "efeed k T_RPAREN pos (Some (F_SAFTER ts evs)) sp acc = (acc, Some (F_SKIP ts evs))" for pos
-        by (simp add: efeed_def)
-      show ?thesis
-        using rp(2) jn by (subst eloop.simps) (simp add: E' f1 f2 st start_def)
-    next
-      case ws
-      then have "elex_init (b + I j) (I j) ?d = R_NEXT E_INIT"
-        by (simp add: elex_init_def)
-      then show ?thesis
-        using ws jn by (subst eloop.simps) (simp add: E close_tok_def f1 st)
-    qed
+      using d jn f1 by (subst eloop.simps) (simp add: E close_tok_def m)
   qed
-  show ?thesis
-    using step1 step2 step3 by simp
+  then show ?thesis
+    using step1 step2 by simp
 qed
 
-lemma fskip_eloop: "eloop k s (I n) b (I i) E_INIT (Some (sq_st q ts evs)) sp acc =
-  (case fskip_u s n i q of (j, q') \<Rightarrow> eloop k s (I n) b (I j) E_INIT (Some (sq_st q' ts evs)) sp acc)"
-proof (induction "nat_of_integer (I n - I i)" arbitrary: i q rule: less_induct)
+lemma start_ev_st[simp]: "start pos (Some (ev_st q m ts evs p fs)) sp = sp"
+  by (cases q) (simp_all add: start_def)
+
+lemma fscan_eloop: "(q = SQ_F1 \<longrightarrow> fs = []) \<Longrightarrow>
+  eloop k s (I n) b (I i) E_INIT (Some (ev_st q m ts evs p fs)) sp acc =
+  (case fscan_u k s n i q m ts evs p fs of (j, P) \<Rightarrow> eloop k s (I n) b (I j) E_INIT (Some P) sp acc)"
+proof (induction "nat_of_integer (I n - I i)" arbitrary: i q m evs p fs rule: less_induct)
   case less
   define x where "x = skip_white_u s n i"
+  define j where "j = skip_simple_u s n (x + 1)"
   have W: "eloop k s (I n) b (I i) E_INIT P sp acc = eloop k s (I n) b (I x) E_INIT P sp acc" for P
     unfolding x_def by (rule eloop_white)
   have ge: "I i \<le> I x"
     unfolding x_def by (rule skip_white_u_ge)
-  have IH: "eloop k s (I n) b (I y + 1) E_INIT (Some (sq_st q' ts evs)) sp acc =
-      (case fskip_u s n (y + 1) q' of (j, q'') \<Rightarrow> eloop k s (I n) b (I j) E_INIT (Some (sq_st q'' ts evs)) sp acc)"
-    if "I i \<le> I y" "y < n" for y q'
-    using less[of "y + 1" q'] measure_succ_less(1)[OF that(1)] that(2) by (simp add: I_succ I_less_iff)
+  have IH: "eloop k s (I n) b (I y + 1) E_INIT (Some (ev_st q' m' ts evs' p' fs')) sp acc =
+      (case fscan_u k s n (y + 1) q' m' ts evs' p' fs' of (j, P) \<Rightarrow> eloop k s (I n) b (I j) E_INIT (Some P) sp acc)"
+    if "I i \<le> I y" "y < n" "q' = SQ_F1 \<longrightarrow> fs' = []" for y q' m' evs' p' fs'
+    using less(1)[of "y + 1" q' fs'] measure_succ_less(1)[OF that(1)] that(2,3) by (simp add: I_succ I_less_iff)
+  let ?c = "bytes_at s (I x)" and ?d = "bytes_at s (I j)" and ?r = "bytes_sub_u s x j"
+  let ?E = "\<lambda>i q m evs p fs. eloop k s (I n) b (I i) E_INIT (Some (ev_st q m ts evs p fs)) sp acc"
+  let ?F = "\<lambda>i q m evs p fs. case fscan_u k s n i q m ts evs p fs of (j, P) \<Rightarrow>
+    eloop k s (I n) b (I j) E_INIT (Some P) sp acc"
   show ?case
   proof (cases "x < n")
     case False
     then show ?thesis
-      by (simp add: fskip_u.simps[of s n i q] Let_def W x_def[symmetric])
+      by (simp add: fscan_u.simps[of k s n i q] Let_def W x_def[symmetric])
   next
     case xn: True
     then have xn': "I x < I n"
       by (simp add: I_less_iff)
-    let ?c = "bytes_at s (I x)"
-    have tok: "eloop k s (I n) b (I x) E_INIT (Some (sq_st q ts evs)) sp acc =
-        eloop k s (I n) b (I x + 1) E_INIT (Some (sq_st q' ts evs)) sp acc"
-      if "elex_step s b (I x) ?c E_INIT = R_TOK t pos E_INIT" "fstep k t (sq_st q ts evs) = Some ([], sq_st q' ts evs)"
-      for t pos q'
-      using that by (intro eloop_tok[OF xn']) (simp_all add: efeed_def start_def split: sq.splits; cases q'; simp)+
-    define j where "j = skip_simple_u s n (x + 1)"
-    have F: "fskip_u s n i q = (case q of
-       SQ_SKIP \<Rightarrow> (if ?c = CHR ''('' then fskip_u s n (x + 1) SQ_F1 else (x, q))
-     | SQ_AFTER \<Rightarrow> (if ?c = CHR '','' then fskip_u s n (x + 1) SQ_FN
-         else if ?c = CHR '')'' then fskip_u s n (x + 1) SQ_SKIP else (x, q))
-     | _ \<Rightarrow> (if ?c = CHR '')'' \<and> q = SQ_F1 then fskip_u s n (x + 1) SQ_SKIP
-         else if simple_c ?c then (
-           if j < n then (let d = bytes_at s (I j) in
-             if d = CHR '','' then fskip_u s n (j + 1) SQ_FN
-             else if d = CHR '')'' then fskip_u s n (j + 1) SQ_SKIP
-             else if d = CHR '' '' \<or> d = CHR 0x09 \<or> d = CHR 0x0A \<or> d = CHR 0x0D then fskip_u s n (j + 1) SQ_AFTER
-             else (x, q))
-           else (x, q))
-         else (x, q)))"
-      by (subst fskip_u.simps) (cases q; simp add: Let_def x_def[symmetric] j_def[symmetric] xn bytes_at_u_def)
-    have stay: "eloop k s (I n) b (I i) E_INIT (Some (sq_st q ts evs)) sp acc =
-        (case (x, q) of (j, q') \<Rightarrow> eloop k s (I n) b (I j) E_INIT (Some (sq_st q' ts evs)) sp acc)"
-      by (simp add: W)
-    have step1: "eloop k s (I n) b (I i) E_INIT (Some (sq_st q ts evs)) sp acc =
-        (case fskip_u s n (x + 1) q' of (j, q'') \<Rightarrow> eloop k s (I n) b (I j) E_INIT (Some (sq_st q'' ts evs)) sp acc)"
-      if "elex_step s b (I x) ?c E_INIT = R_TOK t pos E_INIT" "fstep k t (sq_st q ts evs) = Some ([], sq_st q' ts evs)"
-      for t pos q'
-      unfolding W tok[OF that] using IH[OF ge xn, of q'] .
-    have field: "eloop k s (I n) b (I i) E_INIT (Some (sq_st q ts evs)) sp acc =
-        (case fskip_u s n i q of (j, q') \<Rightarrow> eloop k s (I n) b (I j) E_INIT (Some (sq_st q' ts evs)) sp acc)"
-      if q: "q = SQ_F1 \<or> q = SQ_FN" and nr: "\<not> (?c = CHR '')'' \<and> q = SQ_F1)"
+    have ij: "I i \<le> I j"
+      using skip_simple_u_ge[of "x + 1" s n] ge I_succ[OF xn] unfolding j_def by simp
+    have tok: "?E i q m evs p fs = ?F (x + 1) q' m evs' p fs'"
+      if "elex_init (b + I x) (I x) ?c = R_TOK t (b + I x) E_INIT"
+        "fstep k t (ev_st q m ts evs p fs) = Some ([], ev_st q' m ts evs' p fs')" "q' = SQ_F1 \<longrightarrow> fs' = []"
+      for t q' evs' fs'
     proof -
-      let ?d = "bytes_at s (I j)"
-      have F': "fskip_u s n i q = (if simple_c ?c then (
-           if j < n then (
-             if ?d = CHR '','' then fskip_u s n (j + 1) SQ_FN
-             else if ?d = CHR '')'' then fskip_u s n (j + 1) SQ_SKIP
-             else if ?d = CHR '' '' \<or> ?d = CHR 0x09 \<or> ?d = CHR 0x0A \<or> ?d = CHR 0x0D then fskip_u s n (j + 1) SQ_AFTER
-             else (x, q))
-           else (x, q))
-         else (x, q))"
-        using q nr unfolding F by (elim disjE) (simp_all add: Let_def)
-      have fld: "eloop k s (I n) b (I i) E_INIT (Some (sq_st q ts evs)) sp acc =
-          (case fskip_u s n (j + 1) q' of (j', q'') \<Rightarrow> eloop k s (I n) b (I j') E_INIT (Some (sq_st q'' ts evs)) sp acc)"
-        if sc: "simple_c ?c" and jn: "j < n"
-          and d: "(?d = CHR '','' \<and> q' = SQ_FN) \<or> (?d = CHR '')'' \<and> q' = SQ_SKIP) \<or>
-            ((?d = CHR '' '' \<or> ?d = CHR 0x09 \<or> ?d = CHR 0x0A \<or> ?d = CHR 0x0D) \<and> q' = SQ_AFTER)"
-        for q'
-      proof -
-        have "I (x + 1) \<le> I j"
-          unfolding j_def by (rule skip_simple_u_ge)
-        then have ij: "I i \<le> I j"
-          using ge I_succ[OF xn] by simp
-        show ?thesis
-          unfolding W eloop_field[OF xn sc j_def jn q d] using IH[OF ij jn, of q'] .
-      qed
-      show ?thesis
-      proof (cases "simple_c ?c \<and> j < n")
-        case False
-        then show ?thesis
-          using stay F' by auto
+      have "\<not> isWhiteSpace ?c"
+        using that(1) by (auto simp: elex_init_def)
+      then have "eloop k s (I n) b (I x) E_INIT (Some (ev_st q m ts evs p fs)) sp acc =
+          eloop k s (I n) b (I x + 1) E_INIT (Some (ev_st q' m ts evs' p fs')) sp acc"
+        using that(1,2) by (intro eloop_tok[OF xn', where t = t]) (simp_all add: efeed_def elex_step_def)
+      then show ?thesis
+        unfolding W using IH[OF ge xn that(3)] by simp
+    qed
+    have str: "?E i q m evs p fs = ?F (j + 1) q' m' evs' p' fs'"
+      if "simple_c ?c" "j < n" "fstep k (T_STR ?r) (ev_st q m ts evs p fs) = Some ([], P1)"
+        "\<And>pos. start pos (Some P1) sp = sp"
+        "isWhiteSpace ?d \<and> ev_st q' m' ts evs' p' fs' = P1 \<or>
+         elex_init (b + I j) (I j) ?d = R_TOK t (b + I j) E_INIT \<and>
+         fstep k t P1 = Some ([], ev_st q' m' ts evs' p' fs')" "q' = SQ_F1 \<longrightarrow> fs' = []"
+      for t P1 q' m' evs' p' fs'
+      unfolding W using that IH[OF ij that(2,6)]
+      by (subst eloop_str[OF xn that(1) j_def that(2), where t = t and ?P1.0 = "Some P1" and
+            ?P2.0 = "Some (ev_st q' m' ts evs' p' fs')"]) (auto simp: efeed_def)
+    define sc where "sc = simple_c ?c"
+    note F = fscan_u.simps[of k s n i q m ts evs p fs, unfolded Let_def x_def[symmetric] j_def[symmetric]
+      bytes_at_u_def, folded sc_def]
+    have stay: "?E i q m evs p fs = eloop k s (I n) b (I x) E_INIT (Some (ev_st q m ts evs p fs)) sp acc"
+      by (rule W)
+    note elex = elex_init_def isWhiteSpace_def
+    have field: ?thesis if q: "q = SQ_F1 \<and> fs = [] \<or> q = SQ_FN" and nr: "\<not> (?c = CHR '')'' \<and> q = SQ_F1)"
+    proof -
+      let ?P1 = "ev_st SQ_AFTER m ts evs p (add_field m s x j fs)"
+      have s1: "fstep k (T_STR ?r) (ev_st q m ts evs p fs) = Some ([], ?P1)"
+        using q by (auto simp: add_field_def)
+      consider (comma) "sc" "j < n" "?d = CHR '',''" | (rp) "sc" "j < n" "?d = CHR '')''"
+        | (ws) "sc" "j < n" "isWhiteSpace ?d"
+        | (other) "\<not> (sc \<and> j < n \<and> (?d = CHR '','' \<or> ?d = CHR '')'' \<or> isWhiteSpace ?d))"
+        by blast
+      then show ?thesis
+      proof cases
+        case comma
+        have "fscan_u k s n i q m ts evs p fs = fscan_u k s n (j + 1) SQ_FN m ts evs p (add_field m s x j fs)"
+          unfolding F using q nr comma xn by (elim disjE) simp_all
+        moreover have "fstep k T_COMMA ?P1 = Some ([], ev_st SQ_FN m ts evs p (add_field m s x j fs))"
+          by simp
+        moreover have "elex_init (b + I j) (I j) ?d = R_TOK T_COMMA (b + I j) E_INIT"
+          using comma(3) by (simp add: elex)
+        ultimately show ?thesis
+          using str[OF comma(1)[unfolded sc_def] comma(2) s1 start_ev_st, of SQ_FN m evs p "add_field m s x j fs"]
+          by (metis sq.distinct(9))
       next
-        case True
-        then have sc: "simple_c ?c" and jn: "j < n"
-          by auto
-        consider (comma) "?d = CHR '',''" | (rp) "?d = CHR '')''"
-          | (ws) "?d = CHR '' '' \<or> ?d = CHR 0x09 \<or> ?d = CHR 0x0A \<or> ?d = CHR 0x0D"
-          | (other) "?d \<noteq> CHR '',''" "?d \<noteq> CHR '')''"
-            "\<not> (?d = CHR '' '' \<or> ?d = CHR 0x09 \<or> ?d = CHR 0x0A \<or> ?d = CHR 0x0D)"
-          by blast
+        case rp
+        have "fscan_u k s n i q m ts evs p fs =
+            fscan_u k s n (j + 1) SQ_TUPLES m ts (add_tuple m p (add_field m s x j fs) evs) p []"
+          unfolding F using q nr rp xn by (elim disjE) simp_all
+        moreover have "fstep k T_RPAREN ?P1 =
+            Some ([], ev_st SQ_TUPLES m ts (add_tuple m p (add_field m s x j fs) evs) p [])"
+          by (simp add: add_tuple_def)
+        moreover have "elex_init (b + I j) (I j) ?d = R_TOK T_RPAREN (b + I j) E_INIT"
+          using rp(3) by (simp add: elex)
+        ultimately show ?thesis
+          using str[OF rp(1)[unfolded sc_def] rp(2) s1 start_ev_st,
+              of SQ_TUPLES m "add_tuple m p (add_field m s x j fs) evs" p "[]"]
+          by metis
+      next
+        case ws
+        have "?d \<noteq> CHR '',''" "?d \<noteq> CHR '')''"
+          using ws(3) by (auto simp: isWhiteSpace_def)
+        then have "fscan_u k s n i q m ts evs p fs = fscan_u k s n (j + 1) SQ_AFTER m ts evs p (add_field m s x j fs)"
+          unfolding F using q nr ws xn by (elim disjE) (simp_all add: isWhiteSpace_def)
         then show ?thesis
-        proof cases
-          case comma
-          then show ?thesis
-            using fld[OF sc jn, of SQ_FN] F' sc jn by simp
-        next
-          case rp
-          then show ?thesis
-            using fld[OF sc jn, of SQ_SKIP] F' sc jn by simp
-        next
-          case ws
-          have "fskip_u s n i q = fskip_u s n (j + 1) SQ_AFTER"
-            using F' sc jn ws by auto
-          then show ?thesis
-            using fld[OF sc jn, of SQ_AFTER] ws by simp
-        next
-          case other
-          then show ?thesis
-            using stay F' sc jn by simp
-        qed
+          using str[OF ws(1)[unfolded sc_def] ws(2) s1 start_ev_st, of SQ_AFTER m evs p "add_field m s x j fs"] ws(3)
+          by simp
+      next
+        case other
+        then have "fscan_u k s n i q m ts evs p fs = (x, ev_st q m ts evs p fs)"
+          unfolding F using q nr xn by (elim disjE) (simp_all add: isWhiteSpace_def)
+        then show ?thesis
+          using stay by simp
       qed
     qed
     show ?thesis
     proof (cases q)
-      case SQ_SKIP
-      show ?thesis
-      proof (cases "?c = CHR ''(''")
-        case True
-        show ?thesis
-          unfolding F using step1[of T_LPAREN "b + I x" SQ_F1] True SQ_SKIP
-          by (simp add: elex_step_def elex_init_def isWhiteSpace_def)
-      next
-        case False
+      case SQ_TUPLES
+      consider (lp) "?c = CHR ''(''" | (name) "?c \<noteq> CHR ''(''" "sc" "j < n" "?d = CHR ''(''"
+        | (other) "?c \<noteq> CHR ''(''" "\<not> (sc \<and> j < n \<and> ?d = CHR ''('')"
+        by blast
+      then show ?thesis
+      proof cases
+        case lp
+        then have "fscan_u k s n i q m ts evs p fs = fscan_u k s n (x + 1) SQ_F1 m ts evs p []"
+          unfolding F using SQ_TUPLES xn by simp
         then show ?thesis
-          unfolding F using stay SQ_SKIP by simp
+          using tok[of T_LPAREN SQ_F1 evs "[]"] SQ_TUPLES lp by (simp add: elex)
+      next
+        case name
+        let ?m = "m \<and> ?r = p \<or> k ?r"
+        let ?P1 = "if ?m then F_NAME ts evs ?r else F_SKIP ts evs"
+        have eq: "fscan_u k s n i q m ts evs p fs = fscan_u k s n (j + 1) SQ_F1 ?m ts evs ?r []"
+          unfolding F using SQ_TUPLES name xn by simp
+        have s1: "fstep k (T_STR ?r) (ev_st q m ts evs p fs) = Some ([], ?P1)"
+          using SQ_TUPLES by (simp add: fname_def)
+        have s2: "fstep k T_LPAREN ?P1 = Some ([], ev_st SQ_F1 ?m ts evs ?r [])"
+          by simp
+        have e: "elex_init (b + I j) (I j) ?d = R_TOK T_LPAREN (b + I j) E_INIT"
+          using name(4) by (simp add: elex)
+        have st: "start pos (Some ?P1) sp = sp" for pos
+          by (simp add: start_def)
+        show ?thesis
+          unfolding eq by (rule str[OF name(2)[unfolded sc_def] name(3) s1 st disjI2[OF conjI[OF e s2]]]) simp
+      next
+        case other
+        then have "fscan_u k s n i q m ts evs p fs = (x, ev_st q m ts evs p fs)"
+          unfolding F using SQ_TUPLES xn by auto
+        then show ?thesis
+          using stay by simp
       qed
     next
       case SQ_AFTER
-      show ?thesis
-      proof (cases "?c = CHR '',''")
-        case True
-        show ?thesis
-          unfolding F using step1[of T_COMMA "b + I x" SQ_FN] True SQ_AFTER
-          by (simp add: elex_step_def elex_init_def isWhiteSpace_def)
+      consider (comma) "?c = CHR '',''" | (rp) "?c = CHR '')''" | (other) "?c \<noteq> CHR '',''" "?c \<noteq> CHR '')''"
+        by blast
+      then show ?thesis
+      proof cases
+        case comma
+        then show ?thesis
+          using tok[of T_COMMA SQ_FN evs fs] SQ_AFTER xn unfolding F by (simp add: elex)
       next
-        case nc: False
-        show ?thesis
-        proof (cases "?c = CHR '')''")
-          case True
-          show ?thesis
-            unfolding F using step1[of T_RPAREN "b + I x" SQ_SKIP] True nc SQ_AFTER
-            by (simp add: elex_step_def elex_init_def isWhiteSpace_def)
-        next
-          case False
-          then show ?thesis
-            unfolding F using stay nc SQ_AFTER by simp
-        qed
+        case rp
+        then show ?thesis
+          using tok[of T_RPAREN SQ_TUPLES "add_tuple m p fs evs" "[]"] SQ_AFTER xn
+          unfolding F by (simp add: elex add_tuple_def)
+      next
+        case other
+        then show ?thesis
+          using stay SQ_AFTER xn unfolding F by simp
       qed
     next
       case SQ_F1
+      then have fs: "fs = []"
+        using less(2) by simp
       show ?thesis
       proof (cases "?c = CHR '')''")
         case True
-        show ?thesis
-          unfolding F using step1[of T_RPAREN "b + I x" SQ_SKIP] True SQ_F1
-          by (simp add: elex_step_def elex_init_def isWhiteSpace_def)
+        then show ?thesis
+          using tok[of T_RPAREN SQ_TUPLES "add_tuple m p [] evs" "[]"] SQ_F1 xn
+          unfolding F by (simp add: elex add_tuple_def)
       next
         case False
         then show ?thesis
-          using field SQ_F1 by simp
+          using field SQ_F1 fs by blast
       qed
     next
       case SQ_FN
       then show ?thesis
-        using field by simp
+        using field by blast
     qed
   qed
 qed
 
-lemma fskip_u_ge: "I i \<le> I (fst (fskip_u s n i q))"
-proof (induction "nat_of_integer (I n - I i)" arbitrary: i q rule: less_induct)
+lemma fscan_u_ge: "I i \<le> I (fst (fscan_u k s n i q m ts evs p fs))"
+proof (induction "nat_of_integer (I n - I i)" arbitrary: i q m evs p fs rule: less_induct)
   case less
   define x where "x = skip_white_u s n i"
   define j where "j = skip_simple_u s n (x + 1)"
   have ge: "I i \<le> I x"
     unfolding x_def by (rule skip_white_u_ge)
-  have IH: "I i \<le> I (fst (fskip_u s n (y + 1) q'))" if "I i \<le> I y" "y < n" for y q'
+  have IH: "I i \<le> I (fst (fscan_u k s n (y + 1) q' m' ts evs' p' fs'))" if "I i \<le> I y" "y < n" for y q' m' evs' p' fs'
   proof -
-    have "I y + 1 \<le> I (fst (fskip_u s n (y + 1) q'))"
+    have "I y + 1 \<le> I (fst (fscan_u k s n (y + 1) q' m' ts evs' p' fs'))"
       using less[of "y + 1" q'] measure_succ_less(1)[OF that(1)] that(2) by (simp add: I_succ I_less_iff)
     then show ?thesis
       using that(1) by simp
@@ -527,46 +563,47 @@ proof (induction "nat_of_integer (I n - I i)" arbitrary: i q rule: less_induct)
   have gej: "I i \<le> I j" if "x < n"
     using skip_simple_u_ge[of "x + 1" s n] ge I_succ[OF that] unfolding j_def by simp
   show ?case
-    by (subst fskip_u.simps) (cases q; auto simp: Let_def x_def[symmetric] j_def[symmetric] intro!: IH ge gej)
+    by (subst fscan_u.simps) (cases q; auto simp: Let_def x_def[symmetric] j_def[symmetric] intro!: IH ge gej)
 qed
 
-definition fskip_st :: "bytes \<Rightarrow> uint \<Rightarrow> uint \<Rightarrow> sq \<Rightarrow> bytes \<Rightarrow> (bytes \<times> bytes list) list \<Rightarrow>
-  uint \<times> bytes fpstate option" where
-  "fskip_st s n i q ts evs = (case fskip_u s n i q of (j, q') \<Rightarrow> (j, Some (sq_st q' ts evs)))"
+definition scan_prefix :: "(bytes \<Rightarrow> bool) \<Rightarrow> bytes \<Rightarrow> uint \<Rightarrow> uint \<Rightarrow> bytes fpstate option \<Rightarrow>
+    uint \<times> bytes fpstate option" where
+  "scan_prefix k s n i P = (let scan = (\<lambda>q m ts evs p fs. map_prod id Some (fscan_u k s n i q m ts evs p fs)) in
+     case P of
+       Some (F_TUPLES ts evs p) \<Rightarrow> scan SQ_TUPLES True ts evs p []
+     | Some (F_FIELD1 ts evs p) \<Rightarrow> scan SQ_F1 True ts evs p []
+     | Some (F_AFTER ts evs p fs) \<Rightarrow> scan SQ_AFTER True ts evs p fs
+     | Some (F_FIELDN ts evs p fs) \<Rightarrow> scan SQ_FN True ts evs p fs
+     | Some (F_SKIP ts evs) \<Rightarrow> scan SQ_TUPLES False ts evs ts []
+     | Some (F_SFIELD1 ts evs) \<Rightarrow> scan SQ_F1 False ts evs ts []
+     | Some (F_SAFTER ts evs) \<Rightarrow> scan SQ_AFTER False ts evs ts []
+     | Some (F_SFIELDN ts evs) \<Rightarrow> scan SQ_FN False ts evs ts []
+     | _ \<Rightarrow> (i, P))"
 
-definition skip_prefix :: "bytes \<Rightarrow> uint \<Rightarrow> uint \<Rightarrow> bytes fpstate option \<Rightarrow> uint \<times> bytes fpstate option" where
-  "skip_prefix s n i p = (case p of
-     Some (F_SKIP ts evs) \<Rightarrow> fskip_st s n i SQ_SKIP ts evs
-   | Some (F_SFIELD1 ts evs) \<Rightarrow> fskip_st s n i SQ_F1 ts evs
-   | Some (F_SAFTER ts evs) \<Rightarrow> fskip_st s n i SQ_AFTER ts evs
-   | Some (F_SFIELDN ts evs) \<Rightarrow> fskip_st s n i SQ_FN ts evs
-   | _ \<Rightarrow> (i, p))"
+lemma scan_prefix_ge: "I i \<le> I (fst (scan_prefix k s n i P))"
+  using fscan_u_ge[of i k s n] by (simp add: scan_prefix_def Let_def split: option.split fpstate.split)
 
-lemma fskip_u_ge': "fskip_u s n i q = (j, q') \<Longrightarrow> I i \<le> I j"
-  using fskip_u_ge[of i s n q] by simp
-
-lemma skip_prefix_ge: "I i \<le> I (fst (skip_prefix s n i p))"
-  by (auto simp: skip_prefix_def fskip_st_def dest: fskip_u_ge' split: option.splits fpstate.splits prod.splits)
-
-lemma skip_prefix_eloop: "eloop k s (I n) b (I i) E_INIT p sp acc =
-  (case skip_prefix s n i p of (j, p') \<Rightarrow> eloop k s (I n) b (I j) E_INIT p' sp acc)"
+lemma scan_prefix_eloop: "eloop k s (I n) b (I i) E_INIT P sp acc =
+  (case scan_prefix k s n i P of (j, P') \<Rightarrow> eloop k s (I n) b (I j) E_INIT P' sp acc)"
 proof -
-  have *: "eloop k s (I n) b (I i) E_INIT (Some (sq_st q ts evs)) sp acc =
-    (case fskip_st s n i q ts evs of (j, p') \<Rightarrow> eloop k s (I n) b (I j) E_INIT p' sp acc)" for q ts evs
-    by (subst fskip_eloop) (simp add: fskip_st_def split: prod.splits)
+  have *: "eloop k s (I n) b (I i) E_INIT (Some (ev_st q m ts evs p fs)) sp acc =
+    (case map_prod id Some (fscan_u k s n i q m ts evs p fs) of (j, P') \<Rightarrow> eloop k s (I n) b (I j) E_INIT P' sp acc)"
+    if "q = SQ_F1 \<longrightarrow> fs = []" for q m ts evs p fs
+    using that by (subst fscan_eloop) (simp_all add: case_prod_beta)
   show ?thesis
-    using *[of SQ_SKIP] *[of SQ_F1] *[of SQ_AFTER] *[of SQ_FN]
-    by (simp add: skip_prefix_def split: option.splits fpstate.splits)
+    using *[of SQ_TUPLES _ True] *[of SQ_F1 "[]" True] *[of SQ_AFTER _ True] *[of SQ_FN _ True]
+      *[of SQ_TUPLES "[]" False] *[of SQ_F1 "[]" False] *[of SQ_AFTER "[]" False] *[of SQ_FN "[]" False]
+    by (simp add: scan_prefix_def Let_def split: option.split fpstate.split)
 qed
 
-lemma skip_prefix_ge_eq: "(x, y) = skip_prefix s n i p \<Longrightarrow> I i \<le> I x"
-  using skip_prefix_ge[of i s n p] by (metis fst_conv)
+lemma scan_prefix_ge_eq: "(x, y) = scan_prefix k s n i p \<Longrightarrow> I i \<le> I x"
+  using scan_prefix_ge[of i k s n p] by (metis fst_conv)
 
 subsection \<open>The loop over a chunk\<close>
 
 text \<open>The loop of @{const floop} with machine-word indices; indices are converted to integers only
   where a token or a state records them.  Before lexing a token in state @{const E_INIT}, it skips
-  what @{const skip_prefix} can skip of an event being skipped.\<close>
+  what @{const scan_prefix} can scan.\<close>
 
 lemma eskip_u_ge: "I i \<le> I (eskip_u l s n i)"
   unfolding eskip_u by (rule eskip_ge)
@@ -592,7 +629,7 @@ qed
 function floop_u :: "(bytes \<Rightarrow> bool) \<Rightarrow> bytes \<Rightarrow> uint \<Rightarrow> integer \<Rightarrow> uint \<Rightarrow> elstate \<Rightarrow>
   bytes fpstate option \<Rightarrow> integer \<Rightarrow> out list \<Rightarrow> out list \<times> elstate \<times> bytes fpstate option \<times> integer" where
   "floop_u k s n b i l p sp acc = (case l of
-     E_INIT \<Rightarrow> (case skip_prefix s n i p of (i, p) \<Rightarrow> let i = eskip_u E_INIT s n i in
+     E_INIT \<Rightarrow> (case scan_prefix k s n i p of (i, p) \<Rightarrow> let i = eskip_u E_INIT s n i in
        if i < n then (let c = bytes_at_u s i; ii = I i in
          if simple_c c then (let tp = idx_add b ii; j = eskip_u (E_SIMPLE [] ii tp) s n (i + 1); jj = I j in
            if j < n then (let c' = bytes_at_u s j in
@@ -626,7 +663,7 @@ function floop_u :: "(bytes \<Rightarrow> bool) \<Rightarrow> bytes \<Rightarrow
   by pat_completeness auto
 termination
   apply (relation "measure (\<lambda>(k, s, n, b, i, l, p, sp, acc). nat_of_integer (I n - I i))")
-  by (simp_all add: measure_eskip_u[OF order_refl] measure_eskip_u[OF skip_prefix_ge_eq])
+  by (simp_all add: measure_eskip_u[OF order_refl] measure_eskip_u[OF scan_prefix_ge_eq])
 
 declare floop_u.simps[simp del]
 
@@ -660,12 +697,12 @@ proof (induction "nat_of_integer (I n - I i)" arbitrary: i l p sp acc rule: less
   show ?case
   proof (cases "l = E_INIT")
     case l: True
-    obtain i0 p0 where pre: "skip_prefix s n i p = (i0, p0)"
-      by (cases "skip_prefix s n i p")
+    obtain i0 p0 where pre: "scan_prefix k s n i p = (i0, p0)"
+      by (cases "scan_prefix k s n i p")
     have Ii0: "I i \<le> I i0"
-      using skip_prefix_ge[of i s n p] pre by simp
+      using scan_prefix_ge[of i k s n p] pre by simp
     have R: "floop k s (I n) b (I i) E_INIT p sp acc = floop k s (I n) b (I i0) E_INIT p0 sp acc"
-      unfolding floop_eloop skip_prefix_eloop[of k s n b i p sp acc] pre by simp
+      unfolding floop_eloop scan_prefix_eloop[of k s n b i p sp acc] pre by simp
     have "floop_u k s n b i E_INIT p sp acc = floop k s (I n) b (I i0) E_INIT p0 sp acc"
     proof (cases "eskip_u E_INIT s n i0 < n")
       case False

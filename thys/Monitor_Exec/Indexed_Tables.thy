@@ -15,7 +15,55 @@ text \<open>A clustering of a table maps a key to the tuples that have this key,
   that occur are then the operator's result, and a clustering can keep them as a table of its own,
   the derived table, which again has clusterings.\<close>
 
-type_synonym eindex = "(event_data tuple, utable) mapping"
+type_synonym eindex = "utable tupmap"
+
+definition icluster :: "(event_data tuple \<Rightarrow> event_data tuple option) \<Rightarrow> utable \<Rightarrow> eindex" where
+  "icluster f T = tm_of (cluster f T)"
+
+definition obucket :: "utable option \<Rightarrow> utable" where
+  "obucket e = (case e of None \<Rightarrow> {} | Some B \<Rightarrow> B)"
+
+definition ibucket :: "eindex \<Rightarrow> event_data tuple \<Rightarrow> utable" where
+  "ibucket m k = obucket (tm_get m k)"
+
+lemma obucket_simps[simp]: "obucket None = {}" "obucket (Some B) = B"
+  by (simp_all add: obucket_def)
+
+lemma ibucket_icluster: "ibucket (icluster f T) k = {y \<in> T. f y = Some k}"
+  by (auto simp: ibucket_def obucket_def icluster_def tm_get_of lookup_cluster image_iff eq_commute)
+
+lemma tm_get_icluster: "tm_get (icluster f T) k =
+    (if ibucket (icluster f T) k = {} then None else Some (ibucket (icluster f T) k))"
+  by (auto simp: ibucket_def obucket_def icluster_def tm_get_of lookup_cluster image_iff eq_commute)
+
+definition ienter :: "event_data tuple \<Rightarrow> event_data tuple \<Rightarrow> eindex \<Rightarrow> utable option \<times> eindex" where
+  "ienter x k m = tm_alter (\<lambda>e. Some (Set.insert x (obucket e))) k m"
+
+lemma ienter: "ienter x k m = (tm_get m k, tm_update k (Set.insert x (ibucket m k)) m)"
+  by (simp add: ienter_def tm_alter ibucket_def)
+
+lemma icluster_code[code]: "icluster f T = (if finite T then fold (\<lambda>x m. case f x of None \<Rightarrow> m
+     | Some k \<Rightarrow> snd (ienter x k m)) (csl T) tm_empty
+   else Code.abort (STR ''icluster: infinite set'') (\<lambda>_. icluster f T))"
+proof -
+  have F: "tm_get (fold (\<lambda>x m. case f x of None \<Rightarrow> m | Some k \<Rightarrow> snd (ienter x k m)) xs m) k =
+      (let B = {x \<in> set xs. f x = Some k} in if B = {} then tm_get m k else Some (ibucket m k \<union> B))" for xs m k
+  proof (induct xs arbitrary: m)
+    case (Cons x xs)
+    show ?case
+    proof (cases "f x = Some k")
+      case True
+      then have "{y \<in> set (x # xs). f y = Some k} = Set.insert x {y \<in> set xs. f y = Some k}" by auto
+      then show ?thesis using True by (auto simp: Cons Let_def ienter ibucket_def)
+    next
+      case False
+      then have "{y \<in> set (x # xs). f y = Some k} = {y \<in> set xs. f y = Some k}" by auto
+      then show ?thesis using False by (cases "f x") (auto simp: Cons Let_def ienter ibucket_def)
+    qed
+  qed simp
+  show ?thesis
+    by (cases "finite T") (auto intro!: tm_eqI simp: F tm_get_icluster ibucket_icluster set_csl_ed Let_def ibucket_def[of tm_empty])
+qed
 
 datatype tkey = KProj "bool list" | KMatch "Formula.trm list" cols
   | KSel "Formula.trm \<times> bool \<times> mconstraint \<times> Formula.trm" | KAssign nat Formula.trm | KTail
@@ -61,12 +109,8 @@ proof -
   show "kimg (KSel c) T = Set.filter (ueval_constraint c) T" by (auto simp: kimg_iff split: if_splits)
 qed (auto simp: kimg_iff uassign_def, simp_all add: kimg_def)
 
-lemma keys_cluster_kapp[simp]: "\<not> is_agg f \<Longrightarrow> Mapping.keys (cluster (kapp f) T) = kimg f T"
-  by (auto simp: Mapping.keys_dom_lookup lookup_cluster kimg_iff dom_def image_iff eq_commute
-      split: if_splits)
-
-lemma cluster_KProj: "cluster (kapp (KProj msk)) T = eidx msk T"
-  unfolding eidx_def by (rule arg_cong2[of _ _ _ _ cluster]) auto
+lemma keys_icluster_kapp[simp]: "\<not> is_agg f \<Longrightarrow> tm_keys (icluster (kapp f) T) = kimg f T"
+  by (auto simp: tm_get_icluster ibucket_icluster kimg_iff split: if_splits)
 
 text \<open>Clusterings and derived tables change cost, not results.  A request names a key and, where
   the derived table is wanted, the requests for that table.\<close>
@@ -75,21 +119,21 @@ datatype kstate = KIdx eindex | KSums nat asums
 
 fun kst :: "tkey \<Rightarrow> utable \<Rightarrow> kstate" where
   "kst (KAgg p) T = (case astate p T of (n, m) \<Rightarrow> KSums n m)"
-| "kst f T = KIdx (cluster (kapp f) T)"
+| "kst f T = KIdx (icluster (kapp f) T)"
 
 text \<open>The derived table of a state.  For an aggregation it is the result unless there are tuples
   that the summaries do not represent (@{text kvalid}).\<close>
 
 fun kres :: "tkey \<Rightarrow> kstate \<Rightarrow> utable" where
   "kres (KAgg p) (KSums n m) = ares p m"
-| "kres f (KIdx m) = Mapping.keys m"
+| "kres f (KIdx m) = tm_keys m"
 | "kres f _ = {}"
 
 fun kvalid :: "kstate \<Rightarrow> bool" where
   "kvalid (KIdx m) = True"
 | "kvalid (KSums n m) = (n = 0)"
 
-lemma kst_idx: "\<not> is_agg f \<Longrightarrow> kst f T = KIdx (cluster (kapp f) T)"
+lemma kst_idx: "\<not> is_agg f \<Longrightarrow> kst f T = KIdx (icluster (kapp f) T)"
   by (cases f) simp_all
 
 lemma kres_kst: "kvalid (kst f T) \<Longrightarrow> kres f (kst f T) = kimg f T"
@@ -161,10 +205,10 @@ qed simp
 lift_definition iclu :: "itable \<Rightarrow> tkey \<Rightarrow> eindex option" is
   "\<lambda>A f. case cfind f (tcls A) of Some (KIdx m, _) \<Rightarrow> Some m | _ \<Rightarrow> None" .
 
-lemma iclu_cluster: "iclu A f = Some m \<Longrightarrow> m = cluster (kapp f) (iset A)"
+lemma iclu_cluster: "iclu A f = Some m \<Longrightarrow> m = icluster (kapp f) (iset A)"
   subgoal premises prems
   proof -
-    have "m = cluster (kapp f) (tset B)"
+    have "m = icluster (kapp f) (tset B)"
       if "iok B" "(case cfind f (tcls B) of Some (KIdx m, _) \<Rightarrow> Some m | _ \<Rightarrow> None) = Some m" for B
       using that by (cases f)
         (auto simp: iok_def clu.simps Let_def dest!: cfind_clu split: option.splits kstate.splits prod.splits)
@@ -291,11 +335,23 @@ text \<open>A tuple that enters or leaves the table changes one entry of each cl
 fun kstep :: "tkey \<Rightarrow> change \<Rightarrow> kstate \<Rightarrow> kstate \<times> change list" where
   "kstep f (x, b) (KIdx m) = (case kapp f x of
      None \<Rightarrow> (KIdx m, [])
-   | Some k \<Rightarrow> (let B = ebucket m k in
-       if b then (KIdx (Mapping.update k (Set.insert x B) m), if Set.is_empty B then [(k, True)] else [])
+   | Some k \<Rightarrow> (let B = ibucket m k in
+       if b then (KIdx (tm_update k (Set.insert x B) m), if Set.is_empty B then [(k, True)] else [])
        else (let B = Set.remove x B in
-         if Set.is_empty B then (KIdx (Mapping.delete k m), [(k, False)]) else (KIdx (Mapping.update k B m), []))))"
+         if Set.is_empty B then (KIdx (tm_delete k m), [(k, False)]) else (KIdx (tm_update k B m), []))))"
 | "kstep f c (KSums n m) = (case f of KAgg p \<Rightarrow> (case astep p c (n, m) of ((n, m), ds) \<Rightarrow> (KSums n m, ds)) | _ \<Rightarrow> (KSums n m, []))"
+
+text \<open>The code looks an entering tuple's entry up and changes it in one descent.\<close>
+
+lemma kstep_code[code]:
+  "kstep f (x, b) (KIdx m) = (case kapp f x of
+     None \<Rightarrow> (KIdx m, [])
+   | Some k \<Rightarrow>
+       if b then (case ienter x k m of (e, m) \<Rightarrow> (KIdx m, if Set.is_empty (obucket e) then [(k, True)] else []))
+       else (let B = Set.remove x (ibucket m k) in
+         if Set.is_empty B then (KIdx (tm_delete k m), [(k, False)]) else (KIdx (tm_update k B m), [])))"
+  "kstep f c (KSums n l) = (case f of KAgg p \<Rightarrow> (case astep p c (n, l) of ((n, l), ds) \<Rightarrow> (KSums n l, ds)) | _ \<Rightarrow> (KSums n l, []))"
+  by (simp_all add: ienter ibucket_def split: option.split)
 
 fun tupd :: "change list \<Rightarrow> itb \<Rightarrow> itb" and clu_upd :: "change list \<Rightarrow> icl \<Rightarrow> icl" where
   "tupd cs (ITab T V) = ITab (chgs cs T) (map (clu_upd cs) V)"
@@ -303,13 +359,6 @@ fun tupd :: "change list \<Rightarrow> itb \<Rightarrow> itb" and clu_upd :: "ch
 
 lemma remove_Diff: "Set.remove x A = A - {x}"
   by auto
-
-lemma ebucket_cluster: "ebucket (cluster f T) k = {y \<in> T. f y = Some k}"
-  by (auto simp: ebucket_def lookup_cluster image_iff eq_commute)
-
-lemma lookup_cluster_ebucket: "Mapping.lookup (cluster f T) k =
-    (if ebucket (cluster f T) k = {} then None else Some (ebucket (cluster f T) k))"
-  by (auto simp: ebucket_def lookup_cluster image_iff eq_commute)
 
 lemma follows_kstep: "follows (kstep f) (kst f) (\<lambda>T. kres f (kst f T))"
 proof (cases "is_agg f")
@@ -333,25 +382,25 @@ next
   proof (rule followsI)
     fix T :: utable and x b
     assume b: "(x \<in> T) = (\<not> b)"
-    let ?c = "\<lambda>T. cluster (kapp f) T"
-    note l = lookup_cluster_ebucket[of "kapp f"]
-    have k: "kimg f X = {k. ebucket (?c X) k \<noteq> {}}" for X
-      by (auto simp: ebucket_cluster kimg_iff[OF False])
+    let ?c = "\<lambda>T. icluster (kapp f) T"
+    note l = tm_get_icluster[of "kapp f"]
+    have k: "kimg f X = {k. ibucket (?c X) k \<noteq> {}}" for X
+      by (auto simp: ibucket_icluster kimg_iff[OF False])
     show "\<exists>ds. kstep f (x, b) (kst f T) = (kst f (chg (x, b) T), ds) \<and>
         exact ds (kres f (kst f T)) \<and> chgs ds (kres f (kst f T)) = kres f (kst f (chg (x, b) T))"
     proof (cases "kapp f x")
       case None
-      then have "ebucket (?c (chg (x, b) T)) k = ebucket (?c T) k" for k by (auto simp: ebucket_cluster)
-      then have "?c (chg (x, b) T) = ?c T" by (intro mapping_eqI) (simp add: l)
+      then have "ibucket (?c (chg (x, b) T)) k = ibucket (?c T) k" for k by (auto simp: ibucket_icluster)
+      then have "?c (chg (x, b) T) = ?c T" by (intro tm_eqI) (simp add: l)
       then show ?thesis using None by (simp add: kst_idx[OF False] del: chg.simps)
     next
       case (Some k)
-      let ?B = "ebucket (?c T) k" and ?B' = "ebucket (?c (chg (x, b) T)) k"
-      have B: "?B' = chg (x, b) ?B" "(x \<in> ?B) = (\<not> b)" using Some b by (auto simp: ebucket_cluster)
-      have o: "h \<noteq> k \<Longrightarrow> ebucket (?c (chg (x, b) T)) h = ebucket (?c T) h" for h
-        using Some by (auto simp: ebucket_cluster)
-      have c: "?c (chg (x, b) T) = (if ?B' = {} then Mapping.delete k (?c T) else Mapping.update k ?B' (?c T))"
-        by (rule mapping_eqI) (auto simp: l o Mapping.lookup_update' Mapping_lookup_delete simp del: chg.simps)
+      let ?B = "ibucket (?c T) k" and ?B' = "ibucket (?c (chg (x, b) T)) k"
+      have B: "?B' = chg (x, b) ?B" "(x \<in> ?B) = (\<not> b)" using Some b by (auto simp: ibucket_icluster)
+      have o: "h \<noteq> k \<Longrightarrow> ibucket (?c (chg (x, b) T)) h = ibucket (?c T) h" for h
+        using Some by (auto simp: ibucket_icluster)
+      have c: "?c (chg (x, b) T) = (if ?B' = {} then tm_delete k (?c T) else tm_update k ?B' (?c T))"
+        by (rule tm_eqI) (auto simp: l o simp del: chg.simps)
       have i: "kimg f (chg (x, b) T) = (if ?B' = {} then kimg f T - {k} else Set.insert k (kimg f T))"
         unfolding k by (rule set_eqI, case_tac "xa = k") (simp_all add: o del: chg.simps)
       have m: "k \<in> kimg f T \<longleftrightarrow> ?B \<noteq> {}" by (simp add: k)
@@ -409,14 +458,14 @@ lemma clu_upd_member:
 proof (cases r)
   case (IReq f q)
   have f: "\<not> is_agg f" using assms(1) by (simp add: IReq clu.simps Let_def)
-  let ?c = "cluster (kapp f) T"
-  note l = lookup_cluster_ebucket[of "kapp f" T]
-  have "Mapping.update k (Set.insert x (ebucket ?c k)) ?c = ?c" "ebucket ?c k \<noteq> {}" if "kapp f x = Some k" for k
+  let ?c = "icluster (kapp f) T"
+  note l = tm_get_icluster[of "kapp f" T]
+  have "tm_update k (Set.insert x (ibucket ?c k)) ?c = ?c" "ibucket ?c k \<noteq> {}" if "kapp f x = Some k" for k
   proof -
-    have x: "x \<in> ebucket ?c k" using assms(2) that by (simp add: ebucket_cluster)
-    then show "ebucket ?c k \<noteq> {}" by blast
-    with x show "Mapping.update k (Set.insert x (ebucket ?c k)) ?c = ?c"
-      by (intro mapping_eqI) (auto simp: l lookup_update' insert_absorb)
+    have x: "x \<in> ibucket ?c k" using assms(2) that by (simp add: ibucket_icluster)
+    then show "ibucket ?c k \<noteq> {}" by blast
+    with x show "tm_update k (Set.insert x (ibucket ?c k)) ?c = ?c"
+      by (intro tm_eqI) (auto simp: l insert_absorb)
   qed
   then have "kstep f (x, True) (KIdx ?c) = (KIdx ?c, [])"
     by (auto simp: Let_def Set.is_empty_iff split: option.split)
@@ -429,21 +478,21 @@ lemma clu_upd_no_member:
 proof (induct r arbitrary: x T)
   case (IReq f q)
   have f: "\<not> is_agg f" using IReq(2) by (simp add: clu.simps Let_def)
-  let ?c = "cluster (kapp f) T"
-  have b: "ebucket ?c k - {x} = ebucket ?c k" "ebucket ?c k \<subseteq> {x} \<longleftrightarrow> ebucket ?c k = {}" for k
-    using IReq(3) by (auto simp: ebucket_cluster)
-  note l = lookup_cluster_ebucket[of "kapp f" T]
-  have "Mapping.update k (ebucket ?c k) ?c = ?c" if "ebucket ?c k \<noteq> {}" for k
-    using that by (intro mapping_eqI) (auto simp: l lookup_update')
-  moreover have "Mapping.delete k ?c = ?c" if "ebucket ?c k = {}" for k
-    using that by (intro mapping_eqI) (auto simp: l Mapping_lookup_delete)
+  let ?c = "icluster (kapp f) T"
+  have b: "ibucket ?c k - {x} = ibucket ?c k" "ibucket ?c k \<subseteq> {x} \<longleftrightarrow> ibucket ?c k = {}" for k
+    using IReq(3) by (auto simp: ibucket_icluster)
+  note l = tm_get_icluster[of "kapp f" T]
+  have "tm_update k (ibucket ?c k) ?c = ?c" if "ibucket ?c k \<noteq> {}" for k
+    using that by (intro tm_eqI) (auto simp: l)
+  moreover have "tm_delete k ?c = ?c" if "ibucket ?c k = {}" for k
+    using that by (intro tm_eqI) (auto simp: l)
   ultimately have s: "kstep f (x, False) (KIdx ?c) = (KIdx ?c, case kapp f x of None \<Rightarrow> []
-      | Some k \<Rightarrow> if ebucket ?c k = {} then [(k, False)] else [])"
+      | Some k \<Rightarrow> if ibucket ?c k = {} then [(k, False)] else [])"
     by (simp add: b remove_Diff Let_def Set.is_empty_iff split: option.split)
   have "tupd [(k, False)] (ITab (kres f (KIdx ?c)) (map (clu (kres f (KIdx ?c))) p)) = ITab (kres f (KIdx ?c)) (map (clu (kres f (KIdx ?c))) p)"
-    if "ebucket ?c k = {}" "q = Some p" for k p
+    if "ibucket ?c k = {}" "q = Some p" for k p
   proof -
-    have k: "k \<notin> kres f (KIdx ?c)" using f that(1) l[of k] by (cases f) (auto simp: Mapping.keys_dom_lookup)
+    have k: "k \<notin> kres f (KIdx ?c)" using f that(1) l[of k] by (cases f) (simp_all del: keys_icluster_kapp)
     moreover have "\<not> clu_agg (clu (kres f (KIdx ?c)) r)" if "r \<in> set p" for r
       using IReq(2) \<open>q = Some p\<close> that by (auto simp: clu.simps Let_def kst_idx[OF f] list_ex_iff)
     ultimately show ?thesis using IReq(1)[of p] \<open>q = Some p\<close> by simp

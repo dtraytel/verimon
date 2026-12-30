@@ -17,6 +17,7 @@ session Monitor_Exec = Monitor_Impl +
     Agg_Summary
     Exec_Tables
     Tuple_Trie
+    Tuple_Map
     Table_Sizes
     Multiway_Join
     Exec_Since
@@ -44,6 +45,7 @@ session Monitor_Exec = Monitor_Impl +
     Release_Sharing
     Closure_Linearization
     Exec_Preparation
+    Bulk_Tables
     Monomorphic_Exec
     Monomorphic_Remainder
     Efficient_Agg

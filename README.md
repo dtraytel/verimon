@@ -400,7 +400,7 @@ The formalization
 | `thys/MFODL_Frontend` | `MFODL_Frontend` | From parse trees to typed formulas, independent of the parsers |
 | `thys/Log_Parser` | `Log_Parser` | The log and signature formats and their verified parsers |
 | `thys/MFODL_Parser` | `MFODL_Grammar`, `MFODL_Parser`, `MFODL_Parser_Code` | The lexer and the grammar of MonPoly's formula syntax and the verified lexer and parser generated from them by the AFP entry [TIGER_Lexer_Parser](https://www.isa-afp.org/entries/TIGER_Lexer_Parser.html) |
-| `thys/VeriMon_Parsers` | `VeriMon_Parsers` | Both parsers and Containers in one heap, the parent of the monitor's sessions; the OCaml setup of Native_Word's machine words and the log lexer's loops and integer fields with machine-word indices, skipping the events of unused predicates without building tokens (`Log_Native`) |
+| `thys/VeriMon_Parsers` | `VeriMon_Parsers` | Both parsers and Containers in one heap, the parent of the monitor's sessions; the OCaml setup of Native_Word's machine words and the log lexer's loops and integer fields with machine-word indices, scanning the tuples of events without building tokens (`Log_Native`) |
 | `thys/Monitor_Algorithm` | `Monitor_Algorithm` | The monitoring algorithm, in a locale over its auxiliary structures and joins |
 | `thys/Monitor_Algorithm_Proof` | `Monitor_Algorithm_Proof` | Progress, the algorithm's invariant and correctness |
 | `thys/Monitor_Data_Structures` | `Monitor_Data_Structures` | Generic data structures: queues, deques, order-statistic trees, clusters, grouping by keys, facts on mappings, sliding-window aggregation |
@@ -739,6 +739,24 @@ word, where a search tree compares tuples, and one descent finds a tuple and ins
 deletes it. The trie is a plain immutable datatype. Its correctness (`tupdate`) holds for any hash
 function and any trie, so it needs no invariant. The sizes of a multi-way join's operands are counted
 with machine words, too (`rbt_free_code`).
+
+The indices of tables are such tries, too. As an index is specified by an equation (it is the
+clustering of its table), and tries of different shapes can map the same tuples to the same values, the
+indices have an abstract type of maps from tuples, whose code representation are the tries
+(`Monitor_Exec/Tuple_Map`). There, the tries are well-formed (`twf`), so that their keys can be
+listed and counted.
+
+A table whose tuples are all known at once, such as a predicate's events at a time point or the
+projection of another table, is built by sorting the tuples and turning the sorted list into a
+balanced tree (`Monitor_Exec/Bulk_Tables`), instead of by inserting them one by one. The sort takes
+linear time if the tuples come in ascending order, as they do for a predicate whose arguments are
+different variables in the order of the columns.
+
+Most of a log consists of the tuples of events. The log lexer scans them, and the predicates' names
+between them, in one loop (`fscan_u` in `VeriMon_Parsers/Log_Native`) without building tokens. The
+loop stops at anything else, such as a quoted field, a comment or the end of the chunk, which the
+general loop then lexes; it is proved to have the same results as the general loop
+(`fscan_eloop`).
 
 An aggregation directly over a ONCE or EVENTUALLY is computed together with the window
 (`Monitor_Exec/Since_Agg`, `Until_Agg`). This is faster where the window changes fast, but a join

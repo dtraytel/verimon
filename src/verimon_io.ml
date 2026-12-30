@@ -113,12 +113,10 @@ let channel_reader ~size ic =
 (* The minor heap size in words the monitor runs with unless -gc_minor_heap says otherwise.
    Most of what the monitor allocates dies before the next time point, but with OCaml's default
    256k-word nursery some of it is promoted first and collected by the major GC.  Under OCaml 4,
-   768k words is where instruction counts (fewer promotions with a larger nursery) and wall clock
-   (a nursery that does not fit the cache costs more than the collections it saves; 4M words is a
-   third slower) meet.  OCaml 5's runtime does not have that cost: on the performance suite, 4M
-   words is the fastest of 768k, 2M, 4M and 8M words (6% faster than 768k on the runs over 1.5 s,
-   the same on the short ones), and 8M words is slower again. *)
-let default_minor_heap = if Sys.ocaml_release.major >= 5 then 4194304 else 786432
+   2M words take 3% to 7% less time than 768k words on formulas of the performance suite, for
+   about 10 MB more memory; 4M words are no faster, and 8M and 16M words are slower.  Under OCaml
+   5, 4M words were the fastest of 768k, 2M, 4M and 8M words. *)
+let default_minor_heap = if Sys.ocaml_release.major >= 5 then 4194304 else 2097152
 
 (* The peak resident set size of the process (VmHWM in /proc/self/status), for -mem, as
    "VmHWM: <n> kB"; the empty string where there is no such file. *)

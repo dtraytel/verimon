@@ -81,7 +81,7 @@ lemma hits_eq:
 
 lemma removed_eq: "removed A t = Some D \<Longrightarrow> iset A - D = Set.filter (passes t) (iset A)"
   by (induct A t rule: removed.induct)
-    (auto simp: hits_eq[unfolded kapp.simps] vfin_finite finite_uagg ebucket_cluster
+    (auto simp: hits_eq[unfolded kapp.simps] vfin_finite finite_uagg ibucket_icluster
       dest!: iclu_cluster split: option.splits if_splits)
 
 lemma iset_imat[simp]: "iset (imat V) = vset V"

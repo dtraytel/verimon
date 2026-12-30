@@ -120,7 +120,6 @@ setup \<open>mono
    ("ecard", "edl_ecard", ["event_data list"]),
    ("card", "edl_card", ["event_data list"]),
    ("cluster", "edl_cluster", ["event_data list", "event_data list"]),
-   ("rbt_of_sorted_list", "edl_rbt_of_sorted_list", ["event_data list"]),
    ("mapping_delete_set", "edl_mapping_delete_set", ["event_data list", "nat"]),
    ("mrestrict1_cfi", "edl_mrestrict1_cfi", ["event_data list", "event_data list set"]),
    ("etabc", "eo_etabc", ["event_data"]),

@@ -1,6 +1,6 @@
 (*<*)
 theory Table_Sizes
-  imports Exec_Tables Tuple_Trie "Monitor_Impl.Monomorphic_Instance"
+  imports Exec_Tables Tuple_Map "Monitor_Impl.Monomorphic_Instance"
 begin
 (*>*)
 
@@ -83,19 +83,11 @@ lemma room_code[code]:
   "room n (Complement X) = room_where (\<lambda>_. True) n (Complement X)"
   by (simp_all only: room_def room_where_code(1) rbt_free_def)
 
-definition key_room :: "nat \<Rightarrow> (event_data tuple, 'a) mapping \<Rightarrow> nat" where
-  "key_room n m = room n (Mapping.keys m)"
+definition key_room :: "nat \<Rightarrow> 'v tupmap \<Rightarrow> nat" where
+  "key_room n m = room n (tm_keys m)"
 
-lemma key_room_code[code]:
-  "key_room n (RBT_Mapping t) = rbt_free n (RBT_Mapping2.impl_of t)"
-  "key_room n (Assoc_List_Mapping al) = room n (Mapping.keys (Assoc_List_Mapping al))"
-  "key_room n (Mapping f) = room n (Mapping.keys (Mapping f))"
-proof -
-  have "rbt_free n (RBT_Mapping2.impl_of (RBT_Mapping2.map (\<lambda>_ _. ()) t)) = rbt_free n (RBT_Mapping2.impl_of t)"
-    by (simp add: rbt_free_def rbt_room_eq RBT_Mapping2.map.rep_eq)
-  then show "key_room n (RBT_Mapping t) = rbt_free n (RBT_Mapping2.impl_of t)"
-    unfolding key_room_def keys_Mapping(1) room_code(1) .
-qed (simp_all only: key_room_def)
+lemma key_room_code[code]: "key_room n (Tm t) = troom n (wtrie_of t)"
+  by (simp add: key_room_def room_eq troom_Tm)
 
 text \<open>The number of different keys in some tables is counted up to a bound, too.  The state has what is
   left of the bound and the keys seen so far, and is @{const None} once the bound is reached.  Then the

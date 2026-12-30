@@ -196,7 +196,7 @@ same suite had a geometric mean of 1.06 against `monpoly -verified` and
 Compiled with flambda (`dune build --release`), `verimon` is about 7% faster
 on the suite with OCaml 4.14.1 and about 2% with OCaml 5.5.1, against the
 same OCaml 4.14.1 without flambda; under OCaml 5, the minor heap's default is
-4M words (`Verimon_io.default_minor_heap`), 768k under OCaml 4.
+4M words (`Verimon_io.default_minor_heap`), 2M under OCaml 4.
 
 ## Differences from MonPoly and from VeriMon 1
 

@@ -225,7 +225,7 @@ text \<open>The clustering of a view by a key, where the clusterings of its tabl
 definition clu_or :: "tkey \<Rightarrow> view \<Rightarrow> view \<Rightarrow> (event_data tuple \<Rightarrow> utable) option \<Rightarrow>
     (event_data tuple \<Rightarrow> utable) option \<Rightarrow> (event_data tuple \<Rightarrow> utable) option" where
   "clu_or f V W g h = (let un = (\<lambda>g h y. g y \<union> h y);
-       now = (\<lambda>V. ebucket (cluster (kapp f) (vset V))) in case (g, h) of
+       now = (\<lambda>V. ibucket (icluster (kapp f) (vset V))) in case (g, h) of
      (Some g, Some h) \<Rightarrow> Some (un g h)
    | (Some g, None) \<Rightarrow> if vsmall W then Some (un g (now W)) else None
    | (None, Some h) \<Rightarrow> if vsmall V then Some (un (now V) h) else None
@@ -239,7 +239,7 @@ definition has_key :: "tkey \<Rightarrow> view \<Rightarrow> (event_data tuple \
 fun vclu :: "view \<Rightarrow> tkey \<Rightarrow> (event_data tuple \<Rightarrow> utable) option"
   and vmem :: "view \<Rightarrow> event_data tuple \<Rightarrow> bool"
   and vtest :: "test \<Rightarrow> event_data tuple \<Rightarrow> bool" where
-  "vclu (VTab w A) f = (case iclu A f of None \<Rightarrow> None | Some m \<Rightarrow> Some (ebucket m))"
+  "vclu (VTab w A) f = (case iclu A f of None \<Rightarrow> None | Some m \<Rightarrow> Some (ibucket m))"
 | "vclu (VOr V W) f = clu_or f V W (vclu V f) (vclu W f)"
 | "vclu (VSel V t) f = (case vclu V f of None \<Rightarrow> None
      | Some h \<Rightarrow> let p = vtest t in Some (\<lambda>y. Set.filter p (h y)))"
@@ -269,7 +269,7 @@ lemma vclu_vmem_vtest:
 proof (induct V f and V and t arbitrary: h and and rule: vclu_vmem_vtest.induct)
   case (2 V W f)
   then show ?case
-    by (auto simp: clu_or_def Let_def ebucket_cluster intro!: ext split: option.splits if_splits)
+    by (auto simp: clu_or_def Let_def ibucket_icluster intro!: ext split: option.splits if_splits)
 next
   case (4 p V f)
   from 4(2) obtain msk g where f: "f = KProj msk" and G: "gclu p msk" and g: "\<not> fst p" "vclu V (KProj (gmask p msk)) = Some g"
@@ -286,7 +286,7 @@ next
     then have "\<not> is_agg f" using vclu_agg[of f V] by auto
     then show ?thesis using 11[OF Some] Some by (auto simp: has_key_def fun_eq_iff kimg_iff)
   qed (simp add: has_key_def fun_eq_iff)
-qed (auto simp: ebucket_cluster intro!: ext dest!: iclu_cluster split: option.splits)
+qed (auto simp: ibucket_icluster intro!: ext dest!: iclu_cluster split: option.splits)
 
 lemmas vmem_iff = vclu_vmem_vtest(2) and vtest_passes = vclu_vmem_vtest(3)
 
@@ -354,7 +354,7 @@ fun removed :: "itable \<Rightarrow> test \<Rightarrow> utable option" where
   "removed A (TNotIn None (VTab w B)) = Some (iset B)"
 | "removed A (TNotIn k V) = (if ibare A \<or> \<not> vfin V \<or> \<not> vfew 4 V (VTab None A) then None
      else case k of None \<Rightarrow> Some (vset V)
-     | Some msk \<Rightarrow> map_option (\<lambda>m. hits (ebucket m) (vset V)) (iclu A (KProj msk)))"
+     | Some msk \<Rightarrow> map_option (\<lambda>m. hits (ibucket m) (vset V)) (iclu A (KProj msk)))"
 | "removed A t = None"
 
 fun imat :: "view \<Rightarrow> itable" where

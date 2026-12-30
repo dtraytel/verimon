@@ -1,6 +1,6 @@
 (*<*)
 theory Monomorphic_Exec
-  imports Exec_Compiler Efficient_Index "Monitor_Impl.Monomorphic_Instance"
+  imports Exec_Compiler Efficient_Index Bulk_Tables
 begin
 (*>*)
 
@@ -10,16 +10,10 @@ section \<open>Monomorphic executable monitor code\<close>
 
 subsection \<open>Entry points\<close>
 
-text \<open>The front end passes sorted lists to @{text utable_of_list}, which builds the tree in one
-  pass, and prints verdicts with @{text urbt_fold}.\<close>
+text \<open>The front end builds tables with @{const utable_of_list} and prints verdicts with
+  @{text urbt_fold}.\<close>
 
 type_synonym udatabase = database
-
-definition utable_of_list :: "event_data list list \<Rightarrow> utable" where
-  "utable_of_list xs = set xs"
-
-lemma utable_of_list_code[code]: "utable_of_list xs = RBT_set (rbt_of_sorted_list xs)"
-  by (simp add: utable_of_list_def RBT_set_rbt_of_sorted_list ID_ccompare_etuple)
 
 definition uempty_db :: udatabase where "uempty_db = Mapping.empty"
 
@@ -209,44 +203,39 @@ setup \<open>Monomorphize.monomorphize_cmd
         ("RBT_Mapping2.join", "edl_rbt_join_" ^ tn, [edl, ty])]) edl_value_types)
   ["etuple_dict_simps"]\<close>
 
-text \<open>On a tree, an image names the specialised insertion, which its unapplied step misses.\<close>
+text \<open>The image of a tree is built in one pass.\<close>
 
 lemma ed_image_rbt[code]:
-  "ed_image h (RBT_set rbt) = RBT_Set2.fold (\<lambda>x. ed_insert (h x)) rbt {}"
-  unfolding ed_image_def ed_insert_def
-  by (simp add: Set_image_code(1) ID_ccompare_etuple ccomp_etuple ID_ceq_etuple comp_def)
+  "ed_image h (RBT_set rbt) = utable_of_list (urbt_foldr (\<lambda>x acc. h x # acc) rbt [])"
+proof -
+  have "set (foldr (\<lambda>x acc. h x # acc) xs []) = h ` set xs" for xs
+    by (induct xs) auto
+  then show ?thesis
+    by (simp add: ed_image_def utable_of_list_def urbt_foldr RBT_set_conv_keys ID_ccompare_etuple)
+qed
 
 text \<open>The other representations reach the image only from a formula the kernel evaluates
   (\<open>EKernel\<close>); a list becomes a tree.\<close>
 
 lemma ed_image_other[code]:
-  "ed_image h (Set_Monad xs) = fold (\<lambda>x. ed_insert (h x)) xs {}"
+  "ed_image h (Set_Monad xs) = utable_of_list (map h xs)"
   "ed_image h (DList_set d) = h ` DList_set d"
   "ed_image h (Collect_set P) = h ` Collect_set P"
   "ed_image h (Complement Q) = h ` Complement Q"
-proof -
-  have "fold (\<lambda>x. Set.insert (h x)) xs A = A \<union> h ` set xs" for A
-    by (induct xs arbitrary: A) auto
-  then show "ed_image h (Set_Monad xs) = fold (\<lambda>x. ed_insert (h x)) xs {}"
-    by (simp add: ed_image_def ed_insert_def Set_Monad_def)
-qed (simp_all add: ed_image_def)
+  by (simp_all add: ed_image_def utable_of_list_def Set_Monad_def)
 
-text \<open>On a tree, matching a predicate's table is one fold inserting the matches.\<close>
+text \<open>On a tree, the matches of a predicate's table are collected and make a table in one pass.\<close>
 
-lemma these_image_fold:
-  "fold (\<lambda>x acc. case u x of None \<Rightarrow> acc | Some f \<Rightarrow> Set.insert (h f) acc) xs A
-   = A \<union> Option.these ((\<lambda>x. map_option h (u x)) ` set xs)"
-  by (induct xs arbitrary: A) (auto split: option.splits)
+lemma set_foldr_these:
+  "set (foldr (\<lambda>x acc. case u x of None \<Rightarrow> acc | Some f \<Rightarrow> h f # acc) xs [])
+   = Option.these ((\<lambda>x. map_option h (u x)) ` set xs)"
+  by (induct xs) (auto split: option.splits)
 
 lemma umatch_table_rbt:
-  "umatch_table tms cs (RBT_set rbt) = RBT_Set2.fold (\<lambda>x acc. case umatch tms x of None \<Rightarrow> acc
-     | Some f \<Rightarrow> ed_insert (map (\<lambda>c. the (f c)) cs) acc) rbt {}"
-proof -
-  have i: "ID CCOMPARE(event_data list) \<noteq> None" by (simp add: ID_ccompare_etuple)
-  show ?thesis
-    unfolding umatch_table_def RBT_set_conv_keys[OF i] RBT_Set2.fold_conv_fold_keys' ed_insert_def
-      these_image_fold RBT_Set2.keys.rep_eq by simp
-qed
+  "umatch_table tms cs (RBT_set rbt) = utable_of_list (urbt_foldr (\<lambda>x acc. case umatch tms x of None \<Rightarrow> acc
+     | Some f \<Rightarrow> map (\<lambda>c. the (f c)) cs # acc) rbt [])"
+  by (simp add: umatch_table_def RBT_set_conv_keys ID_ccompare_etuple utable_of_list_def urbt_foldr
+      set_foldr_these)
 
 subsubsection \<open>Staged matching\<close>
 
@@ -385,17 +374,17 @@ lemma urun_umok: "urun x (map (uins_at tms) (List.indexed_from 0 tms)) x \<longl
   by (auto split: trm.splits)
 
 lemma umatch_table_rbt_staged[code]:
-  "umatch_table tms cs (RBT_set rbt) = (if list_all (\<lambda>c. Formula.Var c \<in> set tms) cs
+  "umatch_table tms cs (RBT_set rbt) = utable_of_list (if list_all (\<lambda>c. Formula.Var c \<in> set tms) cs
      then (let is = map (uins_at tms) (List.indexed_from 0 tms); ps = map (upos tms) cs in
-       RBT_Set2.fold (\<lambda>x acc. if urun x is x then ed_insert (map ((!) x) ps) acc else acc) rbt {})
-     else RBT_Set2.fold (\<lambda>x acc. case umatch tms x of None \<Rightarrow> acc
-       | Some f \<Rightarrow> ed_insert (map (\<lambda>c. the (f c)) cs) acc) rbt {})"
+       urbt_foldr (\<lambda>x acc. if urun x is x then map ((!) x) ps # acc else acc) rbt [])
+     else urbt_foldr (\<lambda>x acc. case umatch tms x of None \<Rightarrow> acc
+       | Some f \<Rightarrow> map (\<lambda>c. the (f c)) cs # acc) rbt [])"
 proof -
-  have m: "(case umatch tms x of None \<Rightarrow> acc | Some f \<Rightarrow> ed_insert (map (\<lambda>c. the (f c)) cs) acc)
+  have m: "(case umatch tms x of None \<Rightarrow> acc | Some f \<Rightarrow> map (\<lambda>c. the (f c)) cs # acc)
       = (if urun x (map (uins_at tms) (List.indexed_from 0 tms)) x
-         then ed_insert (map ((!) x) (map (upos tms) cs)) acc else acc)"
+         then map ((!) x) (map (upos tms) cs) # acc else acc)"
     if "list_all (\<lambda>c. Formula.Var c \<in> set tms) cs" for x acc
-    using that by (auto simp: umatch_umok urun_umok list_all_iff intro!: arg_cong2[of _ _ _ _ ed_insert])
+    using that by (auto simp: umatch_umok urun_umok list_all_iff)
   show ?thesis
     using m by (simp add: umatch_table_rbt Let_def cong: if_cong)
 qed
@@ -446,7 +435,7 @@ fun mono_name pre c = pre ^ String.translate (fn #"'" => "a" | ch => String.str 
    rest, before the operations they call are redirected to their own specialisations. *)
 val iwindow_consts =
   ["key_index_step", "key_index", "extenders", "in_operands", "extend_tuple", "join_step",
-   "itab", "iset", "iclu", "iderived", "iview", "iensure", "iextend", "iins", "idel", "iadd", "isub",
+   "ienter", "icluster", "ibucket", "obucket", "itab", "iset", "iclu", "iderived", "iview", "iensure", "iextend", "iins", "idel", "iadd", "isub",
    "iunion", "iminus",
    "room_where", "room", "leaves_room", "vfew", "vsmall", "vfin", "vnone", "clu_or", "has_key",
    "vclu", "vmem", "vtest", "vset", "vroom_where", "add_key", "add_keys", "vkeys", "vroom", "igroups", "groups_room",

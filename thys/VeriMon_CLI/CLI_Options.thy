@@ -57,7 +57,7 @@ definition opt_table :: "(string \<times> okind \<times> string) list" where
     (''-bulk_min'', OInt, tab @ ''Deprecated, accepted and ignored''),
     (''-heap_since'', OFlag, tab @ ''Deprecated, accepted and ignored''),
     (''-gc_space_overhead'', OInt, tab @ ''OCaml GC space_overhead in percent (default: 500); larger values trade memory for speed''),
-    (''-gc_minor_heap'', OInt, tab @ ''OCaml GC minor_heap_size in words (default: 768k under OCaml 4, 4M under OCaml 5)''),
+    (''-gc_minor_heap'', OInt, tab @ ''OCaml GC minor_heap_size in words (default: 2M under OCaml 4, 4M under OCaml 5)''),
     (''-no_mw'', OFlag, tab @ ''No multi-way join''),
     (''-index'', OSym [''none'', ''unbounded'', ''all''], tab @ ''Whether windows that change slowly, the tables that LETPAST carries on and the joins in LETREC bodies keep indices; unbounded and all are accepted and mean the default''),
     (''-generic_join'', OFlag, tab @ ''Deprecated, accepted and ignored''),
