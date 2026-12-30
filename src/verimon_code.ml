@@ -3038,10 +3038,10 @@ let rec map_rev f x1 ys = match f, x1, ys with f, [], ys -> ys
 let rec mapa f xs = rev (map_rev f xs []);;
 
 let rec isize
-  = function EFail -> suc zero_nata
-    | ERel rel -> suc zero_nata
-    | EPredS (e1, a1) -> suc zero_nata
-    | EPredM (e2, a2, tms, cs) -> suc zero_nata
+  = function EFail -> zero_nata
+    | ERel rel -> zero_nata
+    | EPredS (e1, a1) -> zero_nata
+    | EPredM (e2, a2, tms, cs) -> zero_nata
     | EAndRel (phi, conf) -> plus_nata (isize phi) (suc zero_nata)
     | ENeg phi -> plus_nata (isize phi) (suc zero_nata)
     | EExists (phi, b) -> plus_nata (isize phi) (suc zero_nata)
@@ -3060,8 +3060,8 @@ let rec isize
     | EUntil (dags2, msk2, phi, psi, ubuf, nts3, t3, aux3) ->
         plus_nata (plus_nata (isize phi) (isize psi)) (suc zero_nata)
     | EAndAssign (p4, trm, phi) -> plus_nata (isize phi) (suc zero_nata)
-    | ETP (mt5, i5) -> suc zero_nata
-    | ETS mt6 -> suc zero_nata
+    | ETP (mt5, i5) -> zero_nata
+    | ETS mt6 -> zero_nata
     | ELet (p7, m7, phi, psi) ->
         plus_nata (plus_nata (isize phi) (isize psi)) (suc zero_nata)
     | EFrz (p13, m13, phi, psi, a13, b13, c13, d13, chi_1, e13, f13, g13, h13,
