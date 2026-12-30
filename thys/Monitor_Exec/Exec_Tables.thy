@@ -519,10 +519,6 @@ text \<open>
 definition eidx :: "bool list \<Rightarrow> 'b list set \<Rightarrow> ('b list, 'b list set) mapping" where
   "eidx msk T = cluster (Some \<circ> eproj msk) T"
 
-definition esemi_idx :: "bool list \<Rightarrow> bool \<Rightarrow> ('b list, 'b list set) mapping \<Rightarrow> 'b list set \<Rightarrow>
-    'b list set" where
-  "esemi_idx msk pos idx X = set_of_idx (Mapping.filter (\<lambda>k _. (k \<in> X) = pos) idx)"
-
 lemma lookup_eidx: "Mapping.lookup (eidx msk T) k =
   (if k \<in> eproj msk ` T then Some {y \<in> T. eproj msk y = k} else None)"
   unfolding eidx_def by transfer auto

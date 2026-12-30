@@ -35,7 +35,7 @@ text \<open>A constraint over a fused aggregating Since becomes its guard, so th
 
 fun eset_q :: "uconstr \<Rightarrow> ieformula \<Rightarrow> ieformula option" where
   "eset_q c (ESince args \<phi> \<psi> buf (rq, aux)) =
-     (case aux of IUDSX_u (UDSX_wagg p None a) \<Rightarrow> Some (ESince args \<phi> \<psi> buf (rq, IUDSX_u (UDSX_wagg p (Some c) a)))
+     (case aux of IUDSX_agg p None a \<Rightarrow> Some (ESince args \<phi> \<psi> buf (rq, IUDSX_agg p (Some c) a))
       | _ \<Rightarrow> None)"
 | "eset_q c \<phi> = None"
 
@@ -96,7 +96,7 @@ function (sequential) eof ::
         None \<Rightarrow>
           (if args_n args = n \<and> ks = kR \<and> cs = cR \<and> set kL \<subseteq> set kR \<and> buf = init_mbuf2S
            then ESince (eargs cR cL args) \<phi>d \<psi>d init_mebuf2S
-                  ([], iudsx_emb (udsx_init (eargs cR cL args) (emsk cR cL)))
+                  ([], iudsx_init (eargs cR cL args) (emsk cR cL))
            else EFail)
       | Some ag \<Rightarrow>
           (let m = length (aggargs_tys ag); g = eagg_gcols ag; y = aggargs_y ag in
@@ -105,13 +105,13 @@ function (sequential) eof ::
               y \<notin> set g \<and> (aggargs_g0 ag \<longrightarrow> g = []) \<and> Formula.fv_trm (aggargs_f ag) \<subseteq> set kR
            then (if cpos cR (set cL) = {}
                  then ESince (eargs cR cL args) \<phi>d \<psi>d init_mebuf2S
-                        ([], iudsx_emb (udsx_init_agg (eargs cR cL args)
+                        ([], iudsx_init_agg (eargs cR cL args)
                           (aggargs_g0 ag, aggargs_\<omega> ag, reindex_trm cR (aggargs_f ag),
-                           m, ins_pos g y) None))
+                           m, ins_pos g y))
                  else EAgg (aggargs_g0 ag) (aggargs_\<omega> ag) (reindex_trm cR (aggargs_f ag))
                         m (ins_pos g y)
                         (ESince (eargs cR cL args) \<phi>d \<psi>d init_mebuf2S
-                          ([], iudsx_emb (udsx_init (eargs cR cL args) (emsk cR cL)))))
+                          ([], iudsx_init (eargs cR cL args) (emsk cR cL))))
            else EFail))"
 | "eof n ks cs (MUntil args \<phi> \<psi> buf nts t aux) =
      (let kL = args_L args; kR = args_R args; cL = ecols kL; cR = ecols kR;
@@ -121,7 +121,7 @@ function (sequential) eof ::
           (if args_n args = n \<and> ks = kR \<and> cs = cR \<and> set kL \<subseteq> set kR \<and>
               buf = ([], []) \<and> nts = [] \<and> t = 0
            then EUntil (eargs cR cL args) (emsk cR cL) \<phi>d \<psi>d (mbuf_t_empty, mbuf_t_empty) mbuf_t_empty 0
-                  ([], iudux_emb (udux_init (eargs cR cL args)))
+                  ([], iudux_init (eargs cR cL args))
            else EFail)
       | Some ag \<Rightarrow>
           (let m = length (aggargs_tys ag); g = eagg_gcols ag; y = aggargs_y ag in
@@ -131,13 +131,13 @@ function (sequential) eof ::
            then (if cpos cR (set cL) = {} \<and> memL (args_ivl args) 0
                  then EUntil (eargs cR cL args) (emsk cR cL) \<phi>d \<psi>d (mbuf_t_empty, mbuf_t_empty)
                         mbuf_t_empty 0
-                        ([], iudux_emb (udux_init_agg (eargs cR cL args)
+                        ([], iudux_init_agg (eargs cR cL args)
                           (aggargs_g0 ag, aggargs_\<omega> ag, reindex_trm cR (aggargs_f ag),
-                           m, ins_pos g y)))
+                           m, ins_pos g y))
                  else EAgg (aggargs_g0 ag) (aggargs_\<omega> ag) (reindex_trm cR (aggargs_f ag))
                   m (ins_pos g y)
                   (EUntil (eargs cR cL args) (emsk cR cL) \<phi>d \<psi>d (mbuf_t_empty, mbuf_t_empty)
-                    mbuf_t_empty 0 ([], iudux_emb (udux_init (eargs cR cL args)))))
+                    mbuf_t_empty 0 ([], iudux_init (eargs cR cL args))))
            else EFail))"
 | "eof n ks cs (MAndAssign k0 \<phi> conf) =
      (let y = fst conf; t = snd conf; c0 = ecols k0 in
@@ -242,15 +242,6 @@ lemma eof_MFrz_code:
 
 declare [[code drop: eof]]
 lemmas eof_code[code] = eof.simps(1-15) eof_MFrz_code eof.simps(17-)
-
-lemma Rep_mbuf_t_empty[simp]: "Rep_mbuf_t mbuf_t_empty = []"
-  by (rule mbuf_t_empty.rep_eq)
-
-lemma Rep_mbuf_t_empty_append[simp]: "Rep_mbuf_t (mbuf_t_empty @@ xs) = xs"
-  by (simp add: mbuf_t_append.rep_eq)
-
-lemma rbufS_init[simp]: "rbufS init_mebuf2S = init_mbuf2S"
-  by simp
 
 abbreviation (input) eofz :: "nat \<Rightarrow> ty Formula.formula \<Rightarrow> bool" where
   "eofz n \<phi> \<equiv> efail_nodes (eof n (Formula.fv_list \<phi>) (ecols (Formula.fv_list \<phi>)) (minit0 n \<phi>)) = 0"

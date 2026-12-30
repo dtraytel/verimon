@@ -1,10 +1,54 @@
 (*<*)
 theory And_Release_Window_Simulation
-  imports Set_Eval Trigger_Window_Simulation
+  imports "Monitor_Exec.And_Release_Window" Trigger_Window_Simulation
 begin
 (*>*)
 
 section \<open>Simulation of the release structure in a conjunction\<close>
+
+subsection \<open>Refinement relation\<close>
+
+text \<open>
+  On an empty window the kernel reads the unit table over no columns, the executable node
+  @{term None}, and the join step skips.
+\<close>
+
+definition etres :: "cols \<Rightarrow> cols \<Rightarrow> cols \<times> event_data table \<Rightarrow> event_data table option \<Rightarrow> bool"
+  where
+  "etres kR cR p q \<longleftrightarrow> (case q of
+      None \<Rightarrow> p = ([], unit_table)
+    | Some d \<Rightarrow> fst p = kR \<and> ftable kR (snd p) \<and> d = etabc kR cR (snd p))"
+
+text \<open>The verdict of the first point of a list of pending points, and the relation of the state
+  to the list of pending points (\<open>rwin\<close>) and to the kernel's list of entries.\<close>
+
+definition rres :: "args \<Rightarrow> bool list \<Rightarrow> (ts \<times> 'b list set \<times> 'b list set) list \<Rightarrow>
+    'b list set option" where
+  "rres args msk L = (case L of [] \<Rightarrow> None | (t, _) # _ \<Rightarrow>
+     let W = filter (\<lambda>x. mem (args_ivl args) (fst x - t)) L in
+     if W = [] then None
+     else Some ((\<Union>x \<in> set (filter (\<lambda>x. \<not> memL (args_ivl args) (fst x - t)) L). fst (snd x)) \<union>
+       eunion (the (efold (map (\<lambda>x. esum_of args msk (fst (snd x)) (snd (snd x))) W)))))"
+
+definition rent :: "args \<Rightarrow> bool list \<Rightarrow> ts \<times> 'b list set \<times> 'b list set \<Rightarrow>
+    ts \<times> 'b list set \<times> 'b esum" where
+  "rent args msk x = (fst x, fst (snd x), esum_of args msk (fst (snd x)) (snd (snd x)))"
+
+definition rwin :: "args \<Rightarrow> bool list \<Rightarrow> ts \<Rightarrow> 'b rwaux \<Rightarrow> (ts \<times> 'b list set \<times> 'b list set) list \<Rightarrow>
+    bool" where
+  "rwin args msk t ax P \<longleftrightarrow> (case ax of (msk', c, outs, U, S) \<Rightarrow> msk' = msk \<and> c = length P \<and>
+     sw_rel (\<union>) id U
+       (map (\<lambda>x. (fst x, fst (snd x))) (filter (\<lambda>x. \<not> memL (args_ivl args) (fst x - t)) P)) \<and>
+     sw_rel ecomp snd S (map (rent args msk) (filter (\<lambda>x. memL (args_ivl args) (fst x - t)) P)))"
+
+definition rrel :: "args \<Rightarrow> bool list \<Rightarrow> ts \<Rightarrow> 'b rwaux \<Rightarrow> (ts \<times> 'b list set \<times> 'b list set) list \<Rightarrow>
+    bool" where
+  "rrel args msk cur ax L \<longleftrightarrow> (let n = length (fst (snd (snd ax))) in
+     n \<le> length L \<and> fst (snd (snd ax)) = map (\<lambda>k. rres args msk (drop k L)) [0..<n] \<and>
+     List.sorted (map fst L) \<and> (\<forall>x \<in> set L. fst x \<le> cur) \<and>
+     (\<forall>x \<in> set (take n L). \<not> memR (args_ivl args) (cur - fst x)) \<and>
+     (\<forall>x \<in> set (drop n L). memR (args_ivl args) (cur - fst x)) \<and>
+     rwin args msk (fst (hd (drop n L))) ax (drop n L))"
 
 subsection \<open>Window operations\<close>
 
@@ -579,7 +623,6 @@ proof -
   then show ?thesis using k outs zs by simp
 qed
 
-
 subsection \<open>Verdicts\<close>
 
 text \<open>The summaries of the interval compose to the tuples alive in it, and the verdict is the
@@ -728,7 +771,6 @@ next
       by (simp add: rv rr etres_def ra ea[symmetric] eu[symmetric] etabc_Un_img)
   qed
 qed
-
 
 subsection \<open>Kernel entries\<close>
 

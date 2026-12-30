@@ -1,6 +1,6 @@
 (*<*)
 theory Set_Eval
-  imports "Monitor_Exec.Exec_Formula"
+  imports "Monitor_Exec.Exec_Formula" Window_Dispatch Match_Window_Simulation And_Release_Window_Simulation
 begin
 (*>*)
 
@@ -375,17 +375,6 @@ definition etrigger_rel :: "cols \<Rightarrow> cols \<Rightarrow> cols \<Rightar
         dbuf = (map (etabc kL cL) (fst buf), map (etabc kR cR) (snd buf)))"
 
 subsubsection \<open>Fused And-Trigger\<close>
-
-text \<open>
-  On an empty window the kernel reads the unit table over no columns, the executable node
-  @{term None}, and the join step skips.
-\<close>
-
-definition etres :: "cols \<Rightarrow> cols \<Rightarrow> cols \<times> event_data table \<Rightarrow> event_data table option \<Rightarrow> bool"
-  where
-  "etres kR cR p q \<longleftrightarrow> (case q of
-      None \<Rightarrow> p = ([], unit_table)
-    | Some d \<Rightarrow> fst p = kR \<and> ftable kR (snd p) \<and> d = etabc kR cR (snd p))"
 
 definition eandbuf :: "cols \<Rightarrow> cols \<Rightarrow> cols \<Rightarrow> cols \<Rightarrow> event_data mbuft2 \<Rightarrow>
     (event_data table list \<times> event_data table option list) \<Rightarrow> bool" where

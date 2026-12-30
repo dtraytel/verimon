@@ -1,6 +1,6 @@
 (*<*)
 theory Exec_Since_Simulation
-  imports "Monitor_Exec.Exec_Since" Multiway_Join_Correctness "Monitor_Algorithm_Proof.Monitor_Correctness" "Monitor_Impl_Proof.Monitor_Instance_Valid"
+  imports Exec_Since_Spec Multiway_Join_Correctness "Monitor_Algorithm_Proof.Monitor_Correctness" "Monitor_Impl_Proof.Monitor_Instance_Valid"
 begin
 (*>*)
 
@@ -10,6 +10,22 @@ text \<open>Over ascending columns, restricting a stored tuple to the left opera
   projection at the mask @{term "mrg_left_key (mrg_plan cs_R cs_L)"}, which keys the index.\<close>
 
 subsection \<open>Index and mask\<close>
+
+theorem esemi_idx_dsemi: "esemi_idx msk pos (eidx msk T) X = esemi msk pos T X"
+proof (intro set_eqI iffI)
+  fix y assume "y \<in> esemi_idx msk pos (eidx msk T) X"
+  then show "y \<in> esemi msk pos T X"
+    by (auto simp: esemi_idx_def esemi_def in_set_of_idx Mapping.lookup_filter lookup_eidx
+        split: if_splits option.splits)
+next
+  fix y assume "y \<in> esemi msk pos T X"
+  then have yT: "y \<in> T" and yp: "(eproj msk y \<in> X) = pos" by (auto simp: esemi_def)
+  have "Mapping.lookup (Mapping.filter (\<lambda>k _. (k \<in> X) = pos) (eidx msk T)) (eproj msk y)
+      = Some {z \<in> T. eproj msk z = eproj msk y}"
+    using yT yp by (simp add: Mapping.lookup_filter lookup_eidx)
+  then show "y \<in> esemi_idx msk pos (eidx msk T) X"
+    using yT by (auto simp: esemi_idx_def in_set_of_idx)
+qed
 
 lemma eidx_filter:
   "Mapping.filter (\<lambda>k _. (k \<in> X) = pos) (eidx msk T) = eidx msk (esemi msk pos T X)"

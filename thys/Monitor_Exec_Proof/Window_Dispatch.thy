@@ -1,12 +1,13 @@
 (*<*)
 theory Window_Dispatch
-  imports Agg_Cache Match_Window
+  imports "Monitor_Exec.Indexed_Windows" Agg_Cache_Simulation Exec_Until_Spec
 begin
 (*>*)
 
 section \<open>Choice of Since and Until structures\<close>
 
 text \<open>
+  The specification of the structures that the evaluator dispatches on, without indices.
   A node carries the general structure or, for a closed left operand (and, for Until, an interval
   containing zero), a sliding window; the choice is made once and the operations dispatch on it.
 \<close>
@@ -272,10 +273,6 @@ fun udux_eval :: "args \<Rightarrow> ts \<Rightarrow> uduaux_x \<Rightarrow> uta
      (let (zs, a') = uua_eval args p (args_n args) nt a in (zs, UDUX_wagg p a'))"
 
 subsubsection \<open>Buffers\<close>
-
-type_synonym uebuf2 = "event_data mebuf2"
-type_synonym uebufn = "event_data mebufn"
-type_synonym uebuf2S = "event_data mebuf2S"
 
 abbreviation rbuf2 :: "uebuf2 \<Rightarrow> event_data mbuf2" where
   "rbuf2 \<equiv> map_prod Rep_mbuf_t Rep_mbuf_t"

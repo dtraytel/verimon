@@ -1,6 +1,6 @@
 (*<*)
 theory Exec_Until_Simulation
-  imports "Monitor_Exec.Exec_Until" Exec_Since_Simulation "Monitor_Impl_Proof.Monitor_Instance_Valid"
+  imports Exec_Until_Spec Exec_Since_Simulation "Monitor_Impl_Proof.Monitor_Instance_Valid"
 begin
 (*>*)
 

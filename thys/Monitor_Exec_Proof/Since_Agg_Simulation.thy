@@ -1,6 +1,6 @@
 (*<*)
 theory Since_Agg_Simulation
-  imports "Monitor_Exec.Since_Agg" Closed_Left_Windows_Valid Exec_Since_Simulation "Monitor_Impl_Proof.Monitor_Instance_Valid"
+  imports Since_Agg_Spec Closed_Left_Windows_Valid Exec_Since_Simulation "Monitor_Impl_Proof.Monitor_Instance_Valid"
 begin
 (*>*)
 

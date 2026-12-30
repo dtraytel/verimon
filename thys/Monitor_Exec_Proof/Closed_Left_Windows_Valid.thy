@@ -1,6 +1,6 @@
 (*<*)
 theory Closed_Left_Windows_Valid
-  imports "Monitor_Exec.Closed_Left_Windows" "Monitor_Impl_Proof.Optimized_Until_Deque_Valid" "Monitor_Impl_Proof.Optimized_Trigger_Valid" "Monitor_Impl_Proof.Monitor_Instance_Valid"
+  imports Closed_Left_Windows "Monitor_Impl_Proof.Optimized_Until_Deque_Valid" "Monitor_Impl_Proof.Optimized_Trigger_Valid" "Monitor_Impl_Proof.Monitor_Instance_Valid"
 begin
 (*>*)
 

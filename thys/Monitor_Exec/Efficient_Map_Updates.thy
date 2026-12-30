@@ -314,12 +314,7 @@ lemma edl_rbtc_minus_code[code]: "edl_rbtc_minus t1 t2 = RBT_Impl.paint RBT_Impl
 lemma edl_rbtc_minus_unfold[code_unfold]: "rbt_comp_minus ed_comparator = edl_rbtc_minus"
   by (simp add: edl_rbtc_minus_def)
 
-subsection \<open>Since and Until structures\<close>
-
-lemma de_eidx_add1_mupd[code]:
-  "de_eidx_add1 msk x i = (let k = eproj msk x in
-     (mupdw k (\<lambda>ov. Set.insert x (case ov of None \<Rightarrow> {} | Some z \<Rightarrow> z)) i))"
-  by (simp add: de_eidx_add1_def eidx_add1_def ebucket_def mupdw_def Let_def split: option.splits)
+subsection \<open>Until structures\<close>
 
 lemma de_gupd_nested_step_dq_mupd[code]:
   "de_gupd_nested_step_dq base d f x dq = (case x of (k, k') \<Rightarrow>

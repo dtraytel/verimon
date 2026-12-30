@@ -6,6 +6,11 @@ begin
 
 section \<open>Correctness of the aggregate cache\<close>
 
+text \<open>The specification's window of an executable one.\<close>
+
+fun rsc :: "uswaggc \<Rightarrow> swagg" where
+  "rsc ((t, pend, win), x) = ((t, pend, win, ucc (uc_cnt x)), uc_ax x)"
+
 subsection \<open>Steps of the cached aggregate\<close>
 
 lemma cnt_ins_fold_cins: "cnt_ins_fold F xs c b = fold (cins F) xs (c, b)"

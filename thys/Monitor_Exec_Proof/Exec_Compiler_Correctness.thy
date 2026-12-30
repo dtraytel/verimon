@@ -10,7 +10,16 @@ text \<open>@{const eof} answers @{const EFail} where it has no executable node 
   Nothing relates @{const EFail} to a kernel formula, so the results assume @{term "eofz n \<phi>"}.\<close>
 
 lemma efail_nodes_eset_q: "eset_q c d = Some d' \<Longrightarrow> efail_nodes d' = efail_nodes d"
-  by (induct c d rule: eset_q.induct) (auto split: iudsaux_x.splits udsaux_x.splits option.splits)
+  by (induct c d rule: eset_q.induct) (auto split: iudsaux_x.splits option.splits)
+
+lemma Rep_mbuf_t_empty[simp]: "Rep_mbuf_t mbuf_t_empty = []"
+  by (rule mbuf_t_empty.rep_eq)
+
+lemma Rep_mbuf_t_empty_append[simp]: "Rep_mbuf_t (mbuf_t_empty @@ xs) = xs"
+  by (simp add: mbuf_t_append.rep_eq)
+
+lemma rbufS_init[simp]: "rbufS init_mebuf2S = init_mbuf2S"
+  by simp
 
 lemma eabs_eof_z: "eabs x = y \<Longrightarrow> efail_nodes x = 0 \<Longrightarrow> efail_nodes y = 0"
   by (metis efail_nodes_eabs)
@@ -436,7 +445,7 @@ next
   then obtain dags \<phi>d \<psi>d dbuf ap a where d: "eabs d = ESince dags \<phi>d \<psi>d dbuf (UDSX_wagg ap None a)"
     and d': "eabs d' = ESince dags \<phi>d \<psi>d dbuf (UDSX_wagg ap (Some (reindex_constraint cs (t1, p, c, t2))) a)"
     by (induct "reindex_constraint cs (t1, p, c, t2)" d rule: eset_q.induct)
-      (auto split: iudsaux_x.splits udsaux_x.splits option.splits)
+      (auto split: iudsaux_x.splits option.splits)
   have "esim n ks cs tw (eabs d') (MAndRel ks \<phi> (t1, p, c, t2))"
     using s[unfolded d]
   proof (cases rule: esim.cases)

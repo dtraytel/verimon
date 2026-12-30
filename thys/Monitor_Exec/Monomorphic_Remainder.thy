@@ -122,9 +122,8 @@ setup \<open>mono
    ("cluster", "edl_cluster", ["event_data list", "event_data list"]),
    ("mapping_delete_set", "edl_mapping_delete_set", ["event_data list", "nat"]),
    ("mrestrict1_cfi", "edl_mrestrict1_cfi", ["event_data list", "event_data list set"]),
-   ("etabc", "eo_etabc", ["event_data"]),
-   ("eidx_add1_cfi", "ed_eidx_add1_cfi", ["event_data"]),
-   ("eidx_del1_cfi", "ed_eidx_del1_cfi", ["event_data"])]  dicts\<close>
+   ("etabc", "eo_etabc", ["event_data"])]
+  dicts\<close>
 
 text \<open>@{text these}, @{text gadd_new_ts_msaux_add} and @{text safe_regex} stay generic: their
   type variable is fixed, so @{text monomorphize} cannot instantiate them.\<close>

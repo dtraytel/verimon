@@ -744,7 +744,9 @@ The indices of tables are such tries, too. As an index is specified by an equati
 clustering of its table), and tries of different shapes can map the same tuples to the same values, the
 indices have an abstract type of maps from tuples, whose code representation are the tries
 (`Monitor_Exec/Tuple_Map`). There, the tries are well-formed (`twf`), so that their keys can be
-listed and counted.
+listed and counted. A SINCE whose left operand has variables keeps two such maps for its window: from
+the tuples to their latest timestamps, and an index by the left operand's columns, from which the
+join removes whole buckets.
 
 A table whose tuples are all known at once, such as a predicate's events at a time point or the
 projection of another table, is built by sorting the tuples and turning the sorted list into a

@@ -1,6 +1,6 @@
 (*<*)
 theory Until_Agg_Simulation
-  imports "Monitor_Exec.Until_Agg" Since_Agg_Simulation "Monitor_Impl_Proof.Monitor_Instance_Valid"
+  imports Until_Agg_Spec Since_Agg_Simulation "Monitor_Impl_Proof.Monitor_Instance_Valid"
 begin
 (*>*)
 

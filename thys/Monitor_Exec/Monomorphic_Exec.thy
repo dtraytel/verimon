@@ -414,7 +414,7 @@ ML \<open>
 val exec_elem_consts =
   ["gbin_join", "gbin_join0", "ggen_join", "gindex", "gindex_step",
    "gprobe_step", "gprobe_step_l",
-   "esemi", "esemi_idx",
+   "esemi",
    "ginit_dq", "geval_step_dq", "gshift_dq", "geval_dq",
    "guntil_step_dq", "guntil_elem_step_dq", "gadd_new_dq",
    "tcomp", "tw_init", "tw_push", "tw_update", "tw_result", "tw_empty", "ecomp", "esum_of", "eunion",
@@ -423,10 +423,7 @@ val exec_elem_consts =
    "gnth", "glookup", "gmrtabulate", "geps_lax", "greps_strict", "gleps_strict",
    "grdelta", "gldelta", "gupdate_matchP", "gupdate_matchF_base", "gupdate_matchF_step",
    "gupdate_matchF", "geval_matchF",
-   "eidx_add1", "eidx_add", "eidx_del1", "eidx_del", "ebucket", "fold_filter_set",
-   "einit_msaux", "ejoin_msaux", "eadd_new_ts_msaux'", "eadd_new_ts_msaux",
-   "eadd_new_table_msaux", "eadd_new_table_lz", "egc_msaux", "egc_join_msaux", "egc_join_lz",
-   "eshift_end", "eidx_upd", "eidx"]
+   "eidx"]
 fun mono_name pre c = pre ^ String.translate (fn #"'" => "a" | ch => String.str ch) c
 
 (* The indexed tables and window structures are defined at event_data already; specialising them still
@@ -441,7 +438,7 @@ val iwindow_consts =
    "hits", "removed", "imat",
    "ikeeps", "vkept", "vagg", "vimg", "vview", "vpart",
    "probe", "probe_l", "vsemi", "vjoin_pos", "vjoin_neg", "vjoin", "vbuckets", "vmulti_join",
-   "wtab", "wset", "wins", "wdel", "wadd", "wsub", "wclear", "wtune",
+   "wtab", "wset", "wins", "wdel", "wadd", "wsub", "wsub_idx", "ei_add", "ei_leave", "ei_del", "wclear", "wtune",
    "icnt_add1", "icnt_del1", "icnt_add", "icnt_del",
    "isw_move", "isw_expire", "isw_add_new_ts", "isw_join", "isw_add_new_table", "isw_result",
    "isw_tune",
@@ -464,14 +461,8 @@ setup \<open>Monomorphize.monomorphize_cmd
       ("minus_keys", "de_minus_keys", ["event_data list", "nat"]),
       ("filter_set", "de_filter_set", ["nat", "event_data list"]),
       ("filter_cfi", "de_filter_cfi", ["nat", "event_data list"]),
-      ("del_buckets", "de_del_buckets_nat", ["event_data list", "event_data list", "nat"]),
-      ("del_buckets1", "de_del_buckets1_nat", ["event_data list", "event_data list", "nat"]),
-      ("gjoin_idx", "de_gjoin_idx_nat", ["event_data list", "event_data list", "nat"]),
-      ("gjoin_idx1", "de_gjoin_idx1_nat", ["event_data list", "event_data list", "nat"]),
       ("mapping_delete_set", "de_mapping_delete_set_table",
         ["event_data list", "event_data list set"])]
-   @ [("wsub_idx", "de_wsub_idx", ["event_data list"]),
-      ("igjoin_idx", "de_igjoin_idx_nat", ["event_data list", "nat"])]
    @ map (fn c => (c, mono_name "de_" c, [])) iwindow_consts)
   ["etuple_dict_simps"]\<close>
 

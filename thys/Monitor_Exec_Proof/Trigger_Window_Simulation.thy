@@ -12,6 +12,36 @@ lemma emsk_args_distinct_R: "emsk_args args msk \<Longrightarrow> distinct (args
 lemma tok_mem0: "mem (args_ivl args) 0 \<Longrightarrow> tok cR cL args"
   by (simp add: tok_def)
 
+abbreviation (input) ftable :: "nat list \<Rightarrow> 'a table \<Rightarrow> bool" where
+  "ftable A X \<equiv> table A X \<and> finite X"
+
+definition tphi :: "args \<Rightarrow> bool list \<Rightarrow> 'b list set \<Rightarrow> 'b list \<Rightarrow> bool" where
+  "tphi args msk l x \<longleftrightarrow> (eproj msk x \<in> l) = args_pos args"
+
+fun tT :: "args \<Rightarrow> bool list \<Rightarrow> ('b list set \<times> 'b list set) list \<Rightarrow> 'b list \<Rightarrow> bool" where
+  "tT args msk [] x = True"
+| "tT args msk ((l, r) # es) x =
+     ((x \<in> r \<or> (\<exists>e \<in> set es. tphi args msk (fst e) x)) \<and> tT args msk es x)"
+
+subsection \<open>Refinement relations\<close>
+
+definition tent :: "args \<Rightarrow> bool list \<Rightarrow> ts \<times> 'b list set \<times> 'b list set \<Rightarrow> ts \<times> 'b esum" where
+  "tent args msk x = (fst x, esum_of args msk (fst (snd x)) (snd (snd x)))"
+
+definition trel :: "args \<Rightarrow> bool list \<Rightarrow> ts \<Rightarrow> 'b twaux \<Rightarrow> (ts \<times> 'b list set \<times> 'b list set) list \<Rightarrow>
+    bool" where
+  "trel args msk cur ax D \<longleftrightarrow> fst ax = msk \<and> List.sorted (map fst D) \<and>
+     (\<forall>x \<in> set D. fst x \<le> cur \<and> memR (args_ivl args) (cur - fst x)) \<and>
+     sw_rel (\<union>) fst (fst (snd ax)) (filter (\<lambda>x. \<not> memL (args_ivl args) (cur - fst x)) D) \<and>
+     sw_rel tcomp id (snd (snd ax))
+       (map (tent args msk) (filter (\<lambda>x. memL (args_ivl args) (cur - fst x)) D))"
+
+definition etw :: "cols \<Rightarrow> cols \<Rightarrow> cols \<Rightarrow> cols \<Rightarrow> args \<Rightarrow> ts \<Rightarrow> event_data twaux \<Rightarrow>
+    event_data mtaux \<Rightarrow> bool" where
+  "etw kL cL kR cR args cur daux auxlist \<longleftrightarrow>
+     (\<forall>(t, l, r) \<in> set auxlist. table kL l \<and> table kR r) \<and> tok cR cL args \<and>
+     trel (eargs cR cL args) (emsk cR cL) cur daux (eauxlist3 kL cL kR cR auxlist)"
+
 subsection \<open>Finiteness of the read\<close>
 
 text \<open>With an interval containing zero, the read lies in the latest right table; otherwise a safe

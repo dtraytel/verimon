@@ -1,6 +1,6 @@
 (*<*)
 theory Closed_Left_Windows
-  imports Short_Tuples "Monitor_Impl.Optimized_Until_Deque" "Monitor_Impl.Optimized_Trigger"
+  imports "Monitor_Exec.Until_Agg"
 begin
 (*>*)
 
@@ -197,8 +197,6 @@ text \<open>
   One entry per pending time point; the oldest one's window is extended lazily, up to the first
   entry out of range or the one after which the left operand fails.
 \<close>
-
-type_synonym uw_entry = "ts \<times> event_data table \<times> bool"
 
 type_synonym uwaux = "ts queue \<times> uw_entry queue \<times> uw_entry queue \<times> nat \<times> bool \<times> cntset \<times>
   event_data table list"

@@ -1,6 +1,6 @@
 (*<*)
 theory Exec_Agg
-  imports Closed_Left_Windows Exec_Since
+  imports Exec_Since "Monitor_Impl.Optimized_Until_Deque" "Monitor_Impl.Optimized_Trigger"
 begin
 (*>*)
 

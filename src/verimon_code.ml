@@ -2707,10 +2707,13 @@ let mapping_impl_string8a : (string, mapping_impla) phantom
 let mapping_impl_string8 =
   ({mapping_impl = mapping_impl_string8a} : string mapping_impl);;
 
-type ('b, 'a) alist = Alist of ('b * 'a) list;;
+type 'a ttrie = TNil |
+  TLeaf of Uint.t * event_data list * 'a * (event_data list * 'a) list |
+  TNode of 'a ttrie * 'a ttrie * 'a ttrie * 'a ttrie;;
 
-type ('a, 'b) mapping = Assoc_List_Mapping of ('a, 'b) alist |
-  RBT_Mapping of ('a, 'b) mapping_rbt | Mapping of ('a -> 'b option);;
+type 'a wtrie = Abs_wtrie of 'a ttrie;;
+
+type 'a tupmap = Tm of 'a wtrie;;
 
 type 'a tree = Leaf | Node of 'a tree * 'a * 'a tree;;
 
@@ -2720,54 +2723,10 @@ type 'a treelist = Collapse of 'a wf_wbt;;
 
 type list_aux = LInt of Z.t treelist | LString of string treelist;;
 
-type typea = IntT | StringT;;
+type ('b, 'a) alist = Alist of ('b * 'a) list;;
 
-type 'a gagg = GCnt of (('a list), nat) mapping |
-  GSum of (('a list), (nat * Z.t)) mapping |
-  GRank of (('a list), list_aux) mapping * typea;;
-
-type ('a, 'b) sum = Inl of 'a | Inr of 'b;;
-
-type 'a queue = Abs_queue of ('a list * 'a list);;
-
-type 'a dq = Dq of 'a list * 'a list * nat * nat;;
-
-type uduaux_x =
-  UDUX_gen of
-    (nat *
-      (nat queue *
-        (((event_data list) set * (nat, nat) sum) queue *
-          (nat *
-            ((event_data list) set *
-              (((event_data list), nat) mapping *
-                (((event_data list), (nat, nat) sum) mapping dq *
-                  (nat dq * (event_data list) set list))))))))
-  | UDUX_win of
-      (nat queue *
-        ((nat * ((event_data list) set * bool)) queue *
-          ((nat * ((event_data list) set * bool)) queue *
-            (nat *
-              (bool *
-                ((((event_data list), nat) mapping * (event_data list) set) *
-                  (event_data list) set list))))))
-  | UDUX_wagg of
-      (bool * ((agg_type * ty) * (trm * (nat * nat)))) *
-        ((nat queue *
-           ((nat * ((event_data list) set * bool)) queue *
-             ((nat * ((event_data list) set * bool)) queue *
-               (nat *
-                 (bool *
-                   (((event_data list), nat) mapping *
-                     (event_data list) set list)))))) *
-          event_data gagg option);;
-
-type 'a ttrie = TNil |
-  TLeaf of Uint.t * event_data list * 'a * (event_data list * 'a) list |
-  TNode of 'a ttrie * 'a ttrie * 'a ttrie * 'a ttrie;;
-
-type 'a wtrie = Abs_wtrie of 'a ttrie;;
-
-type 'a tupmap = Tm of 'a wtrie;;
+type ('a, 'b) mapping = Assoc_List_Mapping of ('a, 'b) alist |
+  RBT_Mapping of ('a, 'b) mapping_rbt | Mapping of ('a -> 'b option);;
 
 type asum = SCnt of nat | SSum of nat * Z.t | SRank of list_aux |
   SVals of nat * (event_data, nat) mapping;;
@@ -2788,12 +2747,43 @@ type itable = Abs_itable of itb;;
 
 type wtab = WTab of itable * nat * nat * nat;;
 
-type iuduaux_x = IUDUX_u of uduaux_x |
-  IUDUX_win of
-    (nat queue *
-      ((nat * ((event_data list) set * bool)) queue *
+type typea = IntT | StringT;;
+
+type 'a gagg = GCnt of (('a list), nat) mapping |
+  GSum of (('a list), (nat * Z.t)) mapping |
+  GRank of (('a list), list_aux) mapping * typea;;
+
+type ('a, 'b) sum = Inl of 'a | Inr of 'b;;
+
+type 'a queue = Abs_queue of ('a list * 'a list);;
+
+type 'a dq = Dq of 'a list * 'a list * nat * nat;;
+
+type iuduaux_x =
+  IUDUX_gen of
+    (nat *
+      (nat queue *
+        (((event_data list) set * (nat, nat) sum) queue *
+          (nat *
+            ((event_data list) set *
+              (((event_data list), nat) mapping *
+                (((event_data list), (nat, nat) sum) mapping dq *
+                  (nat dq * (event_data list) set list))))))))
+  | IUDUX_win of
+      (nat queue *
         ((nat * ((event_data list) set * bool)) queue *
-          (nat * (bool * ((nat ttrie * wtab) * itable list))))));;
+          ((nat * ((event_data list) set * bool)) queue *
+            (nat * (bool * ((nat ttrie * wtab) * itable list))))))
+  | IUDUX_agg of
+      (bool * ((agg_type * ty) * (trm * (nat * nat)))) *
+        ((nat queue *
+           ((nat * ((event_data list) set * bool)) queue *
+             ((nat * ((event_data list) set * bool)) queue *
+               (nat *
+                 (bool *
+                   (((event_data list), nat) mapping *
+                     (event_data list) set list)))))) *
+          event_data gagg option);;
 
 type ucrep = UFlat of ((event_data list), nat) mapping * event_data gagg option
   | UNCnt of
@@ -2808,47 +2798,28 @@ type ucache =
        (bool * ((agg_type * ty) * (trm * (nat * nat))))) *
       (ucrep * (event_data list) set));;
 
-type udsaux_x =
-  UDSX_gen of
+type iudsaux_x =
+  IUDSX_gen of
     (nat *
       (nat *
         (bool list *
           ((nat * (event_data list) set) queue *
             ((nat * (event_data list) set) queue *
-              ((event_data list) set *
-                (((event_data list), (event_data list) set) mapping *
-                  (((event_data list), nat) mapping *
-                    (((event_data list), (event_data list) set) mapping *
-                      ((event_data list), nat) mapping)))))))))
-  | UDSX_win of
+              (wtab *
+                ((event_data list) set tupmap *
+                  (nat tupmap *
+                    ((event_data list) set tupmap * nat tupmap)))))))))
+  | IUDSX_win of
       (nat *
         ((nat * (event_data list) set) queue *
-          ((nat * (event_data list) set) queue *
-            (((event_data list), nat) mapping * (event_data list) set))))
-  | UDSX_wagg of
+          ((nat * (event_data list) set) queue * (nat ttrie * wtab))))
+  | IUDSX_agg of
       (bool * ((agg_type * ty) * (trm * (nat * nat)))) *
         (trm * (bool * (mconstraint * trm))) option *
         ((nat *
            ((nat * (event_data list) set) queue *
              (nat * (event_data list) set) queue)) *
           ucache);;
-
-type iudsaux_x = IUDSX_u of udsaux_x |
-  IUDSX_win of
-    (nat *
-      ((nat * (event_data list) set) queue *
-        ((nat * (event_data list) set) queue * (nat ttrie * wtab))))
-  | IUDSX_gen of
-      (nat *
-        (nat *
-          (bool list *
-            ((nat * (event_data list) set) queue *
-              ((nat * (event_data list) set) queue *
-                (wtab *
-                  (((event_data list), (event_data list) set) mapping *
-                    (((event_data list), nat) mapping *
-                      (((event_data list), (event_data list) set) mapping *
-                        ((event_data list), nat) mapping)))))))));;
 
 type 'a mbuf_t = MBuf2_t of 'a queue;;
 
@@ -58571,27 +58542,6 @@ let rec ed_image
 
 let rec eo_etabc ks cs t = ed_image (restrict cs ks) t;;
 
-let rec col_pos
-  xa0 x = match xa0, x with [], x -> zero_nata
-    | c :: cs, x -> (if equal_nata c x then zero_nata else suc (col_pos cs x));;
-
-let rec reindex_trm
-  cs x1 = match cs, x1 with cs, Var x -> Var (col_pos cs x)
-    | cs, Const c -> Const c
-    | cs, Plus (a, b) -> Plus (reindex_trm cs a, reindex_trm cs b)
-    | cs, Minus (a, b) -> Minus (reindex_trm cs a, reindex_trm cs b)
-    | cs, UMinus a -> UMinus (reindex_trm cs a)
-    | cs, Mult (a, b) -> Mult (reindex_trm cs a, reindex_trm cs b)
-    | cs, Div (a, b) -> Div (reindex_trm cs a, reindex_trm cs b)
-    | cs, Mod (a, b) -> Mod (reindex_trm cs a, reindex_trm cs b)
-    | cs, F2i a -> F2i (reindex_trm cs a)
-    | cs, I2f a -> I2f (reindex_trm cs a);;
-
-let rec reindex_constraint
-  cs conf =
-    (let (t1, (p, (c, t2))) = conf in
-      (reindex_trm cs t1, (p, (c, reindex_trm cs t2))));;
-
 let rec uuwm_init
   args =
     (empty_queue,
@@ -58647,7 +58597,7 @@ let rec ag_init _A p w = (let (_, (omega, (_, (_, _)))) = p in ginit _A omega);;
 let rec uua_init
   args p = (uuwm_init args, ag_init ccompare_event_data p (args_n args));;
 
-let rec udux_init_agg args p = UDUX_wagg (p, uua_init args p);;
+let rec iudux_init_agg args p = IUDUX_agg (p, uua_init args p);;
 
 let rec impl_of (Alist x) = x;;
 
@@ -59173,7 +59123,28 @@ let rec usc_init
     ((zero_nata, (empty_queue, empty_queue)),
       uc_mk q p ed_mempty_nat (ag_init ccompare_event_data p (args_n args)));;
 
-let rec udsx_init_agg args p q = UDSX_wagg (p, q, usc_init args p q);;
+let rec iudsx_init_agg args p = IUDSX_agg (p, None, usc_init args p None);;
+
+let rec col_pos
+  xa0 x = match xa0, x with [], x -> zero_nata
+    | c :: cs, x -> (if equal_nata c x then zero_nata else suc (col_pos cs x));;
+
+let rec reindex_trm
+  cs x1 = match cs, x1 with cs, Var x -> Var (col_pos cs x)
+    | cs, Const c -> Const c
+    | cs, Plus (a, b) -> Plus (reindex_trm cs a, reindex_trm cs b)
+    | cs, Minus (a, b) -> Minus (reindex_trm cs a, reindex_trm cs b)
+    | cs, UMinus a -> UMinus (reindex_trm cs a)
+    | cs, Mult (a, b) -> Mult (reindex_trm cs a, reindex_trm cs b)
+    | cs, Div (a, b) -> Div (reindex_trm cs a, reindex_trm cs b)
+    | cs, Mod (a, b) -> Mod (reindex_trm cs a, reindex_trm cs b)
+    | cs, F2i a -> F2i (reindex_trm cs a)
+    | cs, I2f a -> I2f (reindex_trm cs a);;
+
+let rec reindex_constraint
+  cs conf =
+    (let (t1, (p, (c, t2))) = conf in
+      (reindex_trm cs t1, (p, (c, reindex_trm cs t2))));;
 
 let rec aggargs_cols
   (Aggargs_ext
@@ -59210,41 +59181,49 @@ let rec de_ginit_dq
               (ed_mempty_nat,
                 (dq_push ed_mempty_tstp dq_empty, (dq_empty, []))))))));;
 
-let rec uw_init
-  args =
-    (empty_queue,
+let rec de_itab xa = Abs_itable (ITab (xa, []));;
+
+let rec de_wtab t = WTab (de_itab t, zero_nata, zero_nata, zero_nata);;
+
+let iuw_init :
+  nat queue *
+    ((nat * ((event_data list) set * bool)) queue *
+      ((nat * ((event_data list) set * bool)) queue *
+        (nat * (bool * ((nat ttrie * wtab) * itable list)))))
+  = (empty_queue,
       (empty_queue,
-        (empty_queue, (zero_nata, (true, ((ed_mempty_nat, ed_bot), []))))));;
+        (empty_queue, (zero_nata, (true, ((TNil, de_wtab ed_bot), []))))));;
 
 let rec args_ivl
   (Args_ext (args_ivl, args_n, args_L, args_R, args_pos, args_agg, more)) =
     args_ivl;;
 
-let rec udux_init
+let rec iudux_init
   args =
     (if null (args_L args) && memL (args_ivl args) zero_nata
-      then UDUX_win (uw_init args) else UDUX_gen (de_ginit_dq args));;
+      then IUDUX_win iuw_init else IUDUX_gen (de_ginit_dq args));;
 
-let ed_mempty_table : ((event_data list), (event_data list) set) mapping
-  = RBT_Mapping (emptyb (ccompare_list ccompare_event_data));;
+let isw_init :
+  nat * ((nat * (event_data list) set) queue *
+          ((nat * (event_data list) set) queue * (nat ttrie * wtab)))
+  = (zero_nata, (empty_queue, (empty_queue, (TNil, de_wtab ed_bot))));;
 
-let rec de_einit_msaux
+let wempty : 'a wtrie = Abs_wtrie TNil;;
+
+let tm_empty : 'a tupmap = Tm wempty;;
+
+let rec ims_init
+  msk = (zero_nata,
+          (zero_nata,
+            (msk, (empty_queue,
+                    (empty_queue,
+                      (de_wtab ed_bot,
+                        (tm_empty, (tm_empty, (tm_empty, tm_empty)))))))));;
+
+let rec iudsx_init
   args msk =
-    (zero_nata,
-      (zero_nata,
-        (msk, (empty_queue,
-                (empty_queue,
-                  (ed_bot,
-                    (ed_mempty_table,
-                      (ed_mempty_nat, (ed_mempty_table, ed_mempty_nat)))))))));;
-
-let rec sw_init
-  args = (zero_nata, (empty_queue, (empty_queue, (ed_mempty_nat, ed_bot))));;
-
-let rec udsx_init
-  args msk =
-    (if null (args_L args) then UDSX_win (sw_init args)
-      else UDSX_gen (de_einit_msaux args msk));;
+    (if null (args_L args) then IUDSX_win isw_init
+      else IUDSX_gen (ims_init msk));;
 
 let eraux_init :
   nat * (('a list) set list *
@@ -59266,47 +59245,6 @@ let rec aggargs_f
     (aggargs_cols, aggargs_n, aggargs_g0, aggargs_y, aggargs_omega, aggargs_tys,
       aggargs_f, more))
     = aggargs_f;;
-
-let rec de_itab xa = Abs_itable (ITab (xa, []));;
-
-let rec de_wtab t = WTab (de_itab t, zero_nata, zero_nata, zero_nata);;
-
-let rec itab xa = Abs_itable (ITab (xa, []));;
-
-let rec iuw_emb
-  aux = (let (nts, (win, (rest, (len, (bend, (cc, dn)))))) = aux in
-          (nts, (win, (rest,
-                        (len, (bend,
-                                ((TNil, de_wtab (snd cc)), mapa itab dn)))))));;
-
-let rec uw_new
-  aux = (let (_, (_, (_, (_, (_, ((c, _), _)))))) = aux in
-          unbox ed_mis_empty_nat_v c);;
-
-let rec iudux_emb
-  = function
-    UDUX_win w ->
-      (if uw_new w then IUDUX_win (iuw_emb w) else IUDUX_u (UDUX_win w))
-    | UDUX_gen v -> IUDUX_u (UDUX_gen v)
-    | UDUX_wagg (v, va) -> IUDUX_u (UDUX_wagg (v, va));;
-
-let rec isw_emb
-  aux = (let (t, (pend, (win, (_, s)))) = aux in
-          (t, (pend, (win, (TNil, de_wtab s)))));;
-
-let rec ims_emb
-  (t, (gc, (msk, (dp, (di, (ti, (ii, (tui, (is, tus))))))))) =
-    (t, (gc, (msk, (dp, (di, (de_wtab ti, (ii, (tui, (is, tus)))))))));;
-
-let rec sw_new
-  aux = (let (_, (_, (_, (c, _)))) = aux in unbox ed_mis_empty_nat_v c);;
-
-let rec iudsx_emb
-  = function
-    UDSX_win w ->
-      (if sw_new w then IUDSX_win (isw_emb w) else IUDSX_u (UDSX_win w))
-    | UDSX_gen g -> IUDSX_gen (ims_emb g)
-    | UDSX_wagg (v, va, vb) -> IUDSX_u (UDSX_wagg (v, va, vb));;
 
 let rec merge_cols
   x0 ds = match x0, ds with [], ds -> ds
@@ -59516,14 +59454,10 @@ let rec eex_cols
 let rec eset_q
   c x1 = match c, x1 with
     c, ESince (args, phi, psi, buf, (rq, aux)) ->
-      (match aux with IUDSX_u (UDSX_gen _) -> None
-        | IUDSX_u (UDSX_win _) -> None
-        | IUDSX_u (UDSX_wagg (p, None, a)) ->
-          Some (ESince
-                 (args, phi, psi, buf,
-                   (rq, IUDSX_u (UDSX_wagg (p, Some c, a)))))
-        | IUDSX_u (UDSX_wagg (_, Some _, _)) -> None | IUDSX_win _ -> None
-        | IUDSX_gen _ -> None)
+      (match aux with IUDSX_gen _ -> None | IUDSX_win _ -> None
+        | IUDSX_agg (p, None, a) ->
+          Some (ESince (args, phi, psi, buf, (rq, IUDSX_agg (p, Some c, a))))
+        | IUDSX_agg (_, Some _, _) -> None)
     | c, EFail -> None
     | c, ERel v -> None
     | c, EPredS (v, va) -> None
@@ -59755,8 +59689,7 @@ let rec eof
                 then ESince
                        (eargs cR cL args, phi_d, psi_d,
                          (mbuf_t_empty, (mbuf_t_empty, (mbuf_t_empty, false))),
-                         ([], iudsx_emb
-                                (udsx_init (eargs cR cL args) (emsk cR cL))))
+                         ([], iudsx_init (eargs cR cL args) (emsk cR cL)))
                 else EFail)
             | Some ag ->
               (let m = size_list (aggargs_tys ag) in
@@ -59801,18 +59734,16 @@ kR))))))))
                                 (eargs cR cL args, phi_d, psi_d,
                                   (mbuf_t_empty,
                                     (mbuf_t_empty, (mbuf_t_empty, false))),
-                                  ([], iudsx_emb
- (udsx_init_agg (eargs cR cL args)
-   (aggargs_g0 ag,
-     (aggargs_omega ag, (reindex_trm cR (aggargs_f ag), (m, ins_pos g y))))
-   None)))
+                                  ([], iudsx_init_agg (eargs cR cL args)
+ (aggargs_g0 ag,
+   (aggargs_omega ag, (reindex_trm cR (aggargs_f ag), (m, ins_pos g y))))))
                          else EAgg (aggargs_g0 ag, aggargs_omega ag,
                                      reindex_trm cR (aggargs_f ag), m,
                                      ins_pos g y,
                                      ESince
                                        (eargs cR cL args, phi_d, psi_d,
  (mbuf_t_empty, (mbuf_t_empty, (mbuf_t_empty, false))),
- ([], iudsx_emb (udsx_init (eargs cR cL args) (emsk cR cL))))))
+ ([], iudsx_init (eargs cR cL args) (emsk cR cL)))))
                   else EFail))))
     | n, ks, cs, MUntil (args, phi, psi, buf, nts, t, aux) ->
         (let kL = args_L args in
@@ -59845,7 +59776,7 @@ kR))))))))
                 then EUntil
                        (eargs cR cL args, emsk cR cL, phi_d, psi_d,
                          (mbuf_t_empty, mbuf_t_empty), mbuf_t_empty, zero_nata,
-                         ([], iudux_emb (udux_init (eargs cR cL args))))
+                         ([], iudux_init (eargs cR cL args)))
                 else EFail)
             | Some ag ->
               (let m = size_list (aggargs_tys ag) in
@@ -59892,17 +59823,16 @@ nat_subset (fvi_trm zero_nata (aggargs_f ag))
                                 (eargs cR cL args, emsk cR cL, phi_d, psi_d,
                                   (mbuf_t_empty, mbuf_t_empty), mbuf_t_empty,
                                   zero_nata,
-                                  ([], iudux_emb
- (udux_init_agg (eargs cR cL args)
-   (aggargs_g0 ag,
-     (aggargs_omega ag, (reindex_trm cR (aggargs_f ag), (m, ins_pos g y)))))))
+                                  ([], iudux_init_agg (eargs cR cL args)
+ (aggargs_g0 ag,
+   (aggargs_omega ag, (reindex_trm cR (aggargs_f ag), (m, ins_pos g y))))))
                          else EAgg (aggargs_g0 ag, aggargs_omega ag,
                                      reindex_trm cR (aggargs_f ag), m,
                                      ins_pos g y,
                                      EUntil
                                        (eargs cR cL args, emsk cR cL, phi_d,
  psi_d, (mbuf_t_empty, mbuf_t_empty), mbuf_t_empty, zero_nata,
- ([], iudux_emb (udux_init (eargs cR cL args))))))
+ ([], iudux_init (eargs cR cL args)))))
                   else EFail))))
     | n, ks, cs, MAndAssign (k0, phi, conf) ->
         (let y = fst conf in
@@ -63926,10 +63856,6 @@ let rec tm_alter f k (Tm t) = (let r = walter f k t in (wold r, Tm (wnew r)));;
 let rec de_ienter
   x k m = tm_alter (fun e -> Some (ed_insert x (de_obucket e))) k m;;
 
-let wempty : 'a wtrie = Abs_wtrie TNil;;
-
-let tm_empty : 'a tupmap = Tm wempty;;
-
 let rec de_icluster
   f t = (if unbox ed_finite_v t
           then fold (fun x m ->
@@ -67324,150 +67250,24 @@ let rec linearize x = (let (fs, ls) = rep_queue x in append fs (rev ls));;
 
 let rec rep_mbuf_t (MBuf2_t x) = linearize x;;
 
-let rec upd_cfi (_A1, _A2)
-  xa = Abs_comp_fun_idem (fun a -> updateb (_A1, _A2) a (xa a));;
+let rec de_ei_add
+  msk x m =
+    (if unbox ed_finite_v x
+      then fold (fun xa ma -> snd (de_ienter xa (eproj msk xa) ma)) (edl_csl x)
+             m
+      else failwith "ei_add: infinite" (fun _ -> de_ei_add msk x m));;
 
-let rec de_upd_set_nat
-  m f x2 = match m, f, x2 with
-    m, f, RBT_set rbt ->
-      foldb (ccompare_list ccompare_event_data) (fun a -> ed_update_nat a (f a))
-        rbt m
-    | m, f, DList_set uu ->
-        (if unbox ed_finite_v (DList_set uu)
-          then set_fold_cfi
-                 ((ceq_list ceq_event_data),
-                   (ccompare_list ccompare_event_data))
-                 (upd_cfi
-                   ((ccompare_list ccompare_event_data),
-                     (equal_list equal_event_data))
-                   f)
-                 m (DList_set uu)
-          else failwith "upd_set: infinite"
-                 (fun _ -> de_upd_set_nat m f (DList_set uu)))
-    | m, f, Set_Monad uu ->
-        (if unbox ed_finite_v (Set_Monad uu)
-          then set_fold_cfi
-                 ((ceq_list ceq_event_data),
-                   (ccompare_list ccompare_event_data))
-                 (upd_cfi
-                   ((ccompare_list ccompare_event_data),
-                     (equal_list equal_event_data))
-                   f)
-                 m (Set_Monad uu)
-          else failwith "upd_set: infinite"
-                 (fun _ -> de_upd_set_nat m f (Set_Monad uu)))
-    | m, f, Collect_set uu ->
-        (if unbox ed_finite_v (Collect_set uu)
-          then set_fold_cfi
-                 ((ceq_list ceq_event_data),
-                   (ccompare_list ccompare_event_data))
-                 (upd_cfi
-                   ((ccompare_list ccompare_event_data),
-                     (equal_list equal_event_data))
-                   f)
-                 m (Collect_set uu)
-          else failwith "upd_set: infinite"
-                 (fun _ -> de_upd_set_nat m f (Collect_set uu)))
-    | m, f, Complement uu ->
-        (if unbox ed_finite_v (Complement uu)
-          then set_fold_cfi
-                 ((ceq_list ceq_event_data),
-                   (ccompare_list ccompare_event_data))
-                 (upd_cfi
-                   ((ccompare_list ccompare_event_data),
-                     (equal_list equal_event_data))
-                   f)
-                 m (Complement uu)
-          else failwith "upd_set: infinite"
-                 (fun _ -> de_upd_set_nat m f (Complement uu)));;
+let rec de_wadd x (WTab (a, n, d, t)) = WTab (de_iadd x a, n, d, t);;
 
-let rec de_minus_keys
-  x m = ed_filter
-          (fun xa ->
-            (match ed_lookup_nat m xa with None -> true | Some _ -> false))
-          x;;
+let rec tm_update_set
+  v x m =
+    (if unbox ed_finite_v x then fold (fun xa -> tm_update xa v) (edl_csl x) m
+      else failwith "tm_update_set: infinite" (fun _ -> tm_update_set v x m));;
 
 let rec eidx_live
   args =
     not (null (args_L args)) &&
       not (equal_lista equal_nat (args_L args) (args_R args));;
-
-let rec de_eidx_upd
-  args w = (if eidx_live args then w () else ed_mempty_table);;
-
-let rec edl_upd_w_table
-  xc xd xe =
-    Mapping_RBTa
-      (ed_rbtc_insert_with_key (fun _ y _ -> xd (Some y)) xc (xd None)
-        (unbox ed_impl_of_table_v xe));;
-
-let rec ed_rbt_insert_table
-  xc xd xe = Mapping_RBTa (ed_rbtc_insert xc xd (unbox ed_impl_of_table_v xe));;
-
-let rec ed_update_table
-  k v x2 = match k, v, x2 with
-    k, v, RBT_Mapping t -> RBT_Mapping (ed_rbt_insert_table k v t)
-    | k, v, Assoc_List_Mapping al ->
-        Assoc_List_Mapping (updatea (equal_list equal_event_data) k v al)
-    | k, v, Mapping m ->
-        Mapping (fun_upd (equal_list equal_event_data) m k (Some v));;
-
-let rec edl_mupdw_table
-  k f x2 = match k, f, x2 with
-    k, f, RBT_Mapping t -> RBT_Mapping (edl_upd_w_table k f t)
-    | k, f, Assoc_List_Mapping al ->
-        ed_update_table k (f (ed_lookup_table (Assoc_List_Mapping al) k))
-          (Assoc_List_Mapping al)
-    | k, fa, Mapping f ->
-        ed_update_table k (fa (ed_lookup_table (Mapping f) k)) (Mapping f);;
-
-let rec de_eidx_add1
-  msk x i =
-    (let k = eproj msk x in
-      edl_mupdw_table k
-        (fun ov -> ed_insert x (match ov with None -> ed_bot | Some z -> z))
-        i);;
-
-let rec ed_eidx_add1_cfi xa = Abs_comp_fun_idem (de_eidx_add1 xa);;
-
-let rec de_eidx_add
-  msk x1 i = match msk, x1, i with
-    msk, RBT_set rbt, i ->
-      foldb (ccompare_list ccompare_event_data) (de_eidx_add1 msk) rbt i
-    | msk, DList_set uu, i ->
-        (if unbox ed_finite_v (DList_set uu)
-          then set_fold_cfi
-                 ((ceq_list ceq_event_data),
-                   (ccompare_list ccompare_event_data))
-                 (ed_eidx_add1_cfi msk) i (DList_set uu)
-          else failwith "eidx_add: infinite"
-                 (fun _ -> de_eidx_add msk (DList_set uu) i))
-    | msk, Set_Monad uu, i ->
-        (if unbox ed_finite_v (Set_Monad uu)
-          then set_fold_cfi
-                 ((ceq_list ceq_event_data),
-                   (ccompare_list ccompare_event_data))
-                 (ed_eidx_add1_cfi msk) i (Set_Monad uu)
-          else failwith "eidx_add: infinite"
-                 (fun _ -> de_eidx_add msk (Set_Monad uu) i))
-    | msk, Collect_set uu, i ->
-        (if unbox ed_finite_v (Collect_set uu)
-          then set_fold_cfi
-                 ((ceq_list ceq_event_data),
-                   (ccompare_list ccompare_event_data))
-                 (ed_eidx_add1_cfi msk) i (Collect_set uu)
-          else failwith "eidx_add: infinite"
-                 (fun _ -> de_eidx_add msk (Collect_set uu) i))
-    | msk, Complement uu, i ->
-        (if unbox ed_finite_v (Complement uu)
-          then set_fold_cfi
-                 ((ceq_list ceq_event_data),
-                   (ccompare_list ccompare_event_data))
-                 (ed_eidx_add1_cfi msk) i (Complement uu)
-          else failwith "eidx_add: infinite"
-                 (fun _ -> de_eidx_add msk (Complement uu) i));;
-
-let rec de_wadd x (WTab (a, n, d, t)) = WTab (de_iadd x a, n, d, t);;
 
 let rec append_queue
   xb xc = Abs_queue (let (fs, ls) = rep_queue xc in (fs, xb :: ls));;
@@ -67478,17 +67278,18 @@ let rec de_ieadd_new_table_msaux
                      (data_in,
                        (table_in,
                          (idx_in, (tuple_in, (idx_since, tuple_since)))))))))
-    = (let xa = de_minus_keys x tuple_since in
-       let tuple_sincea = de_upd_set_nat tuple_since (fun _ -> t) xa in
-       let idx_sincea = de_eidx_upd args (fun _ -> de_eidx_add msk xa idx_since)
-         in
+    = (let xa = ed_filter (fun asa -> is_none (tm_get tuple_since asa)) x in
+       let tuple_sincea = tm_update_set t xa tuple_since in
+       let idx_sincea =
+         (if eidx_live args then de_ei_add msk xa idx_since else tm_empty) in
         (if memL (args_ivl args) zero_nata
           then (t, (gc, (msk, (data_prev,
                                 (append_queue (t, x) data_in,
                                   (de_wadd x table_in,
-                                    (de_eidx_upd args
-                                       (fun _ -> de_eidx_add msk x idx_in),
-                                      (de_upd_set_nat tuple_in (fun _ -> t) x,
+                                    ((if eidx_live args
+                                       then de_ei_add msk x idx_in
+                                       else tm_empty),
+                                      (tm_update_set t x tuple_in,
 (idx_sincea, tuple_sincea)))))))))
           else (t, (gc, (msk, (append_queue (t, x) data_prev,
                                 (data_in,
@@ -67507,9 +67308,9 @@ let rec de_ieadd_new_table_lz
         then (t, (gc, (msk, (data_prev,
                               (append_queue (t, x) data_in,
                                 (de_wadd x table_in,
-                                  (de_eidx_upd args
-                                     (fun _ -> de_eidx_add msk x idx_in),
-                                    (de_upd_set_nat tuple_in (fun _ -> t) x,
+                                  ((if eidx_live args
+                                     then de_ei_add msk x idx_in else tm_empty),
+                                    (tm_update_set t x tuple_in,
                                       (idx_since, tuple_since)))))))))
         else de_ieadd_new_table_msaux args x
                (t, (gc, (msk, (data_prev,
@@ -67545,69 +67346,6 @@ let rec de_isw_add_new_table
     (let (t, (pend, (win, cc))) = aux in
       (if memL (args_ivl args) zero_nata
         then (t, (pend, (append_queue (t, x) win, de_icnt_add x cc)))
-        else (t, (append_queue (t, x) pend, (win, cc)))));;
-
-let rec de_eadd_new_table_msaux
-  args x
-    (t, (gc, (msk, (data_prev,
-                     (data_in,
-                       (table_in,
-                         (idx_in, (tuple_in, (idx_since, tuple_since)))))))))
-    = (let xa = de_minus_keys x tuple_since in
-       let tuple_sincea = de_upd_set_nat tuple_since (fun _ -> t) xa in
-       let idx_sincea = de_eidx_upd args (fun _ -> de_eidx_add msk xa idx_since)
-         in
-        (if memL (args_ivl args) zero_nata
-          then (t, (gc, (msk, (data_prev,
-                                (append_queue (t, x) data_in,
-                                  (ed_union table_in x,
-                                    (de_eidx_upd args
-                                       (fun _ -> de_eidx_add msk x idx_in),
-                                      (de_upd_set_nat tuple_in (fun _ -> t) x,
-(idx_sincea, tuple_sincea)))))))))
-          else (t, (gc, (msk, (append_queue (t, x) data_prev,
-                                (data_in,
-                                  (table_in,
-                                    (idx_in,
-                                      (tuple_in,
-(idx_sincea, tuple_sincea)))))))))));;
-
-let rec de_eadd_new_table_lz
-  args x
-    (t, (gc, (msk, (data_prev,
-                     (data_in,
-                       (table_in,
-                         (idx_in, (tuple_in, (idx_since, tuple_since)))))))))
-    = (if memL (args_ivl args) zero_nata
-        then (t, (gc, (msk, (data_prev,
-                              (append_queue (t, x) data_in,
-                                (ed_union table_in x,
-                                  (de_eidx_upd args
-                                     (fun _ -> de_eidx_add msk x idx_in),
-                                    (de_upd_set_nat tuple_in (fun _ -> t) x,
-                                      (idx_since, tuple_since)))))))))
-        else de_eadd_new_table_msaux args x
-               (t, (gc, (msk, (data_prev,
-                                (data_in,
-                                  (table_in,
-                                    (idx_in,
-                                      (tuple_in,
-(idx_since, tuple_since))))))))));;
-
-let rec cnt_add1
-  t cc =
-    (let (c, s) = cc in
-      (match ed_lookup_nat c t
-        with None -> (ed_update_nat t one_nata c, ed_insert t s)
-        | Some k -> (ed_update_nat t (plus_nata k one_nata) c, s)));;
-
-let rec cnt_add t cc = fold cnt_add1 (edl_csl t) cc;;
-
-let rec sw_add_new_table
-  args x aux =
-    (let (t, (pend, (win, cc))) = aux in
-      (if memL (args_ivl args) zero_nata
-        then (t, (pend, (append_queue (t, x) win, cnt_add x cc)))
         else (t, (append_queue (t, x) pend, (win, cc)))));;
 
 let rec edl_gval
@@ -67822,28 +67560,12 @@ let rec usc_add_new_table
                uc_step_ins q p (args_n args) x xa)
         else ((t, (append_queue (t, x) pend, win)), xa)));;
 
-let rec udsx_add_new_table
-  args x xa2 = match args, x, xa2 with
-    args, x, UDSX_gen d -> UDSX_gen (de_eadd_new_table_lz args x d)
-    | args, x, UDSX_win w -> UDSX_win (sw_add_new_table args x w)
-    | args, x, UDSX_wagg (p, q, a) ->
-        UDSX_wagg (p, q, usc_add_new_table args p q x a);;
-
 let rec iudsx_add_new_table
   args x xa2 = match args, x, xa2 with
-    args, x, IUDSX_u d -> IUDSX_u (udsx_add_new_table args x d)
+    args, x, IUDSX_gen g -> IUDSX_gen (de_ieadd_new_table_lz args x g)
     | args, x, IUDSX_win w -> IUDSX_win (de_isw_add_new_table args x w)
-    | args, x, IUDSX_gen g -> IUDSX_gen (de_ieadd_new_table_lz args x g);;
-
-let rec ed_valid_tuple
-  tuple_since =
-    (fun (t, asa) ->
-      (match ed_lookup_nat tuple_since asa with None -> false
-        | Some ta -> less_eq_nat ta t));;
-
-let rec de_upd_set_keys
-  z (t, x) (m, y) =
-    (de_upd_set_nat m (fun _ -> t) (z x t), ed_union y (z x t));;
+    | args, x, IUDSX_agg (p, q, a) ->
+        IUDSX_agg (p, q, usc_add_new_table args p q x a);;
 
 let rec takedropWhile_queue_rev
   f q xs =
@@ -67867,111 +67589,38 @@ let rec de_ieadd_new_ts_msauxa
          in
        let data_ina = fold (fun (ta, x) -> append_queue (ta, x)) move data_in in
        let (tuple_ina, add) =
-         fold (de_upd_set_keys
-                (fun x ta ->
-                  ed_filter (fun asa -> ed_valid_tuple tuple_since (ta, asa))
-                    x))
+         fold (fun (ta, x) (m, z) ->
+                (let a =
+                   ed_filter
+                     (fun asa ->
+                       (match tm_get tuple_since asa with None -> false
+                         | Some u -> less_eq_nat u ta))
+                     x
+                   in
+                  (tm_update_set ta a m, ed_union z a)))
            move (tuple_in, ed_bot)
          in
         (nt, (gc, (msk, (data_preva,
                           (data_ina,
                             (de_wadd add table_in,
-                              (de_eidx_upd args
-                                 (fun _ -> de_eidx_add msk add idx_in),
+                              ((if eidx_live args then de_ei_add msk add idx_in
+                                 else tm_empty),
                                 (tuple_ina, (idx_since, tuple_since))))))))));;
 
-let rec edl_rbt_fold_filter f t = rbt_fold_key f (unbox ed_impl_of_v t);;
+let rec de_ei_leave
+  msk x m =
+    snd (tm_alter
+          (fun a ->
+            (match a with None -> None
+              | Some b ->
+                (let ba = edl_remove x b in
+                  (if unbox ed_is_empty_v ba then None else Some ba))))
+          (eproj msk x) m);;
 
-let rec edl_fold_cfi_filter
-  f b x2 = match f, b, x2 with
-    f, b, RBT_set rbt -> edl_rbt_fold_filter (comp_fun_idem_apply f) rbt b
-    | f, b, DList_set dxs ->
-        foldc (ceq_list ceq_event_data) (comp_fun_idem_apply f) dxs b
-    | f, b, Set_Monad xs -> fold (comp_fun_idem_apply f) xs b
-    | f, b, Collect_set p ->
-        failwith "set_fold_cfi not supported on Collect_set"
-          (fun _ -> edl_fold_cfi_filter f b (Collect_set p))
-    | f, b, Complement a ->
-        failwith "set_fold_cfi not supported on Complement"
-          (fun _ -> edl_fold_cfi_filter f b (Complement a));;
-
-let rec de_filter_cfi
-  xa = Abs_comp_fun_idem
-         (fun a (m, y) ->
-           (match ed_lookup_nat m a with None -> (m, y)
-             | Some u ->
-               (if equal_nata xa u
-                 then (ed_delete_nat a m, ed_union y (ed_insert a ed_bot))
-                 else (m, y))));;
-
-let rec de_filter_set
-  (t, a) (m, y) =
-    (if unbox ed_finite_v a then edl_fold_cfi_filter (de_filter_cfi t) (m, y) a
-      else failwith "upd_set: infinite"
-             (fun _ -> de_filter_set (t, a) (m, y)));;
-
-let rec de_fold_filter_set
-  x0 acc = match x0, acc with [], acc -> acc
-    | x :: xs, acc -> de_fold_filter_set xs (de_filter_set x acc);;
-
-let rec ed_rbt_delete_table
-  xb xc = Mapping_RBTa (ed_rbtc_delete xb (unbox ed_impl_of_table_v xc));;
-
-let rec ed_delete_table
-  k x1 = match k, x1 with
-    k, RBT_Mapping t -> RBT_Mapping (ed_rbt_delete_table k t)
-    | k, Assoc_List_Mapping al ->
-        Assoc_List_Mapping (deletea (equal_list equal_event_data) k al)
-    | k, Mapping m -> Mapping (fun_upd (equal_list equal_event_data) m k None);;
-
-let rec de_ebucket
-  d k = (match ed_lookup_table d k with None -> ed_bot | Some z -> z);;
-
-let rec de_eidx_del1
-  msk x i =
-    (let k = eproj msk x in
-     let b = ed_minus (de_ebucket i k) (ed_insert x ed_bot) in
-      (if unbox ed_is_empty_v b then ed_delete_table k i
-        else ed_update_table k b i));;
-
-let rec ed_eidx_del1_cfi xa = Abs_comp_fun_idem (de_eidx_del1 xa);;
-
-let rec de_eidx_del
-  msk x1 i = match msk, x1, i with
-    msk, RBT_set rbt, i ->
-      foldb (ccompare_list ccompare_event_data) (de_eidx_del1 msk) rbt i
-    | msk, DList_set uu, i ->
-        (if unbox ed_finite_v (DList_set uu)
-          then set_fold_cfi
-                 ((ceq_list ceq_event_data),
-                   (ccompare_list ccompare_event_data))
-                 (ed_eidx_del1_cfi msk) i (DList_set uu)
-          else failwith "eidx_del: infinite"
-                 (fun _ -> de_eidx_del msk (DList_set uu) i))
-    | msk, Set_Monad uu, i ->
-        (if unbox ed_finite_v (Set_Monad uu)
-          then set_fold_cfi
-                 ((ceq_list ceq_event_data),
-                   (ccompare_list ccompare_event_data))
-                 (ed_eidx_del1_cfi msk) i (Set_Monad uu)
-          else failwith "eidx_del: infinite"
-                 (fun _ -> de_eidx_del msk (Set_Monad uu) i))
-    | msk, Collect_set uu, i ->
-        (if unbox ed_finite_v (Collect_set uu)
-          then set_fold_cfi
-                 ((ceq_list ceq_event_data),
-                   (ccompare_list ccompare_event_data))
-                 (ed_eidx_del1_cfi msk) i (Collect_set uu)
-          else failwith "eidx_del: infinite"
-                 (fun _ -> de_eidx_del msk (Collect_set uu) i))
-    | msk, Complement uu, i ->
-        (if unbox ed_finite_v (Complement uu)
-          then set_fold_cfi
-                 ((ceq_list ceq_event_data),
-                   (ccompare_list ccompare_event_data))
-                 (ed_eidx_del1_cfi msk) i (Complement uu)
-          else failwith "eidx_del: infinite"
-                 (fun _ -> de_eidx_del msk (Complement uu) i));;
+let rec de_ei_del
+  msk x m =
+    (if unbox ed_finite_v x then fold (de_ei_leave msk) (edl_csl x) m
+      else failwith "ei_del: infinite" (fun _ -> de_ei_del msk x m));;
 
 let rec de_wsub
   da (WTab (a, n, d, t)) =
@@ -67981,6 +67630,18 @@ let rec dropWhile_queue
   f q = (match safe_hd q with (None, qa) -> qa
           | (Some a, qa) ->
             (if f a then dropWhile_queue f (tl_queue qa) else qa));;
+
+let rec tm_expire1
+  t x a =
+    (match tm_get (fst a) x with None -> a
+      | Some u ->
+        (if equal_nata u t then (tm_delete x (fst a), ed_insert x (snd a))
+          else a));;
+
+let rec tm_expire
+  (t, x) a =
+    (if unbox ed_finite_v x then fold (tm_expire1 t) (edl_csl x) a
+      else failwith "tm_expire: infinite" (fun _ -> tm_expire (t, x) a));;
 
 let rec de_ieshift_end
   args nt
@@ -67997,12 +67658,12 @@ let rec de_ieshift_end
          takedropWhile_queue (fun (ta, _) -> not (memR i (minus_nata nt ta)))
            data_in
          in
-       let (tuple_ina, del) = de_fold_filter_set discard (tuple_in, ed_bot) in
+       let (tuple_ina, del) = fold tm_expire discard (tuple_in, ed_bot) in
         (t, (gc, (msk, (data_preva,
                          (data_ina,
                            (de_wsub del table_in,
-                             (de_eidx_upd args
-                                (fun _ -> de_eidx_del msk del idx_in),
+                             ((if eidx_live args then de_ei_del msk del idx_in
+                                else tm_empty),
                                (tuple_ina, (idx_since, tuple_since))))))))));;
 
 let rec de_ieadd_new_ts_msaux
@@ -68058,93 +67719,6 @@ let rec de_isw_add_new_ts
     (let (_, (pend, (win, cc))) = aux in
      let (penda, (wina, cca)) = de_isw_move args nt pend win cc in
      let (winb, ccb) = de_isw_expire args nt wina cca in
-      (nt, (penda, (winb, ccb))));;
-
-let rec de_eadd_new_ts_msauxa
-  args nt
-    (t, (gc, (msk, (data_prev,
-                     (data_in,
-                       (table_in,
-                         (idx_in, (tuple_in, (idx_since, tuple_since)))))))))
-    = (let i = args_ivl args in
-       let (data_preva, move) =
-         takedropWhile_queue (fun (ta, _) -> memL i (minus_nata nt ta))
-           data_prev
-         in
-       let data_ina = fold (fun (ta, x) -> append_queue (ta, x)) move data_in in
-       let (tuple_ina, add) =
-         fold (de_upd_set_keys
-                (fun x ta ->
-                  ed_filter (fun asa -> ed_valid_tuple tuple_since (ta, asa))
-                    x))
-           move (tuple_in, ed_bot)
-         in
-        (nt, (gc, (msk, (data_preva,
-                          (data_ina,
-                            (ed_union table_in add,
-                              (de_eidx_upd args
-                                 (fun _ -> de_eidx_add msk add idx_in),
-                                (tuple_ina, (idx_since, tuple_since))))))))));;
-
-let rec de_eshift_end
-  args nt
-    (t, (gc, (msk, (data_prev,
-                     (data_in,
-                       (table_in,
-                         (idx_in, (tuple_in, (idx_since, tuple_since)))))))))
-    = (let i = args_ivl args in
-       let data_preva =
-         dropWhile_queue (fun (ta, _) -> not (memR i (minus_nata nt ta)))
-           data_prev
-         in
-       let (data_ina, discard) =
-         takedropWhile_queue (fun (ta, _) -> not (memR i (minus_nata nt ta)))
-           data_in
-         in
-       let (tuple_ina, del) = de_fold_filter_set discard (tuple_in, ed_bot) in
-        (t, (gc, (msk, (data_preva,
-                         (data_ina,
-                           (ed_minus table_in del,
-                             (de_eidx_upd args
-                                (fun _ -> de_eidx_del msk del idx_in),
-                               (tuple_ina, (idx_since, tuple_since))))))))));;
-
-let rec de_eadd_new_ts_msaux
-  args nt daux = de_eadd_new_ts_msauxa args nt (de_eshift_end args nt daux);;
-
-let rec cnt_del1
-  t cc =
-    (let (c, s) = cc in
-      (match ed_lookup_nat c t with None -> (c, s)
-        | Some k ->
-          (if less_eq_nat k one_nata then (ed_delete_nat t c, edl_remove t s)
-            else (ed_update_nat t (minus_nata k one_nata) c, s))));;
-
-let rec cnt_del t cc = fold cnt_del1 (edl_csl t) cc;;
-
-let rec sw_expire
-  args nt win cc =
-    (match safe_hd win with (None, wina) -> (wina, cc)
-      | (Some e, wina) ->
-        (if memR (args_ivl args) (minus_nata nt (fst e)) then (wina, cc)
-          else sw_expire args nt (tl_queue wina) (cnt_del (snd e) cc)));;
-
-let rec sw_move
-  args nt pend win cc =
-    (match safe_hd pend with (None, penda) -> (penda, (win, cc))
-      | (Some e, penda) ->
-        (if memL (args_ivl args) (minus_nata nt (fst e))
-          then (if memR (args_ivl args) (minus_nata nt (fst e))
-                 then sw_move args nt (tl_queue penda) (append_queue e win)
-                        (cnt_add (snd e) cc)
-                 else sw_move args nt (tl_queue penda) win cc)
-          else (penda, (win, cc))));;
-
-let rec sw_add_new_ts
-  args nt aux =
-    (let (_, (pend, (win, cc))) = aux in
-     let (penda, (wina, cca)) = sw_move args nt pend win cc in
-     let (winb, ccb) = sw_expire args nt wina cca in
       (nt, (penda, (winb, ccb))));;
 
 let rec gstepv_del
@@ -68291,18 +67865,12 @@ let rec usc_add_new_ts
      let (winb, a) = usc_expire args p q nt wina xa in
       ((nt, (penda, winb)), a));;
 
-let rec udsx_add_new_ts
-  args nt x2 = match args, nt, x2 with
-    args, nt, UDSX_gen d -> UDSX_gen (de_eadd_new_ts_msaux args nt d)
-    | args, nt, UDSX_win w -> UDSX_win (sw_add_new_ts args nt w)
-    | args, nt, UDSX_wagg (p, q, a) ->
-        UDSX_wagg (p, q, usc_add_new_ts args p q nt a);;
-
 let rec iudsx_add_new_ts
   args nt x2 = match args, nt, x2 with
-    args, nt, IUDSX_u d -> IUDSX_u (udsx_add_new_ts args nt d)
+    args, nt, IUDSX_gen g -> IUDSX_gen (de_ieadd_new_ts_msaux args nt g)
     | args, nt, IUDSX_win w -> IUDSX_win (de_isw_add_new_ts args nt w)
-    | args, nt, IUDSX_gen g -> IUDSX_gen (de_ieadd_new_ts_msaux args nt g);;
+    | args, nt, IUDSX_agg (p, q, a) ->
+        IUDSX_agg (p, q, usc_add_new_ts args p q nt a);;
 
 let rec prepend_queue_t
   a q = (let (fs, ls) = q in
@@ -68323,16 +67891,6 @@ let rec de_ieresult_msaux
     = wit table_in;;
 
 let rec de_isw_result aux = (let (_, (_, (_, cc))) = aux in wit (snd cc));;
-
-let rec sw_result args aux = (let (_, (_, (_, a))) = aux in snd a);;
-
-let rec eresult_msaux
-  args (nt, (gc, (msk, (data_prev,
-                         (data_in,
-                           (table_in,
-                             (idx_in,
-                               (tuple_in, (idx_since, tuple_since)))))))))
-    = table_in;;
 
 let edl_mis_empty_gsum_v :
   (((event_data list), ((nat * Z.t) * ((event_data list), nat) mapping))
@@ -68481,15 +68039,10 @@ let rec uc_res
 let rec usc_result
   q args p aux = (let ((_, (_, _)), x) = aux in uc_res q p (args_n args) x);;
 
-let rec udsx_result
-  args x1 = match args, x1 with args, UDSX_gen d -> eresult_msaux args d
-    | args, UDSX_win w -> sw_result args w
-    | args, UDSX_wagg (p, q, a) -> usc_result q args p a;;
-
 let rec iudsx_result
-  args x1 = match args, x1 with args, IUDSX_u d -> de_itab (udsx_result args d)
+  args x1 = match args, x1 with args, IUDSX_gen g -> de_ieresult_msaux g
     | args, IUDSX_win w -> de_isw_result w
-    | args, IUDSX_gen g -> de_ieresult_msaux g;;
+    | args, IUDSX_agg (p, q, a) -> de_itab (usc_result q args p a);;
 
 let rec agg_only
   = function [] -> []
@@ -68551,248 +68104,61 @@ let rec de_isw_tune
       (t, (pend, (win, (c, de_wtune rq s)))));;
 
 let rec iudsx_tune
-  rq x1 = match rq, x1 with rq, IUDSX_win w -> IUDSX_win (de_isw_tune rq w)
-    | rq, IUDSX_gen g -> IUDSX_gen (de_iems_tune rq g)
-    | rq, IUDSX_u d -> IUDSX_u d;;
+  rq x1 = match rq, x1 with rq, IUDSX_gen g -> IUDSX_gen (de_iems_tune rq g)
+    | rq, IUDSX_win w -> IUDSX_win (de_isw_tune rq w)
+    | rq, IUDSX_agg (p, q, a) -> IUDSX_agg (p, q, a);;
 
-let rec mapping_delete_set_cfi (_A1, _A2)
-  = Abs_comp_fun_idem (delete (_A1, _A2));;
+let rec tm_delete_set
+  x m = (if unbox ed_finite_v x then fold tm_delete (edl_csl x) m
+          else failwith "tm_delete_set: infinite"
+                 (fun _ -> tm_delete_set x m));;
 
-let rec edl_mapping_delete_set
-  m x1 = match m, x1 with
-    m, RBT_set rbt ->
-      foldb (ccompare_list ccompare_event_data) ed_delete_nat rbt m
-    | m, DList_set dxs ->
-        (if unbox ed_finite_v (DList_set dxs)
-          then set_fold_cfi
-                 ((ceq_list ceq_event_data),
-                   (ccompare_list ccompare_event_data))
-                 (mapping_delete_set_cfi
-                   ((ccompare_list ccompare_event_data),
-                     (equal_list equal_event_data)))
-                 m (DList_set dxs)
-          else failwith "mapping_delete_set: infinite"
-                 (fun _ -> edl_mapping_delete_set m (DList_set dxs)))
-    | m, Set_Monad xs ->
-        (if unbox ed_finite_v (Set_Monad xs)
-          then set_fold_cfi
-                 ((ceq_list ceq_event_data),
-                   (ccompare_list ccompare_event_data))
-                 (mapping_delete_set_cfi
-                   ((ccompare_list ccompare_event_data),
-                     (equal_list equal_event_data)))
-                 m (Set_Monad xs)
-          else failwith "mapping_delete_set: infinite"
-                 (fun _ -> edl_mapping_delete_set m (Set_Monad xs)))
-    | m, Collect_set p ->
-        (if unbox ed_finite_v (Collect_set p)
-          then set_fold_cfi
-                 ((ceq_list ceq_event_data),
-                   (ccompare_list ccompare_event_data))
-                 (mapping_delete_set_cfi
-                   ((ccompare_list ccompare_event_data),
-                     (equal_list equal_event_data)))
-                 m (Collect_set p)
-          else failwith "mapping_delete_set: infinite"
-                 (fun _ -> edl_mapping_delete_set m (Collect_set p)))
-    | m, Complement q ->
-        (if unbox ed_finite_v (Complement q)
-          then set_fold_cfi
-                 ((ceq_list ceq_event_data),
-                   (ccompare_list ccompare_event_data))
-                 (mapping_delete_set_cfi
-                   ((ccompare_list ccompare_event_data),
-                     (equal_list equal_event_data)))
-                 m (Complement q)
-          else failwith "mapping_delete_set: infinite"
-                 (fun _ -> edl_mapping_delete_set m (Complement q)));;
+let rec tentries
+  x0 es = match x0, es with TNil, es -> es
+    | TLeaf (g, x, v, r), es -> (x, v) :: append r es
+    | TNode (a, b, c, d), es ->
+        tentries a (tentries b (tentries c (tentries d es)));;
 
-let rec de_mrestrict1_nat
-  m k acc =
-    (match ed_lookup_nat m k with None -> acc
-      | Some v -> ed_update_nat k v acc);;
+let rec tm_entries t = tentries (wtrie_of t) [];;
 
-let rec mrestrict1 (_A1, _A2)
-  m k acc =
-    (match lookupa (_A1, _A2) m k with None -> acc
-      | Some v -> updateb (_A1, _A2) k v acc);;
-
-let rec mrestrict1_cfi (_A1, _A2)
-  xa = Abs_comp_fun_idem (mrestrict1 (_A1, _A2) xa);;
-
-let rec de_mfilter_keys_nat
-  pos x1 m = match pos, x1, m with
-    pos, RBT_set rbt, m ->
-      (if pos
-        then foldb (ccompare_list ccompare_event_data) (de_mrestrict1_nat m) rbt
-               ed_mempty_nat
-        else edl_mapping_delete_set m (RBT_set rbt))
-    | pos, DList_set uu, m ->
-        (if pos
-          then (if unbox ed_finite_v (DList_set uu)
-                 then set_fold_cfi
-                        ((ceq_list ceq_event_data),
-                          (ccompare_list ccompare_event_data))
-                        (mrestrict1_cfi
-                          ((ccompare_list ccompare_event_data),
-                            (equal_list equal_event_data))
-                          m)
-                        ed_mempty_nat (DList_set uu)
-                 else failwith "mfilter_keys: infinite"
-                        (fun _ -> de_mfilter_keys_nat pos (DList_set uu) m))
-          else edl_mapping_delete_set m (DList_set uu))
-    | pos, Set_Monad uu, m ->
-        (if pos
-          then (if unbox ed_finite_v (Set_Monad uu)
-                 then set_fold_cfi
-                        ((ceq_list ceq_event_data),
-                          (ccompare_list ccompare_event_data))
-                        (mrestrict1_cfi
-                          ((ccompare_list ccompare_event_data),
-                            (equal_list equal_event_data))
-                          m)
-                        ed_mempty_nat (Set_Monad uu)
-                 else failwith "mfilter_keys: infinite"
-                        (fun _ -> de_mfilter_keys_nat pos (Set_Monad uu) m))
-          else edl_mapping_delete_set m (Set_Monad uu))
-    | pos, Collect_set uu, m ->
-        (if pos
-          then (if unbox ed_finite_v (Collect_set uu)
-                 then set_fold_cfi
-                        ((ceq_list ceq_event_data),
-                          (ccompare_list ccompare_event_data))
-                        (mrestrict1_cfi
-                          ((ccompare_list ccompare_event_data),
-                            (equal_list equal_event_data))
-                          m)
-                        ed_mempty_nat (Collect_set uu)
-                 else failwith "mfilter_keys: infinite"
-                        (fun _ -> de_mfilter_keys_nat pos (Collect_set uu) m))
-          else edl_mapping_delete_set m (Collect_set uu))
-    | pos, Complement uu, m ->
-        (if pos
-          then (if unbox ed_finite_v (Complement uu)
-                 then set_fold_cfi
-                        ((ceq_list ceq_event_data),
-                          (ccompare_list ccompare_event_data))
-                        (mrestrict1_cfi
-                          ((ccompare_list ccompare_event_data),
-                            (equal_list equal_event_data))
-                          m)
-                        ed_mempty_nat (Complement uu)
-                 else failwith "mfilter_keys: infinite"
-                        (fun _ -> de_mfilter_keys_nat pos (Complement uu) m))
-          else edl_mapping_delete_set m (Complement uu));;
-
-let rec de_mapping_delete_set_table
-  m (RBT_set rbt) =
-    foldb (ccompare_list ccompare_event_data) ed_delete_table rbt m;;
-
-let rec de_mrestrict1_table
-  m k acc =
-    (match ed_lookup_table m k with None -> acc
-      | Some v -> ed_update_table k v acc);;
-
-let rec edl_mrestrict1_cfi xa = Abs_comp_fun_idem (de_mrestrict1_table xa);;
-
-let rec de_mfilter_keys_table
-  pos x1 m = match pos, x1, m with
-    pos, RBT_set rbt, m ->
-      (if pos
-        then foldb (ccompare_list ccompare_event_data) (de_mrestrict1_table m)
-               rbt ed_mempty_table
-        else de_mapping_delete_set_table m (RBT_set rbt))
-    | pos, DList_set uu, m ->
-        (if pos
-          then (if unbox ed_finite_v (DList_set uu)
-                 then set_fold_cfi
-                        ((ceq_list ceq_event_data),
-                          (ccompare_list ccompare_event_data))
-                        (edl_mrestrict1_cfi m) ed_mempty_table (DList_set uu)
-                 else failwith "mfilter_keys: infinite"
-                        (fun _ -> de_mfilter_keys_table pos (DList_set uu) m))
-          else de_mapping_delete_set_table m (DList_set uu))
-    | pos, Set_Monad uu, m ->
-        (if pos
-          then (if unbox ed_finite_v (Set_Monad uu)
-                 then set_fold_cfi
-                        ((ceq_list ceq_event_data),
-                          (ccompare_list ccompare_event_data))
-                        (edl_mrestrict1_cfi m) ed_mempty_table (Set_Monad uu)
-                 else failwith "mfilter_keys: infinite"
-                        (fun _ -> de_mfilter_keys_table pos (Set_Monad uu) m))
-          else de_mapping_delete_set_table m (Set_Monad uu))
-    | pos, Collect_set uu, m ->
-        (if pos
-          then (if unbox ed_finite_v (Collect_set uu)
-                 then set_fold_cfi
-                        ((ceq_list ceq_event_data),
-                          (ccompare_list ccompare_event_data))
-                        (edl_mrestrict1_cfi m) ed_mempty_table (Collect_set uu)
-                 else failwith "mfilter_keys: infinite"
-                        (fun _ -> de_mfilter_keys_table pos (Collect_set uu) m))
-          else de_mapping_delete_set_table m (Collect_set uu))
-    | pos, Complement uu, m ->
-        (if pos
-          then (if unbox ed_finite_v (Complement uu)
-                 then set_fold_cfi
-                        ((ceq_list ceq_event_data),
-                          (ccompare_list ccompare_event_data))
-                        (edl_mrestrict1_cfi m) ed_mempty_table (Complement uu)
-                 else failwith "mfilter_keys: infinite"
-                        (fun _ -> de_mfilter_keys_table pos (Complement uu) m))
-          else de_mapping_delete_set_table m (Complement uu));;
-
-let rec de_del_buckets1_nat
-  (RBT_Mapping t) tm =
-    fold (fun p tma -> edl_mapping_delete_set tma (snd p))
-      (entriesa (ccompare_list ccompare_event_data) t) tm;;
+let rec tm_delete_idx
+  (Tm t) m = fold (fun p -> tm_delete_set (snd p)) (tm_entries t) m;;
 
 let rec de_wsub_idx
-  (RBT_Mapping t) a =
-    fold (fun p -> de_wsub (snd p))
-      (entriesa (ccompare_list ccompare_event_data) t) a;;
-
-let rec foldd _A xb xc = folda xb (impl_ofa _A xc);;
-
-let rec de_igjoin_idx_nat
-  pos y (RBT_Mapping t) acc =
-    (if pos
-      then (let d =
-              foldd (ccompare_list ccompare_event_data)
-                (fun k v acca ->
-                  (if ed_member k y then acca else (k, v) :: acca))
-                t []
-              in
-             (foldr (fun p -> ed_delete_table (fst p)) d (RBT_Mapping t),
-               (let (a, tm) = acc in
-                 (foldr (fun p -> de_wsub (snd p)) d a,
-                   foldr (fun p tma -> edl_mapping_delete_set tma (snd p)) d
-                     tm))))
-      else (de_mfilter_keys_table pos y (RBT_Mapping t),
-             (let d = de_mfilter_keys_table (not pos) y (RBT_Mapping t) in
-              let (a, tm) = acc in
-               (de_wsub_idx d a, de_del_buckets1_nat d tm))));;
-
-let rec de_gjoin_idx1_nat
-  pos y (RBT_Mapping t) tm =
-    (if pos
-      then (let d =
-              foldd (ccompare_list ccompare_event_data)
-                (fun k v acc -> (if ed_member k y then acc else (k, v) :: acc))
-                t []
-              in
-             (foldr (fun p -> ed_delete_table (fst p)) d (RBT_Mapping t),
-               foldr (fun p tma -> edl_mapping_delete_set tma (snd p)) d tm))
-      else (de_mfilter_keys_table pos y (RBT_Mapping t),
-             de_del_buckets1_nat
-               (de_mfilter_keys_table (not pos) y (RBT_Mapping t)) tm));;
+  (Tm t) a = fold (fun p -> de_wsub (snd p)) (tm_entries t) a;;
 
 let rec de_wclear
   (WTab (a, n, d, t)) =
     WTab (de_itab ed_bot, n, plus_nata d (edl_card (de_iset a)), t);;
 
 let rec de_wset a = de_iset (wit a);;
+
+let rec tm_restrict1
+  m k a = (match tm_get m k with None -> a | Some v -> tm_update k v a);;
+
+let rec tm_without
+  (Tm t) m = fold (fun e -> tm_delete (fst e)) (tm_entries t) m;;
+
+let rec tfilter
+  p x1 = match p, x1 with p, TNil -> TNil
+    | p, TLeaf (g, x, v, r) ->
+        tleaf g (filtera (fun pa -> p (fst pa)) ((x, v) :: r))
+    | p, TNode (a, b, c, d) ->
+        tnode (tfilter p a) (tfilter p b) (tfilter p c) (tfilter p d);;
+
+let rec wfilter xb xc = Abs_wtrie (tfilter xb (wtrie_of xc));;
+
+let rec tm_filter p (Tm t) = Tm (wfilter p t);;
+
+let rec tm_split
+  pos y m =
+    (if pos
+      then (tm_filter (fun k -> not (ed_member k y)) m,
+             tm_filter (fun k -> ed_member k y) m)
+      else (if unbox ed_finite_v y
+             then (let d = fold (tm_restrict1 m) (edl_csl y) tm_empty in
+                    (d, tm_without d m))
+             else failwith "tm_split: infinite" (fun _ -> tm_split pos y m)));;
 
 let rec de_iejoin_msaux
   args y
@@ -68807,48 +68173,29 @@ let rec de_iejoin_msaux
                                   (data_in,
                                     ((if take_all then table_in
                                        else de_wclear table_in),
-                                      ((if take_all then idx_in
- else ed_mempty_table),
-((if take_all then tuple_in else ed_mempty_nat),
-  ((if take_all then idx_since else ed_mempty_table),
-    (if take_all then tuple_since else ed_mempty_nat)))))))))))
+                                      ((if take_all then idx_in else tm_empty),
+((if take_all then tuple_in else tm_empty),
+  ((if take_all then idx_since else tm_empty),
+    (if take_all then tuple_since else tm_empty)))))))))))
           else (if list_all (fun i -> i) msk
                  then (let in_del =
                          (if pos then ed_minus (de_wset table_in) y
                            else ed_inter (de_wset table_in) y)
                          in
-                       let tuple_ina = edl_mapping_delete_set tuple_in in_del in
-                       let tuple_sincea = de_mfilter_keys_nat pos y tuple_since
-                         in
                         (t, (gc, (msk, (data_prev,
  (data_in,
    (de_wsub in_del table_in,
-     (ed_mempty_table, (tuple_ina, (ed_mempty_table, tuple_sincea))))))))))
-                 else (let (idx_ina, (table_ina, tuple_ina)) =
-                         de_igjoin_idx_nat pos y idx_in (table_in, tuple_in) in
-                       let (idx_sincea, tuple_sincea) =
-                         de_gjoin_idx1_nat pos y idx_since tuple_since in
+     (tm_empty,
+       (tm_delete_set in_del tuple_in,
+         (tm_empty, snd (tm_split pos y tuple_since)))))))))))
+                 else (let (d, idx_ina) = tm_split pos y idx_in in
+                       let (e, idx_sincea) = tm_split pos y idx_since in
                         (t, (gc, (msk, (data_prev,
  (data_in,
-   (table_ina, (idx_ina, (tuple_ina, (idx_sincea, tuple_sincea)))))))))))));;
-
-let rec edl_rbt_filter_nat
-  xb xc =
-    Mapping_RBTa
-      (rbtreeify (filtera xb (entries (unbox ed_impl_of_nat_v xc))));;
-
-let rec edl_mfilter_nat
-  p x1 = match p, x1 with
-    p, RBT_Mapping t -> RBT_Mapping (edl_rbt_filter_nat (fun (a, b) -> p a b) t)
-    | p, Assoc_List_Mapping al ->
-        Assoc_List_Mapping (filterb (fun (a, b) -> p a b) al)
-    | p, Mapping m ->
-        Mapping
-          (fun k ->
-            (match m k with None -> None
-              | Some v -> (if p k v then Some v else None)));;
-
-let rec de_eidx msk t = edl_cluster (comp (fun a -> Some a) (eproj msk)) t;;
+   (de_wsub_idx d table_in,
+     (idx_ina,
+       (tm_delete_idx d tuple_in,
+         (idx_sincea, tm_delete_idx e tuple_since)))))))))))));;
 
 let rec de_iegc_msaux
   args (nt, (gc, (msk, (data_prev,
@@ -68893,16 +68240,16 @@ let rec de_iegc_msaux
                    (append (linearize data_prev) (linearize data_in))))
          in
        let tuple_sincea =
-         edl_mfilter_nat (fun asa _ -> ed_member asa all_tuples) tuple_since in
+         tm_filter (fun asa -> ed_member asa all_tuples) tuple_since in
         (nt, (nt, (msk, (data_prev,
                           (data_in,
                             (table_in,
                               (idx_in,
                                 (tuple_in,
-                                  (de_eidx_upd args
-                                     (fun _ ->
-                                       de_eidx msk
- (unbox ed_keys_nat_v tuple_sincea)),
+                                  ((if eidx_live args
+                                     then de_icluster
+    (comp (fun a -> Some a) (eproj msk)) (tm_keys tuple_sincea)
+                                     else tm_empty),
                                     tuple_sincea))))))))));;
 
 let rec de_iegc_join_msaux
@@ -68939,156 +68286,6 @@ let rec de_isw_join
             else unbox ed_is_empty_v x)
         then aux else (t, (empty_queue, (empty_queue, (TNil, de_wclear s))))));;
 
-let rec de_del_buckets_nat
-  (RBT_Mapping t) =
-    fold (fun p (ta, tm) ->
-           (ed_minus ta (snd p), edl_mapping_delete_set tm (snd p)))
-      (entriesa (ccompare_list ccompare_event_data) t);;
-
-let rec de_gjoin_idx_nat
-  pos y (RBT_Mapping t) acc =
-    (if pos
-      then (let d =
-              foldd (ccompare_list ccompare_event_data)
-                (fun k v acca ->
-                  (if ed_member k y then acca else (k, v) :: acca))
-                t []
-              in
-             (foldr (fun p -> ed_delete_table (fst p)) d (RBT_Mapping t),
-               foldr (fun p (ta, tm) ->
-                       (ed_minus ta (snd p), edl_mapping_delete_set tm (snd p)))
-                 d acc))
-      else (de_mfilter_keys_table pos y (RBT_Mapping t),
-             de_del_buckets_nat
-               (de_mfilter_keys_table (not pos) y (RBT_Mapping t)) acc));;
-
-let rec de_ejoin_msaux
-  args y
-    (t, (gc, (msk, (data_prev,
-                     (data_in,
-                       (table_in,
-                         (idx_in, (tuple_in, (idx_since, tuple_since)))))))))
-    = (let pos = args_pos args in
-        (if list_all not msk
-          then (let take_all = equal_boola (ed_member [] y) pos in
-                 (t, (gc, (msk, (data_prev,
-                                  (data_in,
-                                    ((if take_all then table_in else ed_bot),
-                                      ((if take_all then idx_in
- else ed_mempty_table),
-((if take_all then tuple_in else ed_mempty_nat),
-  ((if take_all then idx_since else ed_mempty_table),
-    (if take_all then tuple_since else ed_mempty_nat)))))))))))
-          else (if list_all (fun i -> i) msk
-                 then (let in_del =
-                         (if pos then ed_minus table_in y
-                           else ed_inter table_in y)
-                         in
-                       let tuple_ina = edl_mapping_delete_set tuple_in in_del in
-                       let tuple_sincea = de_mfilter_keys_nat pos y tuple_since
-                         in
-                        (t, (gc, (msk, (data_prev,
- (data_in,
-   (ed_minus table_in in_del,
-     (ed_mempty_table, (tuple_ina, (ed_mempty_table, tuple_sincea))))))))))
-                 else (let (idx_ina, (table_ina, tuple_ina)) =
-                         de_gjoin_idx_nat pos y idx_in (table_in, tuple_in) in
-                       let (idx_sincea, tuple_sincea) =
-                         de_gjoin_idx1_nat pos y idx_since tuple_since in
-                        (t, (gc, (msk, (data_prev,
- (data_in,
-   (table_ina, (idx_ina, (tuple_ina, (idx_sincea, tuple_sincea)))))))))))));;
-
-let rec de_egc_msaux
-  args (nt, (gc, (msk, (data_prev,
-                         (data_in,
-                           (table_in,
-                             (idx_in,
-                               (tuple_in, (idx_since, tuple_since)))))))))
-    = (let all_tuples =
-         sup_setb
-           (finite_UNIV_list, cenum_list, (ceq_list ceq_event_data),
-             (cproper_interval_list ccompare_event_data), set_impl_list)
-           (image
-             ((ceq_prod ceq_nat
-                (ceq_set
-                  (cenum_list, (ceq_list ceq_event_data),
-                    (cproper_interval_list
-                      ccompare_event_data).ccompare_cproper_interval))),
-               (ccompare_prod ccompare_nat
-                 (ccompare_set
-                   (finite_UNIV_list, (ceq_list ceq_event_data),
-                     (cproper_interval_list ccompare_event_data),
-                     set_impl_list))))
-             ((ceq_set
-                (cenum_list, (ceq_list ceq_event_data),
-                  (cproper_interval_list
-                    ccompare_event_data).ccompare_cproper_interval)),
-               (ccompare_set
-                 (finite_UNIV_list, (ceq_list ceq_event_data),
-                   (cproper_interval_list ccompare_event_data), set_impl_list)),
-               set_impl_set)
-             snd (set ((ceq_prod ceq_nat
-                         (ceq_set
-                           (cenum_list, (ceq_list ceq_event_data),
-                             (cproper_interval_list
-                               ccompare_event_data).ccompare_cproper_interval))),
-                        (ccompare_prod ccompare_nat
-                          (ccompare_set
-                            (finite_UNIV_list, (ceq_list ceq_event_data),
-                              (cproper_interval_list ccompare_event_data),
-                              set_impl_list))),
-                        (set_impl_prod set_impl_nat set_impl_set))
-                   (append (linearize data_prev) (linearize data_in))))
-         in
-       let tuple_sincea =
-         edl_mfilter_nat (fun asa _ -> ed_member asa all_tuples) tuple_since in
-        (nt, (nt, (msk, (data_prev,
-                          (data_in,
-                            (table_in,
-                              (idx_in,
-                                (tuple_in,
-                                  (de_eidx_upd args
-                                     (fun _ ->
-                                       de_eidx msk
- (unbox ed_keys_nat_v tuple_sincea)),
-                                    tuple_sincea))))))))));;
-
-let rec de_egc_join_msaux
-  args y
-    (t, (gc, (msk, (data_prev,
-                     (data_in,
-                       (table_in,
-                         (idx_in, (tuple_in, (idx_since, tuple_since)))))))))
-    = (if not (memR (args_ivl args) (minus_nata t gc))
-        then de_ejoin_msaux args y
-               (de_egc_msaux args
-                 (t, (gc, (msk, (data_prev,
-                                  (data_in,
-                                    (table_in,
-                                      (idx_in,
-(tuple_in, (idx_since, tuple_since))))))))))
-        else de_ejoin_msaux args y
-               (t, (gc, (msk, (data_prev,
-                                (data_in,
-                                  (table_in,
-                                    (idx_in,
-                                      (tuple_in,
-(idx_since, tuple_since))))))))));;
-
-let rec de_egc_join_lz
-  args y daux =
-    (if memL (args_ivl args) zero_nata then de_ejoin_msaux args y daux
-      else de_egc_join_msaux args y daux);;
-
-let rec sw_join
-  args x aux =
-    (let (t, (_, (_, _))) = aux in
-      (if (if args_pos args then not (unbox ed_is_empty_v x)
-            else unbox ed_is_empty_v x)
-        then aux
-        else (t, (empty_queue, (empty_queue, (ed_mempty_nat, ed_bot))))));;
-
 let rec usc_join
   args p q x aux =
     (let ((t, (_, _)), _) = aux in
@@ -69099,17 +68296,11 @@ let rec usc_join
                uc_mk q p ed_mempty_nat
                  (ag_init ccompare_event_data p (args_n args)))));;
 
-let rec udsx_join
-  args x xa2 = match args, x, xa2 with
-    args, x, UDSX_gen d -> UDSX_gen (de_egc_join_lz args x d)
-    | args, x, UDSX_win w -> UDSX_win (sw_join args x w)
-    | args, x, UDSX_wagg (p, q, a) -> UDSX_wagg (p, q, usc_join args p q x a);;
-
 let rec iudsx_join
   args x xa2 = match args, x, xa2 with
-    args, x, IUDSX_u d -> IUDSX_u (udsx_join args x d)
+    args, x, IUDSX_gen g -> IUDSX_gen (de_iegc_join_lz args x g)
     | args, x, IUDSX_win w -> IUDSX_win (de_isw_join args x w)
-    | args, x, IUDSX_gen g -> IUDSX_gen (de_iegc_join_lz args x g);;
+    | args, x, IUDSX_agg (p, q, a) -> IUDSX_agg (p, q, usc_join args p q x a);;
 
 let rec iuedsx_eval_since
   rq args rs (xs, (ys, (ts, skew))) aux =
@@ -69783,6 +68974,29 @@ let rec mebuf2T_take
                 (z, ((mbuf_t_Cons x xsa, ysa), mbuf_t_Cons t tsa))
               | (Some y, ysa) -> mebuf2T_take f (f x y t z) (xsa, ysa) tsa)));;
 
+let rec prune_period_from
+  n p k =
+    (if equal_nata k zero_nata then p
+      else (if less_eq_nat n p then p
+             else prune_period_from n (times_nata (Nat (Z.of_int 2)) p)
+                    (minus_nata k one_nata)));;
+
+let rec prune_period n = prune_period_from n (Nat (Z.of_int 64)) n;;
+
+let rec prune_a1_dq _A
+  args (tp, (tss, (tables,
+                    (len, (result, (a1_map, (a2_dq, (tstp_dq, donea))))))))
+    = (tp, (tss, (tables,
+                   (len, (result,
+                           ((if not (args_pos args) &&
+                                  equal_nata (modulo_nat tp (prune_period len))
+                                    zero_nata
+                              then filterc (ccompare_list _A)
+                                     (fun _ -> less_eq_nat (minus_nata tp len))
+                                     a1_map
+                              else a1_map),
+                             (a2_dq, (tstp_dq, donea))))))));;
+
 let rec de_iuw_extend
   args ts0 win rest bend cc =
     (if not bend then (win, (rest, (bend, cc)))
@@ -69840,29 +69054,6 @@ let rec de_iuw_add_new
       (append_queue nt nts,
         (win, (append_queue (nt, (rel2, b)) rest,
                 (plus_nata len one_nata, (bend, (cc, dn)))))));;
-
-let rec prune_period_from
-  n p k =
-    (if equal_nata k zero_nata then p
-      else (if less_eq_nat n p then p
-             else prune_period_from n (times_nata (Nat (Z.of_int 2)) p)
-                    (minus_nata k one_nata)));;
-
-let rec prune_period n = prune_period_from n (Nat (Z.of_int 64)) n;;
-
-let rec prune_a1_dq _A
-  args (tp, (tss, (tables,
-                    (len, (result, (a1_map, (a2_dq, (tstp_dq, donea))))))))
-    = (tp, (tss, (tables,
-                   (len, (result,
-                           ((if not (args_pos args) &&
-                                  equal_nata (modulo_nat tp (prune_period len))
-                                    zero_nata
-                              then filterc (ccompare_list _A)
-                                     (fun _ -> less_eq_nat (minus_nata tp len))
-                                     a1_map
-                              else a1_map),
-                             (a2_dq, (tstp_dq, donea))))))));;
 
 let ed_impl_of_tstp_v :
   (((event_data list), (nat, nat) sum) mapping_rbt ->
@@ -69976,6 +69167,192 @@ let rec de_guntil_a2_step
               else (ed_max_nat (minus_nata tp len) (plus_nata tpa one_nata),
                      asa))
             a2a));;
+
+let rec mapping_delete_set_cfi (_A1, _A2)
+  = Abs_comp_fun_idem (delete (_A1, _A2));;
+
+let rec edl_mapping_delete_set
+  m x1 = match m, x1 with
+    m, RBT_set rbt ->
+      foldb (ccompare_list ccompare_event_data) ed_delete_nat rbt m
+    | m, DList_set dxs ->
+        (if unbox ed_finite_v (DList_set dxs)
+          then set_fold_cfi
+                 ((ceq_list ceq_event_data),
+                   (ccompare_list ccompare_event_data))
+                 (mapping_delete_set_cfi
+                   ((ccompare_list ccompare_event_data),
+                     (equal_list equal_event_data)))
+                 m (DList_set dxs)
+          else failwith "mapping_delete_set: infinite"
+                 (fun _ -> edl_mapping_delete_set m (DList_set dxs)))
+    | m, Set_Monad xs ->
+        (if unbox ed_finite_v (Set_Monad xs)
+          then set_fold_cfi
+                 ((ceq_list ceq_event_data),
+                   (ccompare_list ccompare_event_data))
+                 (mapping_delete_set_cfi
+                   ((ccompare_list ccompare_event_data),
+                     (equal_list equal_event_data)))
+                 m (Set_Monad xs)
+          else failwith "mapping_delete_set: infinite"
+                 (fun _ -> edl_mapping_delete_set m (Set_Monad xs)))
+    | m, Collect_set p ->
+        (if unbox ed_finite_v (Collect_set p)
+          then set_fold_cfi
+                 ((ceq_list ceq_event_data),
+                   (ccompare_list ccompare_event_data))
+                 (mapping_delete_set_cfi
+                   ((ccompare_list ccompare_event_data),
+                     (equal_list equal_event_data)))
+                 m (Collect_set p)
+          else failwith "mapping_delete_set: infinite"
+                 (fun _ -> edl_mapping_delete_set m (Collect_set p)))
+    | m, Complement q ->
+        (if unbox ed_finite_v (Complement q)
+          then set_fold_cfi
+                 ((ceq_list ceq_event_data),
+                   (ccompare_list ccompare_event_data))
+                 (mapping_delete_set_cfi
+                   ((ccompare_list ccompare_event_data),
+                     (equal_list equal_event_data)))
+                 m (Complement q)
+          else failwith "mapping_delete_set: infinite"
+                 (fun _ -> edl_mapping_delete_set m (Complement q)));;
+
+let rec de_mrestrict1_nat
+  m k acc =
+    (match ed_lookup_nat m k with None -> acc
+      | Some v -> ed_update_nat k v acc);;
+
+let rec mrestrict1 (_A1, _A2)
+  m k acc =
+    (match lookupa (_A1, _A2) m k with None -> acc
+      | Some v -> updateb (_A1, _A2) k v acc);;
+
+let rec mrestrict1_cfi (_A1, _A2)
+  xa = Abs_comp_fun_idem (mrestrict1 (_A1, _A2) xa);;
+
+let rec de_mfilter_keys_nat
+  pos x1 m = match pos, x1, m with
+    pos, RBT_set rbt, m ->
+      (if pos
+        then foldb (ccompare_list ccompare_event_data) (de_mrestrict1_nat m) rbt
+               ed_mempty_nat
+        else edl_mapping_delete_set m (RBT_set rbt))
+    | pos, DList_set uu, m ->
+        (if pos
+          then (if unbox ed_finite_v (DList_set uu)
+                 then set_fold_cfi
+                        ((ceq_list ceq_event_data),
+                          (ccompare_list ccompare_event_data))
+                        (mrestrict1_cfi
+                          ((ccompare_list ccompare_event_data),
+                            (equal_list equal_event_data))
+                          m)
+                        ed_mempty_nat (DList_set uu)
+                 else failwith "mfilter_keys: infinite"
+                        (fun _ -> de_mfilter_keys_nat pos (DList_set uu) m))
+          else edl_mapping_delete_set m (DList_set uu))
+    | pos, Set_Monad uu, m ->
+        (if pos
+          then (if unbox ed_finite_v (Set_Monad uu)
+                 then set_fold_cfi
+                        ((ceq_list ceq_event_data),
+                          (ccompare_list ccompare_event_data))
+                        (mrestrict1_cfi
+                          ((ccompare_list ccompare_event_data),
+                            (equal_list equal_event_data))
+                          m)
+                        ed_mempty_nat (Set_Monad uu)
+                 else failwith "mfilter_keys: infinite"
+                        (fun _ -> de_mfilter_keys_nat pos (Set_Monad uu) m))
+          else edl_mapping_delete_set m (Set_Monad uu))
+    | pos, Collect_set uu, m ->
+        (if pos
+          then (if unbox ed_finite_v (Collect_set uu)
+                 then set_fold_cfi
+                        ((ceq_list ceq_event_data),
+                          (ccompare_list ccompare_event_data))
+                        (mrestrict1_cfi
+                          ((ccompare_list ccompare_event_data),
+                            (equal_list equal_event_data))
+                          m)
+                        ed_mempty_nat (Collect_set uu)
+                 else failwith "mfilter_keys: infinite"
+                        (fun _ -> de_mfilter_keys_nat pos (Collect_set uu) m))
+          else edl_mapping_delete_set m (Collect_set uu))
+    | pos, Complement uu, m ->
+        (if pos
+          then (if unbox ed_finite_v (Complement uu)
+                 then set_fold_cfi
+                        ((ceq_list ceq_event_data),
+                          (ccompare_list ccompare_event_data))
+                        (mrestrict1_cfi
+                          ((ccompare_list ccompare_event_data),
+                            (equal_list equal_event_data))
+                          m)
+                        ed_mempty_nat (Complement uu)
+                 else failwith "mfilter_keys: infinite"
+                        (fun _ -> de_mfilter_keys_nat pos (Complement uu) m))
+          else edl_mapping_delete_set m (Complement uu));;
+
+let rec upd_cfi (_A1, _A2)
+  xa = Abs_comp_fun_idem (fun a -> updateb (_A1, _A2) a (xa a));;
+
+let rec de_upd_set_nat
+  m f x2 = match m, f, x2 with
+    m, f, RBT_set rbt ->
+      foldb (ccompare_list ccompare_event_data) (fun a -> ed_update_nat a (f a))
+        rbt m
+    | m, f, DList_set uu ->
+        (if unbox ed_finite_v (DList_set uu)
+          then set_fold_cfi
+                 ((ceq_list ceq_event_data),
+                   (ccompare_list ccompare_event_data))
+                 (upd_cfi
+                   ((ccompare_list ccompare_event_data),
+                     (equal_list equal_event_data))
+                   f)
+                 m (DList_set uu)
+          else failwith "upd_set: infinite"
+                 (fun _ -> de_upd_set_nat m f (DList_set uu)))
+    | m, f, Set_Monad uu ->
+        (if unbox ed_finite_v (Set_Monad uu)
+          then set_fold_cfi
+                 ((ceq_list ceq_event_data),
+                   (ccompare_list ccompare_event_data))
+                 (upd_cfi
+                   ((ccompare_list ccompare_event_data),
+                     (equal_list equal_event_data))
+                   f)
+                 m (Set_Monad uu)
+          else failwith "upd_set: infinite"
+                 (fun _ -> de_upd_set_nat m f (Set_Monad uu)))
+    | m, f, Collect_set uu ->
+        (if unbox ed_finite_v (Collect_set uu)
+          then set_fold_cfi
+                 ((ceq_list ceq_event_data),
+                   (ccompare_list ccompare_event_data))
+                 (upd_cfi
+                   ((ccompare_list ccompare_event_data),
+                     (equal_list equal_event_data))
+                   f)
+                 m (Collect_set uu)
+          else failwith "upd_set: infinite"
+                 (fun _ -> de_upd_set_nat m f (Collect_set uu)))
+    | m, f, Complement uu ->
+        (if unbox ed_finite_v (Complement uu)
+          then set_fold_cfi
+                 ((ceq_list ceq_event_data),
+                   (ccompare_list ccompare_event_data))
+                 (upd_cfi
+                   ((ccompare_list ccompare_event_data),
+                     (equal_list equal_event_data))
+                   f)
+                 m (Complement uu)
+          else failwith "upd_set: infinite"
+                 (fun _ -> de_upd_set_nat m f (Complement uu)));;
 
 let rec de_mrefresh_nat
   v x1 m = match v, x1, m with
@@ -70167,59 +69544,6 @@ let rec de_gadd_new_dq
             (plus_nata len one_nata,
               (result, (a1_mapa, (a2_dqb, (tstp_dqa, dn)))))))));;
 
-let rec uw_extend
-  args ts0 win rest bend cc =
-    (if not bend then (win, (rest, (bend, cc)))
-      else (match safe_hd rest with (None, resta) -> (win, (resta, (bend, cc)))
-             | (Some e, resta) ->
-               (if memR (args_ivl args) (minus_nata (fst e) ts0)
-                 then uw_extend args ts0 (append_queue e win) (tl_queue resta)
-                        (snd (snd e)) (cnt_add (fst (snd e)) cc)
-                 else (win, (resta, (bend, cc))))));;
-
-let rec uw_step
-  args ts0 aux =
-    (let (nts, (win, (rest, (len, (bend, (cc, dn)))))) = aux in
-     let (wina, (resta, (benda, cca))) = uw_extend args ts0 win rest bend cc in
-      (match safe_hd wina
-        with (None, winb) ->
-          (tl_queue nts,
-            (winb,
-              (resta, (minus_nata len one_nata, (benda, (cca, ed_bot :: dn))))))
-        | (Some e, winb) ->
-          (let winc = tl_queue winb in
-           let ccaa = cnt_del (fst (snd e)) cca in
-           let bendb = (if is_emptya winc then true else benda) in
-            (tl_queue nts,
-              (winc,
-                (resta,
-                  (minus_nata len one_nata,
-                    (bendb, (ccaa, snd cca :: dn)))))))));;
-
-let rec uw_shift
-  args nt aux =
-    (let (nts, (win, (rest, (len, (bend, (cc, dn)))))) = aux in
-      (match safe_hd nts
-        with (None, ntsa) -> (ntsa, (win, (rest, (len, (bend, (cc, dn))))))
-        | (Some ts0, ntsa) ->
-          (if memR (args_ivl args) (minus_nata nt ts0) ||
-                equal_nata len zero_nata
-            then (ntsa, (win, (rest, (len, (bend, (cc, dn))))))
-            else uw_shift args nt
-                   (uw_step args ts0
-                     (ntsa, (win, (rest, (len, (bend, (cc, dn))))))))));;
-
-let rec uw_add_new
-  args rel1 rel2 nt aux =
-    (let (nts, (win, (rest, (len, (bend, (cc, dn)))))) = uw_shift args nt aux in
-     let b =
-       (if args_pos args then not (unbox ed_is_empty_v rel1)
-         else unbox ed_is_empty_v rel1)
-       in
-      (append_queue nt nts,
-        (win, (append_queue (nt, (rel2, b)) rest,
-                (plus_nata len one_nata, (bend, (cc, dn)))))));;
-
 let rec uua_extend
   args p w ts0 win rest bend cc ax =
     (if not bend then (win, (rest, (bend, (cc, ax))))
@@ -70290,23 +69614,16 @@ let rec uua_add_new
                  (plus_nata len one_nata, (bend, (cc, dn)))))),
         ax));;
 
-let rec udux_add_new
-  args msk rel1 rel2 nt x5 = match args, msk, rel1, rel2, nt, x5 with
-    args, msk, rel1, rel2, nt, UDUX_gen d ->
-      UDUX_gen
-        (prune_a1_dq ccompare_event_data args
-          (de_gadd_new_dq args msk rel1 rel2 nt d))
-    | args, msk, rel1, rel2, nt, UDUX_win w ->
-        UDUX_win (uw_add_new args rel1 rel2 nt w)
-    | args, msk, rel1, rel2, nt, UDUX_wagg (p, a) ->
-        UDUX_wagg (p, uua_add_new args p (args_n args) rel1 rel2 nt a);;
-
 let rec iudux_add_new
   args msk rel1 rel2 nt x5 = match args, msk, rel1, rel2, nt, x5 with
-    args, msk, rel1, rel2, nt, IUDUX_u d ->
-      IUDUX_u (udux_add_new args msk rel1 rel2 nt d)
+    args, msk, rel1, rel2, nt, IUDUX_gen d ->
+      IUDUX_gen
+        (prune_a1_dq ccompare_event_data args
+          (de_gadd_new_dq args msk rel1 rel2 nt d))
     | args, msk, rel1, rel2, nt, IUDUX_win w ->
-        IUDUX_win (de_iuw_add_new args rel1 rel2 nt w);;
+        IUDUX_win (de_iuw_add_new args rel1 rel2 nt w)
+    | args, msk, rel1, rel2, nt, IUDUX_agg (p, a) ->
+        IUDUX_agg (p, uua_add_new args p (args_n args) rel1 rel2 nt a);;
 
 let rec sw_null
   s = (match s
@@ -70348,7 +69665,8 @@ let rec de_iuw_tune
 
 let rec iudux_tune
   rq x1 = match rq, x1 with rq, IUDUX_win w -> IUDUX_win (de_iuw_tune rq w)
-    | rq, IUDUX_u d -> IUDUX_u d;;
+    | rq, IUDUX_gen v -> IUDUX_gen v
+    | rq, IUDUX_agg (v, va) -> IUDUX_agg (v, va);;
 
 let rec de_iuw_eval
   args nt aux =
@@ -70365,10 +69683,7 @@ let rec de_geval_dq
         (tp, (tss, (tables,
                      (len, (result, (a1_map, (a2_dq, (tstp_dq, []))))))))));;
 
-let rec uw_eval
-  args nt aux =
-    (let (nts, (win, (rest, (len, (bend, (cc, dn)))))) = uw_shift args nt aux in
-      (rev dn, (nts, (win, (rest, (len, (bend, (cc, []))))))));;
+let rec itab xa = Abs_itable (ITab (xa, []));;
 
 let rec uua_eval
   args p w nt a =
@@ -70376,22 +69691,15 @@ let rec uua_eval
        uua_shift args p w nt a in
       (rev dn, ((nts, (win, (rest, (len, (bend, (cc, [])))))), ax)));;
 
-let rec udux_eval
-  args nt x2 = match args, nt, x2 with
-    args, nt, UDUX_gen d ->
-      (let (zs, da) = de_geval_dq args nt d in (zs, UDUX_gen da))
-    | args, nt, UDUX_win w ->
-        (let (zs, wa) = uw_eval args nt w in (zs, UDUX_win wa))
-    | args, nt, UDUX_wagg (p, a) ->
-        (let (zs, aa) = uua_eval args p (args_n args) nt a in
-          (zs, UDUX_wagg (p, aa)));;
-
 let rec iudux_eval
   args nt x2 = match args, nt, x2 with
-    args, nt, IUDUX_u d ->
-      (let (zs, da) = udux_eval args nt d in (mapa itab zs, IUDUX_u da))
+    args, nt, IUDUX_gen d ->
+      (let (zs, da) = de_geval_dq args nt d in (mapa itab zs, IUDUX_gen da))
     | args, nt, IUDUX_win w ->
-        (let (zs, wa) = de_iuw_eval args nt w in (zs, IUDUX_win wa));;
+        (let (zs, wa) = de_iuw_eval args nt w in (zs, IUDUX_win wa))
+    | args, nt, IUDUX_agg (p, a) ->
+        (let (zs, aa) = uua_eval args p (args_n args) nt a in
+          (mapa itab zs, IUDUX_agg (p, aa)));;
 
 let rec kvalid = function KIdx m -> true
                  | KSums (n, m) -> equal_nata n zero_nata;;

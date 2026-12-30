@@ -350,38 +350,6 @@ lemma mmonitorable_sq_opt: "mmonitorable \<phi> \<Longrightarrow> mmonitorable (
 
 text \<open>The rewrite fires on the closure by squaring in both forms, and its result is linear.\<close>
 
-lemma sq_body_tc_square: "tc \<noteq> sq_name \<Longrightarrow> e \<noteq> tc \<Longrightarrow>
-  sq_body tc (Formula.Or (Formula.Pred e [Formula.Var 0, Formula.Var 1])
-    (Formula.Exists t (Formula.And (Formula.Pred tc [Formula.Var 1, Formula.Var 0])
-      (Formula.Pred tc [Formula.Var 0, Formula.Var 2])))) =
-  sq_lin tc (t, False) (Formula.Pred e [Formula.Var 0, Formula.Var 1])"
-  by (simp add: sq_body_def sq_step_def sq_pair_def is_pv_def sq_ok_def Formula.nfv_def)
-
-lemma sq_body_tc_square_mw: "tc \<noteq> sq_name \<Longrightarrow> e \<noteq> tc \<Longrightarrow>
-  sq_body tc (Formula.Or (Formula.Pred e [Formula.Var 0, Formula.Var 1])
-    (Formula.Exists t (Formula.Ands [Formula.Pred tc [Formula.Var 1, Formula.Var 0],
-      Formula.Pred tc [Formula.Var 0, Formula.Var 2]]))) =
-  sq_lin tc (t, True) (Formula.Pred e [Formula.Var 0, Formula.Var 1])"
-  by (simp add: sq_body_def sq_step_def sq_pair_def is_pv_def sq_ok_def Formula.nfv_def)
-
-lemma letrec_linear_sq_lin:
-  assumes "sq_ok p c"
-  shows "letrec_linear (p, 2) (sq_lin p tm c)"
-proof -
-  have nfv: "Formula.nfv c = 2" and pn: "p \<noteq> sq_name"
-    and c0: "ldeg [(p, 2)] [] c = 0"
-    using assms by (auto simp: sq_ok_def ldeg_eq_0_iff lconst_def)
-  let ?a = "Formula.Pred p [Formula.Var 1, Formula.Var 0] :: 'a Formula.formula"
-  let ?b = "Formula.Pred sq_name [Formula.Var 0, Formula.Var 2] :: 'a Formula.formula"
-  let ?bxy = "Formula.Pred sq_name [Formula.Var 0, Formula.Var 1] :: 'a Formula.formula"
-  have body: "ldeg [(p, 2)] [(sq_name, 2)] (Formula.Or ?bxy (Formula.Exists t (Formula.Ands [?a, ?b]))) \<le> 1"
-    "ldeg [(p, 2)] [(sq_name, 2)] (Formula.Or ?bxy (Formula.Exists t (Formula.And ?a ?b))) \<le> 1" for t
-    using pn by (simp_all add: lguard_def lconst_def lmul_def numeral_2_eq_2)
-  show ?thesis
-    unfolding letrec_linear_def sq_lin_def Let_def
-    using body by (subst ldeg.simps) (simp add: lguard_le_1_iff c0 nfv Let_def pn[symmetric] del: ldeg.simps)
-qed
-
 (*<*)
 end
 (*>*)

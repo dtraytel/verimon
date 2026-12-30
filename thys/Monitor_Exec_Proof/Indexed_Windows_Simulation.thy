@@ -1,10 +1,33 @@
 (*<*)
 theory Indexed_Windows_Simulation
-  imports "Monitor_Exec.Indexed_Windows" Window_Dispatch_Simulation "Monitor_Impl_Proof.Monitor_Instance_Valid"
+  imports Window_Dispatch_Simulation "Monitor_Impl_Proof.Monitor_Instance_Valid"
 begin
 (*>*)
 
 section \<open>Correctness of the indexed windows\<close>
+
+subsection \<open>Forgetting the indices\<close>
+
+definition icnt_abs :: "icntset \<Rightarrow> cntset" where
+  "icnt_abs cc = (tmap (fst cc), wset (snd cc))"
+
+definition isw_abs :: "iswaux \<Rightarrow> swaux" where
+  "isw_abs aux = (case aux of (t, pend, win, cc) \<Rightarrow> (t, pend, win, icnt_abs cc))"
+
+fun ims_abs :: "iemsaux \<Rightarrow> event_data emsaux" where
+  "ims_abs (t, gc, msk, dp, di, ti, ii, tui, is, tus) =
+     (t, gc, msk, dp, di, wset ti, tm_map ii, tm_map tui, tm_map is, tm_map tus)"
+
+definition iuw_abs :: "iuwaux \<Rightarrow> uwaux" where
+  "iuw_abs aux = (case aux of (nts, win, rest, len, bend, cc, dn) \<Rightarrow>
+     (nts, win, rest, len, bend, icnt_abs cc, map iset dn))"
+
+lemma iuw_abs_tuple[simp]:
+  "iuw_abs (nts, win, rest, len, bend, cc, dn) = (nts, win, rest, len, bend, icnt_abs cc, map iset dn)"
+  by (simp add: iuw_abs_def)
+
+lemma snd_icnt_abs[simp]: "snd (icnt_abs cc) = wset (snd cc)"
+  by (simp add: icnt_abs_def)
 
 subsection \<open>Count set\<close>
 
@@ -86,9 +109,6 @@ lemma iset_isw_result: "iset (isw_result aux) = sw_result args (isw_abs aux)"
 
 subsection \<open>Since of a general left operand\<close>
 
-lemma ims_abs_emb[simp]: "ims_abs (ims_emb a) = a"
-  by (cases a rule: emsaux_cases) simp
-
 lemma iemsaux_cases:
   fixes daux :: iemsaux
   obtains t gc msk data_prev data_in table_in idx_in tuple_in idx_since tuple_since
@@ -96,28 +116,71 @@ lemma iemsaux_cases:
     idx_since, tuple_since)"
   by (metis prod.collapse)
 
+lemma tm_map_simps:
+  "tm_map tm_empty = Mapping.empty"
+  "tm_map (ei_add msk X i) = eidx_union (tm_map i) (eidx msk X)"
+  "tm_map (ei_del msk X i) = eidx_minus (tm_map i) (eidx msk X)"
+  "tm_map (icluster (Some \<circ> eproj msk) X) = eidx msk X"
+  "tm_map (tm_update_set v X m) = upd_set (tm_map m) (\<lambda>_. v) X"
+  "tm_map (tm_delete_set X m) = mapping_delete_set (tm_map m) X"
+  "tm_map (tm_filter P m) = Mapping.filter (\<lambda>k _. P k) (tm_map m)"
+  by (simp_all add: tm_empty_def ei_add_def ei_del_def icluster_def eidx_def tm_update_set_def
+      tm_delete_set_def tm_filter_def tm_of_inverse)
+
+lemma tm_map_queries:
+  "tm_keys m = Mapping.keys (tm_map m)"
+  "{x \<in> X. tm_get m x = None} = minus_keys X (tm_map m)"
+  by (auto simp: tm_keys_def tm_get_def minus_keys_def Mapping.keys_dom_lookup)
+
+lemma fold_filter_set_tm: "fold filter_set xs (tm_map m, D) = map_prod tm_map id (fold tm_expire xs (m, D))"
+proof (induct xs arbitrary: m D)
+  case (Cons x xs)
+  obtain m' D' where e: "tm_expire x (m, D) = (m', D')" by fastforce
+  then have "filter_set x (tm_map m, D) = (tm_map m', D')"
+    by (cases "filter_set x (tm_map m, D)") (auto simp: tm_expire_def tm_of_inverse)
+  then show ?case by (simp add: e Cons)
+qed simp
+
+lemma fold_move_tm: "fold (upd_set_keys (\<lambda>X t. {as \<in> X. valid_tuple (tm_map s) (t, as)})) xs (tm_map m, D) =
+  map_prod tm_map id (fold (\<lambda>(t, X) (m, Z).
+    let A = {as \<in> X. case tm_get s as of None \<Rightarrow> False | Some u \<Rightarrow> u \<le> t} in
+    (tm_update_set t A m, Z \<union> A)) xs (m, D))"
+  by (induct xs arbitrary: m D)
+    (auto simp: upd_set_keys.simps valid_tuple_def tm_get_def Let_def tm_map_simps(5)[symmetric])
+
 lemma ims_abs_shift_end: "ims_abs (ieshift_end args nt a) = eshift_end args nt (ims_abs a)"
-  by (cases a rule: iemsaux_cases) (simp add: Let_def fold_filter_set_def split: prod.splits)
+  by (cases a rule: iemsaux_cases)
+    (simp add: Let_def fold_filter_set_tm tm_map_simps eidx_upd_def split: prod.splits)
 
 lemma ims_abs_add_new_ts': "ims_abs (ieadd_new_ts_msaux' args nt a) = eadd_new_ts_msaux' args nt (ims_abs a)"
-  by (cases a rule: iemsaux_cases) (simp add: Let_def split: prod.splits)
+proof (cases a rule: iemsaux_cases)
+  case (1 t gc msk dp di ti ii tui iu tus)
+  obtain q move where q: "takedropWhile_queue (\<lambda>(t, X). memL (args_ivl args) (nt - t)) dp = (q, move)" by fastforce
+  show ?thesis
+    unfolding 1 ims_abs.simps ieadd_new_ts_msaux'.simps eadd_new_ts_msaux'.simps Let_def q prod.case
+      fold_move_tm[unfolded Let_def]
+    by (simp add: tm_map_simps eidx_upd_def split: prod.split)
+qed
 
 lemma ims_abs_add_new_ts: "ims_abs (ieadd_new_ts_msaux args nt a) = eadd_new_ts_msaux args nt (ims_abs a)"
   by (simp add: ieadd_new_ts_msaux_def eadd_new_ts_msaux_def ims_abs_shift_end ims_abs_add_new_ts')
 
 lemma ims_abs_gc: "ims_abs (iegc_msaux args a) = egc_msaux args (ims_abs a)"
-  by (cases a rule: iemsaux_cases) (simp add: Let_def)
-
-lemma ims_abs_add_new_table_msaux:
-  "ims_abs (ieadd_new_table_msaux args X a) = eadd_new_table_msaux args X (ims_abs a)"
-  by (cases a rule: iemsaux_cases) (simp add: Let_def)
+  by (cases a rule: iemsaux_cases) (simp add: Let_def tm_map_simps tm_map_queries eidx_upd_def)
 
 lemma ims_abs_add_new_table_lz:
   "ims_abs (ieadd_new_table_lz args X a) = eadd_new_table_lz args X (ims_abs a)"
-  by (cases a rule: iemsaux_cases) (simp add: Let_def)
+  by (cases a rule: iemsaux_cases) (simp add: Let_def tm_map_simps tm_map_queries eidx_upd_def)
 
 lemma ims_abs_join: "ims_abs (iejoin_msaux args Y a) = ejoin_msaux args Y (ims_abs a)"
-  by (cases a rule: iemsaux_cases) (auto simp: Let_def esemi_idx_def)
+proof (cases a rule: iemsaux_cases)
+  case (1 t gc msk dp di ti ii tui iu tus)
+  show ?thesis
+    unfolding 1 ims_abs.simps iejoin_msaux.simps ejoin_msaux.simps Let_def tm_split_def prod.case snd_conv
+      tm_delete_idx_def idx_tuples_def esemi_idx_def
+    by (simp only: if_distrib[of ims_abs] if_distrib[of tm_map] if_distrib[of wset] ims_abs.simps
+        tm_map_simps wset_wsub_idx wset_wsub wset_wclear idx_tuples_def cong: if_cong)
+qed
 
 lemma ims_abs_gc_join: "ims_abs (iegc_join_msaux args Y a) = egc_join_msaux args Y (ims_abs a)"
   by (cases a rule: iemsaux_cases) (simp only: iegc_join_msaux.simps egc_join_msaux.simps ims_abs.simps
@@ -194,8 +257,27 @@ lemma iuw_eval_abs: "iuw_eval args nt aux = (zs, aux') \<Longrightarrow>
 
 subsection \<open>Dispatched structures\<close>
 
-lemma riu_iudsx_emb[simp]: "riu (iudsx_emb d) = d"
-  by (cases d) simp_all
+fun riu :: "iudsaux_x \<Rightarrow> udsaux_x" where
+  "riu (IUDSX_gen g) = UDSX_gen (ims_abs g)"
+| "riu (IUDSX_win w) = UDSX_win (isw_abs w)"
+| "riu (IUDSX_agg p q a) = UDSX_wagg p q a"
+
+fun riud :: "iuduaux_x \<Rightarrow> uduaux_x" where
+  "riud (IUDUX_gen d) = UDUX_gen d"
+| "riud (IUDUX_win w) = UDUX_win (iuw_abs w)"
+| "riud (IUDUX_agg p a) = UDUX_wagg p a"
+
+lemma riu_init[simp]: "riu (iudsx_init args msk) = udsx_init args msk"
+  by (simp add: iudsx_init_def udsx_init_def isw_init_def ims_init_def isw_abs_def icnt_abs_def sw_init_def einit_msaux_def tm_map_simps(1))
+
+lemma riu_init_agg[simp]: "riu (iudsx_init_agg args p) = udsx_init_agg args p None"
+  by (simp add: iudsx_init_agg_def udsx_init_agg_def)
+
+lemma riud_init[simp]: "riud (iudux_init args) = udux_init args"
+  by (simp add: iudux_init_def udux_init_def iuw_init_def iuw_abs_def icnt_abs_def uw_init_def)
+
+lemma riud_init_agg[simp]: "riud (iudux_init_agg args p) = udux_init_agg args p"
+  by (simp add: iudux_init_agg_def udux_init_agg_def)
 
 lemma riu_add_new_ts[simp]: "riu (iudsx_add_new_ts args nt d) = udsx_add_new_ts args nt (riu d)"
   by (cases d) (simp_all add: isw_abs_add_new_ts ims_abs_add_new_ts)
@@ -233,7 +315,13 @@ proof (cases d)
   case (IUDUX_win w)
   then show ?thesis
     using iuw_eval_abs[of args nt w] by (cases "iuw_eval args nt w") simp
-qed (simp add: comp_def split: prod.splits)
+next
+  case (IUDUX_gen g)
+  then show ?thesis by (cases "geval_dq args nt g") (simp add: comp_def)
+next
+  case (IUDUX_agg p a)
+  then show ?thesis by (cases "uua_eval args p (args_n args) nt a") (simp add: comp_def)
+qed
 
 lemma iuedsx_eval_since_abs:
   "uedsx_eval_since args (map iset rs) buf (riu aux) =

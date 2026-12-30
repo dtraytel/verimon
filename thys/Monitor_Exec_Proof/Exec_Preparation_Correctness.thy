@@ -18,9 +18,6 @@ lemma eqc_Some: "eqc c = Some (x, d) \<Longrightarrow>
   c = Formula.Eq (Formula.Var x) (Formula.Const d) \<or> c = Formula.Eq (Formula.Const d) (Formula.Var x)"
   by (auto simp: eqc_def split: Formula.formula.splits Formula.trm.splits)
 
-lemma eqc_is_cmp: "eqc c \<noteq> None \<Longrightarrow> is_cmp c"
-  by (auto simp: is_cmp_def dest!: eqc_Some)
-
 lemma eqc_safe: "eqc c \<noteq> None \<Longrightarrow> safe_formula c"
   by (auto dest!: eqc_Some)
 

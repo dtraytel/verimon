@@ -351,9 +351,6 @@ proof (cases x)
       split: option.splits sum.splits)
 qed (simp add: conv_item_def tp_of_item_def)
 
-lemma vconv_None: "conv_item cf e = None \<Longrightarrow> \<exists>err. vconv cf (O_ITEM sp e) lt = Inl (VO_ERROR sp err)"
-  by (auto simp: vconv_def conv_item_def conv_entry_def opt_of_sum_def split: item.splits sum.splits option.splits)
-
 lemma vconv_Some:
   assumes "conv_item cf e = Some (xs, t)"
   shows "vconv cf (O_ITEM sp e) lt = (if t < lt then Inl (VO_ERROR sp (VE_ORDER t lt)) else Inr (xs, t))"

@@ -1052,9 +1052,6 @@ subsection \<open>Since window over the cache\<close>
 type_synonym uswaggc = "(ts \<times> (ts \<times> event_data list set) queue \<times> (ts \<times> event_data list set) queue) \<times>
   ucache"
 
-fun rsc :: "uswaggc \<Rightarrow> swagg" where
-  "rsc ((t, pend, win), x) = ((t, pend, win, ucc (uc_cnt x)), uc_ax x)"
-
 function usc_move :: "args \<Rightarrow> eaggp \<Rightarrow> uconstr option \<Rightarrow> ts \<Rightarrow> (ts \<times> event_data list set) queue \<Rightarrow>
     (ts \<times> event_data list set) queue \<Rightarrow> ucache \<Rightarrow>
     (ts \<times> event_data list set) queue \<times> (ts \<times> event_data list set) queue \<times> ucache" where

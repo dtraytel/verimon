@@ -47,11 +47,6 @@ lemma Mapping_keys_filterD: "k \<in> Mapping.keys (Mapping.filter f m) \<Longrig
 lemma Mapping_keys_filter: "Mapping.keys (Mapping.filter (\<lambda>x _. P x) m) = Set.filter P (Mapping.keys m)"
   by transfer (auto split: option.splits if_splits)
 
-lemma mapping_filter_keys_diff: "Mapping.keys (Mapping.filter p m) = Mapping.keys m - (Mapping.keys m - Mapping.keys (Mapping.filter p m))"
-  by (simp add: double_diff keys_filter)
-
-lemma finite_keys_filter: "finite (Mapping.keys m) \<Longrightarrow> finite (Mapping.keys (Mapping.filter p m))" by (meson infinite_super keys_filter)
-
 lemma Mapping_filter_cong:
   assumes cong: "(\<And>k v. k \<in> Mapping.keys m \<Longrightarrow> f k v = f' k v)"
   shows "Mapping.filter f m = Mapping.filter f' m"

@@ -1,6 +1,6 @@
 (*<*)
 theory Window_Dispatch_Simulation
-  imports "Monitor_Exec.Window_Dispatch" Agg_Cache_Simulation Match_Window_Simulation "Monitor_Impl_Proof.Monitor_Instance_Valid"
+  imports Window_Dispatch Agg_Cache_Simulation Match_Window_Simulation "Monitor_Impl_Proof.Monitor_Instance_Valid"
 begin
 (*>*)
 

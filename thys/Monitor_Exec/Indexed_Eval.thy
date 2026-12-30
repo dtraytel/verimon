@@ -1,6 +1,6 @@
 (*<*)
 theory Indexed_Eval
-  imports Exec_Formula Indexed_Windows Indexed_Views
+  imports Exec_Formula Indexed_Views
 begin
 (*>*)
 

@@ -297,9 +297,6 @@ lemma stream_prefix_mono:
   shows "\<pi> \<le> \<pi>'"
   using stream_prefix_append_Some[OF assms(2)] assms(1) by auto
 
-lemma less_eq_prefix_Rep: "\<pi> \<le> \<pi>' \<Longrightarrow> \<exists>xs. Rep_prefix \<pi>' = Rep_prefix \<pi> @ xs"
-  by transfer auto
-
 lemma stream_prefix_filter:
   assumes "stream_prefix (\<lambda>_. True) pf S s = Some \<pi>"
   shows "stream_prefix K pf S s = Some (pmap_\<Gamma> (\<lambda>D. D \<inter> {e. K (Rep_string8 (fst e))}) \<pi>)"

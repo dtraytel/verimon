@@ -857,41 +857,6 @@ next
   qed
 qed
 
-lemma mbuf2t_take_rel:
-  "(\<And>a b t za z'a. a \<in> set xs \<Longrightarrow> b \<in> set ys \<Longrightarrow> R za z'a \<Longrightarrow>
-      R (f a b t za) (g (h a) (k b) t z'a)) \<Longrightarrow>
-   R z z' \<Longrightarrow>
-   mbuf2t_take f z (xs, ys) t0 ts = (w, (xs', ys'), nt, ts') \<Longrightarrow>
-   mbuf2t_take g z' (map h xs, map k ys) t0 ts = (w2, buf2, nt2, ts2) \<Longrightarrow>
-   R w w2 \<and> buf2 = (map h xs', map k ys') \<and> nt2 = nt \<and> ts2 = ts'"
-proof (induct xs arbitrary: ys z z' t0 ts w xs' ys' nt ts' w2 buf2 nt2 ts2)
-  case Nil
-  then show ?case by (cases ts) auto
-next
-  case (Cons x xs)
-  note IH = Cons.hyps and P = Cons.prems
-  show ?case
-  proof (cases ys)
-    case Nil
-    then show ?thesis using P(2-4) by (cases ts) auto
-  next
-    case (Cons y ys2)
-    note ysC = Cons
-    show ?thesis
-    proof (cases ts)
-      case Nil
-      then show ?thesis using P(2-4) ysC by auto
-    next
-      case (Cons t ts3)
-      note tsC = Cons
-      have r: "R (f x y t z) (g (h x) (k y) t z')"
-        using P(1)[of x y z z' t] P(2) ysC by simp
-      show ?thesis
-        by (rule IH[OF _ r, of ys2 t ts3]) (use P ysC tsC in auto)
-    qed
-  qed
-qed
-
 lemma mbuf2t_take_sub:
   "mbuf2t_take f z (xs, ys) t0 ts = (w, (xs', ys'), nt, ts') \<Longrightarrow>
      set xs' \<subseteq> set xs \<and> set ys' \<subseteq> set ys"
@@ -1160,10 +1125,6 @@ proof (induct f z buf t0 ts arbitrary: z' w buf' t' ts' w2 buf2 t2 ts2
   qed
 qed
 
-lemma mprev_next_sub: "mprev_next I xs ts = (ys, xs', ts') \<Longrightarrow> set xs' \<subseteq> set xs"
-  by (induct I xs ts arbitrary: ys xs' ts' rule: mprev_next.induct)
-    (auto split: prod.splits)
-
 subsection \<open>Constraints, assignment and time terms\<close>
 
 theorem ueval_constraint_reindex:
@@ -1381,22 +1342,6 @@ subsection \<open>Index for the semi-join\<close>
 
 lemma in_set_of_idx: "(y \<in> set_of_idx m) = (\<exists>k Y. Mapping.lookup m k = Some Y \<and> y \<in> Y)"
   by transfer (auto simp: ran_def)
-
-theorem esemi_idx_dsemi: "esemi_idx msk pos (eidx msk T) X = esemi msk pos T X"
-proof (intro set_eqI iffI)
-  fix y assume "y \<in> esemi_idx msk pos (eidx msk T) X"
-  then show "y \<in> esemi msk pos T X"
-    by (auto simp: esemi_idx_def esemi_def in_set_of_idx Mapping.lookup_filter lookup_eidx
-        split: if_splits option.splits)
-next
-  fix y assume "y \<in> esemi msk pos T X"
-  then have yT: "y \<in> T" and yp: "(eproj msk y \<in> X) = pos" by (auto simp: esemi_def)
-  have "Mapping.lookup (Mapping.filter (\<lambda>k _. (k \<in> X) = pos) (eidx msk T)) (eproj msk y)
-      = Some {z \<in> T. eproj msk z = eproj msk y}"
-    using yT yp by (simp add: Mapping.lookup_filter lookup_eidx)
-  then show "y \<in> esemi_idx msk pos (eidx msk T) X"
-    using yT by (auto simp: esemi_idx_def in_set_of_idx)
-qed
 
 (*<*)
 end

@@ -9,13 +9,19 @@ session Monitor_Exec_Proof = Monitor_Impl_Proof +
     Good_Kernel_Calls
     Exec_Tables_Simulation
     Multiway_Join_Correctness
+    Exec_Since_Spec
     Exec_Since_Simulation
+    Exec_Until_Spec
     Exec_Until_Simulation
+    Closed_Left_Windows
     Closed_Left_Windows_Valid
+    Since_Agg_Spec
+    Until_Agg_Spec
     Since_Agg_Simulation
     Until_Agg_Simulation
     Agg_Cache_Simulation
     Match_Window_Simulation
+    Window_Dispatch
     Window_Dispatch_Simulation
     Release_Window_Simulation
     Trigger_Window_Simulation

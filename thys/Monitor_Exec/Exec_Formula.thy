@@ -1,6 +1,6 @@
 (*<*)
 theory Exec_Formula
-  imports Multiway_Join Window_Dispatch Release_Window Trigger_Window And_Release_Window
+  imports Multiway_Join Indexed_Windows Match_Window Release_Window Trigger_Window And_Release_Window
 begin
 (*>*)
 
