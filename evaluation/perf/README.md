@@ -142,12 +142,12 @@ average is computed anew for each group that changes (`agg-avguses`); or the win
 
 `report.md` and `ratios.svg` compare the current VeriMon (`verimon`) with the first VeriMon 2.0
 (`verimon/old`, built from the `src/` of 445dd17, with its `-mem` changed to print `VmHWM` as the
-current one does instead of `VmPeak`). The tables below also have the version before the log was
-read without tokens and indices became hash tries (`verimon/prev`). All 415 formulas ran with 3
-repetitions, a 5-second timeout and 4 GB of address space, one worker and nothing else running, on a
+current one does instead of `VmPeak`). The tables below also have the version before the general
+Since kept its state in hash tries and the aggregations of floats were maintained
+(`verimon/prev`). All 415 formulas ran with 3 repetitions, a 5-second timeout and 4 GB of address space, one worker and nothing else running, on a
 4-core machine: twice against `verimon/prev` and MonPoly (`--jobs 1 --systems
-verimon/prev,verimon,monpoly --bins prev=PATH --monpoly PATH`, 2103 s of wall time, and the same with
-the systems in the reverse order, 2112 s), and once against `verimon/old` (1479 s). The 10 formulas that
+verimon/prev,verimon,monpoly --bins prev=PATH --monpoly PATH`, 2349 s of wall time, and the same with
+the systems in the reverse order, 2387 s), and once against `verimon/old` (1677 s). The 24 formulas that
 were more than 1.05x slower than `verimon/prev` ran another 12 times, in changing order. The times are
 the best of all repetitions, and each comparison only uses runs that contain both systems. The
 machine's speed varies by 15% to 25% from minute to minute, so that single ratios within that range
@@ -156,16 +156,16 @@ say little about two versions that are close to each other.
 | | verimon / verimon/old | verimon / verimon/prev |
 |---|---|---|
 | formulas both finish | 379 | 415 |
-| CPU time: geometric mean | 0.59 | 0.88 |
-| the same without the `state` group | 0.69 | 0.89 |
-| the same without `state` and `aggstate` | 0.70 | 0.89 |
-| CPU time: median | 0.75 | 0.88 |
-| CPU time: more than 1.1x faster / slower | 335 / 3 | 263 / 0 |
-| largest ratio | 1.15 (`frz-now250`) | 1.09 (`lr-tc2-iso`) |
-| wall time: geometric mean | 0.59 | 0.88 |
-| floors over 0.05 s (reading the log; their number last) | 0.69 (0.48 to 0.97; 42) | 0.85 (0.72 to 1.07; 42) |
-| net CPU time (formulas with at least 0.05 s for both) | 0.58 (277) | 0.90 (297) |
-| peak RSS: geometric mean | 2.04 (median +19.1 MB) | 1.39 (median +10.2 MB) |
+| CPU time: geometric mean | 0.58 | 0.99 |
+| the same without the `state` group | 0.68 | 0.99 |
+| the same without `state` and `aggstate` | 0.69 | 1.00 |
+| CPU time: median | 0.74 | 0.99 |
+| CPU time: more than 1.1x faster / slower | 354 / 1 | 6 / 6 |
+| largest ratio | 1.11 (`frz-sincelag30`) | 1.21 (`long-since100`) |
+| wall time: geometric mean | 0.58 | 0.99 |
+| floors over 0.05 s (reading the log; their number last) | 0.69 (0.54 to 0.85; 49) | 0.99 (0.94 to 1.03; 46) |
+| net CPU time (formulas with at least 0.05 s for both) | 0.58 (298) | 0.99 (322) |
+| peak RSS: geometric mean | 1.99 (median +18.2 MB) | 0.99 (median -0.4 MB) |
 | timeouts (5 s), none of `verimon` | 12 | 0 |
 | verdict disagreements | 3, at the last time point only (below) | none |
 
@@ -175,65 +175,65 @@ the geometric mean of the ratio of the peak RSS, against `verimon/old` and then 
 
 | group | both finish | CPU / old | smallest | largest | RSS / old | CPU / prev | smallest | largest | RSS / prev |
 |---|---|---|---|---|---|---|---|---|---|
-| join | 9 | 0.74 | join-self3 0.61 | join-one 0.86 | 2.47 | 0.90 | join-ternary 0.79 | join-swap 1.00 | 1.46 |
-| join_scale | 5 | 0.78 | join-rate40 0.71 | join-rate10 0.84 | 2.45 | 0.91 | join-rate80 0.86 | join-dom50 0.96 | 1.47 |
-| cyclic | 8 | 0.41 | order-cross 0.10 | cyc4-dom50 1.03 | 1.71 | 0.90 | cyc4-dom50 0.81 | order-cross 0.97 | 1.42 |
-| andnot | 8 | 0.76 | andnot-wide 0.67 | andnot-exists 0.85 | 2.47 | 0.84 | andnot-wide 0.72 | andnot-chain 0.99 | 1.47 |
-| rel | 8 | 0.73 | rel-assign 0.63 | rel-notlt 0.84 | 2.39 | 0.82 | rel-eq 0.70 | rel-two 0.88 | 1.45 |
-| or_exists | 6 | 0.77 | exists-wide 0.73 | exists-join 0.81 | 2.45 | 0.86 | or-plain 0.69 | exists-join 1.00 | 1.46 |
-| prevnext | 8 | 0.71 | prev-unary 0.60 | prev-first 0.86 | 2.45 | 0.86 | prev-first 0.73 | prev-unary 1.02 | 1.46 |
-| once | 16 | 0.71 | once-first50 0.64 | once-g50 0.77 | 1.92 | 0.86 | once-g1 0.74 | once-infnot 1.01 | 1.33 |
-| once_exists | 5 | 0.72 | onceex-20 0.67 | onceex-5 0.75 | 2.37 | 0.88 | onceex-not50 0.86 | onceex-5 0.91 | 1.46 |
-| once_scale | 4 | 0.76 | once-dom1000 0.72 | once-rate10 0.82 | 2.33 | 0.90 | once-dom1000 0.85 | once-rate10 1.01 | 1.44 |
-| since | 13 | 0.84 | since-u5 0.69 | since-nb5 0.99 | 2.05 | 0.87 | since-u5 0.74 | since-u50 1.00 | 1.38 |
-| eventually | 8 | 0.74 | ev-g1 0.67 | ev-g20 0.82 | 2.08 | 0.86 | ev-g1 0.70 | ev-raw5 1.02 | 1.39 |
-| until | 6 | 0.80 | until-u5 0.72 | until-u50 0.87 | 2.20 | 0.83 | until-bb5 0.76 | until-u50 0.88 | 1.42 |
-| burst | 9 | 0.82 | burst-u1 0.66 | burst-uu5 1.10 | 2.00 | 0.89 | burst-n10 0.82 | burst-once5 0.95 | 1.40 |
-| nested | 11 | 0.76 | nest-oo500 0.46 | nest-so 0.94 | 2.30 | 0.89 | nest-notuntil 0.81 | nest-eo 0.98 | 1.43 |
-| agg | 8 | 0.75 | agg-nogroup 0.67 | agg-med 0.88 | 2.42 | 0.89 | agg-max 0.83 | agg-sum 0.99 | 1.45 |
-| agg_once | 22 | 0.82 | aggonce-c50 0.60 | aggonce-med5 1.00 | 2.22 | 0.91 | aggonce-sum5 0.82 | aggonce-min5 1.01 | 1.41 |
-| agg_fut | 5 | 0.89 | aggguard-cnt 0.77 | aggguard-not 0.97 | 2.39 | 0.89 | aggev-sum20 0.84 | aggguard-not 0.94 | 1.44 |
-| let | 4 | 0.73 | let-once 0.66 | let-neg 0.80 | 2.46 | 0.89 | let-twice 0.86 | let-neg 0.91 | 1.46 |
-| wide | 8 | 0.73 | wide-first 0.67 | wide-oncejoin 0.96 | 2.33 | 0.89 | wide-once500 0.80 | wide-since 1.02 | 1.43 |
-| long | 12 | 0.79 | long-cnt100 0.64 | long-sum100 1.05 | 1.98 | 0.88 | long-ev1000 0.79 | long-sum100 1.00 | 1.35 |
-| policy | 10 | 0.77 | pol-chain 0.69 | pol-sincefut 0.94 | 2.22 | 0.89 | pol-p2 0.74 | pol-threshold 0.99 | 1.42 |
-| match | 11 | 0.74 | match-p50 0.66 | match-palt 0.87 | 2.37 | 0.83 | match-pcnt 0.73 | match-fburst 0.97 | 1.46 |
-| andtrigger | 5 of 6 | 0.79 | atrig-50 0.73 | atrig-inf 0.85 | 2.10 | 0.86 | atrig-lb 0.83 | atrig-inf 0.92 | 1.40 |
-| andrelease | 3 of 8 | 0.08 | arel-b5 0.05 | arel-narrow 0.16 | 1.97 | 0.83 | arel-lb 0.72 | arel-neg 0.99 | 1.37 |
-| frz | 30 | 0.90 | frz-relnest 0.42 | frz-now250 1.15 | 2.21 | 0.96 | frz-once100 0.76 | frz-now250 1.06 | 1.41 |
-| frz_rw | 10 of 11 | 0.68 | frzrw-ors 0.48 | frzrw-sincelb 0.90 | 1.68 | 0.88 | frzrw-ev 0.73 | frzrw-negs 0.98 | 1.40 |
-| restrict | 9 | 0.19 | rst-since1-o 0.07 | rst-since0-d 0.71 | 0.41 | 0.89 | rst-until0-o 0.83 | rst-until1 1.02 | 1.44 |
-| past_inf | 5 | 0.86 | inf-sincelb 0.80 | inf-agg 0.91 | 1.39 | 0.90 | inf-prev 0.85 | inf-negsince 0.95 | 1.13 |
-| derived | 6 | 0.71 | der-true 0.66 | der-forall 0.75 | 2.43 | 0.89 | der-true 0.81 | der-guardhist 0.95 | 1.46 |
-| terms | 10 | 0.72 | term-modfilt 0.65 | term-i2f 0.78 | 2.38 | 0.84 | term-div 0.74 | term-ts 0.93 | 1.45 |
-| agg_more | 10 | 0.83 | agg-since 0.76 | agg-minev 1.03 | 2.35 | 0.89 | agg-avgev 0.80 | agg-avgonce 0.96 | 1.44 |
-| vm_only | 16 | 0.73 | der-hist20 0.58 | lp-chain 0.86 | 2.29 | 0.90 | lp-reach 0.82 | der-equiv 1.00 | 1.43 |
-| probe | 7 | 0.76 | probe-ev50-c 0.66 | probe-since-c 0.87 | 1.62 | 0.88 | probe-let-c 0.84 | probe-ev50-c 0.98 | 1.24 |
-| letrec | 0 of 22 | - | - | - | - | 0.93 | lr-const-c400 0.76 | lr-tc2-iso 1.09 | 1.30 |
-| cstr | 6 | 0.56 | cstr-once50 0.37 | cstr-once50-in 0.86 | 2.12 | 0.89 | cstr-until20 0.77 | cstr-once50-in 1.00 | 1.45 |
-| ceq | 7 | 0.28 | ceq-varvar50 0.11 | ceq-once50-in 0.66 | 2.16 | 0.90 | ceq-varvar50 0.83 | ceq-once50 0.96 | 1.44 |
-| state | 41 of 42 | 0.17 | state-negwin 0.03 | state-flat-f 1.06 | 1.76 | 0.82 | state-tri 0.68 | state-jitter 1.01 | 1.29 |
-| aggstate | 10 of 16 | 0.45 | agg-cntor 0.05 | agg-few-big 1.10 | 2.07 | 0.90 | agg-cntlet 0.79 | agg-avguses 1.01 | 1.22 |
+| join | 9 | 0.72 | join-chain3 0.65 | join-chain4 0.76 | 2.39 | 1.00 | join-swap 0.97 | join-star 1.02 | 0.98 |
+| join_scale | 5 | 0.77 | join-dom1000 0.74 | join-rate10 0.86 | 2.37 | 0.99 | join-dom50 0.98 | join-rate10 1.03 | 0.98 |
+| cyclic | 8 | 0.40 | order-cross 0.09 | cyc4-dom50 0.82 | 1.67 | 0.99 | order-window 0.94 | cyc4-uni 1.00 | 0.99 |
+| andnot | 8 | 0.74 | andnot-one 0.69 | andnot-chain 0.78 | 2.40 | 0.98 | andnot-swap 0.96 | andnot-chain 1.00 | 0.99 |
+| rel | 8 | 0.71 | rel-eq 0.67 | rel-assign2 0.77 | 2.34 | 1.00 | rel-assign 0.98 | rel-const 1.01 | 0.99 |
+| or_exists | 6 | 0.75 | or-filtered 0.73 | exists-guard 0.77 | 2.38 | 0.98 | exists-one 0.96 | exists-join 0.98 | 0.99 |
+| prevnext | 8 | 0.70 | next-unary 0.62 | prev-join 0.73 | 2.38 | 1.00 | prev-first 0.97 | prev-burst 1.01 | 0.98 |
+| once | 16 | 0.73 | once-raw20 0.66 | once-g2000 0.81 | 1.89 | 1.00 | once-g5 0.97 | once-first500 1.03 | 0.99 |
+| once_exists | 5 | 0.68 | onceex-not50 0.67 | onceex-5 0.71 | 2.32 | 0.99 | onceex-20 0.97 | onceex-50 1.00 | 0.99 |
+| once_scale | 4 | 0.74 | once-dom50 0.70 | once-rate10 0.81 | 2.27 | 1.00 | once-dom50 1.00 | once-rate10 1.01 | 0.99 |
+| since | 13 | 0.85 | since-nu5 0.77 | since-u500 0.93 | 2.01 | 1.02 | since-nu5 0.88 | since-u5 1.12 | 0.99 |
+| eventually | 8 | 0.72 | ev-raw5 0.67 | ev-n1 0.79 | 2.03 | 1.00 | ev-g1 0.98 | ev-n500 1.01 | 0.99 |
+| until | 6 | 0.79 | until-u5 0.75 | until-nu20 0.83 | 2.16 | 1.00 | until-bb5 0.99 | until-nu20 1.01 | 0.99 |
+| burst | 9 | 0.77 | burst-p3 0.72 | burst-uu5 0.83 | 1.96 | 0.99 | burst-n2 0.98 | burst-once5 1.02 | 0.99 |
+| nested | 11 | 0.73 | nest-oo500 0.37 | nest-notsince 0.87 | 2.24 | 1.00 | nest-so 0.89 | nest-notsince 1.10 | 0.99 |
+| agg | 8 | 0.76 | agg-nogroup 0.69 | agg-avg 0.81 | 2.36 | 1.00 | agg-min 0.97 | agg-med 1.03 | 0.99 |
+| agg_once | 22 | 0.81 | aggonce-c50 0.64 | aggonce-avg50 0.92 | 2.17 | 1.00 | aggonce-cnt5 0.97 | aggonce-c50 1.04 | 0.99 |
+| agg_fut | 5 | 0.82 | aggguard-cnt 0.74 | aggev-sum20 0.87 | 2.33 | 0.99 | aggguard-not 0.98 | aggguard-cnt 1.01 | 0.98 |
+| let | 4 | 0.75 | let-once 0.69 | let-nested 0.78 | 2.40 | 0.98 | let-neg 0.97 | let-nested 0.99 | 0.99 |
+| wide | 8 | 0.70 | wide-until 0.66 | wide-oncejoin 0.78 | 2.27 | 1.01 | wide-until 0.94 | wide-since 1.08 | 0.99 |
+| long | 12 | 0.77 | long-cnt100 0.71 | long-since100 0.93 | 1.94 | 1.01 | long-ev1000 0.97 | long-since100 1.21 | 0.99 |
+| policy | 10 | 0.76 | pol-p3 0.67 | pol-sincefutb 0.81 | 2.17 | 0.97 | pol-sincefutb 0.90 | pol-threshold 1.01 | 0.99 |
+| match | 11 | 0.72 | match-pcnt 0.63 | match-palt 0.79 | 2.29 | 1.00 | match-fburst 0.98 | match-p1 1.03 | 0.98 |
+| andtrigger | 5 of 6 | 0.75 | atrig-50 0.72 | atrig-inf 0.79 | 2.05 | 1.00 | atrig-hist 0.98 | atrig-inf 1.01 | 0.99 |
+| andrelease | 3 of 8 | 0.10 | arel-b5 0.07 | arel-narrow 0.17 | 1.92 | 1.01 | arel-5 0.99 | arel-neg 1.05 | 0.99 |
+| frz | 30 | 0.88 | frz-once100 0.46 | frz-sincelag30 1.11 | 2.16 | 1.00 | frz-neglag 0.84 | frz-relnest 1.20 | 0.99 |
+| frz_rw | 10 of 11 | 0.69 | frzrw-ors 0.51 | frzrw-oncelb 0.89 | 1.64 | 1.00 | frzrw-large 0.94 | frzrw-oncelb 1.05 | 0.99 |
+| restrict | 9 | 0.18 | rst-since1-o 0.07 | rst-since0-d 0.69 | 0.40 | 1.01 | rst-since0-o 0.96 | rst-since0-c 1.10 | 0.99 |
+| past_inf | 5 | 0.83 | inf-prev 0.72 | inf-sincelb 0.89 | 1.35 | 1.01 | inf-negsince 0.94 | inf-sincelb 1.10 | 1.00 |
+| derived | 6 | 0.75 | der-forall 0.72 | der-guardalw 0.80 | 2.37 | 0.98 | der-guardhist 0.97 | der-implies 0.99 | 0.99 |
+| terms | 10 | 0.72 | term-modfilt 0.68 | term-i2f 0.80 | 2.33 | 0.99 | term-mul 0.97 | term-i2f 1.02 | 0.99 |
+| agg_more | 10 | 0.80 | agg-float 0.68 | agg-avgonce 0.91 | 2.30 | 0.98 | agg-float 0.84 | agg-empty 1.04 | 0.99 |
+| vm_only | 16 | 0.72 | der-hist20 0.59 | lp-once 0.80 | 2.23 | 0.99 | vm-frztrig 0.96 | der-hist20 1.05 | 0.98 |
+| probe | 7 | 0.76 | probe-let-c 0.70 | probe-since-c 0.81 | 1.59 | 0.99 | probe-once-c 0.95 | probe-ev50-c 1.01 | 0.99 |
+| letrec | 0 of 22 | - | - | - | - | 0.98 | lr-tcl-rand 0.91 | lr-reach1l-c4000 1.04 | 0.99 |
+| cstr | 6 | 0.58 | cstr-once50 0.38 | cstr-once50-in 0.81 | 2.07 | 1.01 | cstr-once50 0.97 | cstr-since20 1.10 | 0.99 |
+| ceq | 7 | 0.28 | ceq-varvar50 0.10 | ceq-once50-in 0.67 | 2.12 | 1.00 | ceq-since20 0.97 | ceq-twice50 1.03 | 0.99 |
+| state | 41 of 42 | 0.15 | state-letpast 0.03 | state-alt-idle 0.86 | 1.73 | 0.99 | state-sel 0.93 | state-negwins 1.05 | 0.99 |
+| aggstate | 10 of 16 | 0.35 | agg-cntor 0.04 | agg-few-big 0.96 | 2.02 | 0.85 | agg-avguses 0.08 | agg-three 1.04 | 0.99 |
 
 ### Against VeriMon 2.0
 
-The largest gains are in `state` (`state-letpast` 2.25 s to 0.07 s, `state-fraud` 1.86 s to 0.10 s,
-`state-negwins` 3.80 s to 0.14 s), where a window that changes slowly keeps indices, in `aggstate`
-(`agg-cntor` 2.13 s to 0.10 s), where a table keeps its aggregations, in `andrelease` (`arel-b5`
-4.01 s to 0.22 s), where VeriMon 2.0 evaluated the release by its bounded encoding, in `restrict`,
+The largest gains are in `state` (`state-letpast` 2.87 s to 0.08 s, `state-fraud` 2.12 s to 0.09 s,
+`state-negwins` 3.66 s to 0.13 s), where a window that changes slowly keeps indices, in `aggstate`
+(`agg-cntor` 2.39 s to 0.11 s, `agg-avguses` 3.47 s to 0.20 s), where a table keeps its aggregations, in `andrelease` (`arel-b5`
+4.45 s to 0.31 s), where VeriMon 2.0 evaluated the release by its bounded encoding, in `restrict`,
 where the left operand of a Since or Until restricts the right one, in `ceq` and `cstr`, whose
 equalities and comparisons the preparation moves inward, and in `cyclic`. Elsewhere much of the gain
-is the log's reading: the floors take 0.69 of the time. The largest ratios are 1.15 (`frz-now250`,
-0.01 s), 1.10 (`burst-uu5`, 0.39 s to 0.43 s) and 1.10 (`agg-few-big`, 1.27 s to 1.40 s).
+is the log's reading: the floors take 0.69 of the time. The largest ratios are 1.11 (`frz-sincelag30`,
+0.19 s to 0.21 s) and 1.09 (`frz-now250`, 0.02 s); every other formula is at most 1.08x.
 
 `verimon/old` does not finish 36 formulas, which `verimon` runs: the 22 of `letrec` (its parser has no
 LETREC), `arel-always` and `atrig-hist` (not monitorable then), and twelve that time out: `arel-20`,
 `arel-lb`, `arel-neg`, `arel-alpha`, `frzrw-large`, `state-idle-key`, `agg-cntlet`, `agg-cntand`,
 `agg-antimany`, `agg-medlet`, `agg-three` and `agg-big`.
 
-The peak RSS grows by a nearly constant amount (a median of 19 MB), of which about 10 MB are the
+The peak RSS grows by a nearly constant amount (a median of 18 MB), of which about 10 MB are the
 larger nursery (below); so the ratio is largest for the formulas that need little memory and small
-for those with large windows; in `restrict` it falls to 0.41.
+for those with large windows; in `restrict` it falls to 0.40.
 
 The verdicts differ on `arel-5`, `arel-narrow` and `arel-b5` (all on `base`), only at the last
 time point, 5999: `verimon` outputs it, `verimon/old` does not, and all other lines are the same.
@@ -247,19 +247,20 @@ of 5993 on `arel-5`, 5978 instead of 5987 on `arel-narrow`, the same on `arel-b5
 
 ### Against the version before
 
-`verimon/prev` read the log's tuples by way of the tokens of a line, skipped the unused predicates in
-a loop of its own, built the tables of projections and matches one insertion at a time, kept its
-indices as red-black trees, and had a nursery of 768k words instead of 2M under OCaml 4. Both versions
-finish all 415 formulas, with the same verdicts and a geometric mean of 0.88; every group gains, by 4%
-(`frz`) to 18% (`state`, `rel`). The gain is largest where most of the time went to reading
-the log, such as `or-plain` (0.69), and where an index changes with every time point: `state-tri`
-0.68 (0.46 s to 0.31 s). The largest ratios are 1.09 (`lr-tc2-iso`, 0.74 s to
-0.80 s), 1.07 (`lr-tc-c100`, 0.02 s) and 1.06 (`frz-now250`, 0.01 s). The larger nursery accounts for
-the additional memory (a median of 10 MB).
+`verimon/prev` kept the state of the general Since in red-black trees, evaluated formulas under a
+freeze quantifier without the indices, by an evaluator of its own, and computed the sums and averages
+of floats again from all tuples of a group. Both versions finish all 415 formulas, with the same
+verdicts and a geometric mean of 0.99. Apart from `agg-avguses` (2.41 s to 0.20 s) and `agg-float`
+(0.52 s to 0.43 s), whose floats are now maintained, the two are close to each other: the geometric
+means of the groups are 0.97 to 1.02, except for `aggstate` (0.85). Some formulas with a Since whose
+left operand is not negated are slower: `long-since100` 1.21 (0.40 s to 0.48 s), `since-u5` 1.12;
+those with a negated one are up to 12% faster (`since-nu5` 0.76 s to 0.67 s). Of the others,
+`frz-relnest` has the largest ratio, 1.20 (0.60 s to 0.72 s). The peak RSS differs by a median of
+-0.4 MB.
 
 What is still read as a whole at every time point is an OR of two large windows whose aggregation is
 read as a whole, and the result of an aggregation that is computed with its window: `agg-cntonce`
-takes 3.25 s, `agg-cntlet`, the same with a name for the window, 0.18 s.
+takes 3.49 s, `agg-cntlet`, the same with a name for the window, 0.18 s.
 
 ### Against MonPoly and VeriMon 1
 
@@ -267,34 +268,40 @@ takes 3.25 s, `agg-cntlet`, the same with a name for the window, 0.18 s.
 algorithm, and `report_v1.md` and `ratios_v1.svg` with VeriMon 1 (`monpoly -verified`). MonPoly is
 the `master` branch of its repository (025a1423), built with `dune build --profile release`; all
 are compiled by OCaml 4.14.1 without flambda. The times against MonPoly's own algorithm
-are from the two runs above, after which the 15 formulas that were more than 1.05x slower ran another
-12 times. Against VeriMon 1, the suite ran once with one worker (2644 s).
+are from the two runs above, after which the 5 formulas that were more than 1.05x slower ran another
+12 times. The comparison with VeriMon 1 was not
+repeated for the current version: it is from one run of `verimon/prev` with one worker (2644 s).
 
 | CPU time | verimon / monpoly | verimon / monpoly-verified |
 |---|---|---|
-| formulas both finish | 350 | 225 |
-| geometric mean | 0.50 | 0.16 |
-| the same without `state` and `aggstate` | 0.56 | 0.16 |
-| median | 0.61 | 0.18 |
-| verimon faster | 330 | 225 |
-| within 10% | 28 | none |
-| more than 1.1x slower | 10 | none |
+| formulas both finish | 351 | 225 |
+| geometric mean | 0.46 | 0.16 |
+| the same without `state` and `aggstate` | 0.53 | 0.16 |
+| median | 0.58 | 0.18 |
+| verimon faster | 344 | 225 |
+| within 10% | 11 | none |
+| more than 1.1x slower | 5 | none |
 | more than 2x slower | none | none |
-| timeouts (5 s) of the other system | 9 | 160 |
+| timeouts (5 s) of the other system | 8 | 160 |
 | not monitorable by the other system | 56 | 30 |
 | verdict disagreements | none | 1 (below) |
 
-MonPoly's own algorithm is faster where a window is small, changes fast or is read as a whole at
-every time point. The largest ratios are those of `frz-neglag` (1.86, 0.08 s to 0.15 s),
-`agg-avguses` (1.68, 1.16 s to 1.95 s, averages of floats, which VeriMon computes from all tuples),
-`state-notex-f` (1.56, 0.38 s to 0.59 s), `state-perm-f` (1.44), `pol-sincefutb` (1.29),
-`frz-sincelag30` (1.27) and `frz-sincelag` (1.25); every other formula is at most 1.11x. The gains are
+The largest ratios are those of `frz-sincelag30` (1.34, 0.15 s to 0.20 s), `frz-sincelag` (1.34,
+0.12 s to 0.17 s), `state-notex-f` (1.32, 0.52 s to 0.69 s), `frz-neglag` (1.25) and `state-perm-f`
+(1.19); every other formula is at most 1.03x. They have two causes. The three `frz` formulas have a
+window below a freeze, which is run again over its whole interval for every time point at which the
+predicate is frozen. A time point that is run again takes about 1.4 times as long as in MonPoly, as the
+window maintains hash tries that are read only once. The two `state` formulas read a window that
+changes fast by way of a LET, once without its last column and once with its columns in another order.
+Either sorts the window's tuples again at every time point. With the window in place of the name, the
+projection moves into the window and its columns are in the needed order, and VeriMon is faster than
+MonPoly (0.41 s against 0.48 s, and 0.47 s against 0.52 s). The gains are
 largest for `frz-nested` (0.02) and for the slowly changing windows of the `state` and `aggstate`
-groups (0.02 to 0.06 for 14 formulas, such as `state-fraud`, 3.65 s to 0.09 s). MonPoly times out on
-nine formulas: `state-orwins`, `state-negwins`, `agg-cntlet`, `agg-cntand`, `agg-antimany`,
-`agg-medlet` and `agg-three` (0.12 to 0.40 s for VeriMon), and `agg-cntonce` and `agg-big` (3.3 and
-4.2 s). It does not monitor the `letrec` and `vm_only` groups, all but one formula each of
-`andtrigger` and `andrelease`, `rst-since1`, `rst-until1`, `frz-relnest`, `frzrw-ors`,
+groups (0.02 to 0.06 for 15 formulas, such as `state-fraud`, 3.43 s to 0.09 s). MonPoly times out on
+eight formulas: `state-negwins`, `agg-cntlet`, `agg-cntand`, `agg-antimany`, `agg-medlet` and
+`agg-three` (0.12 to 0.47 s for VeriMon), and `agg-cntonce` and `agg-big` (3.5 and 4.3 s); it
+finishes `state-orwins` in 4.84 s in one of the two runs (0.12 s for VeriMon). It does not monitor
+the `letrec` and `vm_only` groups, all but one formula each of `andtrigger` and `andrelease`, `rst-since1`, `rst-until1`, `frz-relnest`, `frzrw-ors`,
 `state-letpast` and `state-letpast-m`, which VeriMon runs in 0.01 to 1.9 s.
 
 VeriMon 1 is slower on every formula. The verdicts differ on `match-pcnt`, where VeriMon 1 also
