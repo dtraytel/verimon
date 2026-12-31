@@ -52,14 +52,17 @@ definition uint_mult :: uint where "uint_mult = 0x1E3779B97F4A7C15"
 definition mix :: "uint \<Rightarrow> uint \<Rightarrow> uint" where
   "mix h u = (let x = (h XOR u) * uint_mult in x XOR udrop32 x)"
 
-text \<open>@{const Uint} takes the integer modulo the words' range, which a small one does not need.\<close>
+text \<open>@{const Uint} takes the integer modulo the words' range, which a small one does not need.  The
+  test compares with the largest signed word, as its successor is not a small integer of OCaml.\<close>
+
+definition wivs_max_integer :: integer where "wivs_max_integer = wivs_overflow_integer - 1"
 
 definition uint_of_integer :: "integer \<Rightarrow> uint" where
   "uint_of_integer i = Uint i"
 
 lemma uint_of_integer_code[code]:
-  "uint_of_integer i = (if wivs_least_integer \<le> i \<and> i < wivs_overflow_integer then Uint_signed i else Uint i)"
-  by (simp add: uint_of_integer_def Uint_signed_def)
+  "uint_of_integer i = (if wivs_least_integer \<le> i \<and> i \<le> wivs_max_integer then Uint_signed i else Uint i)"
+  by (simp add: uint_of_integer_def Uint_signed_def wivs_max_integer_def less_integer.rep_eq less_eq_integer.rep_eq)
 
 definition double_scale :: double where "double_scale = double_of_integer (2 ^ 52)"
 
@@ -78,8 +81,12 @@ fun hash_event_data :: "event_data \<Rightarrow> uint" where
 | "hash_event_data (EFloat x) = hash_double x"
 | "hash_event_data (EString s) = (let b = bytes_of_string8 s in hash_string b (bytes_length_u b) 0 1)"
 
+fun hash_onto :: "uint \<Rightarrow> event_data list \<Rightarrow> uint" where
+  "hash_onto h [] = h"
+| "hash_onto h (a # x) = hash_onto (mix h (hash_event_data a)) x"
+
 definition hash_tuple :: "event_data list \<Rightarrow> uint" where
-  "hash_tuple x = fold (\<lambda>a h. mix h (hash_event_data a)) x uint_31"
+  "hash_tuple = hash_onto uint_31"
 
 subsection \<open>Bits\<close>
 

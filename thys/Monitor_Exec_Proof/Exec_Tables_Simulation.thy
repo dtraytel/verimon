@@ -396,21 +396,14 @@ qed simp
 lemma fold_insert_image: "fold (\<lambda>b acc. Set.insert (f b) acc) l acc = f ` set l \<union> acc"
   by (induct l arbitrary: acc) auto
 
-lemma bucket_gindex_step:
-  "bucket (gindex_step msk x m) k = (if eproj msk x = k then x # bucket m k else bucket m k)"
-  by (auto simp: bucket_def gindex_step_def Let_def Mapping.lookup_update'
-      split: option.splits)
-
-lemma gindex_fold_lookup:
-  "set (bucket (fold (gindex_step msk) xs m) k)
-   = {b \<in> set xs. eproj msk b = k} \<union> set (bucket m k)"
-  by (induct xs arbitrary: m) (auto simp: bucket_gindex_step)
-
 lemma gindex_lookup:
   assumes "set (csl B) = B"
   shows "set (bucket (gindex msk B) k) = {b \<in> B. eproj msk b = k}"
-  using gindex_fold_lookup[of msk "csl B" Mapping.empty k] assms
-  by (simp add: gindex_def bucket_def)
+proof -
+  have "bucket (gindex msk B) k = filter (\<lambda>b. eproj msk b = k) (csl B)"
+    by (simp add: bucket_def gindex_def Mapping.lookup.abs_eq split: list.split)
+  then show ?thesis using assms by auto
+qed
 
 lemma eprobe_fold:
   "fold (gprobe_step p lk m) xs acc

@@ -63958,13 +63958,15 @@ let wivs_overflow_integer : Z.t
   = power power_integer (Z.of_int 2)
       (minus_nata (len_of_dflt_size Type) one_nata);;
 
+let wivs_max_integer : Z.t = Z.sub wivs_overflow_integer (Z.of_int 1);;
+
 let wivs_least_integer : Z.t
   = Z.neg (power power_integer (Z.of_int 2)
             (minus_nata (len_of_dflt_size Type) one_nata));;
 
 let rec uint_of_integer
-  i = (if Z.leq wivs_least_integer i && Z.lt i wivs_overflow_integer
-        then Z.to_int i else uint i);;
+  i = (if Z.leq wivs_least_integer i && Z.leq i wivs_max_integer then Z.to_int i
+        else uint i);;
 
 let uint_31 : Uint.t = uint (Z.of_int 31);;
 
@@ -64008,7 +64010,10 @@ let rec hash_event_data
     | EString s ->
         (let b = (fun x -> x) s in hash_string b (String.length b) 0 1);;
 
-let rec hash_tuple x = fold (fun a h -> mix h (hash_event_data a)) x uint_31;;
+let rec hash_onto h x1 = match h, x1 with h, [] -> h
+                    | h, a :: x -> hash_onto (mix h (hash_event_data a)) x;;
+
+let rec hash_tuple x = hash_onto uint_31 x;;
 
 let rec udrop2
   h = (if wide_words then Uint.shiftr h (Z.of_int 2)
@@ -68651,33 +68656,37 @@ let rec de_gprobe_step
     (match ed_lookup_tuples m (eproj msk a) with None -> acc
       | Some l -> fold (fun b -> ed_insert (emerge p a b)) l acc);;
 
-let edl_mempty_tuples : ((event_data list), ((event_data list) list)) mapping
-  = RBT_Mapping (emptyb (ccompare_list ccompare_event_data));;
+let rec pair_comparator
+  (k, x) (l, y) =
+    (match ed_comparator k l with Eqa -> ed_comparator x y | Lt -> Lt
+      | Gt -> Gt);;
 
-let rec ed_rbt_insert_tuples
-  xc xd xe =
-    Mapping_RBTa (ed_rbtc_insert xc xd (unbox ed_impl_of_tuples_v xe));;
+let rec gather
+  x0 x1 = match x0, x1 with (k, x), [] -> [(k, [x])]
+    | (k, x), (h, l) :: r ->
+        (match ed_comparator k h with Eqa -> (h, x :: l) :: r
+          | Lt -> (k, [x]) :: (h, l) :: r | Gt -> (k, [x]) :: (h, l) :: r);;
 
-let rec ed_update_tuples
-  k v x2 = match k, v, x2 with
-    k, v, RBT_Mapping t -> RBT_Mapping (ed_rbt_insert_tuples k v t)
-    | k, v, Assoc_List_Mapping al ->
-        Assoc_List_Mapping (updatea (equal_list equal_event_data) k v al)
-    | k, v, Mapping m ->
-        Mapping (fun_upd (equal_list equal_event_data) m k (Some v));;
-
-let rec de_gindex_step
-  msk b m =
-    (let k = eproj msk b in
-      (match ed_lookup_tuples m k with None -> ed_update_tuples k [b] m
-        | Some l -> ed_update_tuples k (b :: l) m));;
+let rec uindex
+  kxs = Mapping_RBTa
+          (rbtreeify_i (foldr gather (csort pair_comparator kxs) []));;
 
 let rec de_gindex
-  msk b = fold (de_gindex_step msk) (edl_csl b) edl_mempty_tuples;;
+  msk b =
+    RBT_Mapping (uindex (mapa (fun ba -> (eproj msk ba, ba)) (edl_csl b)));;
+
+let rec leading msk = not (membera equal_bool (dropWhile id msk) true);;
+
+let rec index_left
+  lk rk m n =
+    (let l = leading lk in
+      (if equal_boola l (leading rk) then less_eq_nat m n
+        else (if l then less_eq_nat m (times_nata (Nat (Z.of_int 2)) n)
+               else less_nat (times_nata (Nat (Z.of_int 2)) m) n)));;
 
 let rec de_ggen_join
   p lk rk a b =
-    (if less_eq_nat (edl_card a) (edl_card b)
+    (if index_left lk rk (edl_card a) (edl_card b)
       then (let m = de_gindex lk a in
              fold (de_gprobe_step_l p rk m) (edl_csl b) ed_bot)
       else (let m = de_gindex rk b in
@@ -68806,6 +68815,21 @@ let rec de_in_operands
   em mb us ops =
     (let ts = mapa (fun (i, (_, a)) -> (mb (operand em us i), a)) ops in
       (fun x -> list_all (fun (m, msk) -> m (eproj msk x)) ts));;
+
+let edl_mempty_tuples : ((event_data list), ((event_data list) list)) mapping
+  = RBT_Mapping (emptyb (ccompare_list ccompare_event_data));;
+
+let rec ed_rbt_insert_tuples
+  xc xd xe =
+    Mapping_RBTa (ed_rbtc_insert xc xd (unbox ed_impl_of_tuples_v xe));;
+
+let rec ed_update_tuples
+  k v x2 = match k, v, x2 with
+    k, v, RBT_Mapping t -> RBT_Mapping (ed_rbt_insert_tuples k v t)
+    | k, v, Assoc_List_Mapping al ->
+        Assoc_List_Mapping (updatea (equal_list equal_event_data) k v al)
+    | k, v, Mapping m ->
+        Mapping (fun_upd (equal_list equal_event_data) m k (Some v));;
 
 let rec de_key_index_step
   rk b m =

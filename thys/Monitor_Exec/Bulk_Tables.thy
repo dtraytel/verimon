@@ -17,6 +17,9 @@ subsection \<open>Sorting\<close>
 text \<open>A tail-recursive merge sort of runs that drops duplicates; merging onto an accumulator
   reverses, so every other round uses the converse comparator.\<close>
 
+lemma lt_of_comp_Lt: "lt_of_comp c x y \<longleftrightarrow> c x y = order.Lt"
+  by (simp add: lt_of_comp_def split: order.splits)
+
 lemma comparator_converse:
   assumes "comparator c"
   shows "comparator (\<lambda>x y. c y x)"
@@ -288,24 +291,152 @@ qed
 lemma comparator_edl: "comparator ed_comparator"
   by (rule ID_ccompare'[OF ID_ccompare_etuple])
 
+lemma ed_comparator_refl[simp]: "ed_comparator x x = order.Eq"
+  using comparator.sym[OF comparator_edl, of x x] by (cases "ed_comparator x x") simp_all
+
+text \<open>The tree of an association list whose keys are strictly sorted.\<close>
+
+lift_definition rbt_of_alist :: "(event_data list \<times> 'v) list \<Rightarrow> (event_data list, 'v) mapping_rbt" is
+  "\<lambda>kvs. if sorted_wrt (lt_of_comp ed_comparator) (map fst kvs) then rbtreeify kvs else RBT_Impl.Empty"
+proof -
+  fix kvs :: "(event_data list \<times> 'v) list"
+  note lin = comparator.linorder[OF comparator_edl]
+  show "ord.is_rbt (lt_of_comp ccomp) (if sorted_wrt (lt_of_comp ed_comparator) (map fst kvs)
+      then rbtreeify kvs else RBT_Impl.Empty) \<or> ID CCOMPARE(event_data list) = None"
+    using linorder.is_rbt_rbtreeify[OF lin, of kvs]
+    by (simp add: ccomp_etuple linorder.strict_sorted_iff[OF lin] ord.Empty_is_rbt)
+qed
+
+lemma lookup_rbt_of_alist:
+  assumes "sorted_wrt (lt_of_comp ed_comparator) (map fst kvs)"
+  shows "RBT_Mapping2.lookup (rbt_of_alist kvs) = map_of kvs"
+  using assms linorder.rbt_lookup_rbtreeify[OF comparator.linorder[OF comparator_edl], of kvs]
+  by (simp add: RBT_Mapping2.lookup.rep_eq rbt_of_alist.rep_eq ccomp_etuple rbt_comp_lookup[OF comparator_edl]
+      linorder.strict_sorted_iff[OF comparator.linorder[OF comparator_edl]])
+
 definition urbt_sort :: "event_data list list \<Rightarrow> event_data list set_rbt" where
-  "urbt_sort xs = rbt_of_sorted_list (csort ed_comparator xs)"
+  "urbt_sort xs = rbt_of_alist (map (\<lambda>x. (x, ())) (csort ed_comparator xs))"
 
 lemma urbt_sort_code[code abstract]:
   "RBT_Mapping2.impl_of (urbt_sort xs) = rbtreeify_i (map_t (\<lambda>x. (x, ())) (csort ed_comparator xs))"
-proof -
-  have "strict_sorted_by ed_comparator (csort ed_comparator xs)"
-    using csort(2)[OF comparator_edl] strict_sorted_by_sorted_wrt[OF comparator_edl] by simp
-  then show ?thesis
-    by (simp add: urbt_sort_def rbt_of_sorted_list.rep_eq ccomp_etuple rbtreeify_i)
-qed
+  using csort(2)[OF comparator_edl, of xs] by (simp add: urbt_sort_def rbt_of_alist.rep_eq rbtreeify_i comp_def)
 
 definition utable_of_list :: "event_data list list \<Rightarrow> event_data list set" where
   "utable_of_list xs = set xs"
 
 lemma utable_of_list_code[code]: "utable_of_list xs = RBT_set (urbt_sort xs)"
-  by (simp add: utable_of_list_def urbt_sort_def RBT_set_rbt_of_sorted_list ID_ccompare_etuple
-      csort(1)[OF comparator_edl])
+proof -
+  have "RBT_Mapping2.lookup (urbt_sort xs) = map_of (map (\<lambda>x. (x, ())) (csort ed_comparator xs))"
+    using csort(2)[OF comparator_edl, of xs] by (simp add: urbt_sort_def lookup_rbt_of_alist comp_def)
+  then show ?thesis
+    by (auto simp: utable_of_list_def RBT_set_def RBT_Set2.member_def RBT_Mapping2.lookup.rep_eq[symmetric] map_of_map_restrict restrict_map_def
+        csort(1)[OF comparator_edl] split: if_splits)
+qed
+
+subsection \<open>Index construction\<close>
+
+text \<open>An index of tuples by keys is built from the pairs of a key and a tuple in the same way.  The pairs
+  are sorted by key and then by tuple, and those with the same key are gathered from the back.\<close>
+
+fun pair_comparator :: "(event_data list \<times> event_data list) comparator" where
+  "pair_comparator (k, x) (l, y) = (case ed_comparator k l of order.Eq \<Rightarrow> ed_comparator x y | r \<Rightarrow> r)"
+
+lemma comparator_pair: "comparator pair_comparator"
+proof
+  note c = comparator_edl
+  fix p q r :: "event_data list \<times> event_data list"
+  show "invert_order (pair_comparator p q) = pair_comparator q p"
+    using comparator.sym[OF c, of "fst p" "fst q"] comparator.sym[OF c, of "snd p" "snd q"]
+    by (cases p; cases q; cases "ed_comparator (fst p) (fst q)") auto
+  show "pair_comparator p q = order.Eq \<Longrightarrow> p = q"
+    by (cases p; cases q) (auto split: order.splits dest: comparator.weak_eq[OF c])
+  show "pair_comparator p q = order.Lt \<Longrightarrow> pair_comparator q r = order.Lt \<Longrightarrow> pair_comparator p r = order.Lt"
+    by (cases p; cases q; cases r) (auto split: order.splits dest: comparator.weak_eq[OF c] comparator.comp_trans[OF c])
+qed
+
+fun gather :: "event_data list \<times> 'v \<Rightarrow> (event_data list \<times> 'v list) list \<Rightarrow> (event_data list \<times> 'v list) list" where
+  "gather (k, x) [] = [(k, [x])]"
+| "gather (k, x) ((h, l) # r) = (case ed_comparator k h of order.Eq \<Rightarrow> (h, x # l) # r | _ \<Rightarrow> (k, [x]) # (h, l) # r)"
+
+lemma gather:
+  assumes "sorted_wrt (\<lambda>p q. ed_comparator (fst p) (fst q) \<noteq> order.Gt) ps"
+  shows "sorted_wrt (lt_of_comp ed_comparator) (map fst (foldr gather ps [])) \<and>
+    fst ` set (foldr gather ps []) = fst ` set ps \<and>
+    map_of (foldr gather ps []) k = (case map snd (filter (\<lambda>p. fst p = k) ps) of [] \<Rightarrow> None | l \<Rightarrow> Some l)"
+  using assms
+proof (induct ps)
+  case (Cons p ps)
+  note c = comparator_edl
+  obtain h x where p: "p = (h, x)" by (cases p)
+  have le: "ed_comparator h g \<noteq> order.Gt" if "g \<in> fst ` set ps" for g using Cons(2) that by (auto simp: p)
+  note IH = Cons(1)[OF Cons(2)[unfolded sorted_wrt.simps, THEN conjunct2]]
+  show ?case
+  proof (cases "foldr gather ps []")
+    case Nil
+    then show ?thesis using IH by (simp add: p)
+  next
+    case (Cons q r)
+    obtain g l where q: "q = (g, l)" by (cases q)
+    have g: "ed_comparator h g \<noteq> order.Gt" using IH Cons by (intro le) (auto simp: q)
+    show ?thesis
+    proof (cases "ed_comparator h g")
+      case Eq
+      then have "h = g" by (rule comparator.weak_eq[OF c])
+      then show ?thesis using IH Cons Eq by (auto simp: p q split: list.splits if_splits)
+    next
+      case Lt
+      have lt: "ed_comparator h g' = order.Lt" if "g' \<in> fst ` set ps" for g'
+      proof (cases "g' = g")
+        case False
+        have "fst ` set ps = Set.insert g (fst ` set r)" using IH Cons by (simp add: q)
+        with that False have "g' \<in> fst ` set r" by simp
+        then have "ed_comparator g g' = order.Lt" using IH Cons by (auto simp: q lt_of_comp_Lt)
+        then show ?thesis by (rule comparator.comp_trans[OF c Lt])
+      qed (use Lt in simp)
+      then have "h \<notin> fst ` set ps" by force
+      then have "filter (\<lambda>p. fst p = h) ps = []" by (auto simp: filter_empty_conv)
+      then show ?thesis using IH Cons Lt lt by (auto simp: p q lt_of_comp_Lt)
+    qed (use g in simp)
+  qed
+qed simp
+
+definition uindex :: "(event_data list \<times> event_data list) list \<Rightarrow> (event_data list, event_data list list) mapping_rbt" where
+  "uindex kxs = rbt_of_alist (foldr gather (csort pair_comparator kxs) [])"
+
+lemma sorted_pairs: "sorted_wrt (\<lambda>p q. ed_comparator (fst p) (fst q) \<noteq> order.Gt) (csort pair_comparator kxs)"
+  by (rule sorted_wrt_mono_rel[OF _ csort(2)[OF comparator_pair]])
+    (auto simp: lt_of_comp_def split: order.splits)
+
+lemma uindex_code[code abstract]:
+  "RBT_Mapping2.impl_of (uindex kxs) = rbtreeify_i (foldr gather (csort pair_comparator kxs) [])"
+  using gather[OF sorted_pairs] by (simp add: uindex_def rbt_of_alist.rep_eq rbtreeify_i)
+
+lemma lookup_uindex: "RBT_Mapping2.lookup (uindex kxs) k =
+  (case map snd (filter (\<lambda>p. fst p = k) (csort pair_comparator kxs)) of [] \<Rightarrow> None | l \<Rightarrow> Some l)"
+  using gather[OF sorted_pairs] by (simp add: uindex_def lookup_rbt_of_alist)
+
+text \<open>Tuples that come in ascending order are also ascending in the index.\<close>
+
+theorem lookup_uindex_sorted:
+  assumes "sorted_wrt (lt_of_comp ed_comparator) xs"
+  shows "RBT_Mapping2.lookup (uindex (map (\<lambda>x. (f x, x)) xs)) k =
+    (case filter (\<lambda>x. f x = k) xs of [] \<Rightarrow> None | l \<Rightarrow> Some l)"
+proof -
+  let ?ps = "csort pair_comparator (map (\<lambda>x. (f x, x)) xs)"
+  have "sorted_wrt (\<lambda>p q. fst p = fst q \<longrightarrow> lt_of_comp ed_comparator (snd p) (snd q)) ?ps"
+    by (rule sorted_wrt_mono_rel[OF _ csort(2)[OF comparator_pair]])
+      (auto simp: lt_of_comp_def)
+  then have "sorted_wrt (lt_of_comp ed_comparator) (map snd (filter (\<lambda>p. fst p = k) ?ps))"
+    unfolding sorted_wrt_map by (rule sorted_wrt_mono_rel[rotated, OF sorted_wrt_filter]) auto
+  moreover have "set (map snd (filter (\<lambda>p. fst p = k) ?ps)) = set (filter (\<lambda>x. f x = k) xs)"
+    by (force simp: csort(1)[OF comparator_pair])
+  ultimately have "map snd (filter (\<lambda>p. fst p = k) ?ps) = filter (\<lambda>x. f x = k) xs"
+    using sorted_wrt_filter[OF assms]
+    by (intro linorder.strict_sorted_equal[OF comparator.linorder[OF comparator_edl]]) auto
+  then show ?thesis by (simp only: lookup_uindex)
+qed
+
+subsection \<open>Folds from the largest element\<close>
 
 text \<open>The elements of a table in descending order, so that a list accumulated from them is
   ascending.\<close>

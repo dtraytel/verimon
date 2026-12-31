@@ -115,7 +115,9 @@ subsubsection \<open>General join via an index\<close>
 
 text \<open>
   One side is indexed by the shared columns and the other probes the index; a hit agrees on the
-  shared columns, so the merge needs no test.
+  shared columns, so the merge needs no test.  An index is built from the tuples sorted by their key.
+  They are sorted already if the key consists of the first columns, so such a side is indexed unless
+  it has more than twice as many tuples as the other one.  Otherwise, it is the smaller side.
 \<close>
 
 fun emerge :: "mrg list \<Rightarrow> 'b list \<Rightarrow> 'b list \<Rightarrow> 'b list" where
@@ -125,15 +127,10 @@ fun emerge :: "mrg list \<Rightarrow> 'b list \<Rightarrow> 'b list \<Rightarrow
 | "emerge (MBth # p) (x # xs) (y # ys) = x # emerge p xs ys"
 | "emerge (m # p) xs ys = []"
 
-definition gindex_step :: "bool list \<Rightarrow> 'b list \<Rightarrow>
-    ('b list, 'b list list) mapping \<Rightarrow> ('b list, 'b list list) mapping" where
-  "gindex_step msk b m = (let k = eproj msk b in
-     (case Mapping.lookup m k of None \<Rightarrow> Mapping.update k [b] m
-      | Some l \<Rightarrow> Mapping.update k (b # l) m))"
-
 definition gindex :: "bool list \<Rightarrow> 'b :: ccompare list set \<Rightarrow>
     ('b list, 'b list list) mapping" where
-  "gindex msk B = fold (gindex_step msk) (csl B) Mapping.empty"
+  "gindex msk B = Mapping.Mapping (\<lambda>k. case filter (\<lambda>b. eproj msk b = k) (csl B) of
+     [] \<Rightarrow> None | l \<Rightarrow> Some l)"
 
 definition gprobe_step :: "mrg list \<Rightarrow> bool list \<Rightarrow>
     ('b list, 'b list list) mapping \<Rightarrow> 'b list \<Rightarrow> 'b list set \<Rightarrow> 'b list set" where
@@ -147,10 +144,17 @@ definition gprobe_step_l :: "mrg list \<Rightarrow> bool list \<Rightarrow>
       None \<Rightarrow> acc
     | Some l \<Rightarrow> fold (\<lambda>x acc. Set.insert (emerge p x y) acc) l acc)"
 
+definition leading :: "bool list \<Rightarrow> bool" where
+  "leading msk \<longleftrightarrow> True \<notin> set (dropWhile id msk)"
+
+definition index_left :: "bool list \<Rightarrow> bool list \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> bool" where
+  "index_left lk rk m n = (let l = leading lk in
+     if l = leading rk then m \<le> n else if l then m \<le> 2 * n else 2 * m < n)"
+
 definition ggen_join :: "mrg list \<Rightarrow> bool list \<Rightarrow> bool list \<Rightarrow>
     'b :: ccompare list set \<Rightarrow> 'b list set \<Rightarrow> 'b list set" where
   "ggen_join p lk rk A B =
-     (if card A \<le> card B
+     (if index_left lk rk (card A) (card B)
       then (let m = gindex lk A in fold (gprobe_step_l p rk m) (csl B) {})
       else (let m = gindex rk B in fold (gprobe_step p lk m) (csl A) {}))"
 

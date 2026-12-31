@@ -786,6 +786,14 @@ balanced tree (`Monitor_Exec/Bulk_Tables`), instead of by inserting them one by 
 linear time if the tuples come in ascending order, as they do for a predicate whose arguments are
 different variables in the order of the columns.
 
+A join whose operands have no index for it, such as two windows that change fast, builds an index of
+one operand at every time point. The index is a balanced tree, too, which is built from the tuples
+sorted by their key (`uindex`). They come in ascending order if the key consists of the operand's first
+columns. The join thus indexes such an operand, unless it has more than twice as many tuples as the
+other one, and otherwise the smaller one (`index_left` in `Monitor_Exec/Exec_Tables`). The index is
+not a hash trie: that takes less time to build but more to probe, which counts more where a large
+window is joined with few events.
+
 Most of a log consists of the tuples of events. The log lexer scans them, and the predicates' names
 between them, in one loop (`fscan_u` in `VeriMon_Parsers/Log_Native`) without building tokens. The
 loop stops at anything else, such as a quoted field, a comment or the end of the chunk, which the

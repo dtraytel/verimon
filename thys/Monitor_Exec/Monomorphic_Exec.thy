@@ -412,7 +412,7 @@ text \<open>Specialised at @{typ event_data}, the evaluator's operations take no
 
 ML \<open>
 val exec_elem_consts =
-  ["gbin_join", "gbin_join0", "ggen_join", "gindex", "gindex_step",
+  ["gbin_join", "gbin_join0", "ggen_join", "gindex",
    "gprobe_step", "gprobe_step_l",
    "esemi",
    "ginit_dq", "geval_step_dq", "gshift_dq", "geval_dq",
@@ -472,6 +472,19 @@ text \<open>The multi-way join takes its binary join as an argument, where the s
 lemmas de_join_arguments[code_unfold] = de_gbin_join_def[symmetric] de_room_def[symmetric]
   de_vset_def[symmetric] de_vroom_def[symmetric] de_vmem_def[symmetric] de_vjoin_def[symmetric]
   de_vbuckets_def[symmetric]
+
+text \<open>A join's index is built in one pass.\<close>
+
+declare [[code drop: de_gindex]]
+
+lemma de_gindex_uindex[code]: "de_gindex msk B = RBT_Mapping (uindex (map (\<lambda>b. (eproj msk b, b)) (csl B)))"
+proof -
+  have "sorted_wrt (lt_of_comp ed_comparator) (csl B)"
+    by (cases "finite B") (simp_all add: csl_def csorted_list_of_set_def ID_ccompare_etuple
+      linorder.strict_sorted_list_of_set[OF comparator.linorder[OF comparator_edl]])
+  then show ?thesis
+    by (intro mapping_eqI) (simp add: de_gindex_def gindex_def RBT_Mapping_def Mapping.lookup.abs_eq lookup_uindex_sorted)
+qed
 
 text \<open>The deletion of a key set gets the specialised deletion by hand.\<close>
 

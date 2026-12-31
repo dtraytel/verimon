@@ -199,67 +199,6 @@ lemma ed_keys_compat[code_unfold]:
   unfolding ed_member_unfold[symmetric] ed_keys_nat_v_unfold[symmetric] ed_lookup_nat_unfold[symmetric] ed_keys_tstp_v_unfold[symmetric] ed_lookup_tstp_unfold[symmetric] ed_keys_table_v_unfold[symmetric] ed_lookup_table_unfold[symmetric] ed_keys_sum_v_unfold[symmetric] ed_lookup_sum_unfold[symmetric] ed_keys_rank_v_unfold[symmetric] ed_lookup_rank_unfold[symmetric]
   by (simp_all add: Mapping.keys_is_none_rep)
 
-subsection \<open>Bulk construction of tables\<close>
-
-text \<open>@{text rbt_of_sorted_list} builds a table in linear time by @{const rbtreeify} if the list
-  is strictly sorted, which is checked as the front end sorts with an unverified comparator.\<close>
-
-fun strict_sorted_by :: "'a comparator \<Rightarrow> 'a list \<Rightarrow> bool" where
-  "strict_sorted_by c (x # y # zs) \<longleftrightarrow> c x y = Lt \<and> strict_sorted_by c (y # zs)"
-| "strict_sorted_by c _ \<longleftrightarrow> True"
-
-lemma lt_of_comp_Lt: "lt_of_comp c x y \<longleftrightarrow> c x y = Lt"
-  by (simp add: lt_of_comp_def split: order.splits)
-
-lemma strict_sorted_by_sorted_wrt:
-  assumes "comparator c"
-  shows "strict_sorted_by c xs \<longleftrightarrow> sorted_wrt (lt_of_comp c) xs"
-proof -
-  have transp: "transp (lt_of_comp c)"
-    using comparator.comp_trans[OF assms]
-    by (auto intro!: transpI simp: lt_of_comp_def split: order.splits)
-  show ?thesis
-  proof (induction xs rule: induct_list012)
-    case (3 x y zs)
-    then show ?case
-      by (subst sorted_wrt2[OF transp]) (simp add: lt_of_comp_Lt[abs_def])
-  qed auto
-qed
-
-lift_definition rbt_of_sorted_list :: "'a :: ccompare list \<Rightarrow> 'a set_rbt" is
-  "\<lambda>xs. if strict_sorted_by ccomp xs then rbtreeify (map (\<lambda>x. (x, ())) xs)
-    else rbt_comp_bulkload ccomp (map (\<lambda>x. (x, ())) xs)"
-proof goal_cases
-  case (1 xs)
-  show ?case
-  proof (cases "ID CCOMPARE('a)")
-    case None
-    then show ?thesis by simp
-  next
-    case (Some c)
-    note lin = ID_ccompare[OF Some] and comp = ID_ccompare'[OF Some]
-    show ?thesis
-      using Some
-      by (auto simp: rbt_comp_bulkload[OF comp] strict_sorted_by_sorted_wrt[OF comp]
-          linorder.strict_sorted_iff[OF lin] comp_def
-          intro!: linorder.is_rbt_rbtreeify[OF lin] linorder.rbt_bulkload_is_rbt[OF lin])
-  qed
-qed
-
-lemma RBT_set_rbt_of_sorted_list:
-  assumes "ID CCOMPARE('a :: ccompare) \<noteq> None"
-  shows "RBT_set (rbt_of_sorted_list (xs :: 'a list)) = set xs"
-proof -
-  from assms obtain c where Some: "ID CCOMPARE('a) = Some c" by auto
-  note lin = ID_ccompare[OF Some] and comp = ID_ccompare'[OF Some]
-  show ?thesis
-    using Some
-    by (auto simp: RBT_set_def RBT_Set2.member.rep_eq rbt_of_sorted_list.rep_eq rbt_comp_lookup[OF comp]
-        rbt_comp_bulkload[OF comp] strict_sorted_by_sorted_wrt[OF comp] linorder.strict_sorted_iff[OF lin] comp_def
-        linorder.rbt_lookup_rbtreeify[OF lin] linorder.rbt_lookup_rbt_bulkload[OF lin] dom_map_of_conv_image_fst
-        image_image)
-qed
-
 subsection \<open>Second round of monomorphisation\<close>
 
 text \<open>Boxes for the tree projection and the database operations, and monomorphic copies of
