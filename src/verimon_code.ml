@@ -61328,8 +61328,120 @@ let rec frz_opt
   phi = (let phia = frz_rw [] phi in
           (if mmonitorable phia then phia else phi));;
 
+let rec momentary
+  ea x1 = match ea, x1 with
+    ea, Pred (e, ts) -> is_none (map_of equal_string8 ea e)
+    | e, Or (phi, psi) -> momentary e phi && momentary e psi
+    | e, And (phi, psi) -> momentary e phi
+    | e, Exists (t, phi) -> momentary e phi
+    | e, Agg (y, omega, tys, f, phi) -> momentary e phi
+    | e, Prev (i, phi) -> momentary e phi
+    | e, Let (v, va, vb) -> false
+    | e, Frz (v, va, vb) -> false
+    | e, LetPast (v, va, vb) -> false
+    | e, Eq (v, va) -> false
+    | e, Less (v, va) -> false
+    | e, LessEq (v, va) -> false
+    | e, Neg v -> false
+    | e, Ands v -> false
+    | e, Next (v, va) -> false
+    | e, Since (v, va, vb) -> false
+    | e, Until (v, va, vb) -> false
+    | e, Trigger (v, va, vb) -> false
+    | e, Release (v, va, vb) -> false
+    | e, MatchF (v, va) -> false
+    | e, MatchP (v, va) -> false
+    | e, TP v -> false
+    | e, TS v -> false
+    | e, LetRec (v, va, vb) -> false;;
+
+let rec nest
+  p l = (let (now, rest) = partition p l in
+          (if less_eq_nat (size_list now) one_nata then l
+            else Ands now :: rest));;
+
+let rec late
+  ea x1 = match ea, x1 with
+    ea, Pred (e, ts) ->
+      equal_optiona equal_bool (map_of equal_string8 ea e) (Some true)
+    | e, Let (p, phi, psi) -> late ((p, late e phi) :: e) psi
+    | e, Frz (p, phi, psi) -> late ((p, late e phi) :: e) psi
+    | e, LetPast (p, phi, psi) ->
+        late ((p, late ((p, false) :: e) phi) :: e) psi
+    | e, LetRec (p, phi, psi) -> late ((p, late ((p, false) :: e) phi) :: e) psi
+    | e, Eq (t1, t2) -> false
+    | e, Less (t1, t2) -> false
+    | e, LessEq (t1, t2) -> false
+    | e, TP t -> false
+    | e, TS t -> false
+    | e, Neg phi -> late e phi
+    | e, Or (phi, psi) -> late e phi || late e psi
+    | e, And (phi, psi) -> late e phi || late e psi
+    | e, Ands l -> list_ex id (mapa (late e) l)
+    | e, Exists (t, phi) -> late e phi
+    | e, Agg (y, omega, tys, f, phi) -> late e phi
+    | e, Prev (i, phi) -> late e phi
+    | e, Next (i, phi) -> true
+    | e, Since (phi, i, psi) -> late e phi || late e psi
+    | e, Until (phi, i, psi) -> true
+    | e, Trigger (phi, i, psi) -> late e phi || late e psi
+    | e, Release (phi, i, psi) -> true
+    | e, MatchF (i, r) -> true
+    | e, MatchP (i, r) ->
+        list_ex id (regex_list (fun b -> [b]) (map_regex (late e) r));;
+
+let rec nest_all
+  e l = (if list_ex (late e) l
+          then fold (fun g ->
+                      nest (fun phi ->
+                             not (late e phi) &&
+                               nat_subset (fvi zero_nata phi)
+                                 (fvi zero_nata g)))
+                 (filtera (fun g -> momentary e g && not (late e g)) l) l
+          else l);;
+
+let rec early_rw
+  ea x1 = match ea, x1 with ea, Pred (e, ts) -> Pred (e, ts)
+    | e, Let (p, phi, psi) ->
+        Let (p, early_rw e phi, early_rw ((p, late e phi) :: e) psi)
+    | e, Frz (p, phi, psi) ->
+        Frz (p, early_rw e phi, early_rw ((p, late e phi) :: e) psi)
+    | e, LetPast (p, phi, psi) ->
+        LetPast
+          (p, early_rw ((p, false) :: e) phi,
+            early_rw ((p, late ((p, false) :: e) phi) :: e) psi)
+    | e, LetRec (p, phi, psi) ->
+        LetRec
+          (p, early_rw ((p, false) :: e) phi,
+            early_rw ((p, late ((p, false) :: e) phi) :: e) psi)
+    | e, Eq (t1, t2) -> Eq (t1, t2)
+    | e, Less (t1, t2) -> Less (t1, t2)
+    | e, LessEq (t1, t2) -> LessEq (t1, t2)
+    | e, TP t -> TP t
+    | e, TS t -> TS t
+    | e, Neg phi -> Neg (early_rw e phi)
+    | e, Or (phi, psi) -> Or (early_rw e phi, early_rw e psi)
+    | e, And (phi, psi) -> And (early_rw e phi, early_rw e psi)
+    | e, Ands l -> Ands (nest_all e (mapa (early_rw e) l))
+    | e, Exists (t, phi) -> Exists (t, early_rw e phi)
+    | e, Agg (y, omega, tys, f, phi) -> Agg (y, omega, tys, f, early_rw e phi)
+    | e, Prev (i, phi) -> Prev (i, early_rw e phi)
+    | e, Next (i, phi) -> Next (i, early_rw e phi)
+    | e, Since (phi, i, psi) -> Since (early_rw e phi, i, early_rw e psi)
+    | e, Until (phi, i, psi) -> Until (early_rw e phi, i, early_rw e psi)
+    | e, Trigger (phi, i, psi) -> Trigger (early_rw e phi, i, early_rw e psi)
+    | e, Release (phi, i, psi) -> Release (early_rw e phi, i, early_rw e psi)
+    | e, MatchF (i, r) -> MatchF (i, map_regex (early_rw e) r)
+    | e, MatchP (i, r) -> MatchP (i, map_regex (early_rw e) r);;
+
+let rec early_opt
+  phi = (let phia = early_rw [] phi in
+          (if mmonitorable phia then phia else phi));;
+
 let rec eprep
-  rw phi = (if rw then float_opt (push_ex (frz_opt (sq_opt phi))) else phi);;
+  rw phi =
+    (if rw then early_opt (float_opt (push_ex (frz_opt (sq_opt phi))))
+      else phi);;
 
 let rec eminit_push rw phi = eminit_safe (eprep rw phi);;
 

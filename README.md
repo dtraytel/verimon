@@ -245,7 +245,8 @@ The monitor then starts on the formula prepared for evaluation (`eprep` in
 linear one (`sq_opt`), frozen predicates are hoisted (`frz_opt`; a hoisted atom that is already the
 left operand of the conjunction it lands in is not repeated, and a predicate bound by `LET` to a
 formula that never lags counts as not lagging), quantifiers and equalities with constants are moved
-inward (`push_ex`), and subformulas are floated out of freezes (`float_opt`, below). Before the
+inward (`push_ex`), subformulas are floated out of freezes (`float_opt`, below), and conjuncts that
+are known earlier than the others are joined on their own (`early_opt`, below). Before the
 multiway conversion, definitions that are used once are inlined (`inline_opt`, below), and the right
 operands of releases are shared (`share_opt`, below). With `-no_rw`,
 VeriMon rewrites nothing: not the front end's elimination of syntactic sugar and folding of ground
@@ -326,6 +327,17 @@ name. A definition stays if it is used below an aggregation, since a window that
 the aggregation up to date; in the body of `FRZ`, `LETPAST` or `LETREC`; as an operand of `TRIGGER`,
 `RELEASE` or in a regular expression; with an argument that is not a variable; or if the result were not
 monitorable. A definition that is not used is dropped.
+
+`early_opt` (`Monitor_Exec/Early_Join`) nests multiway conjunctions. A conjunction joins the tables of
+its conjuncts when all of them are known, so in `A(x,y) AND (ONCE[0,20] B(x,y)) AND NOT EVENTUALLY[0,5]
+C(y)` the tables of the window would wait for five time units, although few of their tuples have a
+partner in `A`. With `A(x,y) AND ONCE[0,20] B(x,y)` as a conjunction of its own, only its result
+waits. This is done for the conjuncts that do not refer to the future (nor to a predicate defined by
+a formula that does), if one of them is a predicate of the log, or built from such predicates by `OR`,
+`EXISTS`, `PREVIOUS`, comparisons or aggregations, and has the variables of the others. The nested join
+is then not larger than the events of one time point. Without such a conjunct it could be larger than
+the tables that it joins, or take longer than starting with the conjunct that is known last, so windows
+alone, and conjuncts with a variable that the predicate lacks, stay in one conjunction.
 
 `thys/MFODL_Parser/README.md` and `thys/VeriMon_CLI/README.md` list where VeriMon's reading of
 the inputs differs from MonPoly's.
